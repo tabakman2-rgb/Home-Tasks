@@ -8,7 +8,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="רונן & עדי" />
-  <title>Pulse Duo ⚡ רונן ועדי v5.2</title>
+  <title>Pulse Duo ⚡ רונן ועדי v5.2.1</title>
 
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
@@ -524,6 +524,70 @@
       border-color: var(--amber);
       background: var(--amber-soft);
     }
+    /* Shopping Autocomplete Dropdown */
+    .shop-add-wrap {
+      position: relative;
+      z-index: 35;
+    }
+    .shop-suggest-list {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      right: 0;
+      z-index: 50;
+      background: var(--bg-card);
+      border: 1.5px solid var(--border-2);
+      border-radius: 16px;
+      box-shadow: var(--shadow-md);
+      max-height: 280px;
+      overflow-y: auto;
+      animation: slideUp 0.1s ease-out;
+    }
+    .shop-suggest-item {
+      width: 100%;
+      padding: 11px 13px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      text-align: right;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-1);
+      border-bottom: 1px solid var(--border);
+      background: transparent;
+    }
+    .shop-suggest-item:last-child { border-bottom: 0; }
+    .shop-suggest-item:hover,
+    .shop-suggest-item.is-active {
+      background: var(--amber-soft);
+    }
+    .shop-suggest-item.is-in-list { opacity: 0.65; }
+    .shop-suggest-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+      flex: 1;
+    }
+    .shop-suggest-match {
+      color: var(--amber);
+      font-weight: 900;
+    }
+    .shop-suggest-pill {
+      padding: 3px 9px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 800;
+      flex-shrink: 0;
+      background: var(--amber-soft);
+      color: var(--amber);
+    }
+    .shop-suggest-pill.in-list {
+      background: var(--emerald-soft);
+      color: var(--emerald);
+    }
+
     .shop-finish-bar {
       position: sticky;
       bottom: calc(70px + env(safe-area-inset-bottom, 0px));
@@ -1273,7 +1337,8 @@
       MIGRATED_LOCAL: 'ra_v4_migrated_local',
       START_TAB: 'ra_v5_start_tab',
       HUB_TILES: 'ra_v5_hub_tiles',
-      SHOPPING: 'ra_v4_shopping'
+      SHOPPING: 'ra_v4_shopping',
+      SHOP_HISTORY: 'ra_v5_shop_history'
     };
 
     const USERS = {
@@ -1331,6 +1396,104 @@
       'חלב', 'טורטיות', 'ביצים', 'חזה עוף', 'בשר לקצביה',
       'עגבניות', 'מלפפונים', 'בצל', 'גבינה צהובה', 'לחם', 'נייר טואלט', 'שמן זית'
     ];
+
+    const SHOPPING_CATALOG = [
+      // ירקות ופירות
+      'עגבניות', 'עגבניות שרי', 'מלפפונים', 'בצל', 'בצל סגול', 'בצל ירוק', 'שום',
+      'תפוחי אדמה', 'בטטה', 'גזר', 'פלפל אדום', 'פלפל צהוב', 'פלפל חריף', 'גמבה',
+      'כרוב לבן', 'כרוב סגול', 'חסה', 'קישואים', 'חציל', 'ברוקולי', 'כרובית',
+      'פטריות', 'תרד', 'פטרוזיליה', 'כוסברה', 'נענע', 'שמיר', 'לימון', 'אבוקדו',
+      'בננות', 'תפוחים', 'תפוזים', 'ענבים', 'תותים', 'אבטיח', 'מלון', 'מנגו', 'אפרסקים', 'אגסים',
+      // בשר, עוף ומנגל
+      'חזה עוף', 'פרגיות', 'שוקיים עוף', 'כנפיים עוף', 'שניצל עוף', 'אנטריקוט', 'אסאדו',
+      'בשר טחון', 'קבב', 'המבורגר', 'צלעות טלה', 'סינטה', 'פילה בקר', 'נתח קצבים',
+      'נקניקיות', 'פסטרמה', 'כבד עוף', 'פחמים למנגל', 'בשר לקצביה',
+      // חלב וביצים
+      'חלב', 'חלב 3%', 'חלב 1%', 'חלב שקדים', 'ביצים', 'ביצים L', 'גבינה צהובה',
+      'גבינה לבנה', 'קוטג׳', 'שמנת מתוקה', 'שמנת חמוצה', 'שמנת לבישול', 'יוגורט',
+      'חמאה', 'לבנה', 'מוצרלה', 'פרמזן', 'גבינת שמנת', 'בולגרית', 'צפתית', 'מעדן',
+      // טורטיות, לחם ומאפים
+      'טורטיות', 'לחם', 'לחם מלא', 'לחמניות', 'לחמניות המבורגר', 'פיתות', 'בגט', 'חלה', 'פירורי לחם',
+      // מזווה, אסייתי ורטבים
+      'אורז', 'אורז בסמטי', 'פסטה', 'פתיתים', 'קוסקוס', 'נודלס', 'אטריות אורז',
+      'קמח', 'סוכר', 'מלח', 'פלפל שחור', 'פפריקה', 'כמון', 'שמן זית', 'שמן קנולה', 'שמן שומשום',
+      'רוטב סויה', 'רוטב טריאקי', 'רוטב צ׳ילי מתוק', 'סרירצ׳ה', 'קרם קוקוס', 'חומץ', 'חומץ אורז',
+      'קטשופ', 'מיונז', 'חרדל', 'טחינה', 'חומוס', 'מטבוחה', 'פסטו', 'רסק עגבניות', 'עגבניות מרוסקות',
+      'תירס שימורים', 'זיתים', 'מלפפונים חמוצים', 'שעועית', 'עדשים', 'דבש', 'סילאן', 'ריבה', 'חמאת בוטנים', 'שוקולד למריחה',
+      // שתייה, קפה ונשנושים
+      'מים מינרליים', 'סודה', 'קולה', 'קולה זירו', 'ספרייט', 'בירה', 'יין אדום', 'יין לבן',
+      'קפה שחור', 'נס קפה', 'קפסולות קפה', 'תה', 'שוקולד', 'עוגיות', 'עוגה',
+      'במבה', 'ביסלי', 'תפוצ׳יפס', 'פיצוחים', 'בוטנים', 'שקדים', 'גלידה',
+      // ניקיון, בית ופארם
+      'נייר טואלט', 'נייר סופג', 'מגבונים', 'שקיות אשפה', 'שקיות סנדוויץ׳', 'נייר אפייה',
+      'נייר כסף', 'ניילון נצמד', 'סבון כלים', 'טבליות למדיח', 'אבקת כביסה', 'ג׳ל כביסה',
+      'מרכך כביסה', 'אקונומיקה', 'נוזל רצפות', 'חומר לחלונות', 'ספוג כלים', 'מטליות',
+      'שמפו', 'מרכך שיער', 'סבון גוף', 'משחת שיניים', 'מברשת שיניים', 'דאודורנט', 'מקלות אוזניים'
+    ];
+
+    function getShoppingSuggestions(rawInput = '', historyArr = [], openLowerSet = new Set()) {
+      const seg = String(rawInput || '').split(/[,،]/).pop().trim();
+      if (!seg) return [];
+      const q = seg.toLowerCase();
+      // שורש קצר להתאמת יחיד/רבים בעברית (למשל "עגבניה" -> "עגבניות", "ביצה" -> "ביצים")
+      const qStem = q.length >= 3 && /[התים]$/.test(q) ? q.slice(0, -1) : '';
+
+      const histSet = new Set((historyArr || []).map(x => String(x || '').trim().toLowerCase()).filter(Boolean));
+      const seen = new Set();
+      const pool = [];
+      for (const item of [...(historyArr || []), ...SHOPPING_CATALOG]) {
+        const clean = String(item || '').trim();
+        if (!clean) continue;
+        const low = clean.toLowerCase();
+        if (seen.has(low)) continue;
+        seen.add(low);
+        pool.push(clean);
+      }
+
+      const scored = [];
+      for (const title of pool) {
+        const low = title.toLowerCase();
+        const words = low.split(/\s+/);
+        let score = 0;
+
+        if (low === q) score = 120;
+        else if (low.startsWith(q)) score = 100;
+        else if (words.some(w => w.startsWith(q))) score = 82;
+        else if (qStem && (low.startsWith(qStem) || words.some(w => w.startsWith(qStem)))) score = 74;
+        else if (low.includes(q)) score = 55;
+        else continue;
+
+        if (histSet.has(low)) score += 12;
+        const inList = openLowerSet.has(low);
+        if (inList) score -= 28;
+
+        scored.push({
+          title,
+          icon: guessShoppingIcon(title),
+          inList,
+          isHistory: histSet.has(low),
+          score
+        });
+      }
+
+      scored.sort((a, b) => b.score - a.score || a.title.length - b.title.length);
+      return scored.slice(0, 7);
+    }
+
+    function highlightMatchHTML(title, rawQuery) {
+      const q = String(rawQuery || '').split(/[,،]/).pop().trim();
+      if (!q) return esc(title);
+      const low = title.toLowerCase();
+      let idx = low.indexOf(q.toLowerCase());
+      let len = q.length;
+      if (idx === -1 && q.length >= 3 && /[התים]$/.test(q)) {
+        const stem = q.slice(0, -1).toLowerCase();
+        idx = low.indexOf(stem);
+        len = stem.length;
+      }
+      if (idx === -1) return esc(title);
+      return `${esc(title.slice(0, idx))}<span class="shop-suggest-match">${esc(title.slice(idx, idx + len))}</span>${esc(title.slice(idx + len))}`;
+    }
 
     function guessShoppingIcon(title = '') {
       const s = String(title || '').toLowerCase();
@@ -2055,6 +2218,8 @@
         this.showToolsAudit = false;
         this.showExpMore = false;
         this.shopIconPickerId = null;
+        this.shopSuggestIdx = -1;
+        this.shopHistory = JSON.parse(localStorage.getItem(KEYS.SHOP_HISTORY) || '[]');
         this.peekActive = false;
         this.suppressNextClick = false;
 
@@ -2154,6 +2319,7 @@
           localStorage.setItem(KEYS.TASKS, JSON.stringify(this.tasksMap));
           localStorage.setItem(KEYS.EXPENSES, JSON.stringify(this.expensesMap));
           localStorage.setItem(KEYS.SHOPPING, JSON.stringify(this.shoppingMap));
+          localStorage.setItem(KEYS.SHOP_HISTORY, JSON.stringify(this.shopHistory.slice(0, 150)));
           localStorage.setItem(KEYS.AUDIT, JSON.stringify(this.auditMap));
           localStorage.setItem(KEYS.SETTINGS, JSON.stringify(this.settings));
           localStorage.setItem(KEYS.START_TAB, this.startTab);
@@ -2415,6 +2581,14 @@
         this.cloud.atomicWrite('shopping', clean.id, clean);
       }
 
+      rememberShoppingTitle(title) {
+        const clean = String(title || '').trim();
+        if (!clean || clean.length < 2) return;
+        const low = clean.toLowerCase();
+        this.shopHistory = [clean, ...this.shopHistory.filter(x => String(x || '').toLowerCase() !== low)].slice(0, 150);
+        try { localStorage.setItem(KEYS.SHOP_HISTORY, JSON.stringify(this.shopHistory)); } catch {}
+      }
+
       addShoppingFromText(rawText) {
         const parts = String(rawText || '')
           .split(/[,،\n]+/)
@@ -2422,10 +2596,19 @@
           .filter(Boolean);
         if (!parts.length) return 0;
         let added = 0;
+        let skippedDup = 0;
         for (const title of parts) {
+          const low = title.toLowerCase();
+          const existingOpen = Object.values(this.shoppingMap).find(
+            x => !x.checked && x.title.trim().toLowerCase() === low
+          );
+          if (existingOpen) {
+            skippedDup++;
+            continue;
+          }
           // אם פריט זהה כבר נמצא מסומן בעגלה — נחזיר אותו לרשימה במקום ליצור כפילות
           const existingChecked = Object.values(this.shoppingMap).find(
-            x => x.checked && x.title.trim().toLowerCase() === title.toLowerCase()
+            x => x.checked && x.title.trim().toLowerCase() === low
           );
           if (existingChecked) {
             this.saveShoppingItem({ ...existingChecked, checked: false }, 'החזיר/ה לקניות');
@@ -2433,11 +2616,73 @@
             const item = normShoppingItem({ title, checked: false, addedBy: this.user }, this.user);
             this.saveShoppingItem(item, parts.length === 1 ? 'הוסיף/ה לקניות' : '');
           }
+          this.rememberShoppingTitle(title);
           added++;
         }
-        if (parts.length > 1) this.logAudit('הוסיף/ה לקניות', `${added} פריטים`);
-        FeedbackEngine.play('pop', this.settings.soundEnabled);
+        if (parts.length > 1 && added > 0) this.logAudit('הוסיף/ה לקניות', `${added} פריטים`);
+        if (added > 0) FeedbackEngine.play('pop', this.settings.soundEnabled);
+        else if (skippedDup > 0 && parts.length === 1) this.toast(`"${parts[0]}" כבר נמצא ברשימה 🛒`, 'amber');
         return added;
+      }
+
+      updateShoppingSuggestions(rawVal = '') {
+        const box = document.getElementById('shop-suggest-box');
+        if (!box) return;
+        const openSet = new Set(this.shoppingList.filter(s => !s.checked).map(s => s.title.trim().toLowerCase()));
+        const items = getShoppingSuggestions(rawVal, this.shopHistory, openSet);
+        this.shopSuggestIdx = -1;
+        if (!items.length) {
+          box.innerHTML = '';
+          box.classList.add('hidden');
+          return;
+        }
+        box.innerHTML = items.map((it, idx) => `
+          <button type="button" data-act="shop-pick-suggest" data-val="${esc(it.title)}" data-sidx="${idx}" class="shop-suggest-item ${it.inList ? 'is-in-list' : ''}">
+            <span class="shop-suggest-left">
+              <span style="font-size:18px;flex-shrink:0">${esc(it.icon)}</span>
+              <span class="truncate">${highlightMatchHTML(it.title, rawVal)}</span>
+            </span>
+            <span class="shop-suggest-pill ${it.inList ? 'in-list' : ''}">${it.inList ? '✓ ברשימה' : '+ הוסף'}</span>
+          </button>
+        `).join('');
+        box.classList.remove('hidden');
+      }
+
+      hideShoppingSuggestions() {
+        this.shopSuggestIdx = -1;
+        const box = document.getElementById('shop-suggest-box');
+        if (box) {
+          box.innerHTML = '';
+          box.classList.add('hidden');
+        }
+      }
+
+      pickShoppingSuggestion(pickedTitle) {
+        if (!pickedTitle) return;
+        const inp = document.getElementById('shop-add-input');
+        const current = inp ? inp.value : '';
+        if (/[,،]/.test(current)) {
+          // הוספה בתוך רשימת פסיקים: משלים את הפריט האחרון ומאפשר להמשיך
+          const replaced = current.replace(/([^,،]*)$/, ` ${pickedTitle}, `).replace(/^\s+/, '');
+          if (inp) {
+            inp.value = replaced;
+            inp.focus();
+          }
+          this.hideShoppingSuggestions();
+          return;
+        }
+        // הקלדת פריט יחיד (95% מהמקרים): מוסיף מיד לרשימה ומנקה את השדה!
+        if (inp) inp.value = '';
+        this.hideShoppingSuggestions();
+        const cnt = this.addShoppingFromText(pickedTitle);
+        if (cnt > 0) {
+          this.toast(`נוסף לקניות: ${guessShoppingIcon(pickedTitle)} ${pickedTitle}`, 'emerald');
+        }
+        const afterInp = document.getElementById('shop-add-input');
+        if (afterInp) {
+          afterInp.value = '';
+          afterInp.focus();
+        }
       }
 
       toggleShoppingItem(id) {
@@ -2916,11 +3161,14 @@
             <button type="button" data-act="wa-share-shopping" style="background:rgba(255,255,255,0.22);color:#fff;padding:8px 11px;border-radius:12px;font-size:12px;font-weight:800;flex-shrink:0">📲 שתף</button>
           </section>
 
-          <form id="shop-add-form" style="display:flex;gap:6px">
-            <input type="text" id="shop-add-input" placeholder='הוסף פריט... (אפשר בפסיקים: "חלב, טורטיות, בשר")' class="field" style="flex:1;font-weight:700" autocomplete="off" />
-            ${hasVoice ? `<button type="button" data-act="shop-voice-input" class="icon-btn" style="width:44px;height:44px;font-size:18px" title="הכתבה קולית לקניות">🎤</button>` : ''}
-            <button type="submit" class="btn-primary" style="padding:0 16px;font-size:16px;font-weight:900;background:var(--amber)">+</button>
-          </form>
+          <div id="shop-add-wrap" class="shop-add-wrap">
+            <form id="shop-add-form" style="display:flex;gap:6px">
+              <input type="text" id="shop-add-input" placeholder='התחל להקליד פריט... (למשל "עג" ← עגבניות)' class="field" style="flex:1;font-weight:700" autocomplete="off" />
+              ${hasVoice ? `<button type="button" data-act="shop-voice-input" class="icon-btn" style="width:44px;height:44px;font-size:18px" title="הכתבה קולית לקניות">🎤</button>` : ''}
+              <button type="submit" class="btn-primary" style="padding:0 16px;font-size:16px;font-weight:900;background:var(--amber)">+</button>
+            </form>
+            <div id="shop-suggest-box" class="shop-suggest-list hidden"></div>
+          </div>
 
           ${quickStaples.length ? `
             <div class="chip-strip no-scroll">
@@ -4152,6 +4400,33 @@
         window.addEventListener('beforeunload', () => this.saveLocalImmediate());
 
         document.addEventListener('keydown', e => {
+          if (document.activeElement?.id === 'shop-add-input') {
+            const box = document.getElementById('shop-suggest-box');
+            const items = box && !box.classList.contains('hidden') ? box.querySelectorAll('.shop-suggest-item') : [];
+            if (items.length) {
+              if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                this.shopSuggestIdx = (this.shopSuggestIdx + 1) % items.length;
+                items.forEach((el, i) => el.classList.toggle('is-active', i === this.shopSuggestIdx));
+                return;
+              }
+              if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                this.shopSuggestIdx = (this.shopSuggestIdx - 1 + items.length) % items.length;
+                items.forEach((el, i) => el.classList.toggle('is-active', i === this.shopSuggestIdx));
+                return;
+              }
+              if (e.key === 'Enter' && this.shopSuggestIdx >= 0 && items[this.shopSuggestIdx]) {
+                e.preventDefault();
+                this.pickShoppingSuggestion(items[this.shopSuggestIdx].dataset.val);
+                return;
+              }
+              if (e.key === 'Escape') {
+                this.hideShoppingSuggestions();
+                return;
+              }
+            }
+          }
           if (e.key === 'Escape' && this.sheet) { this.sheet = null; this.renderSheet(); this.renderNav(); return; }
           const tag = document.activeElement?.tagName;
           if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
@@ -4197,6 +4472,7 @@
         document.addEventListener('touchcancel', endPeekInteraction, { passive: true });
 
         document.addEventListener('mousedown', e => {
+          if (e.target.closest('[data-act="shop-pick-suggest"]')) { e.preventDefault(); return; }
           if (e.button !== 0 || e.target.closest('button')) return;
           const tile = e.target.closest('.hub-tile[data-peek]');
           if (tile) startPeekTimer(tile, e.clientX, e.clientY);
@@ -4236,9 +4512,17 @@
           else if (was && dx < -74) this.snoozeTaskToTomorrow(id);
         });
 
+        // Focusin for shopping autocomplete
+        document.addEventListener('focusin', e => {
+          if (e.target.id === 'shop-add-input' && e.target.value.trim()) {
+            this.updateShoppingSuggestions(e.target.value);
+          }
+        });
+
         // Input events
         document.addEventListener('input', e => {
           const id = e.target.id;
+          if (id === 'shop-add-input') { this.updateShoppingSuggestions(e.target.value); return; }
           if (id === 'home-search-input') { this.taskFilters.q = e.target.value; this.renderMainPreservingFocus(); }
           else if (id === 'qa-task-input') this.updateQuickTaskNLP(e.target.value);
           else if (id === 'qa-exp-amount') {
@@ -4308,10 +4592,11 @@
             const inp = document.getElementById('shop-add-input');
             const raw = inp?.value.trim();
             if (!raw) return;
-            const cnt = this.addShoppingFromText(raw);
             if (inp) inp.value = '';
+            this.hideShoppingSuggestions();
+            const cnt = this.addShoppingFromText(raw);
             const afterInp = document.getElementById('shop-add-input');
-            if (afterInp) afterInp.focus();
+            if (afterInp) { afterInp.value = ''; afterInp.focus(); }
             if (cnt > 1) this.toast(`נוספו ${cnt} פריטים לקניות 🛒`, 'emerald');
             return;
           }
@@ -4460,6 +4745,7 @@
         // Click delegation
         document.addEventListener('click', e => {
           if (this.suppressNextClick) { e.preventDefault(); e.stopPropagation(); return; }
+          if (!e.target.closest('#shop-add-wrap')) this.hideShoppingSuggestions();
           if (e.target.id === 'sheet-backdrop') { this.sheet = null; this.renderSheet(); this.renderNav(); return; }
           const btn = e.target.closest('[data-act]');
           if (!btn) return;
@@ -4622,6 +4908,10 @@
             window.scrollTo(0, 0);
             const inp = document.getElementById('shop-add-input');
             if (inp) inp.focus();
+            return;
+          }
+          if (act === 'shop-pick-suggest') {
+            this.pickShoppingSuggestion(btn.dataset.val || '');
             return;
           }
           if (act === 'shop-staple') {
@@ -4794,7 +5084,7 @@
             this.saveLocal(); this.toast('שערי המטבע עודכנו! 💱', 'emerald'); return;
           }
           if (act === 'export-json') {
-            const blob = new Blob([JSON.stringify({ version: '5.2', exportedAt: new Date().toISOString(), tasks: this.tasksList, shopping: this.shoppingList, expenses: this.expensesList }, null, 2)], { type: 'application/json' });
+            const blob = new Blob([JSON.stringify({ version: '5.2.1', exportedAt: new Date().toISOString(), tasks: this.tasksList, shopping: this.shoppingList, expenses: this.expensesList }, null, 2)], { type: 'application/json' });
             const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `pulse-duo-backup-${todayISO(0)}.json`; a.click();
             this.toast('קובץ גיבוי ירד 💾', 'emerald'); return;
           }
