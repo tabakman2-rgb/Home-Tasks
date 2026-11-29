@@ -1,5 +1,5 @@
-// Pulse Duo v5.4 Service Worker — Network-First with Offline Cache Fallback
-const CACHE_NAME = 'pulse-duo-v5.4';
+// Pulse Duo v5.5 Service Worker — Network-First with Offline Cache Fallback
+const CACHE_NAME = 'pulse-duo-v5.5';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -35,7 +35,8 @@ self.addEventListener('fetch', event => {
     url.hostname.includes('firebaseio.com') ||
     url.hostname.includes('frankfurter.dev') ||
     url.hostname.includes('er-api.com') ||
-    url.hostname.includes('ntfy.sh')
+    url.hostname.includes('ntfy.sh') ||
+    url.hostname.includes('generativelanguage.googleapis.com')
   ) {
     return;
   }

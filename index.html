@@ -8,7 +8,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="רונן & עדי" />
-  <title>Pulse Duo ⚡ רונן ועדי v5.4</title>
+  <title>Pulse Duo ⚡ רונן ועדי v5.5</title>
 
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
@@ -247,6 +247,59 @@
     .user-ronen { background: var(--blue-soft); color: var(--blue); border: 1px solid rgba(37, 99, 235, 0.24); }
     .user-adi { background: var(--pink-soft); color: var(--pink); border: 1px solid rgba(219, 39, 119, 0.24); }
 
+    .icon-btn.is-listening {
+      background: var(--rose-soft);
+      border-color: var(--rose);
+      color: var(--rose);
+      animation: micPulse 1.1s ease-in-out infinite;
+    }
+    @keyframes micPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.38); }
+      50% { box-shadow: 0 0 0 6px rgba(225, 29, 72, 0); }
+    }
+    .icon-btn.ai-btn {
+      background: linear-gradient(135deg, rgba(79, 70, 229, 0.14), rgba(147, 51, 234, 0.16));
+      border-color: rgba(99, 102, 241, 0.42);
+      color: var(--indigo);
+    }
+    .icon-btn.ai-btn.is-loading {
+      animation: aiPulse 0.9s ease-in-out infinite;
+      pointer-events: none;
+      opacity: 0.78;
+    }
+    @keyframes aiPulse {
+      0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.42); }
+      50% { transform: scale(1.06); box-shadow: 0 0 0 6px rgba(99, 102, 241, 0); }
+    }
+    .ai-hero {
+      border-radius: 18px;
+      padding: 14px 15px;
+      color: #fff;
+      background: linear-gradient(135deg, #4f46e5, #7c3aed, #2563eb);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .ai-sec {
+      padding: 12px;
+      border-radius: 14px;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .ai-prio-row {
+      padding: 8px 10px;
+      border-radius: 11px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
     .icon-btn {
       width: 34px;
       height: 34px;
@@ -1870,7 +1923,8 @@
       TRIPS: 'ra_v5_trips',
       TRIP_EXPENSES: 'ra_v5_trip_expenses',
       FX_CACHE: 'ra_v5_fx_cache',
-      SHOP_STATS: 'ra_v5_shop_stats'
+      SHOP_STATS: 'ra_v5_shop_stats',
+      GEMINI_KEY: 'ra_v5_gemini_key'
     };
 
     const USERS = {
@@ -1910,8 +1964,16 @@
       ntfyOnAssign: true,
       ntfyOnExpense: true,
       alertLeadDays: 1,
-      rates: { ILS: 1, EUR: 4.0, USD: 3.7 }
+      rates: { ILS: 1, EUR: 4.0, USD: 3.7 },
+      aiModel: 'gemini-2.5-flash',
+      aiAutoRefine: true
     };
+
+    const GEMINI_MODELS = [
+      { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (מהיר ומדויק — מומלץ)' },
+      { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite (מהיר במיוחד)' },
+      { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro (ניתוח עומק מקסימלי)' }
+    ];
 
     const DEFAULT_HUB_TILES = {
       tasks: true,
@@ -3094,7 +3156,7 @@
     // 4. מנוע NLP עברי חכם (משמר שעות ומשפטים טבעיים, מסווג לפי כוונה)
     // =========================================================================
     const SEMANTIC_RULES = [
-      { category: 'wedding', name: 'חתונה', keywords: ['רב', 'רבנות', 'צהר', 'חופה', 'אולם', 'דיגיי', 'צלם', 'שמלה', 'חליפה', 'הזמנות', 'מוזמנים', 'טבעות', 'חתונה', 'כתובה'] },
+      { category: 'wedding', name: 'חתונה', keywords: ['רבנות', 'צהר', 'חופה', 'אולם', 'דיגיי', 'צלם', 'שמלה', 'חליפה', 'הזמנות', 'מוזמנים', 'טבעות', 'חתונה', 'כתובה'], wordKeywords: ['רב', 'לרב', 'הרב'] },
       { category: 'trip', name: 'טיולים', keywords: ['טיסה', 'מלון', 'צימר', 'לרנקה', 'קפריסין', 'ניו יורק', 'קרוז', 'יקב', 'טיול', 'דרכון', 'ביטוח נסיעות', 'השכרת רכב'] },
       { category: 'bills', name: 'חשבונות', keywords: ['ארנונה', 'מים', 'חשמל', 'מנוי', 'ביטול מנוי', 'לשלם', 'תשלום', 'מקדמה', 'ביט', 'פייבוקס', 'אשראי', 'בנק', 'ביטוח'] },
       { category: 'home', name: 'בית ומטבח', keywords: ['להכין', 'לבשל', 'לאפות', 'בישול', 'ארוחת', 'לנקות', 'ניקיון', 'לסדר', 'כביסה', 'כלים', 'שואב', 'mova', 'מובה', 'פילטר', 'שקיות אבק', 'תמי 4', 'תמי4', 'חשמלאי', 'לתקן', 'תיקון', 'רכב', 'קיה', 'סוזוקי', 'טסט', 'מנגל', 'על האש'] },
@@ -3102,30 +3164,45 @@
     ];
 
     class NLPEngine {
+      static sanitizeText(rawText = '') {
+        return String(rawText || '')
+          .replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+          .replace(/\u00A0/g, ' ');
+      }
+
+      static matchesRule(lower, rule) {
+        if (rule.keywords.some(k => lower.includes(k))) return true;
+        if (rule.wordKeywords && rule.wordKeywords.length) {
+          const words = lower.split(/[\s,.:;!?–\-/()"״׳]+/).filter(Boolean);
+          if (rule.wordKeywords.some(w => words.includes(w))) return true;
+        }
+        return false;
+      }
+
       static classifyCategory(rawText = '') {
-        const lower = String(rawText || '').toLowerCase();
+        const lower = this.sanitizeText(rawText).toLowerCase();
         if (/(להכין|לבשל|לאפות|לחמם|להפשיר|לתבל|לנקות|לסדר|לשטוף|לתקן|כביסה|כלים)/.test(lower)) {
-          if (SEMANTIC_RULES[0].keywords.some(k => lower.includes(k))) return 'wedding';
-          if (SEMANTIC_RULES[1].keywords.some(k => lower.includes(k))) return 'trip';
+          if (this.matchesRule(lower, SEMANTIC_RULES[0])) return 'wedding';
+          if (this.matchesRule(lower, SEMANTIC_RULES[1])) return 'trip';
           return 'home';
         }
         if (/(לקנות|קניות|בסופר|מהסופר|מהקצב|בקצביה|להביא מהסופר)/.test(lower)) {
           return 'shopping';
         }
         for (const rule of SEMANTIC_RULES) {
-          if (rule.keywords.some(k => lower.includes(k))) return rule.category;
+          if (this.matchesRule(lower, rule)) return rule.category;
         }
         return null;
       }
 
       static parseQuickTaskInput(rawText = '') {
-        const original = String(rawText || '');
+        const original = this.sanitizeText(rawText);
         let title = original;
         const p = { cleanTitle: '', dueDate: '', dueTime: '', assignee: null, priority: null, category: null, estimatedBudget: 0 };
 
-        if (/@עדי(?=\s|$)/.test(title)) { p.assignee = 'adi'; title = title.replace(/@עדי(?=\s|$)/g, ''); }
-        else if (/@רונן(?=\s|$)/.test(title)) { p.assignee = 'ronen'; title = title.replace(/@רונן(?=\s|$)/g, ''); }
-        else if (/@משותף(?=\s|$)/.test(title)) { p.assignee = 'both'; title = title.replace(/@משותף(?=\s|$)/g, ''); }
+        if (/@עדי(?=\s|$|[,.:;!?])/.test(title)) { p.assignee = 'adi'; title = title.replace(/@עדי(?=\s|$|[,.:;!?])/g, ''); }
+        else if (/@רונן(?=\s|$|[,.:;!?])/.test(title)) { p.assignee = 'ronen'; title = title.replace(/@רונן(?=\s|$|[,.:;!?])/g, ''); }
+        else if (/@משותף(?=\s|$|[,.:;!?])/.test(title)) { p.assignee = 'both'; title = title.replace(/@משותף(?=\s|$|[,.:;!?])/g, ''); }
 
         if (/(!דחוף|!!|דחוף!)/i.test(title)) { p.priority = 'urgent'; title = title.replace(/(!דחוף|!!|דחוף!)/gi, ''); }
         else if (/(!חשוב|!גבוה)/i.test(title)) { p.priority = 'high'; title = title.replace(/(!חשוב|!גבוה)/gi, ''); }
@@ -3143,7 +3220,7 @@
             p.dueTime = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
           }
         } else {
-          const hebPeriodHour = original.match(/(?:עד|ב-?|בשעה|לשעה)?\s*(\d{1,2})\s+(בערב|בלילה|אחה["״]צ|אחר הצהריים|בצהריים|בצהרים|בבוקר)(?=\s|$|[,.])/);
+          const hebPeriodHour = original.match(/(?:עד|ב-?|בשעה|לשעה)?\s*(\d{1,2})\s+(בערב|בלילה|אחה["״]צ|אחר הצהריים|בצהריים|בצהרים|בבוקר)(?=\s|$|[,.:;!?–\-])/);
           if (hebPeriodHour) {
             let h = Number(hebPeriodHour[1]);
             const per = hebPeriodHour[2];
@@ -3151,45 +3228,51 @@
             else if (/(בצהריים|בצהרים)/.test(per) && h >= 1 && h <= 6) h += 12;
             if (h >= 0 && h <= 23) p.dueTime = `${String(h).padStart(2, '0')}:00`;
           } else {
-            const hourOnly = original.match(/(?:עד|בשעה|לשעה)\s+(\d{1,2})(?=\s|$|[,.])/);
+            const hourOnly = original.match(/(?:עד|בשעה|לשעה)\s+(\d{1,2})(?=\s|$|[,.:;!?–\-])/);
             if (hourOnly) {
               const h = Number(hourOnly[1]);
               if (h >= 0 && h <= 23) p.dueTime = `${String(h).padStart(2, '0')}:00`;
-            } else if (/(?:^|\s)בבוקר(?=\s|$|[,.])/.test(original)) {
+            } else if (/(?:^|[\s,.:;!?–\-])בבוקר(?=\s|$|[,.:;!?–\-])/.test(original)) {
               p.dueTime = '09:00';
-            } else if (/(?:^|\s)(?:בצהריים|בצהרים)(?=\s|$|[,.])/.test(original)) {
+            } else if (/(?:^|[\s,.:;!?–\-])(?:בצהריים|בצהרים)(?=\s|$|[,.:;!?–\-])/.test(original)) {
               p.dueTime = '13:00';
-            } else if (/(?:^|\s)(?:אחה["״]צ|אחר הצהריים)(?=\s|$|[,.])/.test(original)) {
+            } else if (/(?:^|[\s,.:;!?–\-])(?:אחה["״]צ|אחר הצהריים)(?=\s|$|[,.:;!?–\-])/.test(original)) {
               p.dueTime = '16:30';
-            } else if (/(?:^|\s)בערב(?=\s|$|[,.])/.test(original)) {
+            } else if (/(?:^|[\s,.:;!?–\-])בערב(?=\s|$|[,.:;!?–\-])/.test(original)) {
               p.dueTime = '19:00';
-            } else if (/(?:^|\s)בלילה(?=\s|$|[,.])/.test(original)) {
+            } else if (/(?:^|[\s,.:;!?–\-])בלילה(?=\s|$|[,.:;!?–\-])/.test(original)) {
               p.dueTime = '21:30';
             }
           }
         }
 
-        if (/(?:^|\s)מחרתיים(?=\s|$|[,.])/.test(original)) {
+        const relDaysMatch = original.match(/(?:^|[\s,.:;!?–\-])ב?עוד\s+(\d{1,2})\s+ימים(?=\s|$|[,.:;!?–\-])/);
+        if (/(?:^|[\s,.:;!?–\-])[למוש]?מחרתיים(?=\s|$|[,.:;!?–\-"״׳])/.test(original) || /(?:^|[\s,.:;!?–\-])ב?עוד\s+יומיים(?=\s|$|[,.:;!?–\-])/.test(original)) {
           p.dueDate = todayISO(2);
-          title = title.replace(/^מחרתיים\s+|\s+מחרתיים$/g, '');
-        } else if (/(?:^|\s)מחר(?=\s|$|[,.])/.test(original)) {
+          title = title.replace(/^(?:משימה\s+(?:של\s+)?)?[למוש]?מחרתיים[,.:;\-–]?\s+|\s+(?:עד\s+|של\s+)?[למוש]?מחרתיים[,.:;\-–]?$/g, '');
+        } else if (/(?:^|[\s,.:;!?–\-])[למוש]?מחר(?=\s|$|[,.:;!?–\-"״׳])/.test(original)) {
           p.dueDate = todayISO(1);
-          title = title.replace(/^מחר\s+|\s+מחר$/g, '');
-        } else if (/(?:^|\s)היום(?=\s|$|[,.])/.test(original)) {
+          title = title.replace(/^(?:משימה\s+(?:של\s+)?)?[למוש]?מחר[,.:;\-–]?\s+|\s+(?:עד\s+|של\s+)?[למוש]?מחר[,.:;\-–]?$/g, '');
+        } else if (/(?:^|[\s,.:;!?–\-])[למוש]?היום(?=\s|$|[,.:;!?–\-"״׳])/.test(original)) {
           p.dueDate = todayISO(0);
-          title = title.replace(/^היום\s+|\s+היום$/g, '');
+          title = title.replace(/^(?:משימה\s+(?:של\s+)?)?[למוש]?היום[,.:;\-–]?\s+|\s+(?:עד\s+|של\s+)?[למוש]?היום[,.:;\-–]?$/g, '');
+        } else if (relDaysMatch) {
+          const nDays = Number(relDaysMatch[1]);
+          if (nDays >= 1 && nDays <= 90) p.dueDate = todayISO(nDays);
+        } else if (/(?:^|[\s,.:;!?–\-])(?:ב?עוד\s+שבוע|[לב]?שבוע\s+הבא)(?=\s|$|[,.:;!?–\-])/.test(original)) {
+          p.dueDate = todayISO(7);
         } else if (/(?:סופ"ש|סופ״ש|שישי הקרוב)/.test(original)) {
           const dFri = (5 - new Date().getDay() + 7) % 7 || 7;
           p.dueDate = todayISO(dFri);
         } else {
-          const dm = original.match(/(?:ב?יום\s+)(ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת)/);
+          const dm = original.match(/(?:[בלמ]?יום\s+)(ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת)/);
           if (dm) {
             const map = { 'ראשון': 0, 'שני': 1, 'שלישי': 2, 'רביעי': 3, 'חמישי': 4, 'שישי': 5, 'שבת': 6 };
             let diff = (map[dm[1]] - new Date().getDay() + 7) % 7;
             if (diff === 0) diff = 7;
             p.dueDate = todayISO(diff);
           } else {
-            const em = original.match(/(?:^|\s|עד\s+|ל-?|ב-?)(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?(?=\s|$|[,.])/);
+            const em = original.match(/(?:^|\s|עד\s+|ל-?|ב-?)(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?(?=\s|$|[,.:;!?–\-])/);
             if (em) {
               const d = Number(em[1]), mo = Number(em[2]);
               const now = new Date();
@@ -3242,7 +3325,7 @@
             }
           }
           for (const cl of SEMANTIC_RULES) {
-            if (cl.keywords.some(k => lower.includes(k)) && cl.keywords.some(k => tText.includes(k))) {
+            if (this.matchesRule(lower, cl) && this.matchesRule(tText, cl)) {
               score += 40; r = `נושא "${cl.name}"`;
             }
           }
@@ -3394,6 +3477,281 @@
           const res = await fetch(`https://ntfy.sh/${encodeURIComponent(clean)}`, { method: 'POST', body: text });
           return res.ok;
         } catch { return false; }
+      }
+    }
+
+    // =========================================================================
+    // 5.5 מנוע Gemini AI היברידי (טיוב שקט ברקע, פירוק משפטים/וואטסאפ וניתוח שבועי)
+    // =========================================================================
+    class GeminiAIEngine {
+      static extractJSON(text = '') {
+        const s = String(text || '').trim();
+        if (!s) throw new Error('תגובה ריקה מהמודל');
+        try { return JSON.parse(s); } catch {}
+        const m = s.match(/```(?:json)?\s*([\s\S]*?)```/i);
+        if (m) {
+          try { return JSON.parse(m[1].trim()); } catch {}
+        }
+        const firstBrace = s.indexOf('{');
+        const lastBrace = s.lastIndexOf('}');
+        if (firstBrace !== -1 && lastBrace > firstBrace) {
+          return JSON.parse(s.slice(firstBrace, lastBrace + 1));
+        }
+        throw new Error('לא ניתן לפענח JSON מהמודל');
+      }
+
+      static async callOnce(apiKey, model, prompt, timeoutMs = 15000) {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+        try {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: ctrl.signal,
+            body: JSON.stringify({
+              contents: [{ role: 'user', parts: [{ text: prompt }] }],
+              generationConfig: {
+                temperature: 0.15,
+                responseMimeType: 'application/json'
+              }
+            })
+          });
+          if (!res.ok) {
+            let detail = '';
+            try {
+              const errJson = await res.json();
+              detail = errJson?.error?.message || '';
+            } catch {}
+            const err = new Error(detail || `HTTP ${res.status}`);
+            err.status = res.status;
+            throw err;
+          }
+          const data = await res.json();
+          const txt = (data?.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('\n').trim();
+          if (!txt) throw new Error('המודל לא החזיר טקסט');
+          return { parsed: this.extractJSON(txt), modelUsed: model };
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
+      static humanError(err) {
+        if (!err) return 'שגיאה לא ידועה';
+        if (err.name === 'AbortError') return 'פג זמן ההמתנה ל-Gemini — נסה שוב';
+        if (err.status === 400 || err.status === 401 || err.status === 403) return 'מפתח ה-API אינו תקין או ללא הרשאה';
+        if (err.status === 429) return 'חריגה ממכסת הבקשות לדקה — המתן כמה שניות';
+        return err.message || 'שגיאת תקשורת מול Gemini';
+      }
+
+      static async generateJSON(apiKey, model, prompt, timeoutMs = 15000) {
+        const cleanKey = String(apiKey || '').trim();
+        if (!cleanKey) throw new Error('חסר מפתח Gemini API');
+        const primary = model || 'gemini-2.5-flash';
+        try {
+          return await this.callOnce(cleanKey, primary, prompt, timeoutMs);
+        } catch (err) {
+          if (err && err.status === 404) {
+            const fallback = primary === 'gemini-2.5-flash' ? 'gemini-2.0-flash' : 'gemini-2.5-flash';
+            return await this.callOnce(cleanKey, fallback, prompt, timeoutMs);
+          }
+          throw err;
+        }
+      }
+
+      static async testConnection(apiKey, model = 'gemini-2.5-flash') {
+        try {
+          const res = await this.generateJSON(apiKey, model, 'Return strict JSON: {"ok": true}', 10000);
+          return { ok: Boolean(res?.parsed?.ok), modelUsed: res.modelUsed, error: '' };
+        } catch (err) {
+          return { ok: false, modelUsed: model, error: this.humanError(err) };
+        }
+      }
+
+      static buildContextLines(tasks = [], trips = []) {
+        const now = new Date();
+        const hebDays = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+        const today = todayISO(0);
+        const tomorrow = todayISO(1);
+        const openTasks = tasks.filter(t => !t.done).slice(0, 25).map(t => ({
+          id: t.id,
+          title: t.title,
+          category: t.category,
+          dueDate: t.dueDate || ''
+        }));
+        const relTrips = trips.filter(tr => tr.status !== 'archived').slice(0, 8).map(tr => ({
+          id: tr.id,
+          name: tr.name,
+          status: tr.status,
+          startDate: tr.startDate || '',
+          endDate: tr.endDate || ''
+        }));
+        return {
+          today,
+          tomorrow,
+          dayOfWeek: `יום ${hebDays[now.getDay()]}`,
+          openTasks,
+          trips: relTrips
+        };
+      }
+
+      static async smartParseText(apiKey, model, rawText, { tasks = [], trips = [], activeUser = 'ronen' } = {}) {
+        const ctx = this.buildContextLines(tasks, trips);
+        const prompt = `אתה מנוע פיענוח חכם בעברית לאפליקציית ניהול זוגית ("רונן" = ronen, "עדי" = adi, משותף = both).
+היום: ${ctx.today} (${ctx.dayOfWeek}), מחר: ${ctx.tomorrow}.
+המשתמש הפעיל כרגע: ${activeUser}.
+טיולים קיימים במערכת (להסקת תאריכים כמו "יומיים לפני לרנקה"): ${JSON.stringify(ctx.trips)}.
+משימות פתוחות קיימות (לשיוך תת-משימה רק אם קיים קשר ישיר וברור): ${JSON.stringify(ctx.openTasks)}.
+
+נתח את הטקסט הבא ופרק אותו לרשימת פריטים מובנית (משימות, תתי-משימות, הוצאות או פריטי קניות).
+הטקסט:
+---
+${String(rawText || '').trim()}
+---
+
+החזר JSON תקני בלבד במבנה:
+{
+  "items": [
+    {
+      "type": "task" | "subtask" | "expense" | "shopping",
+      "title": "כותרת נקייה בעברית בלי מילות תאריך מיותרות בהתחלה",
+      "dueDate": "YYYY-MM-DD או ריק",
+      "dueTime": "HH:MM או ריק",
+      "category": "home" | "shopping" | "wedding" | "trip" | "bills" | "other",
+      "assignee": "ronen" | "adi" | "both",
+      "priority": "low" | "medium" | "high" | "urgent",
+      "amount": 0,
+      "paidBy": "ronen" | "adi",
+      "parentTaskId": "id מתוך המשימות הפתוחות רק אם type הוא subtask, אחרת ריק",
+      "reason": "הסבר קצר של עד 4 מילים בעברית"
+    }
+  ]
+}
+חוקים:
+- אם הטקסט הוא פעולה אחת, החזר מערך עם פריט אחד.
+- אם הטקסט מכיל כמה דברים שונים (למשל גם משימה וגם הוצאה או קניות), פצל אותם לפריטים נפרדים.
+- סווג "לקנות בסופר/חלב/ביצים/טורטיות" כ-"shopping" רק אם אלו פריטי סופר ספציפיים; משימה כללית עם דדליין היא "task".
+- "שילמתי / עלה / העברתי X שקל" עם סכום גדול מ-0 היא "expense".
+- תאריכים חייבים להיות מדויקים בפורמט YYYY-MM-DD ביחס ל-${ctx.today}.`;
+
+        const { parsed } = await this.generateJSON(apiKey, model, prompt, 16000);
+        const items = Array.isArray(parsed?.items) ? parsed.items : [];
+        return items.filter(it => it && String(it.title || '').trim()).map(it => ({
+          type: ['task', 'subtask', 'expense', 'shopping'].includes(it.type) ? it.type : 'task',
+          title: String(it.title || '').trim(),
+          dueDate: /^\d{4}-\d{2}-\d{2}$/.test(String(it.dueDate || '')) ? String(it.dueDate) : '',
+          dueTime: /^\d{2}:\d{2}$/.test(String(it.dueTime || '')) ? String(it.dueTime) : '',
+          category: CATEGORIES[it.category] ? it.category : 'other',
+          assignee: USERS[it.assignee] ? it.assignee : 'both',
+          priority: PRIORITIES[it.priority] ? it.priority : 'medium',
+          amount: Math.max(0, Number(it.amount) || 0),
+          paidBy: it.paidBy === 'adi' ? 'adi' : 'ronen',
+          parentTaskId: String(it.parentTaskId || ''),
+          reason: String(it.reason || 'Gemini AI').trim().slice(0, 32)
+        }));
+      }
+
+      static async refineSingleTask(apiKey, model, rawText, currentTask, { tasks = [], trips = [], touched = {} } = {}) {
+        const ctx = this.buildContextLines(tasks, trips);
+        const prompt = `אתה עוזר טיוב שקט למשימה שכבר נשמרה באפליקציה הזוגית של רונן (ronen) ועדי (adi).
+היום: ${ctx.today} (${ctx.dayOfWeek}), מחר: ${ctx.tomorrow}.
+טיולים קיימים: ${JSON.stringify(ctx.trips)}.
+
+טקסט מקורי שהוזן: "${String(rawText || '').trim()}"
+מצב נוכחי אחרי פיענוח מקומי: ${JSON.stringify({
+  title: currentTask.title,
+  dueDate: currentTask.dueDate,
+  dueTime: currentTask.dueTime,
+  category: currentTask.category,
+  assignee: currentTask.assignee,
+  priority: currentTask.priority,
+  estimatedBudget: currentTask.estimatedBudget
+})}
+שדות שהמשתמש בחר ידנית (אסור לשנות אותם): ${JSON.stringify(touched)}.
+
+אם הפיענוח המקומי כבר מדויק ואין שום שיפור מהותי (תאריך יחסי שפוספס, שעה שפוספסה, קטגוריה שגויה או ניסוח לא נקי), החזר {"improved": false}.
+אחרת החזר JSON:
+{
+  "improved": true,
+  "title": "כותרת משופרת ונקייה",
+  "dueDate": "YYYY-MM-DD או ריק",
+  "dueTime": "HH:MM או ריק",
+  "category": "home" | "shopping" | "wedding" | "trip" | "bills" | "other",
+  "assignee": "ronen" | "adi" | "both",
+  "priority": "low" | "medium" | "high" | "urgent",
+  "estimatedBudget": 0,
+  "summary": "תקציר קצר של מה תוקן (עד 5 מילים בעברית)"
+}`;
+        const { parsed } = await this.generateJSON(apiKey, model, prompt, 12000);
+        if (!parsed || !parsed.improved) return null;
+        return parsed;
+      }
+
+      static async generateWeeklyBrief(apiKey, model, { tasks = [], expenses = [], shopping = [], trips = [], tripExpenses = [], fxCache = null, activeUser = 'ronen' } = {}) {
+        const ctx = this.buildContextLines(tasks, trips);
+        const fin = FinanceEngine.computeSummary(expenses);
+        const openTasks = tasks.filter(t => !t.done).slice(0, 45).map(t => ({
+          title: t.title,
+          category: t.category,
+          assignee: t.assignee,
+          priority: t.priority,
+          dueDate: t.dueDate || '',
+          dueTime: t.dueTime || '',
+          bucket: AlertEngine.classifyTask(t),
+          subtasksOpen: (t.subtasks || []).filter(s => !s.done).length
+        }));
+        const activeTrip = trips.find(tr => tr.status === 'active') || null;
+        let tripBrief = null;
+        if (activeTrip) {
+          const ts = TravelFinanceEngine.computeTripSummary(activeTrip, tripExpenses, fxCache);
+          tripBrief = {
+            name: activeTrip.name,
+            totalILS: Math.round(ts.totalCostAgorot / 100),
+            budgetILS: activeTrip.budgetILS || 0,
+            balanceText: ts.direction.fullText
+          };
+        }
+        const payload = {
+          today: ctx.today,
+          dayOfWeek: ctx.dayOfWeek,
+          activeUser,
+          openTasksCount: openTasks.length,
+          openTasks,
+          shoppingOpenCount: shopping.filter(s => !s.checked).length,
+          homeFinance: {
+            balanceText: fin.direction.fullText,
+            thisMonthILS: Math.round(fin.thisMonthTotalAgorot / 100),
+            openPersonalCount: fin.openPersonal.length,
+            topCategoriesILS: Object.fromEntries(Object.entries(fin.byCategory).map(([k, v]) => [CATEGORIES[k]?.label || k, Math.round(v / 100)]))
+          },
+          activeTrip: tripBrief,
+          upcomingTrips: ctx.trips
+        };
+
+        const prompt = `אתה עוזר תפעולי-זוגי חד, תכליתי וחם עבור רונן ועדי.
+להלן תמונת המצב האמיתית שלהם ב-Pulse Duo:
+${JSON.stringify(payload)}
+
+הפק תדריך שבועי קצר, קונקרטי ומעשי בעברית (בלי מלל מיותר). החזר JSON תקני בלבד:
+{
+  "headline": "משפט פתיחה חד על המצב השבוע (עד 12 מילים)",
+  "topPriorities": [
+    { "title": "שם המשימה/נושא", "why": "למה זה דחוף או חשוב השבוע (משפט קצר)", "urgency": "high" | "medium" }
+  ],
+  "bottlenecks": ["משימה תקועה / חוסר דדליין / עומס לא מאוזן (עד 3 נקודות קצרות)"],
+  "financeInsight": "תובנה קצרה וברורה על המאזן, ההוצאות החודש או תקציב הטיול",
+  "coupleTip": "המלצה אחת חכמה ופרקטית לשבוע הקרוב"
+}`;
+        const { parsed, modelUsed } = await this.generateJSON(apiKey, model, prompt, 22000);
+        return {
+          generatedAt: new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }),
+          modelUsed,
+          headline: String(parsed?.headline || 'סיכום שבועי מוכן').trim(),
+          topPriorities: Array.isArray(parsed?.topPriorities) ? parsed.topPriorities.slice(0, 4) : [],
+          bottlenecks: Array.isArray(parsed?.bottlenecks) ? parsed.bottlenecks.slice(0, 4) : [],
+          financeInsight: String(parsed?.financeInsight || '').trim(),
+          coupleTip: String(parsed?.coupleTip || '').trim()
+        };
       }
     }
 
@@ -3560,6 +3918,12 @@
         this.shopStatsMap = {};
         this.editShopRegulars = false;
         this.peekActive = false;
+        this.activeVoice = null;
+        this.geminiKey = (localStorage.getItem(KEYS.GEMINI_KEY) || '').trim();
+        this.aiBusy = false;
+        this.aiBrief = null;
+        this.aiBriefLoading = false;
+        this.aiBriefError = '';
         this.suppressNextClick = false;
 
         this.fxCache = FxEngine.loadCache();
@@ -5096,7 +5460,7 @@
           <div id="shop-add-wrap" class="shop-add-wrap">
             <form id="shop-add-form" style="display:flex;gap:6px">
               <input type="text" id="shop-add-input" placeholder='התחל להקליד פריט... (למשל "עג" ← עגבניות)' class="field" style="flex:1;font-weight:700" autocomplete="off" />
-              ${hasVoice ? `<button type="button" data-act="shop-voice-input" class="icon-btn" style="width:44px;height:44px;font-size:18px" title="הכתבה קולית לקניות">🎤</button>` : ''}
+              ${hasVoice ? `<button type="button" id="shop-voice-btn" data-act="shop-voice-input" class="icon-btn" style="width:44px;height:44px;font-size:18px" title="הכתבה קולית לקניות (נסגר אחרי 5 שנ׳ שקט)">🎤</button>` : ''}
               <button type="submit" class="btn-primary" style="padding:0 16px;font-size:16px;font-weight:900;background:var(--amber)">+</button>
             </form>
             <div id="shop-suggest-box" class="shop-suggest-list hidden"></div>
@@ -6005,6 +6369,8 @@
         else if (this.sheet === 'fx-converter') html = this.buildFxConverterSheet();
         else if (this.sheet === 'trip-checklist') html = this.buildTripChecklistSheet();
         else if (this.sheet === 'trip-finish') html = this.buildTripFinishSheet();
+        else if (this.sheet === 'gemini-ai') html = this.buildGeminiAISheet();
+        else if (this.sheet === 'ai-brief') html = this.buildAIBriefSheet();
 
         root.innerHTML = `<div id="sheet-backdrop" class="sheet-backdrop"><div class="sheet-panel">${html}</div></div>`;
 
@@ -6054,7 +6420,8 @@
           <form id="quick-task-form" class="stack-md ${isTask ? '' : 'hidden'}">
             <div style="display:flex;gap:6px">
               <input type="text" id="qa-task-input" value="${esc(td.rawInput)}" placeholder='למשל: "מחר להכין אוכל עד 19:00" או "לקנות בשר @רונן"' class="field" style="font-weight:700;flex:1" autocomplete="off" required />
-              ${hasVoice ? `<button type="button" data-act="voice-input" class="icon-btn" style="width:44px;height:44px;font-size:18px" title="הכתבה קולית">🎤</button>` : ''}
+              <button type="button" id="qa-ai-btn" data-act="qa-ai-parse" class="icon-btn ai-btn" style="width:44px;height:44px;font-size:17px" title="${this.geminiKey ? 'פירוק חכם עם Gemini AI' : 'חבר Gemini AI לפירוק חכם'}">✨</button>
+              ${hasVoice ? `<button type="button" id="qa-voice-btn" data-act="voice-input" class="icon-btn" style="width:44px;height:44px;font-size:18px" title="הכתבה קולית (נסגר אחרי 5 שנ׳ שקט)">🎤</button>` : ''}
             </div>
 
             <div id="qa-nlp-preview" class="stack-sm"></div>
@@ -6416,6 +6783,16 @@
               <span style="font-size:20px">📥</span>
               <strong style="font-size:13px">ייבוא מ-WhatsApp</strong>
               <span style="font-size:11px;color:var(--text-2)">זיהוי משימות והוצאות</span>
+            </button>
+            <button type="button" data-act="open-sheet" data-sheet="gemini-ai" class="tool-tile" style="background:linear-gradient(135deg,rgba(79,70,229,0.12),rgba(147,51,234,0.12));border-color:rgba(99,102,241,0.45)">
+              <span style="font-size:20px">✨</span>
+              <strong style="font-size:13px;color:var(--indigo)">Gemini AI חכם</strong>
+              <span style="font-size:11px;color:var(--text-2)">${this.geminiKey ? '✅ מחובר • טיוב ופירוק חי' : 'חבר מפתח API מקומי'}</span>
+            </button>
+            <button type="button" data-act="run-ai-brief" class="tool-tile" style="background:rgba(124,58,237,0.09);border-color:rgba(124,58,237,0.34)">
+              <span style="font-size:20px">🧠</span>
+              <strong style="font-size:13px;color:#7c3aed">ניתוח ותדריך שבועי</strong>
+              <span style="font-size:11px;color:var(--text-2)">עדיפויות, תקיעויות והוצאות</span>
             </button>
           </div>
 
@@ -6841,12 +7218,15 @@
       buildWaImportSheet() {
         return `
           <div class="sheet-head">
-            <strong style="font-size:16px">📥 ייבוא חכם מ-WhatsApp</strong>
+            <strong style="font-size:16px">📥 ייבוא חכם מ-WhatsApp וטקסט חופשי</strong>
             <button type="button" data-act="close-sheet" class="close-btn">✕</button>
           </div>
-          <div style="font-size:12px;color:var(--text-2)">הדבק הודעות מוואטסאפ — המנוע מזהה משימות, שלבים והוצאות.</div>
-          <textarea id="wa-import-box" rows="4" placeholder="הדבק כאן הודעות מוואטסאפ..." class="field field-sm">${esc(this.waRawInput)}</textarea>
-          <button type="button" data-act="analyze-wa" class="btn-dark" style="width:100%">🔍 נתח הודעות</button>
+          <div style="font-size:12px;color:var(--text-2)">הדבק הודעות מוואטסאפ או משפט חופשי ארוך — אפשר לפענח מיידית מקומית או לנתח לעומק עם Gemini AI.</div>
+          <textarea id="wa-import-box" rows="4" placeholder="הדבק כאן הודעות מוואטסאפ או משפטים מורכבים..." class="field field-sm">${esc(this.waRawInput)}</textarea>
+          <div class="grid-2">
+            <button type="button" data-act="analyze-wa" class="btn-soft">🔍 נתח מהיר (0ms)</button>
+            <button type="button" id="wa-ai-btn" data-act="ai-analyze-wa" class="btn-primary" style="background:linear-gradient(135deg,#4f46e5,#7c3aed)">✨ נתח חכם (Gemini)</button>
+          </div>
           <div id="wa-drafts-wrap" class="stack-sm">${this.buildWaDraftsHTML()}</div>
         `;
       }
@@ -6855,16 +7235,21 @@
         if (!this.waDrafts.length) return '';
         const openTasks = this.tasksList.filter(t => !t.done);
         return `
-          <div class="stack-sm" style="max-height:220px;overflow-y:auto;padding-top:8px;border-top:1px solid var(--border)">
+          <div class="stack-sm" style="max-height:240px;overflow-y:auto;padding-top:8px;border-top:1px solid var(--border)">
             ${this.waDrafts.map((d, i) => `
               <div style="background:var(--bg-elev);padding:9px;border-radius:12px;display:flex;flex-direction:column;gap:6px">
-                <input type="text" data-wa-idx="${i}" data-wa-field="title" value="${esc(d.title)}" class="field field-sm" style="font-weight:700" />
-                <div style="display:flex;align-items:center;gap:6px">
-                  <select data-wa-idx="${i}" data-wa-field="mode" class="field field-sm" style="flex:1">
+                <div style="display:flex;gap:6px;align-items:center">
+                  <input type="text" data-wa-idx="${i}" data-wa-field="title" value="${esc(d.title)}" class="field field-sm" style="font-weight:700;flex:1" />
+                  <button type="button" data-act="del-wa-draft" data-idx="${i}" class="mini-act rose" title="הסר שורה">✕</button>
+                </div>
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                  <select data-wa-idx="${i}" data-wa-field="mode" class="field field-sm" style="flex:1;min-width:160px">
                     <option value="NEW" ${d.targetType === 'new_task' ? 'selected' : ''}>🆕 משימה חדשה</option>
+                    <option value="SHOPPING" ${d.targetType === 'shopping' ? 'selected' : ''}>🛒 פריט לקניות</option>
                     <option value="EXPENSE" ${d.targetType === 'expense' ? 'selected' : ''}>💸 הוצאה (${d.amount || 0} ₪)</option>
                     ${openTasks.map(t => `<option value="${t.id}" ${d.targetType === 'subtask' && d.parentTaskId === t.id ? 'selected' : ''}>↳ שלב: ${esc(t.title.slice(0, 30))}</option>`).join('')}
                   </select>
+                  ${d.dueDate ? `<span class="badge badge-indigo">📅 ${esc(formatShortHebDate(d.dueDate))}${d.dueTime ? ' ' + esc(d.dueTime) : ''}</span>` : ''}
                   ${d.matchReason ? `<span style="font-size:10px;font-weight:800;color:var(--indigo)">${esc(d.matchReason)}</span>` : ''}
                 </div>
               </div>
@@ -8135,6 +8520,177 @@
             : '✅ סגור חלון סיכום';
         }
       }
+
+      // -----------------------------------------------------------------------
+      // חיבור Gemini AI מקומי ותדריך שבועי חכם (v5.5)
+      // -----------------------------------------------------------------------
+      buildGeminiAISheet() {
+        const hasKey = Boolean(this.geminiKey);
+        const autoOn = this.settings.aiAutoRefine !== false;
+        const curModel = this.settings.aiModel || 'gemini-2.5-flash';
+
+        return `
+          <div class="sheet-head">
+            <strong style="font-size:16px">✨ חיבור Gemini AI חכם</strong>
+            <button type="button" data-act="close-sheet" class="close-btn">✕</button>
+          </div>
+
+          <div class="ai-hero">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+              <strong style="font-size:15px">מודל היברידי — 0ms בהוספה רגילה</strong>
+              <span class="trip-fx-pill">${hasKey ? '✅ מחובר' : '⏳ לא מוגדר'}</span>
+            </div>
+            <div style="font-size:12px;opacity:.92;line-height:1.45">
+              האפליקציה שומרת משימות מיד כמו היום, ו-Gemini עוזר ברקע או בלחיצת <strong>✨</strong> לפרק משפטים מורכבים, הודעות וואטסאפ ותדריך שבועי.
+            </div>
+          </div>
+
+          <div style="padding:12px;border-radius:14px;background:var(--bg-elev);border:1px solid var(--border);display:flex;flex-direction:column;gap:9px">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+              <span class="lbl" style="margin:0">🔑 מפתח Gemini API (נשמר רק בטלפון זה)</span>
+              <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" style="font-size:11px;font-weight:800;color:var(--indigo);text-decoration:none">הפק מפתח ב-AI Studio ↗</a>
+            </div>
+            <input type="password" id="gemini-key-in" value="${esc(this.geminiKey)}" placeholder="AIzaSy..." class="field field-sm mono" dir="ltr" autocomplete="off" />
+            <div style="font-size:11px;color:var(--text-2);line-height:1.45">
+              🔒 <strong>אבטחה מלאה:</strong> המפתח נשמר אך ורק ב-<code>localStorage</code> של המכשיר שלך — לא עולה ל-GitHub ולא נשמר ב-Firebase.
+            </div>
+            <div class="grid-2">
+              <button type="button" id="save-gemini-key-btn" data-act="save-gemini-key" class="btn-emerald">💾 שמור ובדוק חיבור</button>
+              ${hasKey
+                ? `<button type="button" data-act="clear-gemini-key" class="btn-soft" style="color:var(--rose)">🗑️ נתק מפתח</button>`
+                : `<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="btn-soft" style="text-decoration:none">🌐 פתח AI Studio</a>`
+              }
+            </div>
+          </div>
+
+          <div class="stack-sm">
+            <div>
+              <span class="lbl">מודל מועדף</span>
+              <select id="ai-model-select" class="field field-sm">
+                ${GEMINI_MODELS.map(m => `<option value="${m.id}" ${curModel === m.id ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}
+              </select>
+            </div>
+
+            <button type="button" data-act="toggle-ai-auto-refine" class="switch-row">
+              <div style="text-align:right">
+                <div style="font-size:12px;font-weight:800">⚡ טיוב משימות שקט ברקע (Optimistic)</div>
+                <div style="font-size:10px;color:var(--text-2)">המשימה נשמרת מיד; Gemini משלים ברקע תאריך/שעה/קטגוריה אם פוספסו</div>
+              </div>
+              <span class="toggle-pill ${autoOn ? 'on' : ''}"></span>
+            </button>
+          </div>
+
+          <div class="grid-2">
+            <button type="button" data-act="run-ai-brief" class="btn-primary" style="background:linear-gradient(135deg,#4f46e5,#7c3aed)">🧠 תדריך שבועי חכם</button>
+            <button type="button" data-act="open-sheet" data-sheet="wa-import" class="btn-soft">📥 פירוק וואטסאפ ✨</button>
+          </div>
+        `;
+      }
+
+      buildAIBriefSheet() {
+        if (!this.geminiKey) {
+          return `
+            <div class="sheet-head">
+              <strong style="font-size:16px">🧠 ניתוח ותדריך שבועי חכם</strong>
+              <button type="button" data-act="close-sheet" class="close-btn">✕</button>
+            </div>
+            <div class="empty-box">
+              <div style="font-size:34px">🔑</div>
+              <strong>כדי להפיק ניתוח חכם צריך לחבר מפתח Gemini API</strong>
+              <span style="font-size:12px;color:var(--text-2)">חיבור חד-פעמי של 30 שניות מדפדפן הטלפון — בלי להתקין כלום למחשב.</span>
+              <button type="button" data-act="open-sheet" data-sheet="gemini-ai" class="btn-primary" style="margin-top:8px">✨ הגדר מפתח Gemini עכשיו</button>
+            </div>
+          `;
+        }
+
+        if (this.aiBriefLoading) {
+          return `
+            <div class="sheet-head">
+              <strong style="font-size:16px">🧠 מנתח את המשימות וההוצאות...</strong>
+              <button type="button" data-act="close-sheet" class="close-btn">✕</button>
+            </div>
+            <div class="empty-box" style="padding:38px 16px">
+              <div style="font-size:34px">✨</div>
+              <strong>Gemini קורא את הלוח, הדדליינים והמאזן</strong>
+              <span style="font-size:12px;color:var(--text-2)">לוקח בדרך כלל 2–4 שניות...</span>
+            </div>
+          `;
+        }
+
+        if (this.aiBriefError) {
+          return `
+            <div class="sheet-head">
+              <strong style="font-size:16px">🧠 ניתוח ותדריך שבועי חכם</strong>
+              <button type="button" data-act="close-sheet" class="close-btn">✕</button>
+            </div>
+            <div class="impact-box" style="background:var(--rose-soft);color:var(--rose);border-color:var(--rose)">⚠️ ${esc(this.aiBriefError)}</div>
+            <div class="grid-2">
+              <button type="button" data-act="open-sheet" data-sheet="gemini-ai" class="btn-soft">⚙️ בדוק מפתח</button>
+              <button type="button" data-act="run-ai-brief" class="btn-primary">🔄 נסה שוב</button>
+            </div>
+          `;
+        }
+
+        const b = this.aiBrief;
+        if (!b) return '';
+        return `
+          <div class="sheet-head">
+            <strong style="font-size:16px">🧠 תדריך וניתוח חכם</strong>
+            <div style="display:flex;gap:6px;align-items:center">
+              <button type="button" data-act="run-ai-brief" class="mini-act indigo">🔄 רענן</button>
+              <button type="button" data-act="close-sheet" class="close-btn">✕</button>
+            </div>
+          </div>
+
+          <div class="ai-hero">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;opacity:.88">
+              <span>✨ ${esc(b.modelUsed || 'Gemini')}</span>
+              <span class="mono">עודכן ב-${esc(b.generatedAt || '')}</span>
+            </div>
+            <div style="font-size:16px;font-weight:900;line-height:1.35">${esc(b.headline)}</div>
+          </div>
+
+          ${b.topPriorities.length ? `
+            <div class="ai-sec">
+              <strong>🎯 מה הכי חשוב השבוע</strong>
+              ${b.topPriorities.map(p => `
+                <div class="ai-prio-row">
+                  <div style="font-weight:800">${p.urgency === 'high' ? '🔥 ' : '⚡ '}${esc(p.title)}</div>
+                  <div style="font-size:12px;color:var(--text-2)">${esc(p.why)}</div>
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
+
+          ${b.bottlenecks.length ? `
+            <div class="ai-sec">
+              <strong>⚠️ נקודות לתשומת לב / תקיעויות</strong>
+              <ul style="margin:0;padding-right:18px;display:flex;flex-direction:column;gap:4px">
+                ${b.bottlenecks.map(x => `<li>${esc(x)}</li>`).join('')}
+              </ul>
+            </div>
+          ` : ''}
+
+          ${b.financeInsight ? `
+            <div class="ai-sec">
+              <strong>💸 תובנת הוצאות ומאזן</strong>
+              <div>${esc(b.financeInsight)}</div>
+            </div>
+          ` : ''}
+
+          ${b.coupleTip ? `
+            <div class="ai-sec" style="background:var(--emerald-soft);border-color:rgba(5,150,105,0.32)">
+              <strong>💡 המלצה לשבוע הקרוב</strong>
+              <div>${esc(b.coupleTip)}</div>
+            </div>
+          ` : ''}
+
+          <div class="grid-2">
+            <button type="button" data-act="wa-share-brief" class="btn-emerald">📲 שלח תדריך לוואטסאפ</button>
+            <button type="button" data-act="open-sheet" data-sheet="gemini-ai" class="btn-soft">⚙️ הגדרות AI</button>
+          </div>
+        `;
+      }
       // =======================================================================
       // 9. ניהול אירועים, קיצורי מקלדת ומחוות Swipe
       // =======================================================================
@@ -8169,7 +8725,7 @@
               }
             }
           }
-          if (e.key === 'Escape' && this.sheet) { this.sheet = null; this.renderSheet(); this.renderNav(); return; }
+          if (e.key === 'Escape' && this.sheet) { this.stopVoiceRecognition(true); this.sheet = null; this.renderSheet(); this.renderNav(); return; }
           const tag = document.activeElement?.tagName;
           if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
           if ((e.key === 'n' || e.key === 'N' || e.key === 'מ') && !e.metaKey && !e.ctrlKey) { e.preventDefault(); this.openQuickSheet('task'); }
@@ -8298,6 +8854,12 @@
           }
         });
 
+        // Compositionend for iOS native dictation / Hebrew IME
+        document.addEventListener('compositionend', e => {
+          if (e.target.id === 'qa-task-input') this.updateQuickTaskNLP(e.target.value);
+          else if (e.target.id === 'shop-add-input') this.updateShoppingSuggestions(e.target.value);
+        });
+
         // Input events
         document.addEventListener('input', e => {
           const id = e.target.id;
@@ -8386,6 +8948,12 @@
         // Change events
         document.addEventListener('change', e => {
           const el = e.target;
+          if (el.id === 'ai-model-select') {
+            this.settings.aiModel = el.value || 'gemini-2.5-flash';
+            this.saveLocalImmediate();
+            this.toast(`המודל הוגדר: ${this.settings.aiModel} ✨`, 'indigo');
+            return;
+          }
           if (el.id === 'fx-curr-select') {
             this.fxConv.currency = el.value;
             this.fxConv.usePoolRate = false;
@@ -8469,6 +9037,7 @@
             if (rIn) rIn.value = FxEngine.getRate(this.fxCache, el.value).rate;
             return;
           }
+          if (el.id === 'qa-task-input') { this.updateQuickTaskNLP(el.value); return; }
           if (el.id === 'home-cat-select') { this.taskFilters.category = el.value; this.renderMain(); }
           else if (el.id === 'qa-date-manual') { this.quickTaskDraft.dueDate = el.value; this.quickTaskDraft.touched.date = true; this.syncQuickSheetUI(); }
           else if (el.id === 'qa-time-manual') { this.quickTaskDraft.dueTime = el.value; this.quickTaskDraft.touched.time = true; }
@@ -8489,6 +9058,7 @@
             if (el.dataset.waField === 'title') item.title = el.value;
             else if (el.dataset.waField === 'mode') {
               if (el.value === 'NEW') item.targetType = 'new_task';
+              else if (el.value === 'SHOPPING') item.targetType = 'shopping';
               else if (el.value === 'EXPENSE') item.targetType = 'expense';
               else { item.targetType = 'subtask'; item.parentTaskId = el.value; }
             }
@@ -9020,6 +9590,9 @@
               AlertEngine.sendNtfyPush(this.settings.ntfyTopic, `⚡ ${USERS[this.user].name} הוסיף/ה: ${task.title}${task.dueDate ? ' (' + formatShortHebDate(task.dueDate) + (task.dueTime ? ' ' + task.dueTime : '') + ')' : ''}`);
             }
             this.toast(`נוספה משימה: "${task.title}"`, 'indigo');
+            if (this.geminiKey && this.settings.aiAutoRefine !== false && raw.length >= 6) {
+              this.runBackgroundTaskRefine(task.id, raw, { ...td.touched });
+            }
             return;
           }
 
@@ -9130,7 +9703,7 @@
         document.addEventListener('click', e => {
           if (this.suppressNextClick) { e.preventDefault(); e.stopPropagation(); return; }
           if (!e.target.closest('#shop-add-wrap')) this.hideShoppingSuggestions();
-          if (e.target.id === 'sheet-backdrop') { this.confirmDelTripId = null; this.sheet = null; this.renderSheet(); this.renderNav(); return; }
+          if (e.target.id === 'sheet-backdrop') { this.stopVoiceRecognition(true); this.confirmDelTripId = null; this.sheet = null; this.renderSheet(); this.renderNav(); return; }
           const calcBtn = e.target.closest('[data-calc-target]');
           if (calcBtn) {
             if (e.detail === 0) this.handleCalcTap(calcBtn);
@@ -9140,7 +9713,7 @@
           if (!btn) return;
           const act = btn.dataset.act;
 
-          if (act === 'close-sheet') { this.confirmDelTripId = null; this.sheet = null; this.renderSheet(); this.renderNav(); return; }
+          if (act === 'close-sheet') { this.stopVoiceRecognition(true); this.confirmDelTripId = null; this.sheet = null; this.renderSheet(); this.renderNav(); return; }
           if (act === 'dismiss-setup') { this.setupMode = false; this.renderHeader(); return; }
           if (act === 'tab') {
             this.userNavigated = true;
@@ -9662,17 +10235,7 @@
             return;
           }
           if (act === 'voice-input') {
-            const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-            if (!SR) return;
-            const rec = new SR(); rec.lang = 'he-IL'; rec.interimResults = false;
-            this.toast('מקשיב בעברית... 🎤', 'indigo');
-            rec.onresult = ev => {
-              const spoken = ev.results?.[0]?.[0]?.transcript || '';
-              const inp = document.getElementById('qa-task-input');
-              if (inp && spoken) { inp.value = spoken; this.updateQuickTaskNLP(spoken); }
-            };
-            rec.onerror = () => this.toast('לא זוהתה הקלטה', 'amber');
-            rec.start();
+            this.toggleVoiceRecognition('task');
             return;
           }
           if (act === 'qa-exp-preset') {
@@ -9751,19 +10314,7 @@
             return;
           }
           if (act === 'shop-voice-input') {
-            const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-            if (!SR) return;
-            const rec = new SR(); rec.lang = 'he-IL'; rec.interimResults = false;
-            this.toast('מקשיב לרשימת קניות... 🎤', 'amber');
-            rec.onresult = ev => {
-              const spoken = ev.results?.[0]?.[0]?.transcript || '';
-              if (spoken) {
-                const cnt = this.addShoppingFromText(spoken.replace(/\s+ו(?=[א-ת])/g, ', '));
-                this.toast(cnt > 1 ? `נוספו ${cnt} פריטים לקניות 🛒` : `נוסף: "${spoken}" 🛒`, 'emerald');
-              }
-            };
-            rec.onerror = () => this.toast('לא זוהתה הקלטה', 'amber');
-            rec.start();
+            this.toggleVoiceRecognition('shopping');
             return;
           }
           if (act === 'toggle-shop') { this.toggleShoppingItem(btn.dataset.id); return; }
@@ -9907,7 +10458,7 @@
           }
 
           if (act === 'export-json') {
-            const blob = new Blob([JSON.stringify({ version: '5.4', exportedAt: new Date().toISOString(), tasks: this.tasksList, shopping: this.shoppingList, shop_stats: Object.values(this.shopStatsMap), expenses: this.expensesList, trips: this.tripsList, trip_expenses: this.tripExpensesList }, null, 2)], { type: 'application/json' });
+            const blob = new Blob([JSON.stringify({ version: '5.5', exportedAt: new Date().toISOString(), tasks: this.tasksList, shopping: this.shoppingList, shop_stats: Object.values(this.shopStatsMap), expenses: this.expensesList, trips: this.tripsList, trip_expenses: this.tripExpensesList }, null, 2)], { type: 'application/json' });
             const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `pulse-duo-backup-${todayISO(0)}.json`; a.click();
             this.toast('קובץ גיבוי ירד 💾', 'emerald'); return;
           }
@@ -9918,16 +10469,28 @@
             const wrap = document.getElementById('wa-drafts-wrap');
             if (wrap) wrap.innerHTML = this.buildWaDraftsHTML(); return;
           }
+          if (act === 'del-wa-draft') {
+            this.waDrafts.splice(Number(btn.dataset.idx), 1);
+            const wrap = document.getElementById('wa-drafts-wrap');
+            if (wrap) wrap.innerHTML = this.buildWaDraftsHTML();
+            return;
+          }
           if (act === 'commit-wa') {
-            let tc = 0, sc = 0, ec = 0;
+            let tc = 0, sc = 0, ec = 0, shc = 0;
             for (const d of this.waDrafts) {
               if (!d.title.trim()) continue;
-              if (d.targetType === 'expense') { this.saveExpense(normExpense({ title: d.title, amountAgorot: Math.round((d.amount || 0) * 100), paidBy: d.paidBy, category: d.category, createdBy: this.user }), 'ייבא/ה הוצאה'); ec++; }
+              if (d.targetType === 'shopping') { shc += this.addShoppingFromText(d.title.trim()); }
+              else if (d.targetType === 'expense') { this.saveExpense(normExpense({ title: d.title, amountAgorot: Math.round((d.amount || 0) * 100), paidBy: d.paidBy, category: d.category, createdBy: this.user }), 'ייבא/ה הוצאה'); ec++; }
               else if (d.targetType === 'subtask' && d.parentTaskId && this.tasksMap[d.parentTaskId]) { const p = this.tasksMap[d.parentTaskId]; this.saveTask({ ...p, subtasks: [...(p.subtasks || []), { id: uid('s'), title: d.title.trim(), done: false }] }, 'ייבא/ה שלב'); sc++; }
               else { this.saveTask(normTask({ title: d.title, assignee: d.assignee, category: d.category, priority: d.priority, dueDate: d.dueDate, dueTime: d.dueTime, estimatedBudget: d.amount }, this.user), 'ייבא/ה משימה'); tc++; }
             }
             this.waDrafts = []; this.waRawInput = ''; this.sheet = null; this.renderSheet(); this.renderNav();
-            this.toast(`יובאו: ${tc} משימות, ${sc} שלבים, ${ec} הוצאות 📥`, 'emerald'); return;
+            const parts = [];
+            if (tc) parts.push(`${tc} משימות`);
+            if (sc) parts.push(`${sc} שלבים`);
+            if (ec) parts.push(`${ec} הוצאות`);
+            if (shc) parts.push(`${shc} קניות`);
+            this.toast(`יובאו: ${parts.join(', ') || '0 פריטים'} 📥`, 'emerald'); return;
           }
           if (act === 'wa-share-mode') {
             this.waShareMode = btn.dataset.mode;
@@ -9945,6 +10508,44 @@
             this.sheet = null; this.renderSheet(); this.renderNav();
             if (val) { this.cloud.connect(); this.toast('מתחבר לענן... ☁️', 'emerald'); }
             else { this.cloud.disconnect(); this.setCloudStatus('offline'); }
+            return;
+          }
+          if (act === 'qa-ai-parse') {
+            this.runQuickAddAIParse();
+            return;
+          }
+          if (act === 'ai-analyze-wa') {
+            this.runWaAIParse();
+            return;
+          }
+          if (act === 'save-gemini-key') {
+            this.saveAndTestGeminiKey();
+            return;
+          }
+          if (act === 'clear-gemini-key') {
+            this.geminiKey = '';
+            localStorage.removeItem(KEYS.GEMINI_KEY);
+            this.aiBrief = null;
+            this.renderSheet();
+            this.toast('מפתח ה-Gemini נמחק ממכשיר זה 🗑️', 'amber');
+            return;
+          }
+          if (act === 'toggle-ai-auto-refine') {
+            this.settings.aiAutoRefine = !(this.settings.aiAutoRefine !== false);
+            this.saveLocalImmediate();
+            this.renderSheet();
+            this.toast(this.settings.aiAutoRefine ? 'טיוב שקט ברקע הופעל ⚡' : 'טיוב שקט ברקע כובה', 'indigo');
+            return;
+          }
+          if (act === 'run-ai-brief') {
+            this.runWeeklyAIBrief();
+            return;
+          }
+          if (act === 'wa-share-brief' && this.aiBrief) {
+            const b = this.aiBrief;
+            const prios = b.topPriorities.map((p, i) => `${i + 1}. *${p.title}* — ${p.why}`).join('\n');
+            const msg = `🧠 *תדריך שבועי (Pulse Duo)*\n${b.headline}\n\n🎯 *עדיפויות:*\n${prios || '• הכל רגוע'}${b.financeInsight ? `\n\n💸 *התחשבנות:* ${b.financeInsight}` : ''}${b.coupleTip ? `\n\n💡 *טיפ:* ${b.coupleTip}` : ''}`;
+            window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
             return;
           }
           if (act === 'force-sync') {
@@ -9994,6 +10595,361 @@
             if (inp.setSelectionRange) try { inp.setSelectionRange(nextVal.length, nextVal.length); } catch {}
           }
           this.updateFxConverterLive(this.fxConv.lastSide, false);
+        }
+      }
+
+      setVoiceButtonUI(mode, listening) {
+        const id = mode === 'shopping' ? 'shop-voice-btn' : 'qa-voice-btn';
+        const btn = document.getElementById(id);
+        if (!btn) return;
+        btn.classList.toggle('is-listening', Boolean(listening));
+        btn.textContent = listening ? '⏹️' : '🎤';
+      }
+
+      stopVoiceRecognition(silent = true, reasonMsg = '') {
+        const av = this.activeVoice;
+        if (!av) return;
+        this.activeVoice = null;
+        clearTimeout(av.silenceTimer);
+        clearTimeout(av.maxTimer);
+        this.setVoiceButtonUI(av.mode, false);
+        try { av.rec.onresult = null; av.rec.onerror = null; av.rec.onend = null; av.rec.stop(); } catch {}
+        if (!silent && reasonMsg) this.toast(reasonMsg, 'amber');
+      }
+
+      toggleVoiceRecognition(mode = 'task') {
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SR) {
+          this.toast('הדפדפן לא תומך בהכתבה — השתמש ב-🎙️ במקלדת האייפון', 'amber');
+          return;
+        }
+        if (this.activeVoice) {
+          const sameMode = this.activeVoice.mode === mode;
+          this.stopVoiceRecognition(false, 'ההקלטה הופסקה 🎤');
+          if (sameMode) return;
+        }
+
+        const rec = new SR();
+        rec.lang = 'he-IL';
+        rec.interimResults = false;
+        rec.continuous = false;
+
+        const session = {
+          mode,
+          rec,
+          heardSpeech: false,
+          gotResult: false,
+          silenceTimer: null,
+          maxTimer: null
+        };
+        this.activeVoice = session;
+        this.setVoiceButtonUI(mode, true);
+        this.toast(mode === 'shopping' ? 'מקשיב לקניות... (נסגר אחרי 5 שנ׳ שקט) 🎤' : 'מקשיב בעברית... (נסגר אחרי 5 שנ׳ שקט) 🎤', mode === 'shopping' ? 'amber' : 'indigo');
+
+        // סגירה אוטומטית אחרי 5 שניות ללא קלט דיבור
+        session.silenceTimer = setTimeout(() => {
+          if (this.activeVoice === session && !session.heardSpeech && !session.gotResult) {
+            this.stopVoiceRecognition(false, 'לא נקלט דיבור (5 שנ׳) — המיקרופון נסגר 🎤');
+          }
+        }, 5000);
+
+        rec.onspeechstart = () => {
+          if (this.activeVoice !== session) return;
+          session.heardSpeech = true;
+          clearTimeout(session.silenceTimer);
+          // תקרת ביטחון של 12 שניות לאחר תחילת דיבור כדי לא להיתקע פתוח
+          clearTimeout(session.maxTimer);
+          session.maxTimer = setTimeout(() => {
+            if (this.activeVoice === session) this.stopVoiceRecognition(true);
+          }, 12000);
+        };
+
+        rec.onresult = ev => {
+          if (this.activeVoice !== session) return;
+          session.heardSpeech = true;
+          session.gotResult = true;
+          clearTimeout(session.silenceTimer);
+          clearTimeout(session.maxTimer);
+
+          const spoken = Array.from(ev.results || [])
+            .map(r => r?.[0]?.transcript || '')
+            .join(' ')
+            .replace(/\s{2,}/g, ' ')
+            .trim();
+
+          this.stopVoiceRecognition(true);
+          if (!spoken) return;
+
+          if (mode === 'shopping') {
+            const cnt = this.addShoppingFromText(spoken.replace(/\s+ו(?=[א-ת])/g, ', '));
+            this.toast(cnt > 1 ? `נוספו ${cnt} פריטים לקניות 🛒` : `נוסף: "${spoken}" 🛒`, 'emerald');
+          } else {
+            const inp = document.getElementById('qa-task-input');
+            if (inp) {
+              inp.value = spoken;
+              this.updateQuickTaskNLP(spoken);
+              inp.focus();
+            }
+          }
+        };
+
+        rec.onerror = ev => {
+          if (this.activeVoice !== session) return;
+          const err = ev?.error || '';
+          this.stopVoiceRecognition(true);
+          if (err === 'not-allowed' || err === 'service-not-allowed') {
+            this.toast('אין הרשאת מיקרופון — אפשר ב-Safari או השתמש ב-🎙️ במקלדת', 'rose');
+          } else if (err === 'no-speech') {
+            this.toast('לא נקלט דיבור — המיקרופון נסגר 🎤', 'amber');
+          } else if (err !== 'aborted') {
+            this.toast('לא זוהתה הקלטה', 'amber');
+          }
+        };
+
+        rec.onend = () => {
+          if (this.activeVoice === session) {
+            this.stopVoiceRecognition(true);
+          }
+        };
+
+        try {
+          rec.start();
+        } catch {
+          this.stopVoiceRecognition(false, 'לא ניתן להפעיל מיקרופון כרגע');
+        }
+      }
+
+      async saveAndTestGeminiKey() {
+        const key = (document.getElementById('gemini-key-in')?.value || '').trim();
+        if (!key) {
+          this.toast('הדבק מפתח Gemini API (מתחיל ב-AIza)', 'amber');
+          return;
+        }
+        const btn = document.getElementById('save-gemini-key-btn');
+        if (btn) { btn.disabled = true; btn.textContent = '⏳ בודק חיבור...'; }
+        const model = this.settings.aiModel || 'gemini-2.5-flash';
+        const res = await GeminiAIEngine.testConnection(key, model);
+        if (res.ok) {
+          this.geminiKey = key;
+          localStorage.setItem(KEYS.GEMINI_KEY, key);
+          if (res.modelUsed && GEMINI_MODELS.some(m => m.id === res.modelUsed)) {
+            this.settings.aiModel = res.modelUsed;
+          }
+          this.saveLocalImmediate();
+          FeedbackEngine.play('complete', this.settings.soundEnabled);
+          this.toast(`Gemini AI מחובר ופעיל! ✨ (${res.modelUsed})`, 'emerald');
+          this.renderSheet();
+        } else {
+          if (btn) { btn.disabled = false; btn.textContent = '💾 שמור ובדוק חיבור'; }
+          this.toast(`שגיאה בבדיקת המפתח: ${res.error}`, 'rose');
+        }
+      }
+
+      async runQuickAddAIParse() {
+        if (!this.geminiKey) {
+          this.sheet = 'gemini-ai';
+          this.renderSheet();
+          this.toast('חבר קודם מפתח Gemini API חינמי ✨', 'indigo');
+          return;
+        }
+        const inp = document.getElementById('qa-task-input');
+        const raw = (inp?.value || '').trim();
+        if (raw.length < 3) {
+          this.toast('כתוב או הכתב משפט קודם ואז לחץ ✨', 'amber');
+          return;
+        }
+        if (this.aiBusy) return;
+        this.aiBusy = true;
+        const btn = document.getElementById('qa-ai-btn');
+        if (btn) btn.classList.add('is-loading');
+        try {
+          const items = await GeminiAIEngine.smartParseText(this.geminiKey, this.settings.aiModel, raw, {
+            tasks: this.tasksList,
+            trips: this.tripsList,
+            activeUser: this.user
+          });
+          if (!items.length) {
+            this.toast('Gemini לא זיהה פריטים בטקסט', 'amber');
+            return;
+          }
+          if (items.length === 1 && items[0].type === 'task') {
+            const it = items[0];
+            const td = this.quickTaskDraft;
+            td.rawInput = it.title;
+            if (inp) inp.value = it.title;
+            td.dueDate = it.dueDate || td.dueDate;
+            td.dueTime = it.dueTime || td.dueTime;
+            td.category = it.category || td.category;
+            td.assignee = it.assignee || td.assignee;
+            td.priority = it.priority || td.priority;
+            td.estimatedBudget = it.amount || 0;
+            td.touched = { date: Boolean(it.dueDate), time: Boolean(it.dueTime), assignee: true, category: true, priority: true };
+            this.syncQuickSheetUI();
+            const box = document.getElementById('qa-nlp-preview');
+            if (box) {
+              box.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:5px"><span class="badge badge-indigo">✨ פוענח ע״י Gemini${it.reason ? ': ' + esc(it.reason) : ''}</span></div>`;
+            }
+            FeedbackEngine.play('complete', this.settings.soundEnabled);
+            this.toast('פוענח עם Gemini ✨ בדוק ולחץ הוסף', 'indigo');
+            return;
+          }
+          this.waRawInput = raw;
+          this.waDrafts = items.map(it => ({
+            tempId: uid('ai'),
+            title: it.title,
+            assignee: it.assignee,
+            category: it.category,
+            priority: it.priority,
+            dueDate: it.dueDate,
+            dueTime: it.dueTime,
+            amount: it.amount,
+            paidBy: it.paidBy,
+            targetType: it.type === 'expense' ? 'expense' : it.type === 'shopping' ? 'shopping' : it.type === 'subtask' ? 'subtask' : 'new_task',
+            parentTaskId: it.parentTaskId || (this.tasksList.find(t => !t.done)?.id || ''),
+            matchReason: it.reason || '✨ Gemini'
+          }));
+          this.sheet = 'wa-import';
+          this.renderSheet();
+          FeedbackEngine.play('complete', this.settings.soundEnabled);
+          this.toast(`Gemini פירק ל-${this.waDrafts.length} פריטים ✨`, 'emerald');
+        } catch (err) {
+          this.toast(`Gemini: ${GeminiAIEngine.humanError(err)}`, 'rose');
+        } finally {
+          this.aiBusy = false;
+          const b = document.getElementById('qa-ai-btn');
+          if (b) b.classList.remove('is-loading');
+        }
+      }
+
+      async runWaAIParse() {
+        if (!this.geminiKey) {
+          this.sheet = 'gemini-ai';
+          this.renderSheet();
+          this.toast('חבר קודם מפתח Gemini API חינמי ✨', 'indigo');
+          return;
+        }
+        this.waRawInput = (document.getElementById('wa-import-box')?.value || '').trim();
+        if (this.waRawInput.length < 3) {
+          this.toast('הדבק קודם הודעות או טקסט לניתוח', 'amber');
+          return;
+        }
+        if (this.aiBusy) return;
+        this.aiBusy = true;
+        const btn = document.getElementById('wa-ai-btn');
+        if (btn) { btn.disabled = true; btn.textContent = '⏳ Gemini מנתח...'; }
+        try {
+          const items = await GeminiAIEngine.smartParseText(this.geminiKey, this.settings.aiModel, this.waRawInput, {
+            tasks: this.tasksList,
+            trips: this.tripsList,
+            activeUser: this.user
+          });
+          this.waDrafts = items.map(it => ({
+            tempId: uid('ai'),
+            title: it.title,
+            assignee: it.assignee,
+            category: it.category,
+            priority: it.priority,
+            dueDate: it.dueDate,
+            dueTime: it.dueTime,
+            amount: it.amount,
+            paidBy: it.paidBy,
+            targetType: it.type === 'expense' ? 'expense' : it.type === 'shopping' ? 'shopping' : it.type === 'subtask' ? 'subtask' : 'new_task',
+            parentTaskId: it.parentTaskId || (this.tasksList.find(t => !t.done)?.id || ''),
+            matchReason: it.reason || '✨ Gemini'
+          }));
+          const wrap = document.getElementById('wa-drafts-wrap');
+          if (wrap) wrap.innerHTML = this.buildWaDraftsHTML();
+          if (this.waDrafts.length) {
+            FeedbackEngine.play('complete', this.settings.soundEnabled);
+            this.toast(`Gemini זיהה ${this.waDrafts.length} פריטים ✨`, 'emerald');
+          } else {
+            this.toast('לא נמצאו משימות או הוצאות בטקסט', 'amber');
+          }
+        } catch (err) {
+          this.toast(`Gemini: ${GeminiAIEngine.humanError(err)}`, 'rose');
+        } finally {
+          this.aiBusy = false;
+          const b = document.getElementById('wa-ai-btn');
+          if (b) { b.disabled = false; b.textContent = '✨ נתח חכם (Gemini)'; }
+        }
+      }
+
+      async runBackgroundTaskRefine(taskId, rawText, touched = {}) {
+        try {
+          const current = this.tasksMap[taskId];
+          if (!current || current.done) return;
+          const sug = await GeminiAIEngine.refineSingleTask(this.geminiKey, this.settings.aiModel, rawText, current, {
+            tasks: this.tasksList,
+            trips: this.tripsList,
+            touched
+          });
+          if (!sug) return;
+          const latest = this.tasksMap[taskId];
+          if (!latest || latest.done) return;
+
+          const backup = { ...latest };
+          const next = { ...latest };
+          let changed = false;
+
+          if (!touched.date && /^\d{4}-\d{2}-\d{2}$/.test(String(sug.dueDate || '')) && sug.dueDate !== latest.dueDate) {
+            next.dueDate = sug.dueDate; changed = true;
+          }
+          if (!touched.time && /^\d{2}:\d{2}$/.test(String(sug.dueTime || '')) && sug.dueTime !== latest.dueTime) {
+            next.dueTime = sug.dueTime; changed = true;
+          }
+          if (!touched.category && CATEGORIES[sug.category] && sug.category !== latest.category) {
+            next.category = sug.category; changed = true;
+          }
+          if (!touched.assignee && USERS[sug.assignee] && sug.assignee !== latest.assignee) {
+            next.assignee = sug.assignee; changed = true;
+          }
+          if (!touched.priority && PRIORITIES[sug.priority] && sug.priority !== latest.priority) {
+            next.priority = sug.priority; changed = true;
+          }
+          if (sug.title && String(sug.title).trim().length >= 2 && String(sug.title).trim() !== latest.title) {
+            next.title = String(sug.title).trim(); changed = true;
+          }
+          if (!latest.estimatedBudget && Number(sug.estimatedBudget) > 0) {
+            next.estimatedBudget = Number(sug.estimatedBudget); changed = true;
+          }
+
+          if (!changed) return;
+          this.saveTask(next, 'טיוב חכם (Gemini)');
+          const tag = sug.summary ? String(sug.summary).trim() : (next.dueDate ? formatShortHebDate(next.dueDate) : 'עודכן');
+          this.toast(`✨ Gemini שדרג: ${tag}`, 'indigo', {
+            label: '↩️ בטל',
+            onClick: () => this.saveTask(backup, 'ביטל טיוב Gemini')
+          });
+        } catch {
+          // Silent failure in background — task is already safely saved locally & in Firebase
+        }
+      }
+
+      async runWeeklyAIBrief() {
+        this.sheet = 'ai-brief';
+        if (!this.geminiKey) {
+          this.renderSheet();
+          return;
+        }
+        this.aiBriefLoading = true;
+        this.aiBriefError = '';
+        this.renderSheet();
+        try {
+          this.aiBrief = await GeminiAIEngine.generateWeeklyBrief(this.geminiKey, this.settings.aiModel, {
+            tasks: this.tasksList,
+            expenses: this.expensesList,
+            shopping: this.shoppingList,
+            trips: this.tripsList,
+            tripExpenses: this.tripExpensesList,
+            fxCache: this.fxCache,
+            activeUser: this.user
+          });
+          FeedbackEngine.play('complete', this.settings.soundEnabled);
+        } catch (err) {
+          this.aiBriefError = GeminiAIEngine.humanError(err);
+        } finally {
+          this.aiBriefLoading = false;
+          if (this.sheet === 'ai-brief') this.renderSheet();
         }
       }
 
