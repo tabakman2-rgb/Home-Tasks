@@ -8,7 +8,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="רונן & עדי" />
-  <title>Pulse Duo ⚡ רונן ועדי v5.3</title>
+  <title>Pulse Duo ⚡ רונן ועדי v5.3.2</title>
 
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
@@ -190,14 +190,17 @@
       display: inline-flex;
       align-items: center;
       gap: 5px;
-      padding: 3px 8px;
+      padding: 4px 7px;
       border-radius: 999px;
       background: var(--bg-elev);
       border: 1px solid var(--border);
       font-size: 11px;
       font-weight: 700;
       color: var(--text-2);
+      flex-shrink: 0;
     }
+    .cloud-dot-btn.is-compact { padding: 6px; gap: 0; }
+    .cloud-dot-btn.is-compact #hdr-cloud-txt { display: none; }
 
     .dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
     .dot-online { background: #10b981; }
@@ -361,6 +364,12 @@
       color: #fff;
       border-color: transparent;
     }
+    .hub-tile.tile-pool {
+      background: linear-gradient(145deg, #d97706, #b45309);
+      color: #fff;
+      border-color: transparent;
+      box-shadow: 0 10px 24px rgba(217, 119, 6, 0.22);
+    }
 
     .hub-tile-top {
       display: flex;
@@ -395,11 +404,11 @@
       font-weight: 800;
       backdrop-filter: blur(4px);
     }
-    .hub-tile:not(.tile-tasks):not(.tile-wallet):not(.tile-shopping):not(.tile-travel) .hub-plus-btn {
+    .hub-tile:not(.tile-tasks):not(.tile-wallet):not(.tile-shopping):not(.tile-travel):not(.tile-pool) .hub-plus-btn {
       background: var(--indigo-soft);
       color: var(--indigo);
     }
-    .hub-tile:not(.tile-tasks):not(.tile-wallet):not(.tile-shopping):not(.tile-travel) .hub-ico {
+    .hub-tile:not(.tile-tasks):not(.tile-wallet):not(.tile-shopping):not(.tile-travel):not(.tile-pool) .hub-ico {
       background: var(--bg-elev);
     }
     .hub-tile-arrow {
@@ -423,7 +432,7 @@
       margin-top: 2px;
       backdrop-filter: blur(4px);
     }
-    .hub-tile:not(.tile-tasks):not(.tile-wallet):not(.tile-shopping):not(.tile-travel) .hub-cta-btn {
+    .hub-tile:not(.tile-tasks):not(.tile-wallet):not(.tile-shopping):not(.tile-travel):not(.tile-pool) .hub-cta-btn {
       background: var(--indigo);
       border-color: transparent;
       color: #fff;
@@ -703,6 +712,79 @@
       background: var(--indigo-soft);
       border-color: var(--indigo);
       color: var(--indigo);
+    }
+    .travel-subhead {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 4px 2px;
+    }
+    .travel-back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: 12px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--text-1);
+      box-shadow: var(--shadow-sm);
+    }
+    .travel-fx-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--text-2);
+    }
+    .travel-mini-budget {
+      padding: 10px 13px;
+      border-radius: 16px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      box-shadow: var(--shadow-sm);
+    }
+    .travel-mini-bar {
+      width: 100%;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--bg-elev);
+      overflow: hidden;
+    }
+    .travel-mini-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #0284c7, #0d9488);
+      transition: width 0.25s ease;
+    }
+    .travel-mini-fill.over { background: var(--rose); }
+    .hdr-trip-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px 9px;
+      border-radius: 11px;
+      font-size: 11px;
+      font-weight: 900;
+      background: rgba(2, 132, 199, 0.13);
+      color: #0284c7;
+      border: 1px solid rgba(2, 132, 199, 0.26);
+    }
+    html.dark .hdr-trip-pill {
+      background: rgba(56, 189, 248, 0.18);
+      color: #38bdf8;
+      border-color: rgba(56, 189, 248, 0.3);
     }
     .trip-fx-pill {
       display: inline-flex;
@@ -991,15 +1073,18 @@
       color: var(--text-1);
       border: 1px solid var(--border-2);
       border-radius: var(--radius-md);
-      padding: 10px 12px;
-      font-size: 14px;
+      padding: 9px 12px;
+      font-size: 16px;
       outline: none;
     }
     .field:focus {
       border-color: var(--indigo);
       box-shadow: 0 0 0 3px var(--indigo-soft);
     }
-    .field-sm { padding: 7px 10px; font-size: 13px; border-radius: 10px; }
+    .field-sm { padding: 7px 10px; font-size: 15px; border-radius: 10px; }
+    @media (max-width: 767px) {
+      input.field-sm, textarea.field-sm, select.field-sm { font-size: 16px; }
+    }
 
     /* Tasks */
     .group-head {
@@ -1014,9 +1099,75 @@
     .stack-sm { display: flex; flex-direction: column; gap: 8px; }
     .stack-md { display: flex; flex-direction: column; gap: 12px; }
 
-    .task-card { overflow: hidden; touch-action: pan-y; }
+    .swipe-wrap {
+      position: relative;
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+    }
+    .swipe-bg {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 18px;
+      font-size: 13px;
+      font-weight: 900;
+      color: #fff;
+      pointer-events: none;
+    }
+    .swipe-wrap.sw-done .swipe-bg {
+      display: flex;
+      background: var(--emerald);
+      justify-content: flex-end;
+    }
+    .swipe-wrap.sw-done .sw-lbl-snooze { display: none; }
+    .swipe-wrap.sw-snooze .swipe-bg {
+      display: flex;
+      background: var(--amber);
+      justify-content: flex-start;
+    }
+    .swipe-wrap.sw-snooze .sw-lbl-done { display: none; }
+    .task-card { position: relative; z-index: 1; overflow: hidden; touch-action: pan-y; transition: transform 0.14s ease; }
+    .task-card.is-swiping { transition: none; }
     .task-card.is-done { opacity: 0.65; }
     .task-card.is-pinned { border-color: var(--indigo); }
+    .acc-box {
+      border-radius: 14px;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+    .acc-box > summary {
+      padding: 12px 13px;
+      font-size: 13px;
+      font-weight: 900;
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      user-select: none;
+    }
+    .acc-box > summary::-webkit-details-marker { display: none; }
+    .acc-box > summary::after {
+      content: '◂';
+      font-size: 12px;
+      color: var(--text-3);
+      transition: transform 0.15s ease;
+    }
+    .acc-box[open] > summary::after { transform: rotate(-90deg); }
+    .acc-body {
+      padding: 0 12px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .btn-danger-confirm {
+      background: var(--rose) !important;
+      color: #fff !important;
+      border-color: transparent !important;
+    }
 
     .task-main {
       padding: 12px 13px;
@@ -2152,6 +2303,7 @@
           : [],
         createdAt: raw.createdAt || new Date().toISOString(),
         updatedAt: raw.updatedAt || new Date().toISOString(),
+        tripId: String(raw.tripId || ''),
         completedAt: done ? (raw.completedAt || raw.updatedAt || new Date().toISOString()) : null,
         completedBy: done ? (raw.completedBy || actor) : null
       };
@@ -2383,10 +2535,29 @@
             p.dueTime = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
           }
         } else {
-          const hourOnly = original.match(/(?:עד|בשעה|לשעה)\s+(\d{1,2})(?=\s|$|[,.])/);
-          if (hourOnly) {
-            const h = Number(hourOnly[1]);
+          const hebPeriodHour = original.match(/(?:עד|ב-?|בשעה|לשעה)?\s*(\d{1,2})\s+(בערב|בלילה|אחה["״]צ|אחר הצהריים|בצהריים|בצהרים|בבוקר)(?=\s|$|[,.])/);
+          if (hebPeriodHour) {
+            let h = Number(hebPeriodHour[1]);
+            const per = hebPeriodHour[2];
+            if (/(בערב|בלילה|אחה|אחר הצהריים)/.test(per) && h >= 1 && h <= 11) h += 12;
+            else if (/(בצהריים|בצהרים)/.test(per) && h >= 1 && h <= 6) h += 12;
             if (h >= 0 && h <= 23) p.dueTime = `${String(h).padStart(2, '0')}:00`;
+          } else {
+            const hourOnly = original.match(/(?:עד|בשעה|לשעה)\s+(\d{1,2})(?=\s|$|[,.])/);
+            if (hourOnly) {
+              const h = Number(hourOnly[1]);
+              if (h >= 0 && h <= 23) p.dueTime = `${String(h).padStart(2, '0')}:00`;
+            } else if (/(?:^|\s)בבוקר(?=\s|$|[,.])/.test(original)) {
+              p.dueTime = '09:00';
+            } else if (/(?:^|\s)(?:בצהריים|בצהרים)(?=\s|$|[,.])/.test(original)) {
+              p.dueTime = '13:00';
+            } else if (/(?:^|\s)(?:אחה["״]צ|אחר הצהריים)(?=\s|$|[,.])/.test(original)) {
+              p.dueTime = '16:30';
+            } else if (/(?:^|\s)בערב(?=\s|$|[,.])/.test(original)) {
+              p.dueTime = '19:00';
+            } else if (/(?:^|\s)בלילה(?=\s|$|[,.])/.test(original)) {
+              p.dueTime = '21:30';
+            }
           }
         }
 
@@ -2786,11 +2957,16 @@
         this.tripsMap = {};
         this.tripExpensesMap = {};
         this.currentTripId = '';
-        this.travelSubTab = 'expenses'; // 'expenses' | 'ledger'
+        this.travelView = 'hub'; // 'hub' | 'expenses' | 'balance' | 'pool' | 'tasks'
+        this.showTripDoneTasks = false;
+        this.explicitTabFromUrl = false;
+        this.userNavigated = false;
         this.showTripExpMore = false;
         this.tripExpenseDraft = null;
         this.editingTripExpense = null;
         this.editingTrip = null;
+        this.confirmDelTripId = null;
+        this.confirmDelTripTimer = null;
 
         this.taskFilters = { q: '', who: 'all', category: 'all', radarOnly: false };
         this.walletTab = 'open';
@@ -2814,6 +2990,11 @@
         this.loadLocalState();
         this.applyTheme();
         this.checkUrlParams();
+        if (!this.explicitTabFromUrl && this.activeTrip) {
+          this.tab = 'travel';
+          this.travelView = 'hub';
+          this.currentTripId = this.activeTrip.id;
+        }
 
         this.cloud = new CloudSyncEngine(this);
         this.bindEvents();
@@ -2823,13 +3004,20 @@
         if (this.cloudUrl) this.cloud.connect();
         this.startNotificationLoop();
         this.refreshFxRates(false);
+        this.registerServiceWorker();
+      }
+
+      registerServiceWorker() {
+        if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+          navigator.serviceWorker.register('./sw.js').catch(() => {});
+        }
       }
 
       freshTaskDraft(over = {}) {
         return {
           rawInput: '', assignee: 'both', category: 'home', priority: 'medium',
           dueDate: '', dueTime: '', remindLead: this.settings.alertLeadDays,
-          estimatedBudget: 0,
+          estimatedBudget: 0, tripId: '',
           touched: { date: false, time: false, assignee: false, category: false, priority: false },
           ...over
         };
@@ -2965,10 +3153,12 @@
 
         if (['hub', 'home', 'shopping', 'wallet', 'travel'].includes(reqTab)) {
           this.tab = reqTab;
+          this.explicitTabFromUrl = true;
         }
 
         if (['task', 'expense', 'shopping', 'trip-expense'].includes(reqNew)) {
           this.pendingDeepLink = { mode: reqNew, title: reqTitle, amount: reqAmount };
+          this.explicitTabFromUrl = true;
         }
 
         if (setup && !standalone) {
@@ -3040,12 +3230,17 @@
       setCloudStatus(s) {
         if (this.cloudStatus === s) return;
         this.cloudStatus = s;
+        const btn = document.getElementById('hdr-cloud-btn');
         const dot = document.getElementById('hdr-cloud-dot');
         const txt = document.getElementById('hdr-cloud-txt');
-        if (dot && txt) {
-          dot.className = `dot dot-${s}`;
-          txt.textContent = s === 'online' ? 'ענן חי' : s === 'connecting' ? 'מתחבר' : s === 'error' ? 'אופליין' : 'חבר ענן';
+        const label = s === 'online' ? 'ענן חי' : s === 'connecting' ? 'מתחבר...' : s === 'error' ? 'אופליין' : 'חבר ענן';
+        const compact = (s === 'online' || s === 'connecting');
+        if (btn) {
+          btn.classList.toggle('is-compact', compact);
+          btn.title = `סטטוס ענן: ${label}`;
         }
+        if (dot) dot.className = `dot dot-${s}`;
+        if (txt) txt.textContent = label;
       }
 
       hydrateFromCloudRoot(root) {
@@ -3074,7 +3269,17 @@
           Object.entries(root.audit).forEach(([k, v]) => { if (v) nextAudit[k] = v; });
           this.auditMap = nextAudit;
         }
+        if (!this.userNavigated && !this.explicitTabFromUrl && this.tab !== 'travel' && this.activeTrip) {
+          this.tab = 'travel';
+          this.travelView = 'hub';
+          this.currentTripId = this.activeTrip.id;
+          this.saveLocal();
+          this.renderHeader(); this.renderMain(); this.renderNav();
+          return;
+        }
         this.saveLocal();
+        this.renderHeader();
+        this.renderNav();
         this.renderMainPreservingFocus();
       }
 
@@ -3136,6 +3341,10 @@
 
         this.saveLocal();
         if (col === 'audit') return;
+        if (col === 'trips') {
+          this.renderHeader();
+          this.renderNav();
+        }
         this.renderMainPreservingFocus();
       }
 
@@ -3364,6 +3573,7 @@
         this.saveLocalImmediate();
         this.logAudit('מחק/ה טיול', backup.name);
         this.renderHeader();
+        this.renderNav();
         this.renderMain();
         this.toast(`הטיול "${backup.name}" נמחק`, 'dark', {
           label: '↩️ בטל',
@@ -3453,12 +3663,24 @@
         if (!backup) return;
         delete this.shoppingMap[id];
         if (this.shopIconPickerId === id) this.shopIconPickerId = null;
+        let removedFromHist = false;
+        if (!backup.checked) {
+          const low = backup.title.trim().toLowerCase();
+          const inCatalog = SHOPPING_CATALOG.some(c => c.toLowerCase() === low);
+          if (!inCatalog && this.shopHistory.some(h => String(h || '').toLowerCase() === low)) {
+            this.shopHistory = this.shopHistory.filter(h => String(h || '').toLowerCase() !== low);
+            removedFromHist = true;
+          }
+        }
         this.renderMainPreservingFocus();
         this.saveLocal();
         this.cloud.atomicWrite('shopping', id, null);
         this.toast(`"${backup.title}" הוסר מהקניות`, 'dark', {
           label: '↩️ בטל',
-          onClick: () => this.saveShoppingItem(backup, 'שחזר/ה לקניות')
+          onClick: () => {
+            if (removedFromHist) this.rememberShoppingTitle(backup.title);
+            this.saveShoppingItem(backup, 'שחזר/ה לקניות');
+          }
         });
       }
 
@@ -3564,7 +3786,8 @@
       }
 
       renderHeader() {
-        const cl = this.cloudStatus === 'online' ? 'ענן חי' : this.cloudStatus === 'connecting' ? 'מתחבר' : this.cloudStatus === 'error' ? 'אופליין' : 'חבר ענן';
+        const cl = this.cloudStatus === 'online' ? 'ענן חי' : this.cloudStatus === 'connecting' ? 'מתחבר...' : this.cloudStatus === 'error' ? 'אופליין' : 'חבר ענן';
+        const isCompact = (this.cloudStatus === 'online' || this.cloudStatus === 'connecting');
         const uObj = USERS[this.user] || USERS.ronen;
         document.getElementById('header-root').innerHTML = `
           <header class="top-header">
@@ -3579,10 +3802,10 @@
             ` : ''}
             <div class="container header-inner">
               <div class="brand">
-                <button type="button" data-act="tab" data-tab="hub" class="brand-icon" title="מסך הבית">⚡</button>
+                <button type="button" data-act="tab" data-tab="${this.activeTrip ? 'travel' : 'hub'}" class="brand-icon" title="${this.activeTrip ? 'מסך הטיול' : 'מסך הבית'}">${this.activeTrip ? '✈️' : '⚡'}</button>
                 <div class="brand-title truncate">
                   <button type="button" data-act="tab" data-tab="hub" style="font-weight:900">רונן & עדי</button>
-                  <button type="button" data-act="open-sheet" data-sheet="cloud" class="cloud-dot-btn">
+                  <button type="button" id="hdr-cloud-btn" data-act="open-sheet" data-sheet="cloud" class="cloud-dot-btn ${isCompact ? 'is-compact' : ''}" title="סטטוס ענן: ${cl}">
                     <span id="hdr-cloud-dot" class="dot dot-${this.cloudStatus}"></span>
                     <span id="hdr-cloud-txt">${cl}</span>
                   </button>
@@ -3601,7 +3824,6 @@
                 <button type="button" data-act="toggle-user" class="user-pill user-${this.user}" title="החלף משתמש">
                   <span>${uObj.avatar}</span><span>${uObj.name}</span>
                 </button>
-                <button type="button" data-act="toggle-theme" class="icon-btn" title="מצב כהה/בהיר">${this.darkMode ? '☀️' : '🌙'}</button>
                 <button type="button" data-act="open-sheet" data-sheet="tools" class="icon-btn" title="כלים, התאמה והגדרות">⚙️</button>
                 <button type="button" data-act="open-quick" data-mode="${this.tab === 'wallet' ? 'expense' : 'task'}" class="desk-new-btn">+ חדש</button>
               </div>
@@ -3611,24 +3833,45 @@
       }
 
       renderNav() {
-        const fabAct = this.tab === 'shopping' ? 'focus-shop-add' : this.tab === 'travel' ? 'open-trip-expense' : 'open-quick';
+        const fabAct = this.tab === 'shopping'
+          ? 'focus-shop-add'
+          : this.tab === 'travel'
+          ? (this.travelView === 'tasks' ? 'open-trip-task' : this.travelView === 'pool' && this.selectedTrip?.cashMode === 'shared_pool' ? 'open-trip-expense-pool' : 'open-trip-expense')
+          : 'open-quick';
         const fabMode = this.tab === 'wallet' ? 'expense' : 'task';
+        const hasActiveTrip = Boolean(this.activeTrip);
         document.getElementById('nav-root').innerHTML = `
           <div class="bottom-nav">
             <div class="bottom-nav-inner">
-              <button type="button" data-act="tab" data-tab="hub" class="nav-btn ${this.tab === 'hub' ? 'active' : ''}">
-                <span class="ico">🏠</span><span>בית</span>
-              </button>
-              <button type="button" data-act="tab" data-tab="home" class="nav-btn ${this.tab === 'home' ? 'active' : ''}">
-                <span class="ico">⚡</span><span>משימות</span>
-              </button>
-              <button type="button" data-act="${fabAct}" data-mode="${fabMode}" class="fab-btn" aria-label="הוספה מהירה">+</button>
-              <button type="button" data-act="tab" data-tab="shopping" class="nav-btn ${this.tab === 'shopping' ? 'active' : ''}">
-                <span class="ico">🛒</span><span>קניות</span>
-              </button>
-              <button type="button" data-act="tab" data-tab="wallet" class="nav-btn ${this.tab === 'wallet' ? 'active' : ''}">
-                <span class="ico">💸</span><span>התחשבנות</span>
-              </button>
+              ${hasActiveTrip ? `
+                <button type="button" data-act="tab" data-tab="travel" class="nav-btn ${this.tab === 'travel' ? 'active' : ''}">
+                  <span class="ico">✈️</span><span class="truncate" style="max-width:66px">${esc(this.activeTrip.name.slice(0, 9))}</span>
+                </button>
+                <button type="button" data-act="tab" data-tab="hub" class="nav-btn ${this.tab === 'hub' ? 'active' : ''}">
+                  <span class="ico">🏠</span><span>בית</span>
+                </button>
+                <button type="button" data-act="${fabAct}" data-mode="${fabMode}" class="fab-btn" aria-label="הוספה מהירה">+</button>
+                <button type="button" data-act="tab" data-tab="home" class="nav-btn ${this.tab === 'home' ? 'active' : ''}">
+                  <span class="ico">⚡</span><span>משימות</span>
+                </button>
+                <button type="button" data-act="tab" data-tab="wallet" class="nav-btn ${this.tab === 'wallet' ? 'active' : ''}">
+                  <span class="ico">💸</span><span>בית</span>
+                </button>
+              ` : `
+                <button type="button" data-act="tab" data-tab="hub" class="nav-btn ${this.tab === 'hub' ? 'active' : ''}">
+                  <span class="ico">🏠</span><span>בית</span>
+                </button>
+                <button type="button" data-act="tab" data-tab="home" class="nav-btn ${this.tab === 'home' ? 'active' : ''}">
+                  <span class="ico">⚡</span><span>משימות</span>
+                </button>
+                <button type="button" data-act="${fabAct}" data-mode="${fabMode}" class="fab-btn" aria-label="הוספה מהירה">+</button>
+                <button type="button" data-act="tab" data-tab="shopping" class="nav-btn ${this.tab === 'shopping' ? 'active' : ''}">
+                  <span class="ico">🛒</span><span>קניות</span>
+                </button>
+                <button type="button" data-act="tab" data-tab="wallet" class="nav-btn ${this.tab === 'wallet' ? 'active' : ''}">
+                  <span class="ico">💸</span><span>התחשבנות</span>
+                </button>
+              `}
             </div>
           </div>
         `;
@@ -3646,24 +3889,30 @@
       // -----------------------------------------------------------------------
       // מסך הבית הראשי: Live Bento Hub (אריחים גדולים + התאמה בהגדרות)
       // -----------------------------------------------------------------------
-      getPersonalBalanceCopy(fin) {
+      getPersonalBalanceCopy(fin, isTrip = false) {
         if (!fin || fin.balanceAgorot === 0) {
           return {
-            label: 'התחשבנות בית',
+            label: isTrip ? 'מאזן הטיול' : 'התחשבנות בית',
             kpi: 'מאוזנים ✨',
-            sub: 'אין חובות פתוחים ביניכם'
+            shortText: 'מאוזנים ✨',
+            headline: isTrip ? 'חשבון הטיול מאוזן לגמרי ✨' : 'החשבון מאוזן לגמרי ✨',
+            sub: isTrip ? 'אין חובות פתוחים בטיול' : 'אין חובות פתוחים ביניכם'
           };
         }
         const absStr = formatILS(Math.abs(fin.balanceAgorot));
-        const openTxt = fin.openPersonal.length === 1 ? 'הוצאה פתוחה אחת' : `${fin.openPersonal.length} הוצאות פתוחות`;
+        const cnt = (fin.openPersonal || []).length;
+        const openTxt = cnt === 1 ? 'הוצאה פתוחה אחת' : `${cnt} הוצאות פתוחות`;
         const adiOwesRonen = fin.balanceAgorot > 0;
         let label = '';
+        let headline = '';
         if (this.user === 'ronen') {
           label = adiOwesRonen ? 'עדי מחזירה לך' : 'אתה מחזיר לעדי';
+          headline = adiOwesRonen ? '👩🏻 עדי צריכה להחזיר לך' : '👨🏻‍💻 אתה צריך להחזיר לעדי';
         } else {
           label = adiOwesRonen ? 'את מחזירה לרונן' : 'רונן מחזיר לך';
+          headline = adiOwesRonen ? '👩🏻 את צריכה להחזיר לרונן' : '👨🏻‍💻 רונן צריך להחזיר לך';
         }
-        return { label, kpi: absStr, sub: openTxt };
+        return { label, kpi: absStr, shortText: `${label} ${absStr}`, headline, sub: openTxt };
       }
 
       openPeek(key) {
@@ -3709,19 +3958,69 @@
           sub = '3 הימים הקרובים ובאיחור • שחרר אצבע לסגירה';
           rows = radar.slice(0, 5).map(t => `<div class="peek-item"><span class="truncate" style="font-weight:700">${esc(t.title)}</span><span class="badge badge-today" style="flex-shrink:0">${esc(formatShortHebDate(t.dueDate))}${t.dueTime ? ' ' + esc(t.dueTime) : ''}</span></div>`);
           if (!rows.length) rows.push('<div style="text-align:center;font-size:13px;color:var(--text-2);padding:10px">שקט בגזרה ✨</div>');
-        } else if (key === 'travel') {
-          const trip = this.activeTrip || this.selectedTrip;
+        } else if (key === 'travel' || key === 'travel-expenses') {
+          const trip = this.selectedTrip || this.activeTrip;
           if (!trip) return;
           const tSum = TravelFinanceEngine.computeTripSummary(trip, this.tripExpensesList, this.fxCache);
-          title = `✈️ ${trip.name} • סה״כ ${formatILS(tSum.totalCostAgorot)}`;
-          const poolStr = trip.cashMode === 'shared_pool' ? `💵 בקופה: ${formatForeign(tSum.pool.remainingCents, trip.currency)} • ` : '';
-          sub = `${poolStr}${tSum.direction.shortText} • שחרר אצבע לסגירה`;
+          title = `✈️ הוצאות ${trip.name} • ${formatILS(tSum.totalCostAgorot)}`;
+          const avgTxt = tSum.dailyAvgAgorot > 0 ? `ממוצע ${formatILS(tSum.dailyAvgAgorot)} ליום • ` : '';
+          sub = `${avgTxt}מראש ${formatILS(tSum.preTripCostAgorot)} • שחרר אצבע לסגירה`;
           rows = tSum.expenseOnly.slice(0, 5).map(e => {
             const cat = TRIP_CATEGORIES[e.category] || TRIP_CATEGORIES.other;
             const orig = e.currency !== 'ILS' ? `${formatForeign(e.foreignCents, e.currency)} • ` : '';
             return `<div class="peek-item"><span class="truncate" style="font-weight:700">${cat.icon} ${esc(e.title)}</span><span class="mono" style="font-weight:900;flex-shrink:0;font-size:12px">${orig}${formatILS(e.amountAgorot)}</span></div>`;
           });
           if (!rows.length) rows.push('<div style="text-align:center;font-size:13px;color:var(--text-2);padding:10px">עדיין אין הוצאות בטיול ✈️</div>');
+        } else if (key === 'travel-balance') {
+          const trip = this.selectedTrip || this.activeTrip;
+          if (!trip) return;
+          const tSum = TravelFinanceEngine.computeTripSummary(trip, this.tripExpensesList, this.fxCache);
+          const bal = this.getPersonalBalanceCopy({ balanceAgorot: tSum.balanceAgorot, openPersonal: tSum.expenseOnly });
+          title = `💸 ${bal.label}: ${bal.kpi}`;
+          sub = 'תנועות אחרונות המשפיעות על מאזן הטיול • שחרר לסגירה';
+          const impactRows = [...tSum.entries].reverse().filter(e => TravelFinanceEngine.entryDelta(e) !== 0).slice(0, 5);
+          rows = impactRows.map(e => {
+            const d = TravelFinanceEngine.entryDelta(e);
+            const who = d > 0 ? `עדי ← ${formatILS(d)}` : `רונן ← ${formatILS(Math.abs(d))}`;
+            return `<div class="peek-item"><span class="truncate" style="font-weight:700">${esc(e.title)}</span><span class="badge ${d > 0 ? 'badge-indigo' : 'badge-pink'}" style="flex-shrink:0">${who}</span></div>`;
+          });
+          if (!rows.length) rows.push('<div style="text-align:center;font-size:13px;color:var(--text-2);padding:10px">חשבון הטיול מאוזן לגמרי ✨</div>');
+        } else if (key === 'travel-pool') {
+          const trip = this.selectedTrip || this.activeTrip;
+          if (!trip) return;
+          const tSum = TravelFinanceEngine.computeTripSummary(trip, this.tripExpensesList, this.fxCache);
+          if (trip.cashMode === 'shared_pool') {
+            title = `💵 קופת מזומן: ${formatForeign(tSum.pool.remainingCents, trip.currency)}`;
+            sub = `מתוך ${formatForeign(tSum.pool.depositedCents, trip.currency)} • שער ₪${formatRateDisplay(tSum.pool.weightedRate)} • שחרר לסגירה`;
+            const poolRows = [...tSum.entries].reverse().filter(e => e.entryType === 'pool_deposit' || e.entryType === 'pool_refund' || e.paymentMethod === 'shared_pool').slice(0, 5);
+            rows = poolRows.map(e => {
+              const sign = e.entryType === 'pool_deposit' ? '+' : '-';
+              const col = e.entryType === 'pool_deposit' ? 'var(--emerald)' : 'var(--text-1)';
+              return `<div class="peek-item"><span class="truncate" style="font-weight:700">${e.entryType === 'pool_deposit' ? '📥 ' : e.entryType === 'pool_refund' ? '🏁 ' : '💵 '}${esc(e.title)}</span><span class="mono" style="font-weight:900;color:${col};flex-shrink:0">${sign}${formatForeign(e.foreignCents, e.currency)}</span></div>`;
+            });
+            if (!rows.length) rows.push('<div style="text-align:center;font-size:13px;color:var(--text-2);padding:10px">אין תנועות בקופה עדיין 💵</div>');
+          } else {
+            title = `👛 מזומן אישי בטיול: ${formatILS(tSum.byMethod.personal_cash || 0)}`;
+            sub = 'תנועות מזומן אחרונות • שחרר אצבע לסגירה';
+            const cashRows = tSum.expenseOnly.filter(e => e.paymentMethod === 'personal_cash').slice(0, 5);
+            rows = cashRows.map(e => `<div class="peek-item"><span class="truncate" style="font-weight:700">${(USERS[e.paidBy] || USERS.ronen).avatar} ${esc(e.title)}</span><span class="mono" style="font-weight:900;flex-shrink:0">${formatForeign(e.foreignCents, e.currency)}</span></div>`);
+            if (!rows.length) rows.push('<div style="text-align:center;font-size:13px;color:var(--text-2);padding:10px">אין הוצאות מזומן אישי עדיין 👛</div>');
+          }
+        } else if (key === 'travel-tasks') {
+          const curTrId = (this.selectedTrip || this.activeTrip)?.id || '';
+          const tripTasks = this.tasksList.filter(t => t.category === 'trip' && !t.done && (!t.tripId || !curTrId || t.tripId === curTrId)).sort((a, b) => {
+            const ak = (a.dueDate || '9999-99-99') + (a.dueTime || '23:59');
+            const bk = (b.dueDate || '9999-99-99') + (b.dueTime || '23:59');
+            return ak.localeCompare(bk);
+          });
+          title = `🧳 משימות לטיול (${tripTasks.length} פתוחות)`;
+          sub = 'קטגוריית ✈️ טיול • שחרר אצבע לסגירה';
+          rows = tripTasks.slice(0, 5).map(t => {
+            const own = USERS[t.assignee] || USERS.both;
+            const dt = t.dueDate ? `${formatShortHebDate(t.dueDate)}${t.dueTime ? ' ' + t.dueTime : ''}` : '';
+            return `<div class="peek-item"><span class="truncate" style="font-weight:700">${t.priority === 'urgent' ? '🔥 ' : ''}${esc(t.title)}</span><span style="font-size:11px;color:var(--text-2);flex-shrink:0">${dt ? esc(dt) + ' ' : ''}${own.avatar}</span></div>`;
+          });
+          if (!rows.length) rows.push('<div style="text-align:center;font-size:13px;color:var(--text-2);padding:10px">כל משימות הטיול הושלמו! ✈️✨</div>');
         } else {
           return;
         }
@@ -4018,27 +4317,24 @@
                 `).join('')}
               </div>
             ` : ''}
-          </article>
+            </article>
+          </div>
         `;
       }
 
       // -----------------------------------------------------------------------
-      // מודול התחשבנות חו״ל (✈️ ארנק טיול נפרד, שער יומי, קופה משותפת/אישי וציר יומי)
+      // מודול חו״ל v5.3.1 — מסך בית 4 אריחים נקי (Travel Hub) + 4 תתי-מסכים ממוקדים
       // -----------------------------------------------------------------------
       buildTravelView() {
-        const trips = this.tripsList;
         const trip = this.selectedTrip;
-
         if (!trip) {
           return `
             <section class="trip-hero">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
-                <div>
-                  <div style="font-size:12px;font-weight:800;opacity:.9">✈️ התחשבנות חו״ל</div>
-                  <div style="font-size:24px;font-weight:900;margin-top:2px">מוכנים לטיול הבא?</div>
-                  <div style="font-size:12px;opacity:.9;margin-top:4px;line-height:1.45">
-                    ארנק נפרד לגמרי מהבית, המרה אוטומטית לשקלים לפי שער יומי ללא עמלה, וניהול נוח של מזומן מול אשראי.
-                  </div>
+              <div>
+                <div style="font-size:12px;font-weight:800;opacity:.9">✈️ התחשבנות חו״ל</div>
+                <div style="font-size:24px;font-weight:900;margin-top:2px">מוכנים לטיול הבא?</div>
+                <div style="font-size:12px;opacity:.9;margin-top:4px;line-height:1.45">
+                  ארנק נפרד לגמרי מהבית, המרה אוטומטית לשקלים לפי שער יומי ללא עמלה, קופת מזומן וניהול משימות הטיול במקום אחד.
                 </div>
               </div>
               <button type="button" data-act="open-sheet" data-sheet="trip-create" style="background:#fff;color:#0f172a;padding:13px 16px;border-radius:14px;font-size:14px;font-weight:900;width:100%">
@@ -4049,151 +4345,206 @@
         }
 
         const sum = TravelFinanceEngine.computeTripSummary(trip, this.tripExpensesList, this.fxCache);
-        const balCopy = this.getPersonalBalanceCopy({ balanceAgorot: sum.balanceAgorot, openPersonal: sum.expenseOnly });
+        if (this.travelView === 'expenses') return this.buildTravelExpensesSubView(trip, sum);
+        if (this.travelView === 'balance') return this.buildTravelBalanceSubView(trip, sum);
+        if (this.travelView === 'pool') return this.buildTravelPoolSubView(trip, sum);
+        if (this.travelView === 'tasks') return this.buildTravelTasksSubView(trip);
+        return this.buildTravelHubView(trip, sum);
+      }
+
+      buildTravelHubView(trip, sum) {
+        const trips = this.tripsList;
         const fxInfo = FxEngine.getRate(this.fxCache, trip.currency);
-        const statusBadge = trip.status === 'active' ? '🟢 פעיל' : trip.status === 'planning' ? '🗓️ מתוכנן' : '📦 בארכיון';
-        const heroCls = trip.status === 'archived' ? 'is-archived' : trip.status === 'planning' ? 'is-planning' : '';
+        const balCopy = this.getPersonalBalanceCopy({ balanceAgorot: sum.balanceAgorot, openPersonal: sum.expenseOnly });
+        const wTone = sum.balanceAgorot > 0 ? 'is-owed-ronen' : sum.balanceAgorot < 0 ? 'is-owed-adi' : '';
+
+        const openTripTasks = this.tasksList
+          .filter(t => t.category === 'trip' && !t.done && (!t.tripId || t.tripId === trip.id))
+          .sort((a, b) => ((a.dueDate || '9999-99-99') + (a.dueTime || '23:59')).localeCompare((b.dueDate || '9999-99-99') + (b.dueTime || '23:59')));
+        const nextTripTask = openTripTasks[0];
 
         const budgetAgorot = Math.round((Number(trip.budgetILS) || 0) * 100);
         const budgetPct = budgetAgorot > 0 ? Math.min(100, Math.round((sum.totalCostAgorot / budgetAgorot) * 100)) : 0;
         const budgetOver = budgetAgorot > 0 && sum.totalCostAgorot > budgetAgorot;
 
+        const expSub = sum.dailyAvgAgorot > 0
+          ? `📅 ${formatILS(sum.dailyAvgAgorot)} ליום${sum.preTripCostAgorot > 0 ? ` • מראש ${formatILS(sum.preTripCostAgorot)}` : ''}`
+          : (sum.expenseOnly.length ? `${sum.expenseOnly.length} הוצאות רשומות` : 'מוכן להוצאה הראשונה');
+
+        const statusLabel = trip.status === 'planning' ? '🗓️ מתוכנן • ' : trip.status === 'archived' ? '📦 ארכיון • ' : '';
+
+        return `
+          <section class="hub-greeting">
+            <div style="min-width:0;flex:1">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                <h1 class="truncate">✈️ ${esc(trip.name)}</h1>
+                ${trips.length > 1 ? `
+                  <select id="trip-select-active" class="cat-select" style="padding:4px 8px;font-size:11px;max-width:130px" aria-label="החלף טיול">
+                    ${trips.map(tr => `<option value="${tr.id}" ${tr.id === trip.id ? 'selected' : ''}>${tr.status === 'active' ? '🟢 ' : tr.status === 'planning' ? '🗓️ ' : '📦 '}${esc(tr.name)}</option>`).join('')}
+                  </select>
+                ` : ''}
+              </div>
+              <div style="display:flex;align-items:center;gap:6px;margin-top:5px;flex-wrap:wrap">
+                <button type="button" data-act="refresh-fx" class="travel-fx-chip mono" title="לחץ לרענון שער יומי">
+                  ${statusLabel}1 ${getCurrSym(trip.currency)} = ₪${formatRateDisplay(fxInfo.rate)} ${fxInfo.date ? `• ${fxInfo.date.slice(5).replace('-', '/')}` : ''} 🔄
+                </button>
+              </div>
+            </div>
+            <div style="display:flex;gap:5px;flex-shrink:0">
+              <button type="button" data-act="open-trip-settings" data-id="${trip.id}" class="btn-soft" style="padding:7px 10px;font-size:11px">⚙️ ניהול</button>
+              <button type="button" data-act="open-sheet" data-sheet="trip-create" class="btn-soft" style="padding:7px 9px;font-size:11px" title="פתח טיול נוסף">+ טיול</button>
+            </div>
+          </section>
+
+          <section class="hub-grid">
+            <div class="hub-tile tile-travel" data-act="travel-view" data-view="expenses" data-peek="travel-expenses" role="button" tabindex="0">
+              <div class="hub-tile-top">
+                <div class="hub-ico">✈️</div>
+                <span class="hub-tile-arrow">להוצאות ←</span>
+              </div>
+              <div>
+                <div class="hub-label">הוצאות הטיול</div>
+                <div class="hub-kpi mono">${formatILS(sum.totalCostAgorot)}</div>
+                <div class="hub-sub truncate" style="margin-top:4px">${esc(expSub)}</div>
+              </div>
+              <button type="button" data-act="open-trip-expense" data-id="${trip.id}" class="hub-cta-btn">+ הוצאה חדשה</button>
+            </div>
+
+            <div class="hub-tile tile-wallet ${wTone}" data-act="travel-view" data-view="balance" data-peek="travel-balance" role="button" tabindex="0">
+              <div class="hub-tile-top">
+                <div class="hub-ico">💸</div>
+                <span class="hub-tile-arrow">לפירוט ←</span>
+              </div>
+              <div>
+                <div class="hub-label">${esc(sum.balanceAgorot === 0 ? 'מאזן הטיול' : balCopy.label)}</div>
+                <div class="hub-kpi mono">${esc(balCopy.kpi)}</div>
+                <div class="hub-sub truncate" style="margin-top:4px">${sum.balanceAgorot === 0 ? 'אין חובות פתוחים בטיול' : 'נפרד מחשבון הבית'}</div>
+              </div>
+              ${sum.balanceAgorot !== 0
+                ? `<button type="button" data-act="open-trip-settle" data-id="${trip.id}" class="hub-cta-btn">🤝 סגור חשבון</button>`
+                : `<button type="button" data-act="wa-share-trip" data-id="${trip.id}" class="hub-cta-btn">📲 סיכום טיול</button>`
+              }
+            </div>
+
+            ${trip.cashMode === 'shared_pool' ? `
+              <div class="hub-tile tile-pool" data-act="travel-view" data-view="pool" data-peek="travel-pool" role="button" tabindex="0">
+                <div class="hub-tile-top">
+                  <div class="hub-ico">💵</div>
+                  <span class="hub-tile-arrow">לקופה ←</span>
+                </div>
+                <div>
+                  <div class="hub-label">קופת מזומן (${getCurrSym(trip.currency)})</div>
+                  <div class="hub-kpi mono">${formatForeign(sum.pool.remainingCents, trip.currency)}</div>
+                  <div class="hub-sub truncate" style="margin-top:4px">מתוך ${formatForeign(sum.pool.depositedCents, trip.currency)} • שער ₪${formatRateDisplay(sum.pool.weightedRate)}</div>
+                </div>
+                <button type="button" data-act="open-trip-expense-pool" data-id="${trip.id}" class="hub-cta-btn">💵 הוצאה מהקופה</button>
+              </div>
+            ` : `
+              <div class="hub-tile tile-pool" data-act="travel-view" data-view="pool" data-peek="travel-pool" role="button" tabindex="0">
+                <div class="hub-tile-top">
+                  <div class="hub-ico">👛</div>
+                  <span class="hub-tile-arrow">לפירוט ←</span>
+                </div>
+                <div>
+                  <div class="hub-label">מזומן אישי</div>
+                  <div class="hub-kpi mono">${formatILS(sum.byMethod.personal_cash || 0)}</div>
+                  <div class="hub-sub truncate" style="margin-top:4px">כל אחד משלם משלו (במאזן)</div>
+                </div>
+                <button type="button" data-act="open-trip-expense-pcash" data-id="${trip.id}" class="hub-cta-btn">💵 הוצאה במזומן</button>
+              </div>
+            `}
+
+            <div class="hub-tile tile-tasks" data-act="travel-view" data-view="tasks" data-peek="travel-tasks" role="button" tabindex="0">
+              <div class="hub-tile-top">
+                <div class="hub-ico">🧳</div>
+                <span class="hub-tile-arrow">למשימות ←</span>
+              </div>
+              <div>
+                <div class="hub-label">משימות לטיול</div>
+                <div class="hub-kpi mono">${openTripTasks.length ? `${openTripTasks.length} פתוחות` : 'הכל מוכן ✨'}</div>
+                <div class="hub-sub truncate" style="margin-top:4px">
+                  ${nextTripTask ? `🔔 ${nextTripTask.dueDate ? formatShortHebDate(nextTripTask.dueDate) + ' • ' : ''}${esc(nextTripTask.title)}` : 'צ׳ק-אין, ביטוח, הזמנות וציוד'}
+                </div>
+              </div>
+              <button type="button" data-act="open-trip-task" class="hub-cta-btn">+ משימה לטיול</button>
+            </div>
+          </section>
+
+          ${budgetAgorot > 0 ? `
+            <section class="travel-mini-budget">
+              <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:800">
+                <span>🎯 תקציב יעד: ${formatILS(budgetAgorot)}</span>
+                <span class="mono" style="color:${budgetOver ? 'var(--rose)' : 'var(--teal)'}">
+                  ${Math.round((sum.totalCostAgorot / budgetAgorot) * 100)}% ${budgetOver ? '(חריגה!)' : `(נשארו ${formatILS(budgetAgorot - sum.totalCostAgorot)})`}
+                </span>
+              </div>
+              <div class="travel-mini-bar">
+                <div class="travel-mini-fill ${budgetOver ? 'over' : ''}" style="width:${budgetPct}%"></div>
+              </div>
+            </section>
+          ` : ''}
+
+          <div style="text-align:center;font-size:11px;color:var(--text-3);padding:2px 0">
+            לחיצה ארוכה על אריח להצצה מהירה • חזרה לשוטף דרך <strong>🏠 בית</strong> למטה
+          </div>
+        `;
+      }
+
+      buildTravelExpensesSubView(trip, sum) {
         const totalCat = Object.values(sum.byCategory).reduce((a, b) => a + b, 0) || 1;
         const cats = Object.entries(sum.byCategory).sort((a, b) => b[1] - a[1]);
 
         return `
-          <section class="trip-switcher-row">
-            <div style="display:flex;align-items:center;gap:6px;flex:1;min-width:0">
-              ${trips.length > 1 ? `
-                <select id="trip-select-active" class="cat-select" style="max-width:210px;font-weight:900" aria-label="בחר טיול">
-                  ${trips.map(tr => `<option value="${tr.id}" ${tr.id === trip.id ? 'selected' : ''}>${tr.status === 'active' ? '🟢 ' : tr.status === 'planning' ? '🗓️ ' : '📦 '}${esc(tr.name)} (${getCurrSym(tr.currency)})</option>`).join('')}
-                </select>
-              ` : `<span class="badge badge-indigo" style="padding:5px 10px">${statusBadge} • ${esc(trip.name)}</span>`}
+          <section class="travel-subhead">
+            <button type="button" data-act="travel-view" data-view="hub" class="travel-back-btn">→ ${esc(trip.name)}</button>
+            <strong style="font-size:15px">✈️ הוצאות לפי ימים</strong>
+            <button type="button" data-act="open-trip-expense" data-id="${trip.id}" class="btn-primary" style="padding:7px 12px;font-size:12px">+ הוצאה</button>
+          </section>
+
+          <section class="grid-3">
+            <div class="card" style="padding:10px;text-align:center">
+              <div style="font-size:11px;color:var(--text-2);font-weight:700">✈️ מראש</div>
+              <div class="mono" style="font-size:14px;font-weight:900;margin-top:2px">${formatILS(sum.preTripCostAgorot)}</div>
             </div>
-            <div style="display:flex;gap:5px;flex-shrink:0">
-              <button type="button" data-act="open-trip-settings" data-id="${trip.id}" class="btn-soft" style="padding:6px 10px;font-size:11px">⚙️ ניהול</button>
-              <button type="button" data-act="open-sheet" data-sheet="trip-create" class="btn-soft" style="padding:6px 10px;font-size:11px">+ טיול</button>
+            <div class="card" style="padding:10px;text-align:center">
+              <div style="font-size:11px;color:var(--text-2);font-weight:700">🌍 שוטף</div>
+              <div class="mono" style="font-size:14px;font-weight:900;margin-top:2px">${formatILS(sum.onTripCostAgorot)}</div>
+            </div>
+            <div class="card" style="padding:10px;text-align:center">
+              <div style="font-size:11px;color:var(--text-2);font-weight:700">📅 ליום</div>
+              <div class="mono" style="font-size:14px;font-weight:900;margin-top:2px;color:var(--teal)">${sum.dailyAvgAgorot > 0 ? formatILS(sum.dailyAvgAgorot) : '—'}</div>
             </div>
           </section>
 
-          <section class="trip-hero ${heroCls}">
-            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
-              <div style="min-width:0">
-                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-                  <span style="font-size:13px;font-weight:900">✈️ ${esc(trip.name)}</span>
-                  <button type="button" data-act="refresh-fx" class="trip-fx-pill mono" title="לחץ לרענון שער מט״ח יומי">
-                    1 ${getCurrSym(trip.currency)} = ₪${formatRateDisplay(fxInfo.rate)} ${fxInfo.date ? `• ${fxInfo.date.slice(5).replace('-', '/')}` : ''} 🔄
-                  </button>
+          <div class="stack-md">
+            ${sum.dayGroups.map(dg => `
+              <section>
+                <div class="trip-day-head">
+                  <span>📅 ${esc(dg.label)}</span>
+                  <span class="mono" style="color:var(--text-1)">${formatILS(dg.totalAgorot)}</span>
                 </div>
-                <div class="mono" style="font-size:30px;font-weight:900;margin-top:4px;line-height:1.1">${formatILS(sum.totalCostAgorot)}</div>
-                <div style="font-size:12px;font-weight:800;margin-top:4px;opacity:.95">
-                  ${sum.balanceAgorot === 0 ? '🤝 מאזן הטיול: מאוזנים ✨' : `💸 ${esc(balCopy.label)}: ${esc(balCopy.kpi)}`}
-                </div>
-              </div>
-              <button type="button" data-act="open-trip-expense" data-id="${trip.id}" style="background:#fff;color:#0f172a;padding:10px 14px;border-radius:14px;font-size:13px;font-weight:900;flex-shrink:0;box-shadow:0 4px 12px rgba(0,0,0,0.16)">
-                + הוצאה
-              </button>
-            </div>
+                <div class="stack-sm">${dg.items.map(e => this.buildTripExpenseRow(e)).join('')}</div>
+              </section>
+            `).join('')}
 
-            <div class="hero-stats">
-              <div class="hero-stat-box">✈️ מראש<strong class="mono">${formatILS(sum.preTripCostAgorot)}</strong></div>
-              <div class="hero-stat-box">🌍 שוטף בטיול<strong class="mono">${formatILS(sum.onTripCostAgorot)}</strong></div>
-              <div class="hero-stat-box">📅 ממוצע ליום<strong class="mono">${sum.dailyAvgAgorot > 0 ? formatILS(sum.dailyAvgAgorot) : '—'}</strong></div>
-            </div>
-
-            ${budgetAgorot > 0 ? `
-              <div class="trip-budget-wrap">
-                <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:800">
-                  <span>🎯 תקציב יעד: ${formatILS(budgetAgorot)}</span>
-                  <span class="mono">${Math.round((sum.totalCostAgorot / budgetAgorot) * 100)}% ${budgetOver ? '(חריגה!)' : `(נשארו ${formatILS(budgetAgorot - sum.totalCostAgorot)})`}</span>
+            ${sum.preTripItems.length ? `
+              <section>
+                <div class="trip-day-head" style="color:var(--indigo)">
+                  <span>✈️ הזמנות ששולמו מראש (${sum.preTripItems.length})</span>
+                  <span class="mono">${formatILS(sum.preTripCostAgorot)}</span>
                 </div>
-                <div class="trip-budget-bar">
-                  <div class="trip-budget-fill ${budgetOver ? 'over' : ''}" style="width:${budgetPct}%"></div>
-                </div>
-              </div>
+                <div class="stack-sm">${sum.preTripItems.map(e => this.buildTripExpenseRow(e)).join('')}</div>
+              </section>
             ` : ''}
 
-            <div class="grid-2">
-              ${sum.balanceAgorot !== 0
-                ? `<button type="button" data-act="open-trip-settle" data-id="${trip.id}" style="background:rgba(255,255,255,0.22);color:#fff;padding:9px;border-radius:12px;font-size:12px;font-weight:800">🤝 סגור חשבון טיול</button>`
-                : `<button type="button" data-act="open-trip-settings" data-id="${trip.id}" style="background:rgba(255,255,255,0.22);color:#fff;padding:9px;border-radius:12px;font-size:12px;font-weight:800">${trip.status === 'active' ? '📦 סגור / ארכב טיול' : '🟢 הפעל טיול'}</button>`
-              }
-              <button type="button" data-act="wa-share-trip" data-id="${trip.id}" style="background:#10b981;color:#fff;padding:9px;border-radius:12px;font-size:12px;font-weight:800">📲 סיכום לוואטסאפ</button>
-            </div>
-          </section>
-
-          ${trip.cashMode === 'shared_pool' ? `
-            <section class="trip-pool-bar">
-              <div class="trip-pool-top">
-                <div>
-                  <div style="font-size:12px;font-weight:900;color:var(--teal)">💵 קופת מזומן משותפת (${getCurrSym(trip.currency)})</div>
-                  <div class="mono" style="font-size:18px;font-weight:900;margin-top:2px">
-                    נשארו ${formatForeign(sum.pool.remainingCents, trip.currency)}
-                    <span style="font-size:12px;font-weight:700;color:var(--text-2)">מתוך ${formatForeign(sum.pool.depositedCents, trip.currency)}</span>
-                  </div>
-                  <div style="font-size:11px;color:var(--text-2);margin-top:1px">
-                    שער קופה משוקלל: <span class="mono">₪${formatRateDisplay(sum.pool.weightedRate)}</span> • שווי נותר: <span class="mono">${formatILS(Math.round(Math.max(0, sum.pool.remainingCents) * sum.pool.weightedRate))}</span>
-                  </div>
-                </div>
+            ${!sum.expenseOnly.length ? `
+              <div class="card empty-box">
+                <div style="font-size:32px">✈️</div>
+                <strong>עדיין אין הוצאות בטיול "${esc(trip.name)}"</strong>
+                <span style="font-size:12px;color:var(--text-2)">לחץ "+ הוצאה" למעלה — מקלדת המספרים תיפתח מיד עם ${getCurrSym(trip.currency)}.</span>
               </div>
-              <div class="trip-pool-actions">
-                <button type="button" data-act="open-trip-deposit" data-id="${trip.id}" class="mini-act indigo" style="flex:1;justify-content:center;padding:8px">+ הוסף מזומן</button>
-                <button type="button" data-act="open-trip-reconcile" data-id="${trip.id}" class="mini-act" style="flex:1;justify-content:center;padding:8px">⚖️ יישור קופה</button>
-                ${sum.pool.remainingCents > 0 ? `<button type="button" data-act="open-trip-closeout" data-id="${trip.id}" class="mini-act emerald" style="flex:1;justify-content:center;padding:8px">🏁 סגירת עודף</button>` : ''}
-              </div>
-            </section>
-          ` : `
-            <section class="card" style="padding:10px 13px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px">
-              <span style="color:var(--text-2);font-weight:700">👛 מוד מזומן בטיול: <strong>כל אחד משלם משלו</strong> (מזומן אישי נכנס למאזן)</span>
-              <button type="button" data-act="open-trip-settings" data-id="${trip.id}" class="mini-act">שנה</button>
-            </section>
-          `}
-
-          <section>
-            <div class="seg-bar" style="width:100%;display:grid;grid-template-columns:1fr 1fr">
-              <button type="button" data-act="travel-sub-tab" data-val="expenses" class="${this.travelSubTab === 'expenses' ? 'active-indigo' : ''}">📅 הוצאות לפי ימים (${sum.expenseOnly.length})</button>
-              <button type="button" data-act="travel-sub-tab" data-val="ledger" class="${this.travelSubTab === 'ledger' ? 'active-indigo' : ''}">💵 קופה והתחשבנות (${sum.ledgerEvents.length})</button>
-            </div>
-          </section>
-
-          ${this.travelSubTab === 'expenses' ? `
-            <div class="stack-md">
-              ${sum.dayGroups.map(dg => `
-                <section>
-                  <div class="trip-day-head">
-                    <span>📅 ${esc(dg.label)}</span>
-                    <span class="mono" style="color:var(--text-1)">${formatILS(dg.totalAgorot)}</span>
-                  </div>
-                  <div class="stack-sm">${dg.items.map(e => this.buildTripExpenseRow(e)).join('')}</div>
-                </section>
-              `).join('')}
-
-              ${sum.preTripItems.length ? `
-                <section>
-                  <div class="trip-day-head" style="color:var(--indigo)">
-                    <span>✈️ הזמנות ששולמו מראש (${sum.preTripItems.length})</span>
-                    <span class="mono">${formatILS(sum.preTripCostAgorot)}</span>
-                  </div>
-                  <div class="stack-sm">${sum.preTripItems.map(e => this.buildTripExpenseRow(e)).join('')}</div>
-                </section>
-              ` : ''}
-
-              ${!sum.expenseOnly.length ? `
-                <div class="card empty-box">
-                  <div style="font-size:32px">✈️</div>
-                  <strong>עדיין אין הוצאות בטיול "${esc(trip.name)}"</strong>
-                  <span style="font-size:12px;color:var(--text-2)">לחץ "+ הוצאה" למעלה — מקלדת המספרים תיפתח מיד עם ${getCurrSym(trip.currency)} והשער של היום.</span>
-                </div>
-              ` : ''}
-            </div>
-          ` : `
-            <div class="stack-sm">
-              ${sum.ledgerEvents.length
-                ? sum.ledgerEvents.map(e => this.buildTripExpenseRow(e)).join('')
-                : `<div class="card empty-box"><div style="font-size:30px">💵</div><strong>אין עדיין הפקדות קופה או סגירות חשבון</strong><span style="font-size:12px;color:var(--text-2)">כאן נשמרות הפקדות למזומן המשותף, סגירות עודף והעברות התחשבנות.</span></div>`
-              }
-            </div>
-          `}
+            ` : ''}
+          </div>
 
           ${cats.length ? `
             <section class="card" style="padding:14px;display:flex;flex-direction:column;gap:8px">
@@ -4207,6 +4558,152 @@
               <div style="display:flex;flex-wrap:wrap;gap:6px 12px;font-size:11px;color:var(--text-2)">
                 ${cats.map(([cid, v]) => { const c = TRIP_CATEGORIES[cid] || TRIP_CATEGORIES.other; return `<span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${c.color};margin-left:4px"></span>${c.icon} ${c.label}: <strong class="mono" style="color:var(--text-1)">${formatILS(v)}</strong></span>`; }).join('')}
               </div>
+            </section>
+          ` : ''}
+        `;
+      }
+
+      buildTravelBalanceSubView(trip, sum) {
+        const heroCls = sum.balanceAgorot === 0 ? 'hero-balanced' : sum.balanceAgorot > 0 ? 'hero-ronen-owed' : 'hero-adi-owed';
+        const balCopy = this.getPersonalBalanceCopy({ balanceAgorot: sum.balanceAgorot, openPersonal: sum.expenseOnly }, true);
+        const impactList = [...sum.entries].reverse().filter(e => TravelFinanceEngine.entryDelta(e) !== 0 || e.entryType === 'settlement');
+
+        return `
+          <section class="travel-subhead">
+            <button type="button" data-act="travel-view" data-view="hub" class="travel-back-btn">→ ${esc(trip.name)}</button>
+            <strong style="font-size:15px">💸 מאזן הטיול</strong>
+            <button type="button" data-act="wa-share-trip" data-id="${trip.id}" class="btn-emerald" style="padding:7px 11px;font-size:12px">📲 סיכום</button>
+          </section>
+
+          <section class="hero-wallet ${heroCls}">
+            <div>
+              <div style="font-size:13px;font-weight:800;opacity:.95">${esc(balCopy.headline)}</div>
+              <div class="mono" style="font-size:32px;font-weight:900;margin-top:2px;line-height:1.1">${sum.balanceAgorot === 0 ? '₪0' : formatILS(Math.abs(sum.balanceAgorot))}</div>
+              <div style="font-size:11px;opacity:.88;margin-top:4px">מאזן עצמאי לטיול "${esc(trip.name)}" — נפרד לגמרי מחשבון הבית</div>
+            </div>
+            <div class="grid-2">
+              ${sum.balanceAgorot !== 0
+                ? `<button type="button" data-act="open-trip-settle" data-id="${trip.id}" style="background:rgba(255,255,255,0.22);color:#fff;padding:10px;border-radius:12px;font-size:12px;font-weight:800">🤝 סגור חשבון טיול</button>`
+                : `<button type="button" data-act="open-trip-settings" data-id="${trip.id}" style="background:rgba(255,255,255,0.22);color:#fff;padding:10px;border-radius:12px;font-size:12px;font-weight:800">${trip.status === 'active' ? '📦 ארכב טיול' : '⚙️ ניהול טיול'}</button>`
+              }
+              <button type="button" data-act="wa-share-trip" data-id="${trip.id}" style="background:#10b981;color:#fff;padding:10px;border-radius:12px;font-size:12px;font-weight:800">📲 שלח סיכום לביט</button>
+            </div>
+            <div class="hero-stats">
+              <div class="hero-stat-box">💳 אשראי אישי<strong class="mono">${formatILS(sum.byMethod.personal_card || 0)}</strong></div>
+              <div class="hero-stat-box">💵 מזומן<strong class="mono">${formatILS((sum.byMethod.shared_pool || 0) + (sum.byMethod.personal_cash || 0))}</strong></div>
+              <div class="hero-stat-box">🏦 משותף<strong class="mono">${formatILS(sum.byMethod.joint_card || 0)}</strong></div>
+            </div>
+          </section>
+
+          <section class="stack-sm">
+            <div class="group-head" style="color:var(--indigo)">
+              <span>🧾 תנועות שמרכיבות את המאזן (${impactList.length})</span>
+            </div>
+            ${impactList.length
+              ? impactList.map(e => this.buildTripExpenseRow(e)).join('')
+              : `<div class="card empty-box"><div style="font-size:30px">🤝</div><strong>הכל מאוזן!</strong><span style="font-size:12px;color:var(--text-2)">אין כרגע תנועות פתוחות בין רונן לעדי בטיול זה.</span></div>`
+            }
+          </section>
+        `;
+      }
+
+      buildTravelPoolSubView(trip, sum) {
+        if (trip.cashMode !== 'shared_pool') {
+          const cashList = sum.expenseOnly.filter(e => e.paymentMethod === 'personal_cash');
+          return `
+            <section class="travel-subhead">
+              <button type="button" data-act="travel-view" data-view="hub" class="travel-back-btn">→ ${esc(trip.name)}</button>
+              <strong style="font-size:15px">👛 מזומן אישי</strong>
+              <button type="button" data-act="open-trip-expense-pcash" data-id="${trip.id}" class="btn-primary" style="padding:7px 11px;font-size:12px;background:var(--amber)">+ במזומן</button>
+            </section>
+            <section class="card" style="padding:14px;display:flex;justify-content:space-between;align-items:center;gap:10px">
+              <div>
+                <div style="font-size:12px;color:var(--text-2);font-weight:700">סה״כ הוצאות במזומן אישי</div>
+                <div class="mono" style="font-size:24px;font-weight:900;margin-top:2px">${formatILS(sum.byMethod.personal_cash || 0)}</div>
+              </div>
+              <button type="button" data-act="open-trip-settings" data-id="${trip.id}" class="btn-soft">⚙️ עבור לקופה משותפת</button>
+            </section>
+            <div class="stack-sm">
+              ${cashList.length
+                ? cashList.map(e => this.buildTripExpenseRow(e)).join('')
+                : `<div class="card empty-box"><div style="font-size:30px">👛</div><strong>אין עדיין הוצאות במזומן אישי</strong><span style="font-size:12px;color:var(--text-2)">לחץ "+ במזומן" למעלה כדי לתעד תשלום מהמזומן שבארנק.</span></div>`
+              }
+            </div>
+          `;
+        }
+
+        const poolHistory = [...sum.entries].reverse().filter(e => e.entryType === 'pool_deposit' || e.entryType === 'pool_refund' || e.paymentMethod === 'shared_pool');
+        return `
+          <section class="travel-subhead">
+            <button type="button" data-act="travel-view" data-view="hub" class="travel-back-btn">→ ${esc(trip.name)}</button>
+            <strong style="font-size:15px">💵 קופת מזומן</strong>
+            <button type="button" data-act="open-trip-expense-pool" data-id="${trip.id}" class="btn-primary" style="padding:7px 11px;font-size:12px;background:var(--amber)">+ מהקופה</button>
+          </section>
+
+          <section class="trip-pool-bar">
+            <div class="trip-pool-top">
+              <div>
+                <div style="font-size:12px;font-weight:900;color:var(--teal)">💵 יתרה במעטפה (${getCurrSym(trip.currency)})</div>
+                <div class="mono" style="font-size:26px;font-weight:900;margin-top:2px">
+                  ${formatForeign(sum.pool.remainingCents, trip.currency)}
+                  <span style="font-size:13px;font-weight:700;color:var(--text-2)">מתוך ${formatForeign(sum.pool.depositedCents, trip.currency)}</span>
+                </div>
+                <div style="font-size:11px;color:var(--text-2);margin-top:2px">
+                  שער קופה משוקלל: <strong class="mono">₪${formatRateDisplay(sum.pool.weightedRate)}</strong> • שווי נותר: <strong class="mono">${formatILS(Math.round(Math.max(0, sum.pool.remainingCents) * sum.pool.weightedRate))}</strong>
+                </div>
+              </div>
+            </div>
+            <div class="trip-pool-actions">
+              <button type="button" data-act="open-trip-deposit" data-id="${trip.id}" class="mini-act indigo" style="flex:1;justify-content:center;padding:9px">+ הוסף מזומן</button>
+              <button type="button" data-act="open-trip-reconcile" data-id="${trip.id}" class="mini-act" style="flex:1;justify-content:center;padding:9px">⚖️ יישור קופה</button>
+              ${sum.pool.remainingCents > 0 ? `<button type="button" data-act="open-trip-closeout" data-id="${trip.id}" class="mini-act emerald" style="flex:1;justify-content:center;padding:9px">🏁 סגירת עודף</button>` : ''}
+            </div>
+          </section>
+
+          <section class="stack-sm">
+            <div class="group-head" style="color:var(--teal)">
+              <span>📜 תנועות הקופה (${poolHistory.length})</span>
+            </div>
+            ${poolHistory.length
+              ? poolHistory.map(e => this.buildTripExpenseRow(e)).join('')
+              : `<div class="card empty-box"><div style="font-size:30px">💵</div><strong>המעטפה עדיין ריקה</strong><span style="font-size:12px;color:var(--text-2)">לחץ "+ הוסף מזומן" למעלה כדי להכניס את המזומן שהבאתם.</span></div>`
+            }
+          </section>
+        `;
+      }
+
+      buildTravelTasksSubView(trip) {
+        const allTrip = this.tasksList.filter(t => t.category === 'trip' && (!t.tripId || t.tripId === trip.id));
+        const openTrip = allTrip.filter(t => !t.done).sort((a, b) => {
+          if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+          return ((a.dueDate || '9999-99-99') + (a.dueTime || '23:59')).localeCompare((b.dueDate || '9999-99-99') + (b.dueTime || '23:59'));
+        });
+        const doneTrip = allTrip.filter(t => t.done).sort((a, b) => (b.completedAt || '').localeCompare(a.completedAt || ''));
+
+        return `
+          <section class="travel-subhead">
+            <button type="button" data-act="travel-view" data-view="hub" class="travel-back-btn">→ ${esc(trip.name)}</button>
+            <strong style="font-size:15px">🧳 משימות לטיול (${openTrip.length})</strong>
+            <button type="button" data-act="open-trip-task" class="btn-primary" style="padding:7px 12px;font-size:12px">+ משימה</button>
+          </section>
+
+          <div class="stack-sm">
+            ${openTrip.length ? openTrip.map(t => this.buildTaskRow(t)).join('') : `
+              <div class="card empty-box">
+                <div style="font-size:32px">🧳</div>
+                <strong>אין משימות פתוחות לטיול!</strong>
+                <span style="font-size:12px;color:var(--text-2)">אפשר להוסיף כאן צ׳ק-אין, ביטוח נסיעות, הזמנת מונית או ציוד — הן מסונכרנות אוטומטית עם קטגוריית ✈️ טיול.</span>
+              </div>
+            `}
+          </div>
+
+          ${doneTrip.length ? `
+            <section style="margin-top:4px">
+              <button type="button" data-act="toggle-trip-done-tasks" style="font-size:12px;font-weight:800;color:var(--text-3);margin-bottom:8px;display:flex;align-items:center;gap:6px">
+                <span>${this.showTripDoneTasks ? '▾' : '◂'}</span>
+                <span>✅ הושלמו (${doneTrip.length})</span>
+              </button>
+              ${this.showTripDoneTasks ? `<div class="stack-sm">${doneTrip.map(t => this.buildTaskRow(t)).join('')}</div>` : ''}
             </section>
           ` : ''}
         `;
@@ -4272,6 +4769,7 @@
         const all = this.tasksList;
         const radar = AlertEngine.getUrgentDeadlineTasks(all);
         const fin = FinanceEngine.computeSummary(this.expensesList);
+        const balCopy = this.getPersonalBalanceCopy(fin);
         const q = this.taskFilters.q.trim().toLowerCase();
 
         const filtered = all.filter(t => {
@@ -4309,7 +4807,7 @@
 
             <button type="button" data-act="tab" data-tab="wallet" class="card bento-card">
               <div class="bento-top"><span>💸 מאזן החזרים</span><span style="color:var(--indigo)">לארנק ←</span></div>
-              <div class="bento-val mono truncate" style="${fin.balanceAgorot === 0 ? 'color:var(--emerald)' : ''}">${esc(fin.direction.shortText)}</div>
+              <div class="bento-val mono truncate" style="${fin.balanceAgorot === 0 ? 'color:var(--emerald)' : ''}">${esc(balCopy.shortText)}</div>
               <div class="bento-sub truncate">${fin.openPersonal.length ? `${fin.openPersonal.length} הוצאות פתוחות` : 'אין חובות פתוחים'}</div>
             </button>
           </section>
@@ -4397,7 +4895,12 @@
           : '';
 
         return `
-          <article class="card task-card ${t.done ? 'is-done' : ''} ${t.pinned && !t.done ? 'is-pinned' : ''}" data-swipe-id="${t.id}">
+          <div class="swipe-wrap">
+            <div class="swipe-bg" aria-hidden="true">
+              <span class="sw-lbl-snooze">⏰ למחר</span>
+              <span class="sw-lbl-done">✓ בוצע</span>
+            </div>
+            <article class="card task-card ${t.done ? 'is-done' : ''} ${t.pinned && !t.done ? 'is-pinned' : ''}" data-swipe-id="${t.id}">
             <div class="task-main">
               <button type="button" data-act="toggle-task" data-id="${t.id}" class="check-circle ${t.done ? 'checked' : (t.priority === 'urgent' ? 'urgent' : '')}" aria-label="סמן בוצע">✓</button>
 
@@ -4469,6 +4972,7 @@
       buildWalletView() {
         const all = this.expensesList;
         const fin = FinanceEngine.computeSummary(all);
+        const balCopy = this.getPersonalBalanceCopy(fin);
         const heroCls = fin.balanceAgorot === 0 ? 'hero-balanced' : fin.balanceAgorot > 0 ? 'hero-ronen-owed' : 'hero-adi-owed';
         const jointList = all.filter(e => e.paymentMethod === 'joint_card' && e.splitType !== 'settlement');
         const totalCat = Object.values(fin.byCategory).reduce((a, b) => a + b, 0) || 1;
@@ -4517,7 +5021,7 @@
           <section class="hero-wallet ${heroCls}">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
               <div>
-                <div style="font-size:13px;font-weight:800;opacity:.95">${esc(fin.direction.headline)}</div>
+                <div style="font-size:13px;font-weight:800;opacity:.95">${esc(balCopy.headline)}</div>
                 <div class="mono" style="font-size:32px;font-weight:900;margin-top:2px;line-height:1.1">${fin.balanceAgorot === 0 ? '₪0' : formatILS(Math.abs(fin.balanceAgorot))}</div>
                 <div style="font-size:11px;opacity:.85;margin-top:4px">
                   ${fin.balanceAgorot === 0 ? 'אין חובות פתוחים ביניכם כרגע' : `מבוסס על ${fin.openPersonal.length} תנועות אישיות פתוחות (לא כולל אשראי משותף)`}
@@ -4721,7 +5225,7 @@
             </div>
             <div id="qa-exp-fx-hint" class="mono hidden" style="text-align:center;font-size:11px;color:var(--text-2);margin-top:-2px"></div>
 
-            <input type="text" id="qa-exp-title" value="${esc(ed.title)}" placeholder="על מה שילמת?" required class="field" style="font-weight:700" />
+            <input type="text" id="qa-exp-title" value="${esc(ed.title)}" placeholder="על מה שילמת? (אופציונלי — ברירת מחדל: קטגוריה)" class="field" style="font-weight:700" />
             <div class="chip-strip no-scroll">
               ${EXPENSE_PRESETS.map((pr, idx) => `<button type="button" data-act="qa-exp-preset" data-idx="${idx}" class="chip">${pr.label}</button>`).join('')}
             </div>
@@ -4893,13 +5397,13 @@
       updateExpenseImpactLive() {
         const ed = this.quickExpenseDraft;
         const amt = parseFloat(ed.amountStr) || 0;
-        const rate = ed.currency === 'ILS' ? 1 : (Number(this.settings.rates[ed.currency]) || 1);
+        const rate = ed.currency === 'ILS' ? 1 : FxEngine.getRate(this.fxCache, ed.currency).rate;
         const agorot = Math.round(amt * rate * 100);
 
         const fx = document.getElementById('qa-exp-fx-hint');
         if (fx) {
           fx.classList.toggle('hidden', ed.currency === 'ILS' || !(amt > 0));
-          if (ed.currency !== 'ILS' && amt > 0) fx.textContent = `≈ ${formatILS(agorot)} (לפי שער ${rate})`;
+          if (ed.currency !== 'ILS' && amt > 0) fx.textContent = `≈ ${formatILS(agorot)} (שער יומי ₪${formatRateDisplay(rate)})`;
         }
 
         const ronenAgorot = ed.splitType === 'custom' ? Math.round((parseFloat(ed.customRonenStr) || 0) * 100) : 0;
@@ -4925,7 +5429,7 @@
         }
       }
 
-      // מגירת כלים, התאמת מסך הבית, התקנה למסך הבית, קיצורי דרך והגדרות
+      // מגירת כלים והגדרות (v5.3.2 — נקייה עם 3 אקורדיונים מתקפלים)
       buildToolsSheet() {
         const perm = ('Notification' in window) ? Notification.permission : 'unsupported';
         const permTxt = perm === 'granted' ? '✅ פעיל' : perm === 'denied' ? '🚫 חסום' : perm === 'default' ? '⏳ לא הופעל' : 'לא נתמך';
@@ -4940,42 +5444,12 @@
 
         return `
           <div class="sheet-head">
-            <strong style="font-size:16px">⚙️ כלים, מסך הבית והגדרות</strong>
+            <strong style="font-size:16px">⚙️ כלים והגדרות</strong>
             <button type="button" data-act="close-sheet" class="close-btn">✕</button>
           </div>
 
           <div class="tool-grid">
-            <button type="button" data-act="open-sheet" data-sheet="install" class="tool-tile" style="background:var(--indigo-soft);border-color:var(--indigo)">
-              <span style="font-size:20px">📱</span>
-              <strong style="font-size:13px;color:var(--indigo)">התקנה למסך הבית</strong>
-              <span style="font-size:11px;color:var(--text-2)">קישור קבוע לרונן ולעדי</span>
-            </button>
-            <button type="button" data-act="open-sheet" data-sheet="shortcuts" class="tool-tile" style="background:var(--emerald-soft);border-color:var(--emerald)">
-              <span style="font-size:20px">⚡</span>
-              <strong style="font-size:13px;color:var(--emerald)">קיצורי דרך (אייפון/NFC)</strong>
-              <span style="font-size:11px;color:var(--text-2)">Shortcuts, סירי ופתיחה ישירה</span>
-            </button>
-            <button type="button" data-act="open-sheet" data-sheet="wa-import" class="tool-tile">
-              <span style="font-size:20px">📥</span>
-              <strong style="font-size:13px">ייבוא מ-WhatsApp</strong>
-              <span style="font-size:11px;color:var(--text-2)">משימות, שלבים והוצאות</span>
-            </button>
-            <button type="button" data-act="open-sheet" data-sheet="wa-share" class="tool-tile">
-              <span style="font-size:20px">📲</span>
-              <strong style="font-size:13px">שלח עדכון לעדי</strong>
-              <span style="font-size:11px;color:var(--text-2)">רשימה + קישור ענן</span>
-            </button>
-            <button type="button" data-act="open-sheet" data-sheet="gemini" class="tool-tile">
-              <span style="font-size:20px">✨</span>
-              <strong style="font-size:13px">גשר Gemini</strong>
-              <span style="font-size:11px;color:var(--text-2)">מיזוג JSON לפי ID</span>
-            </button>
-            <button type="button" data-act="open-sheet" data-sheet="cloud" class="tool-tile">
-              <span style="font-size:20px">☁️</span>
-              <strong style="font-size:13px">ענן Firebase</strong>
-              <span style="font-size:11px;color:var(--text-2)">${this.cloudUrl ? 'מחובר חי' : 'לא מחובר'}</span>
-            </button>
-            <button type="button" data-act="open-sheet" data-sheet="trip-create" class="tool-tile" style="background:rgba(2,132,199,0.1);border-color:#0284c7">
+            <button type="button" data-act="open-sheet" data-sheet="trip-create" class="tool-tile" style="background:rgba(2,132,199,0.11);border-color:#0284c7">
               <span style="font-size:20px">✈️</span>
               <strong style="font-size:13px;color:#0284c7">פתח טיול חדש</strong>
               <span style="font-size:11px;color:var(--text-2)">ארנק חו״ל + מט״ח ומזומן</span>
@@ -4983,83 +5457,110 @@
             <button type="button" data-act="tab-from-sheet" data-tab="travel" class="tool-tile">
               <span style="font-size:20px">🗺️</span>
               <strong style="font-size:13px">טיולים וארכיון (${this.tripsList.length})</strong>
-              <span style="font-size:11px;color:var(--text-2)">צפייה בטיול פעיל והיסטוריה</span>
+              <span style="font-size:11px;color:var(--text-2)">טיול פעיל והיסטוריה</span>
+            </button>
+            <button type="button" data-act="open-sheet" data-sheet="install" class="tool-tile" style="background:var(--indigo-soft);border-color:var(--indigo)">
+              <span style="font-size:20px">📱</span>
+              <strong style="font-size:13px;color:var(--indigo)">התקנה למסך הבית</strong>
+              <span style="font-size:11px;color:var(--text-2)">קישור קבוע לרונן ולעדי</span>
+            </button>
+            <button type="button" data-act="open-sheet" data-sheet="shortcuts" class="tool-tile" style="background:var(--emerald-soft);border-color:var(--emerald)">
+              <span style="font-size:20px">⚡</span>
+              <strong style="font-size:13px;color:var(--emerald)">קיצורי דרך ו-NFC</strong>
+              <span style="font-size:11px;color:var(--text-2)">Shortcuts, סירי ומקרר</span>
+            </button>
+            <button type="button" data-act="open-sheet" data-sheet="wa-share" class="tool-tile">
+              <span style="font-size:20px">📲</span>
+              <strong style="font-size:13px">שלח עדכון בוואטסאפ</strong>
+              <span style="font-size:11px;color:var(--text-2)">משימות, קניות, מאזן וטיול</span>
+            </button>
+            <button type="button" data-act="open-sheet" data-sheet="wa-import" class="tool-tile">
+              <span style="font-size:20px">📥</span>
+              <strong style="font-size:13px">ייבוא מ-WhatsApp</strong>
+              <span style="font-size:11px;color:var(--text-2)">זיהוי משימות והוצאות</span>
             </button>
           </div>
 
-          <div style="padding:12px;border-radius:14px;background:var(--bg-elev);display:flex;flex-direction:column;gap:9px">
-            <strong style="font-size:13px">🎛️ התאמת מסך הבית (בטלפון זה)</strong>
-            <div>
-              <span class="lbl">באיזה מסך האפליקציה נפתחת?</span>
-              <div class="seg-bar" style="width:100%;display:grid;grid-template-columns:repeat(4,1fr)">
-                <button type="button" data-act="set-start-tab" data-val="hub" class="${this.startTab === 'hub' ? 'active-indigo' : ''}">🏠 בית</button>
-                <button type="button" data-act="set-start-tab" data-val="home" class="${this.startTab === 'home' ? 'active-indigo' : ''}">⚡ משימות</button>
-                <button type="button" data-act="set-start-tab" data-val="shopping" class="${this.startTab === 'shopping' ? 'active-indigo' : ''}">🛒 קניות</button>
-                <button type="button" data-act="set-start-tab" data-val="wallet" class="${this.startTab === 'wallet' ? 'active-indigo' : ''}">💸 ארנק</button>
-              </div>
-            </div>
-            <div class="stack-sm">
-              ${tileDefs.map(td => `
-                <button type="button" data-act="toggle-hub-tile" data-key="${td.key}" class="switch-row">
-                  <div style="text-align:right">
-                    <div style="font-size:12px;font-weight:800">${td.label}</div>
-                    <div style="font-size:10px;color:var(--text-2)">${td.desc}</div>
-                  </div>
-                  <span class="toggle-pill ${this.hubTiles[td.key] ? 'on' : ''}"></span>
-                </button>
-              `).join('')}
-            </div>
-          </div>
-
-          <div style="padding:12px;border-radius:14px;background:var(--bg-elev);display:flex;flex-direction:column;gap:10px">
-            <div style="display:flex;justify-content:space-between;align-items:center">
-              <strong style="font-size:13px">🔔 התראות דדליין</strong>
-              <span style="font-size:11px;font-weight:700;color:var(--text-2)">${permTxt}</span>
-            </div>
-            <div class="grid-2">
-              <button type="button" data-act="req-notif-perm" class="btn-primary" style="font-size:12px;padding:8px">🔔 הפעל בדפדפן</button>
-              <button type="button" data-act="ics-all" class="btn-soft" style="background:var(--bg-card)">📅 ייצא ליומן (.ics)</button>
-            </div>
-            <div style="padding-top:8px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:6px">
-              <span style="font-size:11px;font-weight:800;color:var(--text-2)">📱 Push חי בין טלפונים (ntfy.sh — אופציונלי)</span>
-              <div style="display:flex;gap:6px">
-                <input type="text" id="hub-ntfy-topic" value="${esc(this.settings.ntfyTopic)}" placeholder="שם ערוץ סודי ב-ntfy" class="field field-sm mono" style="flex:1" />
-                <button type="button" data-act="save-ntfy" class="btn-dark" style="padding:7px 11px;font-size:12px">שמור</button>
-                <button type="button" data-act="test-ntfy" class="btn-soft" style="background:var(--bg-card)">בדוק</button>
-              </div>
-            </div>
-          </div>
-
           <div class="grid-2">
+            <button type="button" data-act="toggle-theme" class="btn-soft">${this.darkMode ? '☀️ מצב בהיר' : '🌙 מצב כהה'}</button>
             <button type="button" data-act="toggle-sound" class="btn-soft">${this.settings.soundEnabled ? '🔊 צלילים: פועל' : '🔇 צלילים: מושתק'}</button>
-            <button type="button" data-act="force-sync" class="btn-soft">🔄 סנכרן ענן עכשיו</button>
           </div>
 
-          <div class="grid-2">
-            <label><span class="lbl">1 € יורו = ₪</span><input type="number" step="0.01" id="rate-eur" value="${this.settings.rates.EUR}" class="field field-sm mono" /></label>
-            <label><span class="lbl">1 $ דולר = ₪</span><input type="number" step="0.01" id="rate-usd" value="${this.settings.rates.USD}" class="field field-sm mono" /></label>
-          </div>
-          <button type="button" data-act="save-rates" class="btn-soft" style="width:100%">💱 שמור שערי מטבע</button>
-
-          <div class="grid-2">
-            <button type="button" data-act="export-json" class="btn-dark" style="padding:9px;font-size:12px">⬇️ הורד גיבוי JSON</button>
-            <label class="btn-soft" style="cursor:pointer">⬆️ שחזר מגיבוי<input type="file" id="import-json-file" accept=".json" class="hidden" /></label>
-          </div>
-
-          <div style="border-top:1px solid var(--border);padding-top:10px">
-            <button type="button" data-act="toggle-tools-audit" style="font-size:12px;font-weight:800;color:var(--text-2);display:flex;align-items:center;gap:6px">
-              <span>${this.showToolsAudit ? '▾' : '◂'}</span>
-              <span>🕒 יומן פעילות אחרונה (${this.auditList.length})</span>
-            </button>
-            <div id="tools-audit-list" class="${this.showToolsAudit ? '' : 'hidden'}" style="margin-top:8px;max-height:180px;overflow-y:auto;border:1px solid var(--border);border-radius:12px">
-              ${this.auditList.map(a => `
-                <div style="padding:7px 10px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;gap:8px;font-size:11px">
-                  <div class="truncate">${a.actorAvatar || '⚡'} <strong>${esc(a.actorName || '')}</strong> ${esc(a.action || '')} ${a.detail || a.taskTitle ? `<strong style="color:var(--indigo)">"${esc(a.detail || a.taskTitle)}"</strong>` : ''}</div>
-                  <span class="mono" style="color:var(--text-3);flex-shrink:0">${esc(a.time || '')}</span>
+          <details class="acc-box">
+            <summary>🎛️ התאמת מסך הבית ומסך פתיחה</summary>
+            <div class="acc-body">
+              <div>
+                <span class="lbl">באיזה מסך האפליקציה נפתחת (כשאין טיול פעיל)?</span>
+                <div class="seg-bar" style="width:100%;display:grid;grid-template-columns:repeat(4,1fr)">
+                  <button type="button" data-act="set-start-tab" data-val="hub" class="${this.startTab === 'hub' ? 'active-indigo' : ''}">🏠 בית</button>
+                  <button type="button" data-act="set-start-tab" data-val="home" class="${this.startTab === 'home' ? 'active-indigo' : ''}">⚡ משימות</button>
+                  <button type="button" data-act="set-start-tab" data-val="shopping" class="${this.startTab === 'shopping' ? 'active-indigo' : ''}">🛒 קניות</button>
+                  <button type="button" data-act="set-start-tab" data-val="wallet" class="${this.startTab === 'wallet' ? 'active-indigo' : ''}">💸 ארנק</button>
                 </div>
-              `).join('') || '<div style="padding:14px;text-align:center;font-size:11px;color:var(--text-3)">אין פעילות עדיין</div>'}
+              </div>
+              <div class="stack-sm">
+                ${tileDefs.map(td => `
+                  <button type="button" data-act="toggle-hub-tile" data-key="${td.key}" class="switch-row">
+                    <div style="text-align:right">
+                      <div style="font-size:12px;font-weight:800">${td.label}</div>
+                      <div style="font-size:10px;color:var(--text-2)">${td.desc}</div>
+                    </div>
+                    <span class="toggle-pill ${this.hubTiles[td.key] ? 'on' : ''}"></span>
+                  </button>
+                `).join('')}
+              </div>
             </div>
-          </div>
+          </details>
+
+          <details class="acc-box">
+            <summary>🔔 התראות, יומן (.ics) ו-ntfy (${permTxt})</summary>
+            <div class="acc-body">
+              <div class="grid-2">
+                <button type="button" data-act="req-notif-perm" class="btn-primary" style="font-size:12px;padding:8px">🔔 הפעל בדפדפן</button>
+                <button type="button" data-act="ics-all" class="btn-soft" style="background:var(--bg-card)">📅 ייצא ליומן (.ics)</button>
+              </div>
+              <div style="padding-top:8px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:6px">
+                <span style="font-size:11px;font-weight:800;color:var(--text-2)">📱 Push חי בין טלפונים (ntfy.sh — אופציונלי)</span>
+                <div style="display:flex;gap:6px">
+                  <input type="text" id="hub-ntfy-topic" value="${esc(this.settings.ntfyTopic)}" placeholder="שם ערוץ סודי ב-ntfy" class="field field-sm mono" style="flex:1" />
+                  <button type="button" data-act="save-ntfy" class="btn-dark" style="padding:7px 11px;font-size:12px">שמור</button>
+                  <button type="button" data-act="test-ntfy" class="btn-soft" style="background:var(--bg-card)">בדוק</button>
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <details class="acc-box">
+            <summary>☁️ ענן Firebase, גיבוי, Gemini ויומן (${this.cloudUrl ? 'מחובר' : 'לא מחובר'})</summary>
+            <div class="acc-body">
+              <div class="grid-2">
+                <button type="button" data-act="open-sheet" data-sheet="cloud" class="btn-soft" style="background:var(--bg-card)">☁️ הגדרות ענן</button>
+                <button type="button" data-act="force-sync" class="btn-soft" style="background:var(--bg-card)">🔄 סנכרן עכשיו</button>
+              </div>
+              <div class="grid-2">
+                <button type="button" data-act="open-sheet" data-sheet="gemini" class="btn-soft" style="background:var(--bg-card)">✨ גשר Gemini</button>
+                <button type="button" data-act="refresh-fx" class="btn-soft" style="background:var(--bg-card)">💱 רענן שערי מט״ח</button>
+              </div>
+              <div class="grid-2">
+                <button type="button" data-act="export-json" class="btn-dark" style="padding:9px;font-size:12px">⬇️ הורד גיבוי JSON</button>
+                <label class="btn-soft" style="cursor:pointer;background:var(--bg-card)">⬆️ שחזר מגיבוי<input type="file" id="import-json-file" accept=".json" class="hidden" /></label>
+              </div>
+              <div style="border-top:1px solid var(--border);padding-top:8px">
+                <button type="button" data-act="toggle-tools-audit" style="font-size:12px;font-weight:800;color:var(--text-2);display:flex;align-items:center;gap:6px">
+                  <span>${this.showToolsAudit ? '▾' : '◂'}</span>
+                  <span>🕒 יומן פעילות אחרונה (${this.auditList.length})</span>
+                </button>
+                <div id="tools-audit-list" class="${this.showToolsAudit ? '' : 'hidden'}" style="margin-top:8px;max-height:170px;overflow-y:auto;border:1px solid var(--border);border-radius:12px;background:var(--bg-card)">
+                  ${this.auditList.map(a => `
+                    <div style="padding:7px 10px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;gap:8px;font-size:11px">
+                      <div class="truncate">${a.actorAvatar || '⚡'} <strong>${esc(a.actorName || '')}</strong> ${esc(a.action || '')} ${a.detail || a.taskTitle ? `<strong style="color:var(--indigo)">"${esc(a.detail || a.taskTitle)}"</strong>` : ''}</div>
+                      <span class="mono" style="color:var(--text-3);flex-shrink:0">${esc(a.time || '')}</span>
+                    </div>
+                  `).join('') || '<div style="padding:14px;text-align:center;font-size:11px;color:var(--text-3)">אין פעילות עדיין</div>'}
+                </div>
+              </div>
+            </div>
+          </details>
         `;
       }
 
@@ -5597,7 +6098,7 @@
               </div>
             </div>
             <div class="grid-2">
-              <button type="button" data-act="del-trip" data-id="${trip.id}" class="btn-soft" style="color:var(--rose)">🗑️ מחק טיול</button>
+              <button type="button" id="ts-del-btn" data-act="del-trip" data-id="${trip.id}" class="btn-soft" style="color:var(--rose)">🗑️ מחק טיול</button>
               <button type="submit" class="btn-primary">💾 שמור שינויים</button>
             </div>
           </form>
@@ -5633,7 +6134,7 @@
               <span style="margin-right:auto;font-size:10px;opacity:.85">מעגל במקום</span>
             </div>
 
-            <input type="text" id="te-title" value="${esc(td.title)}" placeholder="על מה שילמת? (מסעדה, מונית, כרטיסים...)" required class="field" style="font-weight:700" />
+            <input type="text" id="te-title" value="${esc(td.title)}" placeholder="על מה שילמת? (אופציונלי — ברירת מחדל: קטגוריה)" class="field" style="font-weight:700" />
             <div class="chip-strip no-scroll">
               ${TRIP_EXPENSE_PRESETS.map((pr, idx) => `<button type="button" data-act="te-preset" data-idx="${idx}" class="chip">${pr.label}</button>`).join('')}
             </div>
@@ -6159,15 +6660,29 @@
           const dx = e.touches[0].clientX - sx, dy = e.touches[0].clientY - sy;
           if (!swActive) {
             if (Math.abs(dy) > 14 && Math.abs(dy) >= Math.abs(dx)) { swEl = null; return; }
-            if (Math.abs(dx) > 22 && Math.abs(dx) > Math.abs(dy) * 1.4) swActive = true;
+            if (Math.abs(dx) > 22 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+              swActive = true;
+              swEl.classList.add('is-swiping');
+            }
           }
-          if (swActive) swEl.style.transform = `translateX(${Math.max(-88, Math.min(88, dx))}px)`;
+          if (swActive) {
+            const clamped = Math.max(-96, Math.min(96, dx));
+            swEl.style.transform = `translateX(${clamped}px)`;
+            const wrap = swEl.closest('.swipe-wrap');
+            if (wrap) {
+              wrap.classList.toggle('sw-done', clamped > 16);
+              wrap.classList.toggle('sw-snooze', clamped < -16);
+            }
+          }
         }, { passive: true });
 
         document.addEventListener('touchend', e => {
           if (!swEl) return;
           const dx = e.changedTouches[0].clientX - sx;
+          swEl.classList.remove('is-swiping');
           swEl.style.transform = '';
+          const wrap = swEl.closest('.swipe-wrap');
+          if (wrap) wrap.classList.remove('sw-done', 'sw-snooze');
           const id = swId, was = swActive;
           swEl = null; swId = null; swActive = false;
           if (was && dx > 74) this.toggleTaskDone(id);
@@ -6234,7 +6749,7 @@
           } else if (id === 'qa-exp-custom-ronen') {
             const ed = this.quickExpenseDraft;
             ed.customRonenStr = e.target.value;
-            const totalILS = (parseFloat(ed.amountStr) || 0) * (ed.currency === 'ILS' ? 1 : (Number(this.settings.rates[ed.currency]) || 1));
+            const totalILS = (parseFloat(ed.amountStr) || 0) * (ed.currency === 'ILS' ? 1 : FxEngine.getRate(this.fxCache, ed.currency).rate);
             const rVal = Math.min(totalILS, Math.max(0, parseFloat(e.target.value) || 0));
             const adiVal = Math.max(0, +(totalILS - rVal).toFixed(2));
             ed.customAdiStr = totalILS > 0 ? String(adiVal) : '';
@@ -6244,7 +6759,7 @@
           } else if (id === 'qa-exp-custom-adi') {
             const ed = this.quickExpenseDraft;
             ed.customAdiStr = e.target.value;
-            const totalILS = (parseFloat(ed.amountStr) || 0) * (ed.currency === 'ILS' ? 1 : (Number(this.settings.rates[ed.currency]) || 1));
+            const totalILS = (parseFloat(ed.amountStr) || 0) * (ed.currency === 'ILS' ? 1 : FxEngine.getRate(this.fxCache, ed.currency).rate);
             const aVal = Math.min(totalILS, Math.max(0, parseFloat(e.target.value) || 0));
             const rVal = Math.max(0, +(totalILS - aVal).toFixed(2));
             ed.customRonenStr = totalILS > 0 ? String(rVal) : '';
@@ -6346,6 +6861,7 @@
             const trip = normTrip({ name, currency, lastCurrency: currency, cashMode, status, startDate, endDate, budgetILS, createdBy: this.user }, this.user);
             this.sheet = null;
             this.tab = 'travel';
+            this.travelView = 'hub';
             this.saveTrip(trip, 'פתח/ה טיול');
 
             if (cashMode === 'shared_pool') {
@@ -6415,8 +6931,9 @@
             const trip = this.tripsMap[td.tripId] || this.selectedTrip;
             if (!trip) return;
             const amt = parseFloat(document.getElementById('te-amount')?.value || '0');
-            const title = document.getElementById('te-title')?.value.trim();
-            if (!title || !(amt > 0)) return;
+            if (!(amt > 0)) return;
+            const catId = document.getElementById('te-cat-sel')?.value || td.category;
+            const title = document.getElementById('te-title')?.value.trim() || (TRIP_CATEGORIES[catId]?.label || 'הוצאת טיול');
             const rInfo = this.getEffectiveTripExpenseRate(trip, td);
             const foreignCents = Math.round(amt * 100);
             const agorot = Math.round(foreignCents * rInfo.rate);
@@ -6667,7 +7184,8 @@
               dueDate,
               dueTime,
               remindLead: Number(document.getElementById('qa-remind-lead')?.value ?? td.remindLead),
-              estimatedBudget: p.estimatedBudget || td.estimatedBudget
+              estimatedBudget: p.estimatedBudget || td.estimatedBudget,
+              tripId: (td.touched.category ? td.category : (p.category || td.category)) === 'trip' ? (td.tripId || '') : ''
             }, this.user);
 
             this.sheet = null; this.renderSheet(); this.renderNav();
@@ -6684,9 +7202,10 @@
             e.preventDefault();
             const ed = this.quickExpenseDraft;
             const amt = parseFloat(document.getElementById('qa-exp-amount')?.value || '0');
-            const title = document.getElementById('qa-exp-title')?.value.trim();
-            if (!title || !(amt > 0)) return;
-            const rate = ed.currency === 'ILS' ? 1 : (Number(this.settings.rates[ed.currency]) || 1);
+            if (!(amt > 0)) return;
+            const catId = document.getElementById('qa-exp-cat-sel')?.value || ed.category;
+            const title = document.getElementById('qa-exp-title')?.value.trim() || (CATEGORIES[catId]?.label || 'הוצאה');
+            const rate = ed.currency === 'ILS' ? 1 : FxEngine.getRate(this.fxCache, ed.currency).rate;
             const agorot = Math.round(amt * rate * 100);
             const exp = normExpense({
               ...ed,
@@ -6782,15 +7301,17 @@
         document.addEventListener('click', e => {
           if (this.suppressNextClick) { e.preventDefault(); e.stopPropagation(); return; }
           if (!e.target.closest('#shop-add-wrap')) this.hideShoppingSuggestions();
-          if (e.target.id === 'sheet-backdrop') { this.sheet = null; this.renderSheet(); this.renderNav(); return; }
+          if (e.target.id === 'sheet-backdrop') { this.confirmDelTripId = null; this.sheet = null; this.renderSheet(); this.renderNav(); return; }
           const btn = e.target.closest('[data-act]');
           if (!btn) return;
           const act = btn.dataset.act;
 
-          if (act === 'close-sheet') { this.sheet = null; this.renderSheet(); this.renderNav(); return; }
+          if (act === 'close-sheet') { this.confirmDelTripId = null; this.sheet = null; this.renderSheet(); this.renderNav(); return; }
           if (act === 'dismiss-setup') { this.setupMode = false; this.renderHeader(); return; }
           if (act === 'tab') {
+            this.userNavigated = true;
             this.tab = btn.dataset.tab;
+            if (this.tab === 'travel') this.travelView = 'hub';
             this.renderHeader(); this.renderMain(); this.renderNav();
             window.scrollTo(0, 0);
             return;
@@ -6810,14 +7331,49 @@
             return;
           }
           if (act === 'open-trip-view') {
+            this.userNavigated = true;
             if (btn.dataset.id) this.currentTripId = btn.dataset.id;
             this.tab = 'travel';
+            this.travelView = 'hub';
             this.renderHeader(); this.renderMain(); this.renderNav();
             window.scrollTo(0, 0);
             return;
           }
+          if (act === 'travel-view') {
+            this.userNavigated = true;
+            this.travelView = btn.dataset.view || 'hub';
+            this.renderMain(); this.renderNav();
+            window.scrollTo(0, 0);
+            return;
+          }
+          if (act === 'toggle-trip-done-tasks') {
+            this.showTripDoneTasks = !this.showTripDoneTasks;
+            this.renderMain();
+            return;
+          }
+          if (act === 'open-trip-task') {
+            this.quickMode = 'task';
+            this.quickTaskDraft = this.freshTaskDraft({
+              category: 'trip',
+              tripId: this.selectedTrip?.id || '',
+              touched: { date: false, time: false, assignee: false, category: true, priority: false }
+            });
+            this.sheet = 'quick-add';
+            this.renderSheet();
+            this.renderNav();
+            return;
+          }
           if (act === 'open-trip-expense') {
             this.openTripExpenseSheet(btn.dataset.id || this.selectedTrip?.id);
+            return;
+          }
+          if (act === 'open-trip-expense-pool') {
+            const tr = this.tripsMap[btn.dataset.id] || this.selectedTrip;
+            this.openTripExpenseSheet(tr?.id, { paymentMethod: 'shared_pool', currency: tr?.currency || 'EUR' });
+            return;
+          }
+          if (act === 'open-trip-expense-pcash') {
+            this.openTripExpenseSheet(btn.dataset.id || this.selectedTrip?.id, { paymentMethod: 'personal_cash' });
             return;
           }
           if (act === 'open-trip-settings') {
@@ -6829,8 +7385,25 @@
             return;
           }
           if (act === 'del-trip') {
+            const tid = btn.dataset.id;
+            if (this.confirmDelTripId !== tid) {
+              this.confirmDelTripId = tid;
+              clearTimeout(this.confirmDelTripTimer);
+              btn.classList.add('btn-danger-confirm');
+              btn.textContent = '⚠️ לחץ שוב למחיקה';
+              this.confirmDelTripTimer = setTimeout(() => {
+                if (this.confirmDelTripId === tid) {
+                  this.confirmDelTripId = null;
+                  const b = document.getElementById('ts-del-btn');
+                  if (b) { b.classList.remove('btn-danger-confirm'); b.textContent = '🗑️ מחק טיול'; }
+                }
+              }, 4000);
+              return;
+            }
+            clearTimeout(this.confirmDelTripTimer);
+            this.confirmDelTripId = null;
             this.sheet = null; this.editingTrip = null; this.renderSheet();
-            this.deleteTrip(btn.dataset.id);
+            this.deleteTrip(tid);
             return;
           }
           if (act === 'open-trip-deposit') {
@@ -6856,11 +7429,7 @@
             this.renderSheet();
             return;
           }
-          if (act === 'travel-sub-tab') {
-            this.travelSubTab = btn.dataset.val || 'expenses';
-            this.renderMain();
-            return;
-          }
+
           if (act === 'refresh-fx') {
             this.toast('מרענן שערי מט״ח יומיים... 🔄', 'indigo');
             this.refreshFxRates(true);
@@ -6960,7 +7529,8 @@
               if (trip && this.tripExpenseDraft.currency === 'ILS') {
                 this.tripExpenseDraft.currency = trip.currency;
               }
-            } else if (this.tripExpenseDraft.paidBy === 'joint') {
+            }
+            if (this.tripExpenseDraft.paidBy === 'joint') {
               this.tripExpenseDraft.paidBy = this.user === 'adi' ? 'adi' : 'ronen';
             }
             this.syncTripExpenseSheetUI();
@@ -6987,7 +7557,7 @@
               this.tripExpenseDraft.paymentMethod = 'personal_card';
               this.tripExpenseDraft.paidBy = this.user === 'adi' ? 'adi' : 'ronen';
             }
-            if (sp === 'for_self' && this.tripExpenseDraft.paidBy === 'joint') {
+            if ((sp === 'for_self' || sp === 'for_other') && this.tripExpenseDraft.paidBy === 'joint') {
               this.tripExpenseDraft.paidBy = this.user === 'adi' ? 'adi' : 'ronen';
             }
             this.tripExpenseDraft.splitType = sp;
@@ -7033,7 +7603,7 @@
               this.hubTiles[k] = !this.hubTiles[k];
               this.saveLocalImmediate();
               this.renderSheet();
-              if (this.tab === 'hub' || this.tab === 'travel') this.renderMain();
+              this.renderMain();
             }
             return;
           }
@@ -7052,7 +7622,7 @@
             localStorage.setItem(KEYS.USER, this.user);
             FeedbackEngine.play('pop', this.settings.soundEnabled);
             this.renderHeader();
-            if (this.tab === 'hub') this.renderMain();
+            if (this.tab === 'hub' || this.tab === 'travel') this.renderMain();
             this.toast(`משתמש פעיל: ${USERS[this.user].avatar} ${USERS[this.user].name}`);
             return;
           }
@@ -7066,7 +7636,9 @@
           if (act === 'toggle-theme') {
             this.darkMode = !this.darkMode;
             localStorage.setItem(KEYS.THEME, this.darkMode ? 'dark' : 'light');
-            this.applyTheme(); this.renderHeader(); return;
+            this.applyTheme(); this.renderHeader();
+            if (this.sheet === 'tools') this.renderSheet();
+            return;
           }
           if (act === 'open-quick') { this.openQuickSheet(btn.dataset.mode || 'task'); return; }
           if (act === 'open-sheet') { this.sheet = btn.dataset.sheet; this.renderSheet(); this.renderNav(); return; }
@@ -7206,7 +7778,7 @@
             this.quickExpenseDraft.splitType = btn.dataset.val;
             if (btn.dataset.val === 'custom') {
               const ed = this.quickExpenseDraft;
-              const totalILS = (parseFloat(ed.amountStr) || 0) * (ed.currency === 'ILS' ? 1 : (Number(this.settings.rates[ed.currency]) || 1));
+              const totalILS = (parseFloat(ed.amountStr) || 0) * (ed.currency === 'ILS' ? 1 : FxEngine.getRate(this.fxCache, ed.currency).rate);
               if (totalILS > 0 && !ed.customRonenStr) {
                 const half = +(totalILS / 2).toFixed(2);
                 ed.customRonenStr = String(half);
@@ -7320,14 +7892,9 @@
             if (!topic) { this.toast('הזן קודם שם ערוץ סודי', 'amber'); return; }
             AlertEngine.sendNtfyPush(topic, '⚡ בדיקת Push מ-Pulse Duo — עובד מעולה!').then(ok => this.toast(ok ? 'הודעת בדיקה נשלחה! 📱' : 'שגיאה בשליחה ל-ntfy', ok ? 'emerald' : 'rose')); return;
           }
-          if (act === 'save-rates') {
-            const eur = parseFloat(document.getElementById('rate-eur')?.value), usd = parseFloat(document.getElementById('rate-usd')?.value);
-            if (eur > 0) this.settings.rates.EUR = eur;
-            if (usd > 0) this.settings.rates.USD = usd;
-            this.saveLocal(); this.toast('שערי המטבע עודכנו! 💱', 'emerald'); return;
-          }
+
           if (act === 'export-json') {
-            const blob = new Blob([JSON.stringify({ version: '5.3', exportedAt: new Date().toISOString(), tasks: this.tasksList, shopping: this.shoppingList, expenses: this.expensesList, trips: this.tripsList, trip_expenses: this.tripExpensesList }, null, 2)], { type: 'application/json' });
+            const blob = new Blob([JSON.stringify({ version: '5.3.2', exportedAt: new Date().toISOString(), tasks: this.tasksList, shopping: this.shoppingList, expenses: this.expensesList, trips: this.tripsList, trip_expenses: this.tripExpensesList }, null, 2)], { type: 'application/json' });
             const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `pulse-duo-backup-${todayISO(0)}.json`; a.click();
             this.toast('קובץ גיבוי ירד 💾', 'emerald'); return;
           }

@@ -1,0 +1,67 @@
+// Pulse Duo v5.3.2 Service Worker — Network-First with Offline Cache Fallback
+const CACHE_NAME = 'pulse-duo-v5.3.2';
+const CORE_ASSETS = [
+  './',
+  './index.html',
+  './manifest.json',
+  './apple-touch-icon.png',
+  './icon-192.png',
+  './icon-512.png'
+];
+
+self.addEventListener('install', event => {
+  event.waitUntil(
+    caches.open(CACHE_NAME)
+      .then(cache => cache.addAll(CORE_ASSETS).catch(() => {}))
+      .then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener('activate', event => {
+  event.waitUntil(
+    caches.keys()
+      .then(keys => Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', event => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+
+  const url = new URL(req.url);
+  // Never cache live sync, FX APIs, or push endpoints
+  if (
+    url.hostname.includes('firebaseio.com') ||
+    url.hostname.includes('frankfurter.dev') ||
+    url.hostname.includes('er-api.com') ||
+    url.hostname.includes('ntfy.sh')
+  ) {
+    return;
+  }
+
+  // Only cache same-origin app shell & Google Fonts
+  const isSameOrigin = url.origin === self.location.origin;
+  const isFont = url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
+  if (!isSameOrigin && !isFont) return;
+
+  event.respondWith(
+    fetch(req)
+      .then(res => {
+        if (res && res.status === 200) {
+          const copy = res.clone();
+          const cacheKey = (isSameOrigin && req.mode === 'navigate') ? './index.html' : req;
+          caches.open(CACHE_NAME).then(c => c.put(cacheKey, copy)).catch(() => {});
+        }
+        return res;
+      })
+      .catch(async () => {
+        const cached = await caches.match(req, { ignoreSearch: isSameOrigin });
+        if (cached) return cached;
+        if (req.mode === 'navigate') {
+          return (await caches.match('./index.html')) || (await caches.match('./'));
+        }
+        return new Response('', { status: 503, statusText: 'Offline' });
+      })
+  );
+});
