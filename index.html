@@ -8,7 +8,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="רונן & עדי" />
-  <title>Pulse Duo ⚡ רונן ועדי v5.5</title>
+  <title>Pulse Duo ⚡ רונן ועדי v5.5.1</title>
 
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
@@ -1924,7 +1924,8 @@
       TRIP_EXPENSES: 'ra_v5_trip_expenses',
       FX_CACHE: 'ra_v5_fx_cache',
       SHOP_STATS: 'ra_v5_shop_stats',
-      GEMINI_KEY: 'ra_v5_gemini_key'
+      GEMINI_KEY: 'ra_v5_gemini_key',
+      GEMINI_MODELS: 'ra_v5_gemini_models'
     };
 
     const USERS = {
@@ -1965,14 +1966,20 @@
       ntfyOnExpense: true,
       alertLeadDays: 1,
       rates: { ILS: 1, EUR: 4.0, USD: 3.7 },
-      aiModel: 'gemini-2.5-flash',
+      aiModel: 'auto',
       aiAutoRefine: true
     };
 
-    const GEMINI_MODELS = [
-      { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (מהיר ומדויק — מומלץ)' },
-      { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite (מהיר במיוחד)' },
-      { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro (ניתוח עומק מקסימלי)' }
+    const DEFAULT_GEMINI_MODELS = [
+      { id: 'auto', label: '✨ אוטומטי — המודל המהיר העדכני ביותר (מומלץ)' }
+    ];
+    const GEMINI_FALLBACK_CANDIDATES = [
+      'gemini-flash-latest',
+      'gemini-3.8-flash',
+      'gemini-3.5-flash',
+      'gemini-3.0-flash',
+      'gemini-3-flash',
+      'gemini-2.5-flash'
     ];
 
     const DEFAULT_HUB_TILES = {
@@ -3484,6 +3491,8 @@
     // 5.5 מנוע Gemini AI היברידי (טיוב שקט ברקע, פירוק משפטים/וואטסאפ וניתוח שבועי)
     // =========================================================================
     class GeminiAIEngine {
+      static discoveredCache = null;
+
       static extractJSON(text = '') {
         const s = String(text || '').trim();
         if (!s) throw new Error('תגובה ריקה מהמודל');
@@ -3500,11 +3509,111 @@
         throw new Error('לא ניתן לפענח JSON מהמודל');
       }
 
+      static loadStoredModels() {
+        try {
+          const arr = JSON.parse(localStorage.getItem(KEYS.GEMINI_MODELS) || 'null');
+          if (Array.isArray(arr) && arr.length) return arr;
+        } catch {}
+        return [];
+      }
+
+      static saveStoredModels(models = []) {
+        try {
+          if (Array.isArray(models) && models.length) {
+            localStorage.setItem(KEYS.GEMINI_MODELS, JSON.stringify(models.slice(0, 12)));
+          }
+        } catch {}
+      }
+
+      static scoreModelId(id = '') {
+        const low = id.toLowerCase();
+        let score = 0;
+        // Parse major.minor version (e.g. gemini-3.8-flash -> 3.8)
+        const vm = low.match(/gemini-(\d+)(?:\.(\d+))?/);
+        if (vm) {
+          const maj = Number(vm[1]) || 0;
+          const min = Number(vm[2]) || 0;
+          score += maj * 1000 + min * 100;
+        } else if (low === 'gemini-flash-latest') {
+          score += 2900;
+        }
+        // Prefer Flash for speed & structured JSON, then Flash-Lite, then Pro
+        if (low.includes('flash') && !low.includes('lite')) score += 60;
+        else if (low.includes('flash-lite')) score += 45;
+        else if (low.includes('pro')) score += 30;
+        // Prefer stable releases over preview/exp/dated snapshots
+        if (/(preview|exp|beta|alpha)/.test(low)) score -= 25;
+        if (/-\d{2}-\d{2}$|-\d{3}$/.test(low)) score -= 18;
+        return score;
+      }
+
+      static async fetchAvailableModels(apiKey, force = false) {
+        const cleanKey = String(apiKey || '').trim();
+        if (!cleanKey) return [];
+        if (!force && this.discoveredCache && this.discoveredCache.key === cleanKey && this.discoveredCache.models.length) {
+          return this.discoveredCache.models;
+        }
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 10000);
+        try {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(cleanKey)}&pageSize=100`;
+          const res = await fetch(url, { method: 'GET', signal: ctrl.signal });
+          if (!res.ok) return [];
+          const data = await res.json();
+          const rawModels = Array.isArray(data?.models) ? data.models : [];
+          const badRe = /(embedding|imagen|veo|tts|audio|live|robotics|computer-use|deep-research|aqa|vision|gemma|learnlm|nano|gemini-1\.|gemini-2\.0)/i;
+          const filtered = [];
+          const seen = new Set();
+          for (const m of rawModels) {
+            const methods = Array.isArray(m?.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
+            if (!methods.includes('generateContent')) continue;
+            const id = String(m?.name || '').replace(/^models\//, '').trim();
+            if (!id || !/^gemini-/i.test(id) || badRe.test(id) || seen.has(id)) continue;
+            seen.add(id);
+            const disp = String(m?.displayName || id).trim();
+            filtered.push({
+              id,
+              label: disp === id ? id : `${disp} (${id})`,
+              score: this.scoreModelId(id)
+            });
+          }
+          filtered.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+          const cleanList = filtered.slice(0, 10).map(({ id, label }) => ({ id, label }));
+          if (cleanList.length) {
+            this.discoveredCache = { key: cleanKey, models: cleanList };
+            this.saveStoredModels(cleanList);
+          }
+          return cleanList;
+        } catch {
+          return [];
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
+      static extractSuggestedModelsFromError(errMsg = '', excludeSet = new Set()) {
+        const out = [];
+        const matches = String(errMsg || '').matchAll(/models\/(gemini-[a-z0-9._-]+)/gi);
+        for (const m of matches) {
+          const id = m[1].replace(/[.,;)]+$/, '');
+          if (id && !excludeSet.has(id) && !out.includes(id)) out.push(id);
+        }
+        return out;
+      }
+
+      static isModelUnavailableError(err) {
+        if (!err) return false;
+        if (err.status === 404) return true;
+        const msg = String(err.message || '').toLowerCase();
+        return /(no longer available|not found|not supported|deprecated|unknown model|invalid model)/i.test(msg);
+      }
+
       static async callOnce(apiKey, model, prompt, timeoutMs = 15000) {
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), timeoutMs);
         try {
-          const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+          const cleanModel = String(model || '').replace(/^models\//, '').trim();
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
           const res = await fetch(url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -3530,7 +3639,7 @@
           const data = await res.json();
           const txt = (data?.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('\n').trim();
           if (!txt) throw new Error('המודל לא החזיר טקסט');
-          return { parsed: this.extractJSON(txt), modelUsed: model };
+          return { parsed: this.extractJSON(txt), modelUsed: cleanModel };
         } finally {
           clearTimeout(timer);
         }
@@ -3539,32 +3648,89 @@
       static humanError(err) {
         if (!err) return 'שגיאה לא ידועה';
         if (err.name === 'AbortError') return 'פג זמן ההמתנה ל-Gemini — נסה שוב';
-        if (err.status === 400 || err.status === 401 || err.status === 403) return 'מפתח ה-API אינו תקין או ללא הרשאה';
+        const msg = String(err.message || '');
+        if (err.status === 401 || err.status === 403 || /api[_\s-]?key/i.test(msg)) {
+          return 'מפתח ה-API אינו תקין או ללא הרשאה';
+        }
         if (err.status === 429) return 'חריגה ממכסת הבקשות לדקה — המתן כמה שניות';
-        return err.message || 'שגיאת תקשורת מול Gemini';
+        return msg || 'שגיאת תקשורת מול Gemini';
       }
 
       static async generateJSON(apiKey, model, prompt, timeoutMs = 15000) {
         const cleanKey = String(apiKey || '').trim();
         if (!cleanKey) throw new Error('חסר מפתח Gemini API');
-        const primary = model || 'gemini-2.5-flash';
-        try {
-          return await this.callOnce(cleanKey, primary, prompt, timeoutMs);
-        } catch (err) {
-          if (err && err.status === 404) {
-            const fallback = primary === 'gemini-2.5-flash' ? 'gemini-2.0-flash' : 'gemini-2.5-flash';
-            return await this.callOnce(cleanKey, fallback, prompt, timeoutMs);
-          }
-          throw err;
+
+        const tried = new Set();
+        const queue = [];
+        const enqueue = (id) => {
+          const c = String(id || '').replace(/^models\//, '').trim();
+          if (c && c !== 'auto' && !tried.has(c) && !queue.includes(c)) queue.push(c);
+        };
+
+        if (model && model !== 'auto') enqueue(model);
+
+        // If auto or no model set, prefer cached live models first
+        const stored = this.discoveredCache?.key === cleanKey ? this.discoveredCache.models : this.loadStoredModels();
+        if (!queue.length && stored.length) {
+          stored.slice(0, 3).forEach(m => enqueue(m.id));
         }
+
+        // If still nothing queued yet, discover live models before first call
+        let didLiveDiscovery = false;
+        if (!queue.length) {
+          didLiveDiscovery = true;
+          const live = await this.fetchAvailableModels(cleanKey, false);
+          live.slice(0, 3).forEach(m => enqueue(m.id));
+        }
+
+        // Add static fallback aliases at the tail just in case listModels was unavailable
+        GEMINI_FALLBACK_CANDIDATES.forEach(enqueue);
+
+        let lastErr = null;
+        let attempts = 0;
+        while (queue.length && attempts < 6) {
+          const candidate = queue.shift();
+          if (tried.has(candidate)) continue;
+          tried.add(candidate);
+          attempts++;
+          try {
+            return await this.callOnce(cleanKey, candidate, prompt, timeoutMs);
+          } catch (err) {
+            lastErr = err;
+            if (!this.isModelUnavailableError(err)) {
+              throw err;
+            }
+            // 1. Prioritize any model explicitly recommended in Google's error message!
+            const hinted = this.extractSuggestedModelsFromError(err.message, tried);
+            for (let i = hinted.length - 1; i >= 0; i--) {
+              if (!queue.includes(hinted[i])) queue.unshift(hinted[i]);
+            }
+            // 2. Discover live models from Google API if not yet done
+            if (!didLiveDiscovery) {
+              didLiveDiscovery = true;
+              const live = await this.fetchAvailableModels(cleanKey, true);
+              for (let i = Math.min(live.length, 3) - 1; i >= 0; i--) {
+                const lid = live[i].id;
+                if (!tried.has(lid) && !queue.includes(lid)) queue.unshift(lid);
+              }
+            }
+          }
+        }
+        throw lastErr || new Error('לא נמצא מודל Gemini זמין לחשבון זה');
       }
 
-      static async testConnection(apiKey, model = 'gemini-2.5-flash') {
+      static async testConnection(apiKey, preferredModel = 'auto') {
         try {
-          const res = await this.generateJSON(apiKey, model, 'Return strict JSON: {"ok": true}', 10000);
-          return { ok: Boolean(res?.parsed?.ok), modelUsed: res.modelUsed, error: '' };
+          const liveModels = await this.fetchAvailableModels(apiKey, true);
+          let target = preferredModel || 'auto';
+          if (liveModels.length) {
+            const exists = liveModels.some(m => m.id === target);
+            if (!exists || target === 'auto') target = liveModels[0].id;
+          }
+          const res = await this.generateJSON(apiKey, target, 'Return strict JSON: {"ok": true}', 12000);
+          return { ok: Boolean(res?.parsed?.ok), modelUsed: res.modelUsed, models: liveModels, error: '' };
         } catch (err) {
-          return { ok: false, modelUsed: model, error: this.humanError(err) };
+          return { ok: false, modelUsed: preferredModel, models: [], error: this.humanError(err) };
         }
       }
 
@@ -3920,6 +4086,7 @@ ${JSON.stringify(payload)}
         this.peekActive = false;
         this.activeVoice = null;
         this.geminiKey = (localStorage.getItem(KEYS.GEMINI_KEY) || '').trim();
+        this.geminiModels = GeminiAIEngine.loadStoredModels();
         this.aiBusy = false;
         this.aiBrief = null;
         this.aiBriefLoading = false;
@@ -8527,7 +8694,14 @@ ${JSON.stringify(payload)}
       buildGeminiAISheet() {
         const hasKey = Boolean(this.geminiKey);
         const autoOn = this.settings.aiAutoRefine !== false;
-        const curModel = this.settings.aiModel || 'gemini-2.5-flash';
+        const curModel = this.settings.aiModel || 'auto';
+        const modelOpts = [...DEFAULT_GEMINI_MODELS];
+        for (const m of (this.geminiModels || [])) {
+          if (!modelOpts.some(x => x.id === m.id)) modelOpts.push(m);
+        }
+        if (curModel !== 'auto' && !modelOpts.some(x => x.id === curModel)) {
+          modelOpts.push({ id: curModel, label: `${curModel} (נבחר)` });
+        }
 
         return `
           <div class="sheet-head">
@@ -8550,7 +8724,7 @@ ${JSON.stringify(payload)}
               <span class="lbl" style="margin:0">🔑 מפתח Gemini API (נשמר רק בטלפון זה)</span>
               <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" style="font-size:11px;font-weight:800;color:var(--indigo);text-decoration:none">הפק מפתח ב-AI Studio ↗</a>
             </div>
-            <input type="password" id="gemini-key-in" value="${esc(this.geminiKey)}" placeholder="AIzaSy..." class="field field-sm mono" dir="ltr" autocomplete="off" />
+            <input type="password" id="gemini-key-in" value="${esc(this.geminiKey)}" placeholder="AQ... / AIzaSy..." class="field field-sm mono" dir="ltr" autocomplete="off" />
             <div style="font-size:11px;color:var(--text-2);line-height:1.45">
               🔒 <strong>אבטחה מלאה:</strong> המפתח נשמר אך ורק ב-<code>localStorage</code> של המכשיר שלך — לא עולה ל-GitHub ולא נשמר ב-Firebase.
             </div>
@@ -8565,9 +8739,12 @@ ${JSON.stringify(payload)}
 
           <div class="stack-sm">
             <div>
-              <span class="lbl">מודל מועדף</span>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+                <span class="lbl" style="margin:0">מודל מועדף (מתעדכן אוטומטית מהחשבון שלך)</span>
+                ${hasKey ? `<button type="button" data-act="refresh-ai-models" style="font-size:11px;font-weight:800;color:var(--indigo)">🔄 רענן מודלים</button>` : ''}
+              </div>
               <select id="ai-model-select" class="field field-sm">
-                ${GEMINI_MODELS.map(m => `<option value="${m.id}" ${curModel === m.id ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}
+                ${modelOpts.map(m => `<option value="${esc(m.id)}" ${curModel === m.id ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}
               </select>
             </div>
 
@@ -8949,9 +9126,9 @@ ${JSON.stringify(payload)}
         document.addEventListener('change', e => {
           const el = e.target;
           if (el.id === 'ai-model-select') {
-            this.settings.aiModel = el.value || 'gemini-2.5-flash';
+            this.settings.aiModel = el.value || 'auto';
             this.saveLocalImmediate();
-            this.toast(`המודל הוגדר: ${this.settings.aiModel} ✨`, 'indigo');
+            this.toast(this.settings.aiModel === 'auto' ? 'המודל הוגדר לבחירה אוטומטית ✨' : `המודל הוגדר: ${this.settings.aiModel} ✨`, 'indigo');
             return;
           }
           if (el.id === 'fx-curr-select') {
@@ -10458,7 +10635,7 @@ ${JSON.stringify(payload)}
           }
 
           if (act === 'export-json') {
-            const blob = new Blob([JSON.stringify({ version: '5.5', exportedAt: new Date().toISOString(), tasks: this.tasksList, shopping: this.shoppingList, shop_stats: Object.values(this.shopStatsMap), expenses: this.expensesList, trips: this.tripsList, trip_expenses: this.tripExpensesList }, null, 2)], { type: 'application/json' });
+            const blob = new Blob([JSON.stringify({ version: '5.5.1', exportedAt: new Date().toISOString(), tasks: this.tasksList, shopping: this.shoppingList, shop_stats: Object.values(this.shopStatsMap), expenses: this.expensesList, trips: this.tripsList, trip_expenses: this.tripExpensesList }, null, 2)], { type: 'application/json' });
             const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `pulse-duo-backup-${todayISO(0)}.json`; a.click();
             this.toast('קובץ גיבוי ירד 💾', 'emerald'); return;
           }
@@ -10528,6 +10705,10 @@ ${JSON.stringify(payload)}
             this.aiBrief = null;
             this.renderSheet();
             this.toast('מפתח ה-Gemini נמחק ממכשיר זה 🗑️', 'amber');
+            return;
+          }
+          if (act === 'refresh-ai-models') {
+            this.refreshGeminiModelsList();
             return;
           }
           if (act === 'toggle-ai-auto-refine') {
@@ -10719,21 +10900,41 @@ ${JSON.stringify(payload)}
         }
       }
 
+      async refreshGeminiModelsList() {
+        if (!this.geminiKey) return;
+        this.toast('טוען רשימת מודלים זמינים מהחשבון... 🔄', 'indigo');
+        const list = await GeminiAIEngine.fetchAvailableModels(this.geminiKey, true);
+        if (list.length) {
+          this.geminiModels = list;
+          this.renderSheet();
+          this.toast(`נמצאו ${list.length} מודלים זמינים ✨`, 'emerald');
+        } else {
+          this.toast('לא ניתן לטעון רשימת מודלים — מצב אוטומטי יבחר עבורך', 'amber');
+        }
+      }
+
       async saveAndTestGeminiKey() {
         const key = (document.getElementById('gemini-key-in')?.value || '').trim();
         if (!key) {
-          this.toast('הדבק מפתח Gemini API (מתחיל ב-AIza)', 'amber');
+          this.toast('הדבק מפתח Gemini API (מתחיל ב-AQ או AIza)', 'amber');
           return;
         }
         const btn = document.getElementById('save-gemini-key-btn');
-        if (btn) { btn.disabled = true; btn.textContent = '⏳ בודק חיבור...'; }
-        const model = this.settings.aiModel || 'gemini-2.5-flash';
+        if (btn) { btn.disabled = true; btn.textContent = '⏳ מאתר מודל פעיל ובודק...'; }
+        const model = this.settings.aiModel || 'auto';
         const res = await GeminiAIEngine.testConnection(key, model);
         if (res.ok) {
           this.geminiKey = key;
           localStorage.setItem(KEYS.GEMINI_KEY, key);
-          if (res.modelUsed && GEMINI_MODELS.some(m => m.id === res.modelUsed)) {
+          if (Array.isArray(res.models) && res.models.length) {
+            this.geminiModels = res.models;
+          }
+          if (res.modelUsed) {
             this.settings.aiModel = res.modelUsed;
+            if (!this.geminiModels.some(m => m.id === res.modelUsed)) {
+              this.geminiModels = [{ id: res.modelUsed, label: `${res.modelUsed} (פעיל)` }, ...this.geminiModels];
+              GeminiAIEngine.saveStoredModels(this.geminiModels);
+            }
           }
           this.saveLocalImmediate();
           FeedbackEngine.play('complete', this.settings.soundEnabled);
