@@ -5,9 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#f3f5fa" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="רונן & עדי" />
-  <title>Pulse Duo ⚡ רונן ועדי v5.0</title>
+  <title>Pulse Duo ⚡ רונן ועדי v5.1.1</title>
+
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -87,7 +92,7 @@
 
     body {
       min-height: 100vh;
-      padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+      padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px));
     }
 
     button, input, select, textarea, a, label {
@@ -104,7 +109,7 @@
       user-select: none;
       -webkit-user-select: none;
     }
-    button:active { opacity: 0.8; }
+    button:active { opacity: 0.82; }
 
     .mono {
       font-family: 'JetBrains Mono', ui-monospace, monospace;
@@ -116,13 +121,26 @@
     .no-scroll::-webkit-scrollbar { display: none; }
     .no-scroll { scrollbar-width: none; -ms-overflow-style: none; }
 
-    /* Header */
+    /* Header — with iOS Notch / Dynamic Island safe-area fix */
     .top-header {
       position: sticky;
       top: 0;
       z-index: 30;
       background: var(--bg-bar);
       border-bottom: 1px solid var(--border);
+      padding-top: env(safe-area-inset-top, 0px);
+    }
+
+    .setup-banner {
+      background: linear-gradient(135deg, #4f46e5, #7c3aed);
+      color: #fff;
+      padding: 10px 14px;
+      font-size: 12px;
+      line-height: 1.45;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
     }
 
     .container {
@@ -196,7 +214,7 @@
       gap: 3px;
     }
     .desk-tabs button {
-      padding: 6px 14px;
+      padding: 6px 13px;
       border-radius: 9px;
       font-size: 13px;
       font-weight: 800;
@@ -261,6 +279,236 @@
       border: 1px solid var(--border);
       border-radius: var(--radius-lg);
       box-shadow: var(--shadow-sm);
+    }
+
+    /* Live Bento Hub (Home Screen Tiles) */
+    .hub-greeting {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 4px 2px;
+    }
+    .hub-greeting h1 {
+      margin: 0;
+      font-size: 21px;
+      font-weight: 900;
+      line-height: 1.2;
+    }
+    .hub-greeting p {
+      margin: 3px 0 0;
+      font-size: 12px;
+      color: var(--text-2);
+      font-weight: 600;
+    }
+
+    .hub-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .hub-tile {
+      position: relative;
+      border-radius: 22px;
+      padding: 16px;
+      min-height: 162px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      text-align: right;
+      box-shadow: var(--shadow-sm);
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      cursor: pointer;
+      transition: transform 0.12s ease;
+    }
+    .hub-tile:active { transform: scale(0.985); }
+    .hub-tile.span-2 { grid-column: span 2; min-height: 128px; }
+
+    .hub-tile.tile-tasks {
+      background: linear-gradient(145deg, #4f46e5, #6d28d9);
+      color: #fff;
+      border-color: transparent;
+      box-shadow: 0 10px 24px rgba(79, 70, 229, 0.24);
+    }
+    .hub-tile.tile-wallet {
+      background: linear-gradient(145deg, #059669, #0f766e);
+      color: #fff;
+      border-color: transparent;
+      box-shadow: 0 10px 24px rgba(5, 150, 105, 0.22);
+    }
+    .hub-tile.tile-wallet.is-owed-ronen {
+      background: linear-gradient(145deg, #2563eb, #4f46e5);
+    }
+    .hub-tile.tile-wallet.is-owed-adi {
+      background: linear-gradient(145deg, #db2777, #7c3aed);
+    }
+    .hub-tile.tile-radar-hot {
+      background: var(--rose-soft);
+      border-color: rgba(225, 29, 72, 0.35);
+    }
+    .hub-tile.tile-radar-warm {
+      background: var(--amber-soft);
+      border-color: rgba(217, 119, 6, 0.35);
+    }
+    .hub-tile.tile-travel {
+      background: linear-gradient(145deg, #0284c7, #0d9488);
+      color: #fff;
+      border-color: transparent;
+    }
+
+    .hub-tile-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .hub-ico {
+      width: 40px;
+      height: 40px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.18);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      flex-shrink: 0;
+    }
+    .hub-tile:not(.tile-tasks):not(.tile-wallet):not(.tile-travel) .hub-ico {
+      background: var(--bg-elev);
+    }
+    .hub-plus-btn {
+      padding: 5px 10px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.2);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 800;
+      backdrop-filter: blur(4px);
+    }
+    .hub-tile:not(.tile-tasks):not(.tile-wallet):not(.tile-travel) .hub-plus-btn {
+      background: var(--indigo-soft);
+      color: var(--indigo);
+    }
+    .hub-tile-arrow {
+      font-size: 11px;
+      font-weight: 800;
+      opacity: 0.82;
+    }
+    .hub-cta-btn {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 13px;
+      background: rgba(255, 255, 255, 0.22);
+      border: 1px solid rgba(255, 255, 255, 0.26);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      margin-top: 2px;
+      backdrop-filter: blur(4px);
+    }
+    .hub-tile:not(.tile-tasks):not(.tile-wallet):not(.tile-travel) .hub-cta-btn {
+      background: var(--indigo);
+      border-color: transparent;
+      color: #fff;
+    }
+    .qa-mini-pills {
+      display: grid;
+      grid-template-columns: 1fr 1fr auto;
+      gap: 6px;
+      align-items: stretch;
+    }
+    .qa-pill-btn {
+      padding: 8px 9px;
+      border-radius: 11px;
+      background: var(--bg-elev);
+      border: 1.5px solid var(--border);
+      color: var(--text-2);
+      font-size: 12px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      white-space: nowrap;
+    }
+    .qa-pill-btn.active {
+      background: var(--emerald-soft);
+      border-color: var(--emerald);
+      color: var(--emerald);
+    }
+    .qa-pill-btn.active-more {
+      background: var(--indigo-soft);
+      border-color: var(--indigo);
+      color: var(--indigo);
+    }
+    .exp-more-drawer {
+      padding: 11px;
+      border-radius: 14px;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .hub-label { font-size: 13px; font-weight: 800; opacity: 0.92; }
+    .hub-kpi { font-size: 22px; font-weight: 900; line-height: 1.15; margin-top: 2px; }
+    .hub-sub { font-size: 11px; opacity: 0.86; line-height: 1.35; }
+
+    /* Switch toggle in Settings */
+    .switch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 11px;
+      border-radius: 12px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+    }
+    .toggle-pill {
+      width: 44px;
+      height: 25px;
+      border-radius: 999px;
+      background: var(--border-2);
+      position: relative;
+      flex-shrink: 0;
+      transition: background 0.14s ease;
+    }
+    .toggle-pill.on { background: var(--indigo); }
+    .toggle-pill::after {
+      content: '';
+      position: absolute;
+      top: 3px;
+      right: 3px;
+      width: 19px;
+      height: 19px;
+      border-radius: 50%;
+      background: #fff;
+      transition: transform 0.14s ease;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+    }
+    .toggle-pill.on::after { transform: translateX(-19px); }
+
+    .code-box {
+      direction: ltr;
+      text-align: left;
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-size: 11px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-2);
+      border-radius: 10px;
+      padding: 9px 10px;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-all;
+      color: var(--text-1);
     }
 
     .bento-grid {
@@ -658,7 +906,7 @@
       flex-shrink: 0;
     }
 
-    /* Ultra-clean 3-item Mobile Bottom Dock */
+    /* Balanced 5-slot Mobile Bottom Dock (בית | משימות | + | התחשבנות | כלים) */
     .bottom-nav {
       position: fixed;
       bottom: 0;
@@ -670,12 +918,12 @@
       padding-bottom: env(safe-area-inset-bottom, 0px);
     }
     .bottom-nav-inner {
-      max-width: 440px;
+      max-width: 480px;
       margin: 0 auto;
       height: 62px;
-      padding: 0 20px;
+      padding: 0 8px;
       display: grid;
-      grid-template-columns: 1fr auto 1fr;
+      grid-template-columns: 1fr 1fr auto 1fr 1fr;
       align-items: center;
     }
     .nav-btn {
@@ -685,21 +933,21 @@
       justify-content: center;
       gap: 2px;
       color: var(--text-3);
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 700;
       height: 100%;
     }
     .nav-btn.active { color: var(--indigo); font-weight: 900; }
-    .nav-btn .ico { font-size: 20px; line-height: 1; }
+    .nav-btn .ico { font-size: 19px; line-height: 1; }
 
     .fab-btn {
-      width: 54px;
-      height: 54px;
-      margin-top: -22px;
-      border-radius: 18px;
+      width: 52px;
+      height: 52px;
+      margin: -22px 6px 0;
+      border-radius: 17px;
       background: linear-gradient(135deg, #4f46e5, #7c3aed);
       color: #fff;
-      font-size: 28px;
+      font-size: 27px;
       font-weight: 900;
       display: flex;
       align-items: center;
@@ -791,7 +1039,7 @@
     /* Toasts */
     #toast-root {
       position: fixed;
-      top: 12px;
+      top: calc(12px + env(safe-area-inset-top, 0px));
       left: 50%;
       transform: translateX(-50%);
       z-index: 80;
@@ -861,7 +1109,7 @@
 
   <script type="module">
     // =========================================================================
-    // 1. קבועים, מודל נתונים ותאימות מלאה לגרסאות קודמות (v3.0 / v4.x)
+    // 1. קבועים, מודל נתונים ותאימות מלאה לגרסאות קודמות (v3.0 / v4.x / v5.0)
     // =========================================================================
     const KEYS = {
       USER: 'ra_user_v2',
@@ -874,22 +1122,24 @@
       QUEUE: 'ra_v4_offline_queue',
       SETTINGS: 'ra_v4_settings',
       NOTIFIED: 'ra_v4_notified_map',
-      MIGRATED_LOCAL: 'ra_v4_migrated_local'
+      MIGRATED_LOCAL: 'ra_v4_migrated_local',
+      START_TAB: 'ra_v5_start_tab',
+      HUB_TILES: 'ra_v5_hub_tiles'
     };
 
     const USERS = {
       ronen: { id: 'ronen', name: 'רונן', avatar: '👨🏻‍💻' },
-      adi:   { id: 'adi',   name: 'עדי',  avatar: '👩🏻' },
-      both:  { id: 'both',  name: 'משותף', avatar: '💑' }
+      adi: { id: 'adi', name: 'עדי', avatar: '👩🏻' },
+      both: { id: 'both', name: 'משותף', avatar: '💑' }
     };
 
     const CATEGORIES = {
-      home:     { id: 'home',     label: 'בית',    icon: '🏠', color: '#3b82f6' },
-      shopping: { id: 'shopping', label: 'קניות',  icon: '🛒', color: '#f59e0b' },
-      wedding:  { id: 'wedding',  label: 'חתונה',  icon: '💍', color: '#ec4899' },
-      trip:     { id: 'trip',     label: 'טיול',   icon: '✈️', color: '#10b981' },
-      bills:    { id: 'bills',    label: 'חשבונות', icon: '🧾', color: '#8b5cf6' },
-      other:    { id: 'other',    label: 'כללי',   icon: '✨', color: '#64748b' }
+      home: { id: 'home', label: 'בית', icon: '🏠', color: '#3b82f6' },
+      shopping: { id: 'shopping', label: 'קניות', icon: '🛒', color: '#f59e0b' },
+      wedding: { id: 'wedding', label: 'חתונה', icon: '💍', color: '#ec4899' },
+      trip: { id: 'trip', label: 'טיול', icon: '✈️', color: '#10b981' },
+      bills: { id: 'bills', label: 'חשבונות', icon: '🧾', color: '#8b5cf6' },
+      other: { id: 'other', label: 'כללי', icon: '✨', color: '#64748b' }
     };
 
     const EXPENSE_PRESETS = [
@@ -902,10 +1152,10 @@
     ];
 
     const PRIORITIES = {
-      urgent: { id: 'urgent', label: 'דחוף',  icon: '🔥', weight: 4 },
-      high:   { id: 'high',   label: 'גבוהה', icon: '⚡', weight: 3 },
+      urgent: { id: 'urgent', label: 'דחוף', icon: '🔥', weight: 4 },
+      high: { id: 'high', label: 'גבוהה', icon: '⚡', weight: 3 },
       medium: { id: 'medium', label: 'רגילה', icon: '📌', weight: 2 },
-      low:    { id: 'low',    label: 'נמוכה', icon: '🌱', weight: 1 }
+      low: { id: 'low', label: 'נמוכה', icon: '🌱', weight: 1 }
     };
 
     const DEFAULT_SETTINGS = {
@@ -917,9 +1167,21 @@
       rates: { ILS: 1, EUR: 4.0, USD: 3.7 }
     };
 
+    const DEFAULT_HUB_TILES = {
+      tasks: true,
+      wallet: true,
+      radar: true,
+      wa: false,
+      travel: false
+    };
+
     const uid = (p = 'id') => `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
-    const esc = (s = '') => String(s ?? '').replace(/&/g, '&').replace(/</g, '<').replace(/>/g, '>').replace(/"/g, '"');
+    const esc = (s = '') => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     const safeUrl = (u = '') => /^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '';
+
+    function isStandaloneMode() {
+      return Boolean(window.navigator.standalone) || window.matchMedia('(display-mode: standalone)').matches;
+    }
 
     function todayISO(offsetDays = 0) {
       const d = new Date();
@@ -1030,15 +1292,6 @@
       };
     }
 
-    // PWA Manifest
-    try {
-      const m = { name: 'Pulse Duo — רונן ועדי', short_name: 'רונן & עדי', start_url: '.', display: 'standalone', background_color: '#0b1120', theme_color: '#4f46e5', dir: 'rtl', lang: 'he' };
-      const l = document.createElement('link');
-      l.rel = 'manifest';
-      l.href = URL.createObjectURL(new Blob([JSON.stringify(m)], { type: 'application/json' }));
-      document.head.appendChild(l);
-    } catch {}
-
     // =========================================================================
     // 2. משוב טקטילי, צליל עדין וקונפטי (א-סינכרוני)
     // =========================================================================
@@ -1133,7 +1386,6 @@
         const byCategory = {};
         const monthPrefix = todayISO(0).slice(0, 7);
 
-        // מיון כרונולוגי מהישן לחדש לאיתור נקודת האיפוס האחרונה
         const personalChrono = expenses
           .filter(e => e.paymentMethod === 'personal' || e.splitType === 'settlement')
           .sort((a, b) => (a.date + a.updatedAt).localeCompare(b.date + b.updatedAt));
@@ -1186,10 +1438,7 @@
     class NLPEngine {
       static classifyCategory(rawText = '') {
         const lower = String(rawText || '').toLowerCase();
-
-        // 1. בדיקת כוונת פעולה מפורשת (מונע בלבול בין "להכין אוכל" ל"לקנות אוכל")
         if (/(להכין|לבשל|לאפות|לחמם|להפשיר|לתבל|לנקות|לסדר|לשטוף|לתקן|כביסה|כלים)/.test(lower)) {
-          // אלא אם מדובר בהכנה לחתונה / טיול
           if (SEMANTIC_RULES[0].keywords.some(k => lower.includes(k))) return 'wedding';
           if (SEMANTIC_RULES[1].keywords.some(k => lower.includes(k))) return 'trip';
           return 'home';
@@ -1197,8 +1446,6 @@
         if (/(לקנות|קניות|בסופר|מהסופר|מהקצב|בקצביה|להביא מהסופר)/.test(lower)) {
           return 'shopping';
         }
-
-        // 2. סריקה לפי סדר עדיפויות מדויק
         for (const rule of SEMANTIC_RULES) {
           if (rule.keywords.some(k => lower.includes(k))) return rule.category;
         }
@@ -1210,7 +1457,6 @@
         let title = original;
         const p = { cleanTitle: '', dueDate: '', dueTime: '', assignee: null, priority: null, category: null, estimatedBudget: 0 };
 
-        // 1. הסרת תגיות שליטה מפורשות בלבד (@עדי / @רונן / !דחוף)
         if (/@עדי(?=\s|$)/.test(title)) { p.assignee = 'adi'; title = title.replace(/@עדי(?=\s|$)/g, ''); }
         else if (/@רונן(?=\s|$)/.test(title)) { p.assignee = 'ronen'; title = title.replace(/@רונן(?=\s|$)/g, ''); }
         else if (/@משותף(?=\s|$)/.test(title)) { p.assignee = 'both'; title = title.replace(/@משותף(?=\s|$)/g, ''); }
@@ -1218,14 +1464,12 @@
         if (/(!דחוף|!!|דחוף!)/i.test(title)) { p.priority = 'urgent'; title = title.replace(/(!דחוף|!!|דחוף!)/gi, ''); }
         else if (/(!חשוב|!גבוה)/i.test(title)) { p.priority = 'high'; title = title.replace(/(!חשוב|!גבוה)/gi, ''); }
 
-        // 2. חילוץ תקציב (₪150 / 150 ש"ח)
         const bm = title.match(/(?:₪\s*(\d[\d,]*))|(?:(\d[\d,]*)\s*(?:₪|ש"ח|ש״ח|שח))/);
         if (bm) {
           p.estimatedBudget = Number((bm[1] || bm[2]).replace(/,/g, '')) || 0;
           title = title.replace(bm[0], '');
         }
 
-        // 3. חילוץ שעה (עד 19:00 / ב-19:00 / 19:00 / בשעה 19) — בלי למחוק אותה מהמשפט!
         const tm = original.match(/(?:(?:עד|ב-?|בשעה|לשעה|שעה)\s*)?(\d{1,2}):(\d{2})/);
         if (tm) {
           const h = Number(tm[1]), m = Number(tm[2]);
@@ -1240,7 +1484,6 @@
           }
         }
 
-        // 4. חילוץ תאריך עברי טבעי — מוחק רק מילת זמן בודדת בתחילת/סוף משפט (בלי להשאיר מילות יחס תלויות!)
         if (/(?:^|\s)מחרתיים(?=\s|$|[,.])/.test(original)) {
           p.dueDate = todayISO(2);
           title = title.replace(/^מחרתיים\s+|\s+מחרתיים$/g, '');
@@ -1276,7 +1519,6 @@
           }
         }
 
-        // אם זוהתה שעה בלי תאריך מפורש -> ברירת מחדל להיום (או מחר אם השעה כבר חלפה)
         if (p.dueTime && !p.dueDate) {
           const now = new Date();
           const [hh, mm] = p.dueTime.split(':').map(Number);
@@ -1284,9 +1526,7 @@
           p.dueDate = todayAt > now ? todayISO(0) : todayISO(1);
         }
 
-        // 5. סיווג קטגוריה חכם לפי כוונה
         p.category = this.classifyCategory(original);
-
         p.cleanTitle = title.replace(/\s{2,}/g, ' ').trim();
         return p;
       }
@@ -1473,7 +1713,7 @@
     }
 
     // =========================================================================
-    // 6. מנוע ענן אטומי + סינון Echo + סנכרון חי SSE (תואם v4.0/v4.1)
+    // 6. מנוע ענן אטומי + סינון Echo + סנכרון חי SSE (תואם v4.0/v5.0)
     // =========================================================================
     class CloudSyncEngine {
       constructor(app) {
@@ -1602,9 +1842,8 @@
         if (this.reconnectTimer) { clearTimeout(this.reconnectTimer); this.reconnectTimer = null; }
       }
     }
-
     // =========================================================================
-    // 7. בקר האפליקציה (PulseDuoApp v5.0 — 2 לשוניות, תגובה מיידית)
+    // 7. בקר האפליקציה (PulseDuoApp v5.1 — מסך בית חי, PWA, Deep Links)
     // =========================================================================
     class PulseDuoApp {
       constructor() {
@@ -1616,17 +1855,25 @@
         this.settings = { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(KEYS.SETTINGS) || '{}') };
         if (!this.settings.rates) this.settings.rates = { ...DEFAULT_SETTINGS.rates };
 
-        this.tab = 'home'; // 2 לשוניות בלבד: 'home' | 'wallet'
+        const savedStart = localStorage.getItem(KEYS.START_TAB);
+        this.startTab = ['hub', 'home', 'wallet'].includes(savedStart) ? savedStart : 'hub';
+        this.hubTiles = { ...DEFAULT_HUB_TILES, ...JSON.parse(localStorage.getItem(KEYS.HUB_TILES) || '{}') };
+
+        this.tab = this.startTab;
+        this.setupMode = false;
+        this.pendingDeepLink = null;
+
         this.expandedTaskId = null;
         this.showDoneSection = false;
         this.showSearchBar = false;
         this.showSettledHistory = false;
         this.showToolsAudit = false;
+        this.showExpMore = false;
 
         this.taskFilters = { q: '', who: 'all', category: 'all', radarOnly: false };
-        this.walletTab = 'open'; // 'open' | 'joint' | 'all'
+        this.walletTab = 'open';
 
-        this.sheet = null; // null | 'quick-add' | 'edit-task' | 'edit-expense' | 'settle' | 'tools' | 'wa-import' | 'wa-share' | 'gemini' | 'cloud'
+        this.sheet = null; // null | 'quick-add' | 'edit-task' | 'edit-expense' | 'settle' | 'tools' | 'install' | 'shortcuts' | 'wa-import' | 'wa-share' | 'gemini' | 'cloud'
         this.quickMode = 'task';
         this.quickTaskDraft = this.freshTaskDraft();
         this.quickExpenseDraft = this.freshExpenseDraft();
@@ -1649,6 +1896,7 @@
         this.bindEvents();
         this.renderAll();
 
+        if (this.pendingDeepLink) this.executeDeepLink(this.pendingDeepLink);
         if (this.cloudUrl) this.cloud.connect();
         this.startNotificationLoop();
       }
@@ -1710,6 +1958,8 @@
           localStorage.setItem(KEYS.EXPENSES, JSON.stringify(this.expensesMap));
           localStorage.setItem(KEYS.AUDIT, JSON.stringify(this.auditMap));
           localStorage.setItem(KEYS.SETTINGS, JSON.stringify(this.settings));
+          localStorage.setItem(KEYS.START_TAB, this.startTab);
+          localStorage.setItem(KEYS.HUB_TILES, JSON.stringify(this.hubTiles));
         } catch {}
       }
 
@@ -1719,13 +1969,94 @@
         if (m) m.setAttribute('content', this.darkMode ? '#0b1120' : '#f3f5fa');
       }
 
+      getBaseAppUrl() {
+        return `${window.location.origin}${window.location.pathname}`;
+      }
+
+      buildInstallLink(forUser) {
+        const params = new URLSearchParams();
+        params.set('setup', '1');
+        if (this.cloudUrl) params.set('cloud', this.cloudUrl);
+        if (forUser === 'ronen' || forUser === 'adi') params.set('user', forUser);
+        return `${this.getBaseAppUrl()}?${params.toString()}`;
+      }
+
       checkUrlParams() {
-        const c = new URLSearchParams(window.location.search).get('cloud');
+        const sp = new URLSearchParams(window.location.search);
+        const c = sp.get('cloud');
+        const u = sp.get('user');
+        const setup = sp.get('setup') === '1';
+        const reqTab = sp.get('tab');
+        const reqNew = sp.get('new');
+        const reqTitle = sp.get('title') || '';
+        const reqAmount = sp.get('amount') || '';
+        const standalone = isStandaloneMode();
+
+        let cloudJustSaved = false;
         if (c) {
-          this.cloudUrl = decodeURIComponent(c).replace(/\/$/, '');
+          const decoded = decodeURIComponent(c).replace(/\/$/, '');
+          if (decoded && decoded !== this.cloudUrl) cloudJustSaved = true;
+          this.cloudUrl = decoded;
           localStorage.setItem(KEYS.CLOUD, this.cloudUrl);
-          window.history.replaceState({}, '', window.location.pathname);
+        }
+
+        if (u === 'ronen' || u === 'adi') {
+          this.user = u;
+          localStorage.setItem(KEYS.USER, this.user);
+        }
+
+        if (reqTab === 'hub' || reqTab === 'home' || reqTab === 'wallet') {
+          this.tab = reqTab;
+        }
+
+        if (reqNew === 'task' || reqNew === 'expense') {
+          this.pendingDeepLink = { mode: reqNew, title: reqTitle, amount: reqAmount };
+        }
+
+        if (setup && !standalone) {
+          this.setupMode = true;
+        }
+
+        // ניקוי פרמטרים חד-פעמיים בלבד; במצב התקנה או Standalone שומרים על cloud/user כדי שייצרבו באייקון
+        const keepPersistent = setup || standalone;
+        const nextParams = new URLSearchParams();
+        if (keepPersistent) {
+          if (setup) nextParams.set('setup', '1');
+          if (this.cloudUrl && sp.has('cloud')) nextParams.set('cloud', this.cloudUrl);
+          if (sp.has('user') && (u === 'ronen' || u === 'adi')) nextParams.set('user', u);
+        }
+
+        const nextSearch = nextParams.toString();
+        const nextUrl = nextSearch ? `${window.location.pathname}?${nextSearch}` : window.location.pathname;
+        if (window.location.search !== (nextSearch ? `?${nextSearch}` : '')) {
+          window.history.replaceState({}, '', nextUrl);
+        }
+
+        if (cloudJustSaved && !this.setupMode) {
           setTimeout(() => this.toast('חיבור הענן נשמר אוטומטית! ☁️', 'emerald'), 250);
+        }
+      }
+
+      executeDeepLink(dl) {
+        this.pendingDeepLink = null;
+        if (!dl) return;
+        if (dl.mode === 'task') {
+          this.openQuickSheet('task');
+          if (dl.title) {
+            setTimeout(() => {
+              const inp = document.getElementById('qa-task-input');
+              if (inp) { inp.value = dl.title; this.updateQuickTaskNLP(dl.title); }
+            }, 60);
+          }
+        } else if (dl.mode === 'expense') {
+          this.quickMode = 'expense';
+          this.showExpMore = false;
+          this.quickExpenseDraft = this.freshExpenseDraft({
+            title: dl.title || '',
+            amountStr: dl.amount || ''
+          });
+          this.sheet = 'quick-add';
+          this.renderSheet();
         }
       }
 
@@ -1878,7 +2209,7 @@
       }
 
       // =======================================================================
-      // רינדור הממשק הנקי (2 לשוניות בלבד)
+      // רינדור הממשק (מסך בית חי + משימות + התחשבנות)
       // =======================================================================
       renderAll() {
         this.renderHeader();
@@ -1905,13 +2236,23 @@
 
       renderHeader() {
         const cl = this.cloudStatus === 'online' ? 'ענן חי' : this.cloudStatus === 'connecting' ? 'מתחבר' : this.cloudStatus === 'error' ? 'אופליין' : 'חבר ענן';
+        const uObj = USERS[this.user] || USERS.ronen;
         document.getElementById('header-root').innerHTML = `
           <header class="top-header">
+            ${this.setupMode ? `
+              <div class="setup-banner">
+                <div>
+                  <strong>📱 מצב התקנה ל${uObj.name} (${uObj.avatar})</strong><br />
+                  לחץ בדפדפן על <strong>שתף (⬆️) ← הוסף למסך הבית</strong> כדי שהאייקון יישמר עם הענן והמשתמש לתמיד.
+                </div>
+                <button type="button" data-act="dismiss-setup" style="background:rgba(255,255,255,0.22);color:#fff;padding:5px 9px;border-radius:8px;font-weight:800;font-size:11px;flex-shrink:0">הבנתי</button>
+              </div>
+            ` : ''}
             <div class="container header-inner">
               <div class="brand">
-                <div class="brand-icon">⚡</div>
+                <button type="button" data-act="tab" data-tab="hub" class="brand-icon" title="מסך הבית">⚡</button>
                 <div class="brand-title truncate">
-                  <span>רונן & עדי</span>
+                  <button type="button" data-act="tab" data-tab="hub" style="font-weight:900">רונן & עדי</button>
                   <button type="button" data-act="open-sheet" data-sheet="cloud" class="cloud-dot-btn">
                     <span id="hdr-cloud-dot" class="dot dot-${this.cloudStatus}"></span>
                     <span id="hdr-cloud-txt">${cl}</span>
@@ -1919,18 +2260,18 @@
                 </div>
               </div>
 
-              <!-- 2 לשוניות נקיות בדסקטופ -->
               <nav class="desk-tabs">
+                <button type="button" data-act="tab" data-tab="hub" class="${this.tab === 'hub' ? 'active' : ''}">🏠 בית</button>
                 <button type="button" data-act="tab" data-tab="home" class="${this.tab === 'home' ? 'active' : ''}">⚡ משימות</button>
                 <button type="button" data-act="tab" data-tab="wallet" class="${this.tab === 'wallet' ? 'active' : ''}">💸 התחשבנות</button>
               </nav>
 
               <div class="header-actions">
                 <button type="button" data-act="toggle-user" class="user-pill user-${this.user}" title="החלף משתמש">
-                  <span>${USERS[this.user].avatar}</span><span>${USERS[this.user].name}</span>
+                  <span>${uObj.avatar}</span><span>${uObj.name}</span>
                 </button>
                 <button type="button" data-act="toggle-theme" class="icon-btn" title="מצב כהה/בהיר">${this.darkMode ? '☀️' : '🌙'}</button>
-                <button type="button" data-act="open-sheet" data-sheet="tools" class="icon-btn" title="כלים, התראות והגדרות">⚙️</button>
+                <button type="button" data-act="open-sheet" data-sheet="tools" class="icon-btn" title="כלים, התאמה והגדרות">⚙️</button>
                 <button type="button" data-act="open-quick" data-mode="${this.tab === 'wallet' ? 'expense' : 'task'}" class="desk-new-btn">+ חדש</button>
               </div>
             </div>
@@ -1942,12 +2283,18 @@
         document.getElementById('nav-root').innerHTML = `
           <div class="bottom-nav">
             <div class="bottom-nav-inner">
+              <button type="button" data-act="tab" data-tab="hub" class="nav-btn ${this.tab === 'hub' ? 'active' : ''}">
+                <span class="ico">🏠</span><span>בית</span>
+              </button>
               <button type="button" data-act="tab" data-tab="home" class="nav-btn ${this.tab === 'home' ? 'active' : ''}">
                 <span class="ico">⚡</span><span>משימות</span>
               </button>
               <button type="button" data-act="open-quick" data-mode="${this.tab === 'wallet' ? 'expense' : 'task'}" class="fab-btn" aria-label="הוספה מהירה">+</button>
               <button type="button" data-act="tab" data-tab="wallet" class="nav-btn ${this.tab === 'wallet' ? 'active' : ''}">
                 <span class="ico">💸</span><span>התחשבנות</span>
+              </button>
+              <button type="button" data-act="open-sheet" data-sheet="tools" class="nav-btn ${this.sheet === 'tools' ? 'active' : ''}">
+                <span class="ico">⚙️</span><span>הגדרות</span>
               </button>
             </div>
           </div>
@@ -1956,7 +2303,170 @@
 
       renderMain() {
         const m = document.getElementById('main-root');
-        m.innerHTML = this.tab === 'home' ? this.buildHomeView() : this.buildWalletView();
+        if (this.tab === 'hub') m.innerHTML = this.buildHubView();
+        else if (this.tab === 'home') m.innerHTML = this.buildHomeView();
+        else m.innerHTML = this.buildWalletView();
+      }
+
+      // -----------------------------------------------------------------------
+      // מסך הבית הראשי: Live Bento Hub (אריחים גדולים + התאמה בהגדרות)
+      // -----------------------------------------------------------------------
+      getPersonalBalanceCopy(fin) {
+        if (!fin || fin.balanceAgorot === 0) {
+          return {
+            label: 'התחשבנות בית',
+            kpi: 'מאוזנים ✨',
+            sub: 'אין חובות פתוחים ביניכם'
+          };
+        }
+        const absStr = formatILS(Math.abs(fin.balanceAgorot));
+        const openTxt = fin.openPersonal.length === 1 ? 'הוצאה פתוחה אחת' : `${fin.openPersonal.length} הוצאות פתוחות`;
+        const adiOwesRonen = fin.balanceAgorot > 0;
+        let label = '';
+        if (this.user === 'ronen') {
+          label = adiOwesRonen ? 'עדי מחזירה לך' : 'אתה מחזיר לעדי';
+        } else {
+          label = adiOwesRonen ? 'את מחזירה לרונן' : 'רונן מחזיר לך';
+        }
+        return { label, kpi: absStr, sub: openTxt };
+      }
+
+      buildHubView() {
+        const allTasks = this.tasksList;
+        const openTasks = allTasks.filter(t => !t.done);
+        const radar = AlertEngine.getUrgentDeadlineTasks(allTasks);
+        const fin = FinanceEngine.computeSummary(this.expensesList);
+        const balCopy = this.getPersonalBalanceCopy(fin);
+        const uObj = USERS[this.user] || USERS.ronen;
+
+        const hr = new Date().getHours();
+        const greet = hr < 12 ? 'בוקר טוב' : hr < 17 ? 'צהריים טובים' : hr < 22 ? 'ערב טוב' : 'לילה טוב';
+
+        const tiles = [];
+
+        if (this.hubTiles.tasks) {
+          const nextU = radar[0];
+          tiles.push(`
+            <div class="hub-tile tile-tasks" data-act="tab" data-tab="home" role="button" tabindex="0">
+              <div class="hub-tile-top">
+                <div class="hub-ico">⚡</div>
+                <span class="hub-tile-arrow">ללוח ←</span>
+              </div>
+              <div>
+                <div class="hub-label">משימות הבית</div>
+                <div class="hub-kpi mono">${openTasks.length ? `${openTasks.length} פתוחות` : 'הכל נקי ✨'}</div>
+                <div class="hub-sub truncate" style="margin-top:4px">
+                  ${nextU ? `🔔 ${formatShortHebDate(nextU.dueDate)}${nextU.dueTime ? ' ' + nextU.dueTime : ''} • ${esc(nextU.title)}` : 'אין דדליינים ב-3 ימים הקרובים'}
+                </div>
+              </div>
+              <button type="button" data-act="open-quick" data-mode="task" class="hub-cta-btn">+ משימה חדשה</button>
+            </div>
+          `);
+        }
+
+        if (this.hubTiles.wallet) {
+          const wTone = fin.balanceAgorot > 0 ? 'is-owed-ronen' : fin.balanceAgorot < 0 ? 'is-owed-adi' : '';
+          tiles.push(`
+            <div class="hub-tile tile-wallet ${wTone}" data-act="tab" data-tab="wallet" role="button" tabindex="0">
+              <div class="hub-tile-top">
+                <div class="hub-ico">💸</div>
+                <span class="hub-tile-arrow">לארנק ←</span>
+              </div>
+              <div>
+                <div class="hub-label">${esc(balCopy.label)}</div>
+                <div class="hub-kpi mono">${esc(balCopy.kpi)}</div>
+                <div class="hub-sub truncate" style="margin-top:4px">${esc(balCopy.sub)}</div>
+              </div>
+              <button type="button" data-act="open-quick" data-mode="expense" class="hub-cta-btn">+ הוצאה חדשה</button>
+            </div>
+          `);
+        }
+
+        if (this.hubTiles.radar) {
+          const hasOverdue = radar.some(t => AlertEngine.classifyTask(t) === 'overdue');
+          const rCls = hasOverdue ? 'tile-radar-hot' : radar.length ? 'tile-radar-warm' : '';
+          const next3 = radar.slice(0, 2).map(t => `${formatShortHebDate(t.dueDate)}${t.dueTime ? ' ' + t.dueTime : ''} — ${t.title}`).join(' • ');
+          tiles.push(`
+            <div class="hub-tile ${rCls}" data-act="hub-open-radar" role="button" tabindex="0">
+              <div class="hub-tile-top">
+                <div class="hub-ico">🔔</div>
+                <span class="badge ${hasOverdue ? 'badge-overdue' : radar.length ? 'badge-today' : 'badge-emerald'} mono">${radar.length}</span>
+              </div>
+              <div>
+                <div class="hub-label">דדליינים קרובים</div>
+                <div class="hub-kpi" style="font-size:17px">${radar.length ? `${radar.length} ל-3 ימים` : 'שקט בגזרה ✨'}</div>
+              </div>
+              <div class="hub-sub truncate">${next3 ? esc(next3) : 'אין משימות דחופות כרגע'}</div>
+            </div>
+          `);
+        }
+
+        if (this.hubTiles.wa) {
+          tiles.push(`
+            <div class="hub-tile" data-act="open-sheet" data-sheet="wa-share" role="button" tabindex="0">
+              <div class="hub-tile-top">
+                <div class="hub-ico">📲</div>
+                <span class="hub-tile-arrow">שליחה ←</span>
+              </div>
+              <div>
+                <div class="hub-label">וואטסאפ מהיר</div>
+                <div class="hub-kpi" style="font-size:17px">עדכון וייבוא</div>
+                <div class="hub-sub" style="margin-top:4px">מאזן או משימות בלחיצה</div>
+              </div>
+              <button type="button" data-act="open-sheet" data-sheet="wa-import" class="hub-cta-btn">+ ייבוא הודעות</button>
+            </div>
+          `);
+        }
+
+        if (this.hubTiles.travel) {
+          tiles.push(`
+            <div class="hub-tile tile-travel" data-act="hub-travel-preview" role="button" tabindex="0">
+              <div class="hub-tile-top">
+                <div class="hub-ico">✈️</div>
+                <span class="hub-plus-btn">בקרוב v5.2</span>
+              </div>
+              <div>
+                <div class="hub-label">התחשבנות חו״ל</div>
+                <div class="hub-kpi" style="font-size:17px">€ / $ + מזומן</div>
+              </div>
+              <div class="hub-sub">המרה יומית ללא עמלה ונעילת מטבע בטיול</div>
+            </div>
+          `);
+        }
+
+        if (tiles.length === 1 || (tiles.length > 2 && tiles.length % 2 === 1)) {
+          tiles[tiles.length - 1] = tiles[tiles.length - 1].replace('class="hub-tile', 'class="hub-tile span-2');
+        }
+
+        return `
+          <section class="hub-greeting">
+            <div>
+              <h1>${greet}, ${uObj.name} ${uObj.avatar}</h1>
+              <p>לחץ על אריח לצפייה או על הכפתור התחתון להוספה מהירה</p>
+            </div>
+            <button type="button" data-act="open-sheet" data-sheet="tools" class="btn-soft" style="padding:7px 11px;font-size:11px">🎛️ התאם בית</button>
+          </section>
+
+          <section class="hub-grid">
+            ${tiles.join('') || `
+              <div class="card empty-box" style="grid-column:span 2">
+                <div style="font-size:30px">🎛️</div>
+                <strong>כל האריחים מוסתרים</strong>
+                <button type="button" data-act="open-sheet" data-sheet="tools" class="btn-primary" style="margin-top:6px">הדלק אריחים בהגדרות</button>
+              </div>
+            `}
+          </section>
+
+          ${!isStandaloneMode() ? `
+            <section class="card" style="padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px">
+              <div style="min-width:0">
+                <div style="font-size:13px;font-weight:900">📱 גישה מהירה מהטלפון כמו אפליקציה</div>
+                <div style="font-size:11px;color:var(--text-2);margin-top:2px">התקנה למסך הבית עם אייקון וחיבור ענן קבוע + קיצור דרך לאייפון</div>
+              </div>
+              <button type="button" data-act="open-sheet" data-sheet="install" class="pill-mini">התקנה</button>
+            </section>
+          ` : ''}
+        `;
       }
 
       // -----------------------------------------------------------------------
@@ -1986,9 +2496,9 @@
         });
 
         const gUrgent = sortG(filtered.filter(t => { const c = AlertEngine.classifyTask(t); return c === 'overdue' || c === 'today'; }));
-        const gWeek   = sortG(filtered.filter(t => AlertEngine.classifyTask(t) === 'week'));
-        const gLater  = sortG(filtered.filter(t => AlertEngine.classifyTask(t) === 'later'));
-        const gDone   = filtered.filter(t => t.done).sort((a, b) => (b.completedAt || '').localeCompare(a.completedAt || ''));
+        const gWeek = sortG(filtered.filter(t => AlertEngine.classifyTask(t) === 'week'));
+        const gLater = sortG(filtered.filter(t => AlertEngine.classifyTask(t) === 'later'));
+        const gDone = filtered.filter(t => t.done).sort((a, b) => (b.completedAt || '').localeCompare(a.completedAt || ''));
 
         const radarClass = radar.some(t => AlertEngine.classifyTask(t) === 'overdue') ? 'radar-overdue' : radar.length ? 'radar-soon' : 'radar-calm';
         const nextU = radar[0];
@@ -2016,7 +2526,6 @@
             <button type="button" data-act="open-quick" data-mode="expense" class="card launch-exp">💸 + הוצאה</button>
           </section>
 
-          <!-- סרגל סינון קומפקטי אחד (ללא עומס כפתורים) -->
           <section class="stack-sm">
             <div class="compact-filter">
               <div class="seg-bar">
@@ -2237,7 +2746,6 @@
             </div>
           </section>
 
-          <!-- סרגל סינון יחיד ונקי -->
           <section style="display:flex;justify-content:space-between;align-items:center;gap:8px">
             <div class="seg-bar" style="width:100%;display:grid;grid-template-columns:repeat(3,1fr)">
               <button type="button" data-act="wallet-tab" data-val="open" class="${this.walletTab === 'open' ? 'active-indigo' : ''}">💳 להתחשבנות</button>
@@ -2297,9 +2805,8 @@
           </article>
         `;
       }
-
       // =======================================================================
-      // 8. שכבת Bottom Sheets ומגירת כלים והגדרות (⚙️)
+      // 8. שכבת Bottom Sheets, התאמת מסך הבית, התקנה למסך הבית וקיצורי דרך
       // =======================================================================
       renderSheet() {
         const root = document.getElementById('sheet-root');
@@ -2311,6 +2818,8 @@
         else if (this.sheet === 'edit-expense' && this.editingExpense) html = this.buildEditExpenseSheet();
         else if (this.sheet === 'settle') html = this.buildSettleSheet();
         else if (this.sheet === 'tools') html = this.buildToolsSheet();
+        else if (this.sheet === 'install') html = this.buildInstallSheet();
+        else if (this.sheet === 'shortcuts') html = this.buildShortcutsSheet();
         else if (this.sheet === 'wa-import') html = this.buildWaImportSheet();
         else if (this.sheet === 'wa-share') html = this.buildWaShareSheet();
         else if (this.sheet === 'gemini') html = this.buildGeminiSheet();
@@ -2321,7 +2830,8 @@
         if (this.sheet === 'quick-add') {
           this.syncQuickSheetUI();
           const f = this.quickMode === 'task' ? 'qa-task-input' : 'qa-exp-amount';
-          setTimeout(() => document.getElementById(f)?.focus(), 40);
+          const targetEl = document.getElementById(f);
+          if (targetEl) targetEl.focus();
         } else if (this.sheet === 'edit-task') {
           this.syncEditTaskDateChips();
         } else if (this.sheet === 'edit-expense') {
@@ -2344,14 +2854,12 @@
             <button type="button" data-act="close-sheet" class="close-btn">✕</button>
           </div>
 
-          <!-- טופס משימה חכם -->
           <form id="quick-task-form" class="stack-md ${isTask ? '' : 'hidden'}">
             <div style="display:flex;gap:6px">
               <input type="text" id="qa-task-input" value="${esc(td.rawInput)}" placeholder='למשל: "מחר להכין אוכל עד 19:00" או "לקנות בשר @רונן"' class="field" style="font-weight:700;flex:1" autocomplete="off" required />
               ${hasVoice ? `<button type="button" data-act="voice-input" class="icon-btn" style="width:44px;height:44px;font-size:18px" title="הכתבה קולית">🎤</button>` : ''}
             </div>
 
-            <!-- תצוגת זיהוי חכם חיה -->
             <div id="qa-nlp-preview" class="stack-sm"></div>
 
             <div>
@@ -2391,66 +2899,51 @@
             <button type="submit" class="btn-primary" style="width:100%;padding:13px;font-size:14px">⚡ הוסף משימה</button>
           </form>
 
-          <!-- טופס הוצאה ידידותי במיוחד -->
-          <form id="quick-expense-form" class="stack-md ${!isTask ? '' : 'hidden'}">
+          <form id="quick-expense-form" class="stack-sm ${!isTask ? '' : 'hidden'}">
             <div style="display:flex;gap:8px;align-items:center">
-              <input type="number" step="0.01" inputmode="decimal" id="qa-exp-amount" value="${esc(ed.amountStr)}" placeholder="כמה שילמת?" required class="field mono amount-input" style="flex:1" />
+              <input type="number" step="0.01" inputmode="decimal" id="qa-exp-amount" value="${esc(ed.amountStr)}" placeholder="0" required class="field mono amount-input" style="flex:1" />
               <button type="button" data-act="qa-exp-curr" id="qa-exp-curr-btn" class="btn-soft mono" style="height:56px;min-width:56px;font-size:19px;font-weight:900" title="החלף מטבע">₪</button>
             </div>
-            <div id="qa-exp-fx-hint" class="mono hidden" style="text-align:center;font-size:12px;color:var(--text-2);margin-top:-6px"></div>
+            <div id="qa-exp-fx-hint" class="mono hidden" style="text-align:center;font-size:11px;color:var(--text-2);margin-top:-2px"></div>
 
-            <!-- תיאור + תבניות מהירות בנגיעה -->
-            <div class="stack-sm">
-              <input type="text" id="qa-exp-title" value="${esc(ed.title)}" placeholder="על מה שילמת?" required class="field" style="font-weight:700" />
-              <div class="chip-strip no-scroll">
-                ${EXPENSE_PRESETS.map((pr, idx) => `<button type="button" data-act="qa-exp-preset" data-idx="${idx}" class="chip">${pr.label}</button>`).join('')}
+            <input type="text" id="qa-exp-title" value="${esc(ed.title)}" placeholder="על מה שילמת?" required class="field" style="font-weight:700" />
+            <div class="chip-strip no-scroll">
+              ${EXPENSE_PRESETS.map((pr, idx) => `<button type="button" data-act="qa-exp-preset" data-idx="${idx}" class="chip">${pr.label}</button>`).join('')}
+            </div>
+
+            <div class="qa-mini-pills">
+              <button type="button" data-act="qa-exp-split" data-val="equal" id="qa-pill-equal" class="qa-pill-btn">⚖️ חצי-חצי</button>
+              <button type="button" data-act="qa-exp-split" data-val="for_other" id="qa-pill-other" class="qa-pill-btn">🎁 הכל על עדי</button>
+              <button type="button" data-act="toggle-exp-more" id="qa-exp-more-btn" class="qa-pill-btn">⚙️ עוד ▾</button>
+            </div>
+
+            <div id="qa-exp-more-drawer" class="exp-more-drawer ${this.showExpMore ? '' : 'hidden'}">
+              <div>
+                <span class="lbl">מי שילם?</span>
+                <div class="grid-3">
+                  <button type="button" data-act="qa-exp-pay" data-method="personal" data-payer="ronen" class="payer-card">👨🏻‍💻 רונן</button>
+                  <button type="button" data-act="qa-exp-pay" data-method="personal" data-payer="adi" class="payer-card">👩🏻 עדי</button>
+                  <button type="button" data-act="qa-exp-pay" data-method="joint_card" data-payer="${this.user === 'adi' ? 'adi' : 'ronen'}" class="payer-card">🏦 משותף</button>
+                </div>
+              </div>
+
+              <div id="qa-exp-custom-toggle-wrap">
+                <button type="button" data-act="qa-exp-split" data-val="custom" id="qa-pill-custom" class="qa-pill-btn" style="width:100%">✏️ חלוקה בסכום מותאם (₪)</button>
+                <div id="qa-exp-custom-wrap" class="grid-2 hidden" style="margin-top:8px">
+                  <label><span class="lbl">חלק רונן (₪)</span><input type="number" step="0.01" inputmode="decimal" id="qa-exp-custom-ronen" value="${esc(ed.customRonenStr)}" class="field field-sm mono" /></label>
+                  <label><span class="lbl">חלק עדי (₪)</span><input type="number" step="0.01" inputmode="decimal" id="qa-exp-custom-adi" value="${esc(ed.customAdiStr)}" class="field field-sm mono" /></label>
+                </div>
+              </div>
+
+              <div class="grid-2">
+                <select id="qa-exp-cat-sel" class="field field-sm" aria-label="קטגוריה">
+                  ${Object.values(CATEGORIES).map(c => `<option value="${c.id}" ${ed.category === c.id ? 'selected' : ''}>${c.icon} ${c.label}</option>`).join('')}
+                </select>
+                <input type="date" id="qa-exp-date" value="${esc(ed.date)}" class="field field-sm" aria-label="תאריך" />
               </div>
             </div>
 
-            <!-- מי שילם? -->
-            <div>
-              <span class="lbl">מי שילם?</span>
-              <div class="grid-3">
-                <button type="button" data-act="qa-exp-pay" data-method="personal" data-payer="ronen" class="payer-card">👨🏻‍💻 רונן (אישי)</button>
-                <button type="button" data-act="qa-exp-pay" data-method="personal" data-payer="adi" class="payer-card">👩🏻 עדי (אישי)</button>
-                <button type="button" data-act="qa-exp-pay" data-method="joint_card" data-payer="${this.user === 'adi' ? 'adi' : 'ronen'}" class="payer-card">🏦 משותף</button>
-              </div>
-            </div>
-
-            <!-- כרטיסי חלוקה שמראים בשקלים כמה השני מחזיר! -->
-            <div id="qa-exp-split-wrap" class="stack-sm">
-              <span class="lbl" style="margin:0">איך מתחלקים?</span>
-              <div class="grid-3">
-                <button type="button" data-act="qa-exp-split" data-val="equal" class="split-card">
-                  <span class="sc-title">⚖️ חצי-חצי</span>
-                  <span id="sc-sub-equal" class="sc-sub">50%</span>
-                </button>
-                <button type="button" data-act="qa-exp-split" data-val="for_other" class="split-card">
-                  <span id="sc-title-other" class="sc-title">🎁 הכל על עדי</span>
-                  <span id="sc-sub-other" class="sc-sub">100%</span>
-                </button>
-                <button type="button" data-act="qa-exp-split" data-val="custom" class="split-card">
-                  <span class="sc-title">✏️ סכום אחר</span>
-                  <span id="sc-sub-custom" class="sc-sub">מותאם</span>
-                </button>
-              </div>
-
-              <div id="qa-exp-custom-wrap" class="grid-2 hidden">
-                <label><span class="lbl">חלק רונן (₪)</span><input type="number" step="0.01" inputmode="decimal" id="qa-exp-custom-ronen" value="${esc(ed.customRonenStr)}" class="field field-sm mono" /></label>
-                <label><span class="lbl">חלק עדי (₪)</span><input type="number" step="0.01" inputmode="decimal" id="qa-exp-custom-adi" value="${esc(ed.customAdiStr)}" class="field field-sm mono" /></label>
-              </div>
-            </div>
-
-            <div class="grid-2">
-              <select id="qa-exp-cat-sel" class="field field-sm" aria-label="קטגוריה">
-                ${Object.values(CATEGORIES).map(c => `<option value="${c.id}" ${ed.category === c.id ? 'selected' : ''}>${c.icon} ${c.label}</option>`).join('')}
-              </select>
-              <input type="date" id="qa-exp-date" value="${esc(ed.date)}" class="field field-sm" aria-label="תאריך" />
-            </div>
-
-            <div id="qa-exp-impact" class="impact-box">הזן סכום כדי לראות כמה השני מחזיר</div>
-
-            <button type="submit" class="btn-emerald" style="width:100%;padding:13px;font-size:14px">💸 שמור הוצאה</button>
+            <button type="submit" id="qa-exp-submit-btn" class="btn-emerald" style="width:100%;padding:14px;font-size:14px;margin-top:2px">💸 שמור הוצאה</button>
           </form>
         `;
       }
@@ -2472,7 +2965,6 @@
           formE.classList.toggle('hidden', isTask);
         }
 
-        // משימה
         document.querySelectorAll('[data-act="qa-date-chip"]').forEach(b => {
           const d = Number(b.dataset.days);
           const match = d === -1 ? !td.dueDate : td.dueDate === todayISO(d);
@@ -2487,7 +2979,6 @@
         document.querySelectorAll('[data-act="qa-priority"]').forEach(b => b.className = `chip ${b.dataset.val === td.priority ? 'active-rose' : ''}`);
         document.querySelectorAll('[data-act="qa-cat"]').forEach(b => b.className = `chip ${b.dataset.val === td.category ? 'active' : ''}`);
 
-        // הוצאה
         const currBtn = document.getElementById('qa-exp-curr-btn');
         if (currBtn) currBtn.textContent = ed.currency === 'ILS' ? '₪' : ed.currency === 'EUR' ? '€' : '$';
 
@@ -2500,19 +2991,45 @@
             : b.dataset.payer === 'ronen' ? 'payer-card active-ronen' : 'payer-card active-adi';
         });
 
-        const splitWrap = document.getElementById('qa-exp-split-wrap');
-        if (splitWrap) splitWrap.classList.toggle('hidden', ed.paymentMethod === 'joint_card');
-
+        const isJoint = ed.paymentMethod === 'joint_card';
         const otherName = ed.paidBy === 'ronen' ? 'עדי' : 'רונן';
-        const otherTitle = document.getElementById('sc-title-other');
-        if (otherTitle) otherTitle.textContent = `🎁 הכל על ${otherName}`;
 
-        document.querySelectorAll('[data-act="qa-exp-split"]').forEach(b => {
-          b.className = `split-card ${b.dataset.val === ed.splitType ? 'active' : ''}`;
-        });
+        const pillEq = document.getElementById('qa-pill-equal');
+        const pillOt = document.getElementById('qa-pill-other');
+        const pillCu = document.getElementById('qa-pill-custom');
+        if (pillEq) {
+          pillEq.className = `qa-pill-btn ${!isJoint && ed.splitType === 'equal' ? 'active' : ''}`;
+          pillEq.style.opacity = isJoint ? '0.45' : '1';
+        }
+        if (pillOt) {
+          pillOt.textContent = `🎁 הכל על ${otherName}`;
+          pillOt.className = `qa-pill-btn ${!isJoint && ed.splitType === 'for_other' ? 'active' : ''}`;
+          pillOt.style.opacity = isJoint ? '0.45' : '1';
+        }
+        if (pillCu) {
+          pillCu.className = `qa-pill-btn ${!isJoint && ed.splitType === 'custom' ? 'active' : ''}`;
+        }
+
+        const customToggleWrap = document.getElementById('qa-exp-custom-toggle-wrap');
+        if (customToggleWrap) customToggleWrap.classList.toggle('hidden', isJoint);
 
         const customWrap = document.getElementById('qa-exp-custom-wrap');
-        if (customWrap) customWrap.classList.toggle('hidden', ed.splitType !== 'custom');
+        if (customWrap) customWrap.classList.toggle('hidden', isJoint || ed.splitType !== 'custom');
+
+        const moreDrawer = document.getElementById('qa-exp-more-drawer');
+        if (moreDrawer) moreDrawer.classList.toggle('hidden', !this.showExpMore);
+
+        const moreBtn = document.getElementById('qa-exp-more-btn');
+        if (moreBtn) {
+          const defaultPayer = this.user === 'adi' ? 'adi' : 'ronen';
+          const nonDefault = isJoint || ed.paidBy !== defaultPayer || ed.splitType === 'custom' || ed.date !== todayISO(0);
+          let lbl = '⚙️ עוד';
+          if (isJoint) lbl = '🏦 משותף';
+          else if (ed.paidBy !== defaultPayer) lbl = `${USERS[ed.paidBy].avatar} ${USERS[ed.paidBy].name}`;
+          else if (ed.splitType === 'custom') lbl = '✏️ מותאם';
+          moreBtn.textContent = `${lbl} ${this.showExpMore ? '▴' : '▾'}`;
+          moreBtn.className = `qa-pill-btn ${this.showExpMore || nonDefault ? 'active-more' : ''}`;
+        }
 
         const catSel = document.getElementById('qa-exp-cat-sel');
         if (catSel && catSel.value !== ed.category) catSel.value = ed.category;
@@ -2525,7 +3042,6 @@
         td.rawInput = rawVal;
         const p = NLPEngine.parseQuickTaskInput(rawVal);
 
-        // עדכון נקי ודו-כיווני לשדות שלא נערכו ידנית
         if (!td.touched.date) td.dueDate = p.dueDate;
         if (!td.touched.time) td.dueTime = p.dueTime;
         if (!td.touched.assignee) td.assignee = p.assignee || 'both';
@@ -2564,8 +3080,6 @@
         const amt = parseFloat(ed.amountStr) || 0;
         const rate = ed.currency === 'ILS' ? 1 : (Number(this.settings.rates[ed.currency]) || 1);
         const agorot = Math.round(amt * rate * 100);
-        const otherName = ed.paidBy === 'ronen' ? 'עדי' : 'רונן';
-        const oweVerb = ed.paidBy === 'ronen' ? 'מחזירה' : 'מחזיר';
 
         const fx = document.getElementById('qa-exp-fx-hint');
         if (fx) {
@@ -2573,38 +3087,58 @@
           if (ed.currency !== 'ILS' && amt > 0) fx.textContent = `≈ ${formatILS(agorot)} (לפי שער ${rate})`;
         }
 
-        // עדכון הסכום החי ישירות על כרטיסי החלוקה!
-        const halfAgorot = Math.floor(agorot / 2);
-        const subEq = document.getElementById('sc-sub-equal');
-        const subOt = document.getElementById('sc-sub-other');
-        if (subEq) subEq.textContent = agorot > 0 ? `${otherName} ${oweVerb} ${formatILS(ed.paidBy === 'ronen' ? halfAgorot : agorot - halfAgorot)}` : '50%';
-        if (subOt) subOt.textContent = agorot > 0 ? `${otherName} ${oweVerb} ${formatILS(agorot)}` : '100%';
-
         const ronenAgorot = ed.splitType === 'custom' ? Math.round((parseFloat(ed.customRonenStr) || 0) * 100) : 0;
         const prev = normExpense({ ...ed, amountAgorot: agorot, ronenShareAgorot: ronenAgorot });
         const delta = FinanceEngine.expenseDelta(prev);
 
-        const el = document.getElementById('qa-exp-impact');
-        if (!el) return;
-        if (agorot <= 0) el.textContent = 'הזן סכום כדי לראות כמה השני מחזיר';
-        else if (ed.paymentMethod === 'joint_card') el.textContent = `🏦 יירשם תחת אשראי משותף (${formatILS(agorot)}) — ללא החזר ביניכם`;
-        else if (delta > 0) el.textContent = `💡 עדי תצטרך להחזיר לרונן ${formatILS(delta)} על הוצאה זו`;
-        else if (delta < 0) el.textContent = `💡 רונן יצטרך להחזיר לעדי ${formatILS(Math.abs(delta))} על הוצאה זו`;
-        else el.textContent = '✨ ללא שינוי במאזן ההחזרים';
+        const subBtn = document.getElementById('qa-exp-submit-btn');
+        if (!subBtn) return;
+
+        if (agorot <= 0) {
+          subBtn.textContent = '💸 שמור הוצאה';
+        } else if (ed.paymentMethod === 'joint_card') {
+          subBtn.textContent = `🏦 שמור באשראי משותף (${formatILS(agorot)})`;
+        } else if (delta > 0) {
+          const phrase = this.user === 'ronen' ? `עדי מחזירה לך ${formatILS(delta)}` : `את מחזירה לרונן ${formatILS(delta)}`;
+          subBtn.textContent = `💸 שמור • ${phrase}`;
+        } else if (delta < 0) {
+          const absF = formatILS(Math.abs(delta));
+          const phrase = this.user === 'ronen' ? `אתה מחזיר לעדי ${absF}` : `רונן מחזיר לך ${absF}`;
+          subBtn.textContent = `💸 שמור • ${phrase}`;
+        } else {
+          subBtn.textContent = `💸 שמור הוצאה (${formatILS(agorot)})`;
+        }
       }
 
-      // מגירת הכלים וההגדרות (מחליפה את הטאב השלישי!)
+      // מגירת כלים, התאמת מסך הבית, התקנה למסך הבית, קיצורי דרך והגדרות
       buildToolsSheet() {
         const perm = ('Notification' in window) ? Notification.permission : 'unsupported';
         const permTxt = perm === 'granted' ? '✅ פעיל' : perm === 'denied' ? '🚫 חסום' : perm === 'default' ? '⏳ לא הופעל' : 'לא נתמך';
+        const tileDefs = [
+          { key: 'tasks', label: '⚡ משימות הבית', desc: 'אריח משימות + דדליינים וכפתור +' },
+          { key: 'wallet', label: '💸 התחשבנות בית', desc: 'מאזן החזרים חי וכפתור + הוצאה' },
+          { key: 'radar', label: '🔔 דדליינים קרובים', desc: 'אריח התמקדות ל-3 הימים הקרובים' },
+          { key: 'wa', label: '📲 וואטסאפ מהיר', desc: 'קיצור לייבוא ושליחת עדכון' },
+          { key: 'travel', label: '✈️ התחשבנות חו״ל (בקרוב)', desc: 'אריח לטיולים — יופעל מלא ב-v5.2' }
+        ];
 
         return `
           <div class="sheet-head">
-            <strong style="font-size:16px">⚙️ כלים, התראות והגדרות</strong>
+            <strong style="font-size:16px">⚙️ כלים, מסך הבית והגדרות</strong>
             <button type="button" data-act="close-sheet" class="close-btn">✕</button>
           </div>
 
           <div class="tool-grid">
+            <button type="button" data-act="open-sheet" data-sheet="install" class="tool-tile" style="background:var(--indigo-soft);border-color:var(--indigo)">
+              <span style="font-size:20px">📱</span>
+              <strong style="font-size:13px;color:var(--indigo)">התקנה למסך הבית</strong>
+              <span style="font-size:11px;color:var(--text-2)">קישור קבוע לרונן ולעדי</span>
+            </button>
+            <button type="button" data-act="open-sheet" data-sheet="shortcuts" class="tool-tile" style="background:var(--emerald-soft);border-color:var(--emerald)">
+              <span style="font-size:20px">⚡</span>
+              <strong style="font-size:13px;color:var(--emerald)">קיצורי דרך (אייפון/NFC)</strong>
+              <span style="font-size:11px;color:var(--text-2)">Shortcuts, סירי ופתיחה ישירה</span>
+            </button>
             <button type="button" data-act="open-sheet" data-sheet="wa-import" class="tool-tile">
               <span style="font-size:20px">📥</span>
               <strong style="font-size:13px">ייבוא מ-WhatsApp</strong>
@@ -2627,7 +3161,29 @@
             </button>
           </div>
 
-          <!-- התראות דדליין -->
+          <div style="padding:12px;border-radius:14px;background:var(--bg-elev);display:flex;flex-direction:column;gap:9px">
+            <strong style="font-size:13px">🎛️ התאמת מסך הבית (בטלפון זה)</strong>
+            <div>
+              <span class="lbl">באיזה מסך האפליקציה נפתחת?</span>
+              <div class="seg-bar" style="width:100%;display:grid;grid-template-columns:repeat(3,1fr)">
+                <button type="button" data-act="set-start-tab" data-val="hub" class="${this.startTab === 'hub' ? 'active-indigo' : ''}">🏠 מסך הבית</button>
+                <button type="button" data-act="set-start-tab" data-val="home" class="${this.startTab === 'home' ? 'active-indigo' : ''}">⚡ משימות</button>
+                <button type="button" data-act="set-start-tab" data-val="wallet" class="${this.startTab === 'wallet' ? 'active-indigo' : ''}">💸 התחשבנות</button>
+              </div>
+            </div>
+            <div class="stack-sm">
+              ${tileDefs.map(td => `
+                <button type="button" data-act="toggle-hub-tile" data-key="${td.key}" class="switch-row">
+                  <div style="text-align:right">
+                    <div style="font-size:12px;font-weight:800">${td.label}</div>
+                    <div style="font-size:10px;color:var(--text-2)">${td.desc}</div>
+                  </div>
+                  <span class="toggle-pill ${this.hubTiles[td.key] ? 'on' : ''}"></span>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
           <div style="padding:12px;border-radius:14px;background:var(--bg-elev);display:flex;flex-direction:column;gap:10px">
             <div style="display:flex;justify-content:space-between;align-items:center">
               <strong style="font-size:13px">🔔 התראות דדליין</strong>
@@ -2647,7 +3203,6 @@
             </div>
           </div>
 
-          <!-- העדפות, מטבע וגיבוי -->
           <div class="grid-2">
             <button type="button" data-act="toggle-sound" class="btn-soft">${this.settings.soundEnabled ? '🔊 צלילים: פועל' : '🔇 צלילים: מושתק'}</button>
             <button type="button" data-act="force-sync" class="btn-soft">🔄 סנכרן ענן עכשיו</button>
@@ -2664,7 +3219,6 @@
             <label class="btn-soft" style="cursor:pointer">⬆️ שחזר מגיבוי<input type="file" id="import-json-file" accept=".json" class="hidden" /></label>
           </div>
 
-          <!-- יומן פעילות מתקפל -->
           <div style="border-top:1px solid var(--border);padding-top:10px">
             <button type="button" data-act="toggle-tools-audit" style="font-size:12px;font-weight:800;color:var(--text-2);display:flex;align-items:center;gap:6px">
               <span>${this.showToolsAudit ? '▾' : '◂'}</span>
@@ -2678,6 +3232,96 @@
                 </div>
               `).join('') || '<div style="padding:14px;text-align:center;font-size:11px;color:var(--text-3)">אין פעילות עדיין</div>'}
             </div>
+          </div>
+        `;
+      }
+
+      buildInstallSheet() {
+        const linkRonen = this.buildInstallLink('ronen');
+        const linkAdi = this.buildInstallLink('adi');
+        const noCloudWarn = !this.cloudUrl
+          ? `<div class="impact-box" style="background:var(--amber-soft);color:var(--amber);border-color:var(--amber)">⚠️ ענן Firebase עדיין לא מוגדר בטלפון זה — חבר ענן קודם כדי שייצרב בתוך קישור ההתקנה.</div>`
+          : '';
+
+        return `
+          <div class="sheet-head">
+            <strong style="font-size:16px">📱 התקנה למסך הבית (כמו אפליקציה)</strong>
+            <button type="button" data-act="close-sheet" class="close-btn">✕</button>
+          </div>
+          ${noCloudWarn}
+          <div style="font-size:12px;color:var(--text-2);line-height:1.5">
+            קישור ההתקנה צורב את <strong>כתובת הענן וזהות המשתמש</strong> בתוך אייקון מסך הבית עצמו — כך שבאייפון הוא לא יתנתק לעולם גם אחרי ניקוי זיכרון של Safari.
+          </div>
+
+          <div style="padding:12px;border-radius:14px;background:var(--bg-elev);display:flex;flex-direction:column;gap:8px">
+            <strong style="font-size:13px">👨🏻‍💻 קישור התקנה לטלפון של רונן</strong>
+            <div class="code-box">${esc(linkRonen)}</div>
+            <div class="grid-2">
+              <button type="button" data-act="copy-val" data-val="${esc(linkRonen)}" class="btn-soft" style="background:var(--bg-card)">📋 העתק קישור</button>
+              <a href="${esc(linkRonen)}" class="btn-primary" style="text-decoration:none">🚀 פתח מצב התקנה</a>
+            </div>
+          </div>
+
+          <div style="padding:12px;border-radius:14px;background:var(--bg-elev);display:flex;flex-direction:column;gap:8px">
+            <strong style="font-size:13px">👩🏻 קישור התקנה לטלפון של עדי</strong>
+            <div class="code-box">${esc(linkAdi)}</div>
+            <div class="grid-2">
+              <button type="button" data-act="copy-val" data-val="${esc(linkAdi)}" class="btn-soft" style="background:var(--bg-card)">📋 העתק קישור</button>
+              <button type="button" data-act="wa-send-install-adi" class="btn-emerald">📲 שלח לעדי בוואטסאפ</button>
+            </div>
+          </div>
+
+          <div style="padding:12px;border-radius:14px;background:var(--bg-input);border:1px solid var(--border);font-size:12px;line-height:1.55">
+            <strong>2 צעדים באייפון (Safari בלבד):</strong><br />
+            1. פותחים את קישור ההתקנה ב-<strong>Safari</strong> (לא מתוך הדפדפן הפנימי של וואטסאפ).<br />
+            2. לוחצים בתחתית המסך על <strong>שתף (⬆️) ← הוסף למסך הבית ← הוסף</strong>.
+          </div>
+        `;
+      }
+
+      buildShortcutsSheet() {
+        const base = this.getBaseAppUrl();
+        const tasksEndpoint = this.cloudUrl ? `${this.cloudUrl}/ronen_adi_v4/tasks.json` : 'https://YOUR-DB.firebaseio.com/ronen_adi_v4/tasks.json';
+        const expEndpoint = this.cloudUrl ? `${this.cloudUrl}/ronen_adi_v4/expenses.json` : 'https://YOUR-DB.firebaseio.com/ronen_adi_v4/expenses.json';
+
+        const dlTask = `${base}?new=task`;
+        const dlExp = `${base}?new=expense`;
+        const dlWallet = `${base}?tab=wallet`;
+
+        return `
+          <div class="sheet-head">
+            <strong style="font-size:16px">⚡ קיצורי דרך, סירי ו-NFC</strong>
+            <button type="button" data-act="close-sheet" class="close-btn">✕</button>
+          </div>
+
+          <div style="padding:12px;border-radius:14px;background:var(--bg-elev);display:flex;flex-direction:column;gap:8px">
+            <strong style="font-size:13px">🔗 קישורי פתיחה ישירה (למדבקת NFC / ווידג׳ט / Shortcuts)</strong>
+            <div class="stack-sm">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                <span style="font-size:12px;font-weight:700">✅ הוספת משימה מיידית</span>
+                <button type="button" data-act="copy-val" data-val="${esc(dlTask)}" class="mini-act indigo">📋 העתק ?new=task</button>
+              </div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                <span style="font-size:12px;font-weight:700">💸 הוספת הוצאה (אחרי קופה)</span>
+                <button type="button" data-act="copy-val" data-val="${esc(dlExp)}" class="mini-act emerald">📋 העתק ?new=expense</button>
+              </div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                <span style="font-size:12px;font-weight:700">💳 פתיחה ישירה למאזן החזרים</span>
+                <button type="button" data-act="copy-val" data-val="${esc(dlWallet)}" class="mini-act">📋 העתק ?tab=wallet</button>
+              </div>
+            </div>
+          </div>
+
+          <div style="padding:12px;border-radius:14px;background:var(--bg-elev);display:flex;flex-direction:column;gap:8px">
+            <strong style="font-size:13px">🍎 Apple Shortcuts ישיר ל-Firebase (בלי לפתוח דפדפן)</strong>
+            <div style="font-size:11px;color:var(--text-2)">העתק ל-Action "קבל תוכן מכתובת URL" ← שיטה <strong>POST</strong> ← גוף <strong>JSON</strong>:</div>
+            <span class="lbl" style="margin:0">כתובת POST למשימות:</span>
+            <div class="code-box">${esc(tasksEndpoint)}</div>
+            <button type="button" data-act="copy-val" data-val="${esc(tasksEndpoint)}" class="btn-soft" style="background:var(--bg-card)">📋 העתק כתובת משימות</button>
+
+            <span class="lbl" style="margin:4px 0 0">כתובת POST להוצאות:</span>
+            <div class="code-box">${esc(expEndpoint)}</div>
+            <button type="button" data-act="copy-val" data-val="${esc(expEndpoint)}" class="btn-soft" style="background:var(--bg-card)">📋 העתק כתובת הוצאות</button>
           </div>
         `;
       }
@@ -2923,7 +3567,7 @@
       }
 
       composeWaShareMsg() {
-        const base = window.location.href.split('?')[0];
+        const base = this.getBaseAppUrl();
         const link = this.cloudUrl ? `${base}?cloud=${encodeURIComponent(this.cloudUrl)}` : base;
         if (this.waShareMode === 'balance') {
           const fin = FinanceEngine.computeSummary(this.expensesList);
@@ -2965,7 +3609,6 @@
           </div>
         `;
       }
-
       // =======================================================================
       // 9. ניהול אירועים, קיצורי מקלדת ומחוות Swipe
       // =======================================================================
@@ -2973,7 +3616,7 @@
         window.addEventListener('beforeunload', () => this.saveLocalImmediate());
 
         document.addEventListener('keydown', e => {
-          if (e.key === 'Escape' && this.sheet) { this.sheet = null; this.renderSheet(); return; }
+          if (e.key === 'Escape' && this.sheet) { this.sheet = null; this.renderSheet(); this.renderNav(); return; }
           const tag = document.activeElement?.tagName;
           if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
           if ((e.key === 'n' || e.key === 'N' || e.key === 'מ') && !e.metaKey && !e.ctrlKey) { e.preventDefault(); this.openQuickSheet('task'); }
@@ -3110,7 +3753,7 @@
               estimatedBudget: p.estimatedBudget || td.estimatedBudget
             }, this.user);
 
-            this.sheet = null; this.renderSheet();
+            this.sheet = null; this.renderSheet(); this.renderNav();
             this.saveTask(task, 'הוסיף/ה משימה');
             FeedbackEngine.play('pop', this.settings.soundEnabled);
             if (this.settings.ntfyTopic && this.settings.ntfyOnAssign && task.assignee !== this.user) {
@@ -3138,7 +3781,7 @@
               createdBy: this.user
             });
 
-            this.sheet = null; this.renderSheet();
+            this.sheet = null; this.renderSheet(); this.renderNav();
             this.saveExpense(exp, 'רשם/ה הוצאה');
             FeedbackEngine.play('coin', this.settings.soundEnabled);
             if (this.settings.ntfyTopic && this.settings.ntfyOnExpense && exp.paymentMethod === 'personal') {
@@ -3220,16 +3863,58 @@
 
         // Click delegation
         document.addEventListener('click', e => {
-          if (e.target.id === 'sheet-backdrop') { this.sheet = null; this.renderSheet(); return; }
+          if (e.target.id === 'sheet-backdrop') { this.sheet = null; this.renderSheet(); this.renderNav(); return; }
           const btn = e.target.closest('[data-act]');
           if (!btn) return;
           const act = btn.dataset.act;
 
-          if (act === 'close-sheet') { this.sheet = null; this.renderSheet(); return; }
+          if (act === 'close-sheet') { this.sheet = null; this.renderSheet(); this.renderNav(); return; }
+          if (act === 'dismiss-setup') { this.setupMode = false; this.renderHeader(); return; }
           if (act === 'tab') {
             this.tab = btn.dataset.tab;
             this.renderHeader(); this.renderMain(); this.renderNav();
             window.scrollTo(0, 0);
+            return;
+          }
+          if (act === 'hub-open-radar') {
+            this.tab = 'home';
+            this.taskFilters.radarOnly = true;
+            this.renderHeader(); this.renderMain(); this.renderNav();
+            window.scrollTo(0, 0);
+            return;
+          }
+          if (act === 'hub-travel-preview') {
+            this.toast('✈️ מודול התחשבנות חו״ל המלא (שער יומי אוטומטי + מזומן) יגיע ב-v5.2!', 'indigo');
+            return;
+          }
+          if (act === 'set-start-tab') {
+            const val = btn.dataset.val;
+            if (['hub', 'home', 'wallet'].includes(val)) {
+              this.startTab = val;
+              this.saveLocalImmediate();
+              this.renderSheet();
+              this.toast('מסך הפתיחה נשמר לטלפון זה ✅', 'emerald');
+            }
+            return;
+          }
+          if (act === 'toggle-hub-tile') {
+            const k = btn.dataset.key;
+            if (k && Object.prototype.hasOwnProperty.call(this.hubTiles, k)) {
+              this.hubTiles[k] = !this.hubTiles[k];
+              this.saveLocalImmediate();
+              this.renderSheet();
+              if (this.tab === 'hub') this.renderMain();
+            }
+            return;
+          }
+          if (act === 'copy-val') {
+            this.copyText(btn.dataset.val || '');
+            return;
+          }
+          if (act === 'wa-send-install-adi') {
+            const link = this.buildInstallLink('adi');
+            const msg = `היי עדי ❤️ הנה קישור להתקנת האפליקציה המשותפת שלנו על מסך הבית באייפון (עם הענן והשם שלך כבר מחוברים לתמיד):\n\n${link}\n\n1. לפתוח ב-Safari\n2. ללחוץ למטה על שתף (⬆️) ← "הוסף למסך הבית" ✨`;
+            window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
             return;
           }
           if (act === 'toggle-user') {
@@ -3237,6 +3922,7 @@
             localStorage.setItem(KEYS.USER, this.user);
             FeedbackEngine.play('pop', this.settings.soundEnabled);
             this.renderHeader();
+            if (this.tab === 'hub') this.renderMain();
             this.toast(`משתמש פעיל: ${USERS[this.user].avatar} ${USERS[this.user].name}`);
             return;
           }
@@ -3253,7 +3939,7 @@
             this.applyTheme(); this.renderHeader(); return;
           }
           if (act === 'open-quick') { this.openQuickSheet(btn.dataset.mode || 'task'); return; }
-          if (act === 'open-sheet') { this.sheet = btn.dataset.sheet; this.renderSheet(); return; }
+          if (act === 'open-sheet') { this.sheet = btn.dataset.sheet; this.renderSheet(); this.renderNav(); return; }
 
           // Quick Add instant in-place updates
           if (act === 'quick-mode') {
@@ -3282,7 +3968,7 @@
             if (!pid || !raw || !this.tasksMap[pid]) return;
             const clean = raw.replace(/^(>|תת:|\+)\s*/, '').trim();
             const parent = this.tasksMap[pid];
-            this.sheet = null; this.renderSheet();
+            this.sheet = null; this.renderSheet(); this.renderNav();
             this.saveTask({ ...parent, subtasks: [...(parent.subtasks || []), { id: uid('s'), title: clean, done: false }] }, `הוסיף/ה שלב תחת "${parent.title}"`);
             FeedbackEngine.play('pop', this.settings.soundEnabled);
             this.toast(`שויך כשלב תחת "${parent.title}" 🧠`, 'indigo');
@@ -3322,7 +4008,15 @@
             this.quickExpenseDraft.paidBy = btn.dataset.payer;
             this.syncQuickSheetUI(); return;
           }
+          if (act === 'toggle-exp-more') {
+            this.showExpMore = !this.showExpMore;
+            this.syncQuickSheetUI();
+            return;
+          }
           if (act === 'qa-exp-split') {
+            if (this.quickExpenseDraft.paymentMethod === 'joint_card') {
+              this.quickExpenseDraft.paymentMethod = 'personal';
+            }
             this.quickExpenseDraft.splitType = btn.dataset.val;
             if (btn.dataset.val === 'custom') {
               const ed = this.quickExpenseDraft;
@@ -3447,7 +4141,7 @@
             this.saveLocal(); this.toast('שערי המטבע עודכנו! 💱', 'emerald'); return;
           }
           if (act === 'export-json') {
-            const blob = new Blob([JSON.stringify({ version: '5.0', exportedAt: new Date().toISOString(), tasks: this.tasksList, expenses: this.expensesList }, null, 2)], { type: 'application/json' });
+            const blob = new Blob([JSON.stringify({ version: '5.1.1', exportedAt: new Date().toISOString(), tasks: this.tasksList, expenses: this.expensesList }, null, 2)], { type: 'application/json' });
             const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `pulse-duo-backup-${todayISO(0)}.json`; a.click();
             this.toast('קובץ גיבוי ירד 💾', 'emerald'); return;
           }
@@ -3466,7 +4160,7 @@
               else if (d.targetType === 'subtask' && d.parentTaskId && this.tasksMap[d.parentTaskId]) { const p = this.tasksMap[d.parentTaskId]; this.saveTask({ ...p, subtasks: [...(p.subtasks || []), { id: uid('s'), title: d.title.trim(), done: false }] }, 'ייבא/ה שלב'); sc++; }
               else { this.saveTask(normTask({ title: d.title, assignee: d.assignee, category: d.category, priority: d.priority, dueDate: d.dueDate, dueTime: d.dueTime, estimatedBudget: d.amount }, this.user), 'ייבא/ה משימה'); tc++; }
             }
-            this.waDrafts = []; this.waRawInput = ''; this.sheet = null; this.renderSheet();
+            this.waDrafts = []; this.waRawInput = ''; this.sheet = null; this.renderSheet(); this.renderNav();
             this.toast(`יובאו: ${tc} משימות, ${sc} שלבים, ${ec} הוצאות 📥`, 'emerald'); return;
           }
           if (act === 'wa-share-mode') {
@@ -3482,7 +4176,7 @@
           if (act === 'save-cloud-url') {
             const val = document.getElementById('cloud-url-in')?.value.trim().replace(/\/$/, '') || '';
             this.cloudUrl = val; localStorage.setItem(KEYS.CLOUD, val);
-            this.sheet = null; this.renderSheet();
+            this.sheet = null; this.renderSheet(); this.renderNav();
             if (val) { this.cloud.connect(); this.toast('מתחבר לענן... ☁️', 'emerald'); }
             else { this.cloud.disconnect(); this.setCloudStatus('offline'); }
             return;
@@ -3496,10 +4190,12 @@
 
       openQuickSheet(mode = 'task') {
         this.quickMode = mode;
+        this.showExpMore = false;
         this.quickTaskDraft = this.freshTaskDraft();
         this.quickExpenseDraft = this.freshExpenseDraft();
         this.sheet = 'quick-add';
         this.renderSheet();
+        this.renderNav();
       }
 
       toggleTaskDone(id) {
@@ -3541,16 +4237,28 @@
           this.logAudit('מיזג/ה JSON', `${tc} משימות, ${ec} הוצאות`);
           this.saveLocal(); this.sheet = null; this.renderAll();
           this.toast(`מוזגו: ${tc} משימות ו-${ec} הוצאות! 🔀`, 'emerald');
-        } catch { this.toast('שגיאה בפענוח ה-JSON', 'rose'); }
+        } catch {
+          this.toast('פורמט JSON לא תקין — בדוק והדבק שוב', 'rose');
+        }
       }
 
-      copyText(txt) {
-        if (navigator.clipboard?.writeText) navigator.clipboard.writeText(txt).then(() => this.toast('הועתק ללוח! 📋', 'emerald'));
-        else { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); this.toast('הועתק ללוח! 📋', 'emerald'); }
+      copyText(text) {
+        if (!text) return;
+        if (navigator.clipboard?.writeText) {
+          navigator.clipboard.writeText(text).then(() => this.toast('הועתק ללוח! 📋', 'emerald')).catch(() => this.fallbackCopy(text));
+        } else this.fallbackCopy(text);
+      }
+
+      fallbackCopy(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); this.toast('הועתק ללוח! 📋', 'emerald'); } catch { this.toast('לא ניתן להעתיק אוטומטית', 'amber'); }
+        ta.remove();
       }
     }
 
-    window.addEventListener('DOMContentLoaded', () => { window.__pulseDuo = new PulseDuoApp(); });
+    window.pulseApp = new PulseDuoApp();
   </script>
 </body>
 </html>

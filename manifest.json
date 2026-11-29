@@ -1,0 +1,65 @@
+{
+  "name": "Pulse Duo — רונן ועדי",
+  "short_name": "רונן & עדי",
+  "description": "ניהול משימות והתחשבנות זוגית חכמה בזמן אמת",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "dir": "rtl",
+  "lang": "he",
+  "background_color": "#0b1120",
+  "theme_color": "#4f46e5",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "משימה חדשה",
+      "short_name": "+ משימה",
+      "description": "הוספה מהירה של משימה חדשה",
+      "url": "./?new=task",
+      "icons": [
+        {
+          "src": "./icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "הוצאה חדשה",
+      "short_name": "+ הוצאה",
+      "description": "רישום הוצאה להתחשבנות",
+      "url": "./?new=expense",
+      "icons": [
+        {
+          "src": "./icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "מאזן החזרים",
+      "short_name": "התחשבנות",
+      "description": "פתיחה ישירה של מאזן ההתחשבנות",
+      "url": "./?tab=wallet",
+      "icons": [
+        {
+          "src": "./icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
+  ]
+}
