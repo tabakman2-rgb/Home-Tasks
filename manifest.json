@@ -1,7 +1,7 @@
 {
   "name": "Pulse Duo — רונן ועדי",
   "short_name": "רונן & עדי",
-  "description": "ניהול משימות והתחשבנות זוגית חכמה בזמן אמת",
+  "description": "ניהול משימות, קניות והתחשבנות זוגית חכמה בזמן אמת",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
@@ -24,6 +24,18 @@
     }
   ],
   "shortcuts": [
+    {
+      "name": "הוספה לקניות",
+      "short_name": "+ קניות",
+      "description": "הוספה מהירה של פריטים לרשימת הקניות",
+      "url": "./?new=shopping",
+      "icons": [
+        {
+          "src": "./icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
     {
       "name": "משימה חדשה",
       "short_name": "+ משימה",

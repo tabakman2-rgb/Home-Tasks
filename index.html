@@ -8,7 +8,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="רונן & עדי" />
-  <title>Pulse Duo ⚡ רונן ועדי v5.1.1</title>
+  <title>Pulse Duo ⚡ רונן ועדי v5.2</title>
 
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
@@ -311,8 +311,8 @@
     .hub-tile {
       position: relative;
       border-radius: 22px;
-      padding: 16px;
-      min-height: 162px;
+      padding: 15px;
+      min-height: 168px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
@@ -323,6 +323,9 @@
       background: var(--bg-card);
       cursor: pointer;
       transition: transform 0.12s ease;
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
     }
     .hub-tile:active { transform: scale(0.985); }
     .hub-tile.span-2 { grid-column: span 2; min-height: 128px; }
@@ -376,8 +379,12 @@
       font-size: 20px;
       flex-shrink: 0;
     }
-    .hub-tile:not(.tile-tasks):not(.tile-wallet):not(.tile-travel) .hub-ico {
-      background: var(--bg-elev);
+
+    .hub-tile.tile-shopping {
+      background: linear-gradient(145deg, #d97706, #ea580c);
+      color: #fff;
+      border-color: transparent;
+      box-shadow: 0 10px 24px rgba(217, 119, 6, 0.24);
     }
     .hub-plus-btn {
       padding: 5px 10px;
@@ -388,21 +395,24 @@
       font-weight: 800;
       backdrop-filter: blur(4px);
     }
-    .hub-tile:not(.tile-tasks):not(.tile-wallet):not(.tile-travel) .hub-plus-btn {
+    .hub-tile:not(.tile-tasks):not(.tile-wallet):not(.tile-shopping):not(.tile-travel) .hub-plus-btn {
       background: var(--indigo-soft);
       color: var(--indigo);
+    }
+    .hub-tile:not(.tile-tasks):not(.tile-wallet):not(.tile-shopping):not(.tile-travel) .hub-ico {
+      background: var(--bg-elev);
     }
     .hub-tile-arrow {
       font-size: 11px;
       font-weight: 800;
-      opacity: 0.82;
+      opacity: 0.84;
     }
     .hub-cta-btn {
       width: 100%;
       padding: 10px 12px;
       border-radius: 13px;
       background: rgba(255, 255, 255, 0.22);
-      border: 1px solid rgba(255, 255, 255, 0.26);
+      border: 1px solid rgba(255, 255, 255, 0.28);
       color: #fff;
       font-size: 13px;
       font-weight: 900;
@@ -413,11 +423,13 @@
       margin-top: 2px;
       backdrop-filter: blur(4px);
     }
-    .hub-tile:not(.tile-tasks):not(.tile-wallet):not(.tile-travel) .hub-cta-btn {
+    .hub-tile:not(.tile-tasks):not(.tile-wallet):not(.tile-shopping):not(.tile-travel) .hub-cta-btn {
       background: var(--indigo);
       border-color: transparent;
       color: #fff;
     }
+
+    /* 3-Second Expense Mini Pills */
     .qa-mini-pills {
       display: grid;
       grid-template-columns: 1fr 1fr auto;
@@ -456,6 +468,126 @@
       display: flex;
       flex-direction: column;
       gap: 10px;
+    }
+
+    /* Shopping List (Flat, Fast, Optional Smart Icons) */
+    .shop-hero {
+      border-radius: 20px;
+      padding: 15px 16px;
+      background: linear-gradient(135deg, #d97706, #ea580c);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: var(--shadow-sm);
+    }
+    .shop-row {
+      padding: 11px 13px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .shop-row.is-checked { opacity: 0.58; }
+    .shop-icon-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 11px;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 17px;
+      flex-shrink: 0;
+    }
+    .shop-icon-picker {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 8px 12px 10px;
+      border-top: 1px solid var(--border);
+      background: var(--bg-input);
+    }
+    .shop-icon-opt {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      font-size: 18px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .shop-icon-opt.active {
+      border-color: var(--amber);
+      background: var(--amber-soft);
+    }
+    .shop-finish-bar {
+      position: sticky;
+      bottom: calc(70px + env(safe-area-inset-bottom, 0px));
+      z-index: 25;
+      padding: 10px 12px;
+      border-radius: 16px;
+      background: var(--bg-card);
+      border: 1.5px solid var(--emerald);
+      box-shadow: var(--shadow-md);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    /* Long-Press Peek Pop-up Overlay */
+    #peek-root {
+      position: fixed;
+      inset: 0;
+      z-index: 95;
+      pointer-events: none;
+    }
+    .peek-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(10, 15, 30, 0.52);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      animation: peekFade 0.13s ease-out;
+    }
+    .peek-card {
+      width: 100%;
+      max-width: 390px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 16px;
+      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.35);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      animation: peekPop 0.14s cubic-bezier(0.2, 0.85, 0.3, 1.12);
+    }
+    .peek-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 12px;
+      background: var(--bg-elev);
+      font-size: 13px;
+    }
+    @keyframes peekFade {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    @keyframes peekPop {
+      from { transform: scale(0.92); opacity: 0.5; }
+      to { transform: scale(1); opacity: 1; }
     }
     .hub-label { font-size: 13px; font-weight: 800; opacity: 0.92; }
     .hub-kpi { font-size: 22px; font-weight: 900; line-height: 1.15; margin-top: 2px; }
@@ -1052,6 +1184,7 @@
     }
     .toast-item {
       pointer-events: auto;
+      cursor: pointer;
       padding: 10px 14px;
       border-radius: 14px;
       color: #fff;
@@ -1063,6 +1196,20 @@
       gap: 10px;
       box-shadow: var(--shadow-md);
       animation: slideUp 0.14s ease-out;
+      transition: opacity 0.12s ease, transform 0.12s ease;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .toast-item.is-closing {
+      opacity: 0;
+      transform: translateY(-8px) scale(0.97);
+      pointer-events: none;
+    }
+    .toast-dismiss-hint {
+      font-size: 12px;
+      opacity: 0.72;
+      flex-shrink: 0;
+      padding: 2px 4px;
     }
     .toast-dark { background: #0f172a; }
     .toast-emerald { background: #059669; }
@@ -1106,6 +1253,7 @@
   <main id="main-root" class="container"></main>
   <div id="nav-root"></div>
   <div id="sheet-root"></div>
+  <div id="peek-root"></div>
 
   <script type="module">
     // =========================================================================
@@ -1124,7 +1272,8 @@
       NOTIFIED: 'ra_v4_notified_map',
       MIGRATED_LOCAL: 'ra_v4_migrated_local',
       START_TAB: 'ra_v5_start_tab',
-      HUB_TILES: 'ra_v5_hub_tiles'
+      HUB_TILES: 'ra_v5_hub_tiles',
+      SHOPPING: 'ra_v4_shopping'
     };
 
     const USERS = {
@@ -1169,11 +1318,47 @@
 
     const DEFAULT_HUB_TILES = {
       tasks: true,
+      shopping: true,
       wallet: true,
       radar: true,
       wa: false,
       travel: false
     };
+
+    const SHOPPING_ICON_OPTIONS = ['🛒', '🥩', '🥛', '🥬', '🫓', '🥚', '🫙', '🍷', '☕', '🧼', '🍫', '🏠'];
+
+    const SHOPPING_STAPLES = [
+      'חלב', 'טורטיות', 'ביצים', 'חזה עוף', 'בשר לקצביה',
+      'עגבניות', 'מלפפונים', 'בצל', 'גבינה צהובה', 'לחם', 'נייר טואלט', 'שמן זית'
+    ];
+
+    function guessShoppingIcon(title = '') {
+      const s = String(title || '').toLowerCase();
+      if (/(בשר|אנטריקוט|אסאדו|סטייק|קצב|טחון|עוף|חזה עוף|שניצל|פרגית|קבב|המבורגר|נקניק|פסטרמה|כנפיים|צלעות)/.test(s)) return '🥩';
+      if (/(חלב|גבינה|יוגורט|קוטג|שמנת|חמאה|לבנה|מעדן|מוצרלה|פרמזן)/.test(s)) return '🥛';
+      if (/(ביצ)/.test(s)) return '🥚';
+      if (/(טורטי|לחם|פיתה|לחמני|בגט|חלה|פסטה|אורז|קמח|פתיתים|נודלס)/.test(s)) return '🫓';
+      if (/(עגבני|מלפפון|בצל|שום|תפוח אדמה|תפו"א|בטטה|חסה|כרוב|פלפל|גזר|ירק|פרי|פירות|בננה|תפוח|אבוקדו|לימון|פטרוזיליה|כוסברה|נענע|תות|ענבים)/.test(s)) return '🥬';
+      if (/(יין|בירה|אלכוהול|וודקה|ויסקי|ערק|קאווה)/.test(s)) return '🍷';
+      if (/(קפה|נס |קפסול|תה|אספרסו)/.test(s)) return '☕';
+      if (/(נייר|מגבונ|סבון|שמפו|מרכך|אבקת כביסה|כביסה|מדיח|שקיות|אשפה|אקונומיקה|משחת שיניים|דאודורנט|פארם|ספוג|מטליות|ניקיון)/.test(s)) return '🧼';
+      if (/(שמן|סויה|טריאקי|רוטב|קטשופ|מיונז|חרדל|טחינה|חומוס|מטבוחה|תבלין|מלח|פפריקה|פסטו|רסק|שימורים|תירס|זיתים|חמוצים|דבש)/.test(s)) return '🫙';
+      if (/(שוקולד|חטיף|במבה|ביסלי|עוגי|גלידה|פיצוחים|גומי|מתוק|עוגה)/.test(s)) return '🍫';
+      return '🛒';
+    }
+
+    function normShoppingItem(raw = {}, actor = 'ronen') {
+      const title = String(raw.title || '').trim();
+      return {
+        id: raw.id || uid('shop'),
+        title: title || 'פריט',
+        icon: raw.icon && String(raw.icon).trim() ? String(raw.icon).trim() : guessShoppingIcon(title),
+        checked: Boolean(raw.checked || raw.done),
+        addedBy: USERS[raw.addedBy] ? raw.addedBy : actor,
+        createdAt: raw.createdAt || new Date().toISOString(),
+        updatedAt: raw.updatedAt || new Date().toISOString()
+      };
+    }
 
     const uid = (p = 'id') => `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
     const esc = (s = '') => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -1778,11 +1963,11 @@
           const res = await fetch(`${this.base}.json`);
           if (!res.ok) throw new Error(res.status);
           let data = await res.json();
-          if (!data || (!data.tasks && !data.expenses)) {
+          if (!data || (!data.tasks && !data.expenses && !data.shopping)) {
             const mig = await this.tryMigrateFromV3();
             if (mig) data = mig;
-            else if (Object.keys(this.app.tasksMap).length || Object.keys(this.app.expensesMap).length) {
-              const seed = { tasks: this.app.tasksMap, expenses: this.app.expensesMap, audit: this.app.auditMap };
+            else if (Object.keys(this.app.tasksMap).length || Object.keys(this.app.expensesMap).length || Object.keys(this.app.shoppingMap).length) {
+              const seed = { tasks: this.app.tasksMap, expenses: this.app.expensesMap, shopping: this.app.shoppingMap, audit: this.app.auditMap };
               await fetch(`${this.base}.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(seed) });
               data = seed;
             }
@@ -1856,7 +2041,7 @@
         if (!this.settings.rates) this.settings.rates = { ...DEFAULT_SETTINGS.rates };
 
         const savedStart = localStorage.getItem(KEYS.START_TAB);
-        this.startTab = ['hub', 'home', 'wallet'].includes(savedStart) ? savedStart : 'hub';
+        this.startTab = ['hub', 'home', 'shopping', 'wallet'].includes(savedStart) ? savedStart : 'hub';
         this.hubTiles = { ...DEFAULT_HUB_TILES, ...JSON.parse(localStorage.getItem(KEYS.HUB_TILES) || '{}') };
 
         this.tab = this.startTab;
@@ -1869,6 +2054,9 @@
         this.showSettledHistory = false;
         this.showToolsAudit = false;
         this.showExpMore = false;
+        this.shopIconPickerId = null;
+        this.peekActive = false;
+        this.suppressNextClick = false;
 
         this.taskFilters = { q: '', who: 'all', category: 'all', radarOnly: false };
         this.walletTab = 'open';
@@ -1885,6 +2073,7 @@
 
         this.tasksMap = {};
         this.expensesMap = {};
+        this.shoppingMap = {};
         this.auditMap = {};
         this.saveTimer = null;
 
@@ -1923,6 +2112,7 @@
       loadLocalState() {
         const st = JSON.parse(localStorage.getItem(KEYS.TASKS) || 'null');
         const se = JSON.parse(localStorage.getItem(KEYS.EXPENSES) || 'null');
+        const ss = JSON.parse(localStorage.getItem(KEYS.SHOPPING) || 'null');
         const sa = JSON.parse(localStorage.getItem(KEYS.AUDIT) || 'null');
         if (st && typeof st === 'object') Object.values(st).forEach(t => { const nt = normTask(t, this.user); this.tasksMap[nt.id] = nt; });
         else if (!localStorage.getItem(KEYS.MIGRATED_LOCAL)) {
@@ -1932,6 +2122,7 @@
           localStorage.setItem(KEYS.MIGRATED_LOCAL, '1');
         }
         if (se && typeof se === 'object') Object.values(se).forEach(e => { const ne = normExpense(e); this.expensesMap[ne.id] = ne; });
+        if (ss && typeof ss === 'object') Object.values(ss).forEach(s => { const ns = normShoppingItem(s, this.user); this.shoppingMap[ns.id] = ns; });
         if (sa && typeof sa === 'object') this.auditMap = sa;
         this.saveLocalImmediate();
       }
@@ -1945,6 +2136,12 @@
 
       get tasksList() { return Object.values(this.tasksMap); }
       get expensesList() { return Object.values(this.expensesMap).sort((a, b) => (b.date + b.updatedAt).localeCompare(a.date + a.updatedAt)); }
+      get shoppingList() {
+        return Object.values(this.shoppingMap).sort((a, b) => {
+          if (a.checked !== b.checked) return a.checked ? 1 : -1;
+          return (b.updatedAt || '').localeCompare(a.updatedAt || '');
+        });
+      }
       get auditList() { return Object.values(this.auditMap).sort((a, b) => (b.ts || 0) - (a.ts || 0)).slice(0, 60); }
 
       saveLocal() {
@@ -1956,6 +2153,7 @@
         try {
           localStorage.setItem(KEYS.TASKS, JSON.stringify(this.tasksMap));
           localStorage.setItem(KEYS.EXPENSES, JSON.stringify(this.expensesMap));
+          localStorage.setItem(KEYS.SHOPPING, JSON.stringify(this.shoppingMap));
           localStorage.setItem(KEYS.AUDIT, JSON.stringify(this.auditMap));
           localStorage.setItem(KEYS.SETTINGS, JSON.stringify(this.settings));
           localStorage.setItem(KEYS.START_TAB, this.startTab);
@@ -1988,7 +2186,7 @@
         const setup = sp.get('setup') === '1';
         const reqTab = sp.get('tab');
         const reqNew = sp.get('new');
-        const reqTitle = sp.get('title') || '';
+        const reqTitle = sp.get('title') || sp.get('item') || '';
         const reqAmount = sp.get('amount') || '';
         const standalone = isStandaloneMode();
 
@@ -2005,11 +2203,11 @@
           localStorage.setItem(KEYS.USER, this.user);
         }
 
-        if (reqTab === 'hub' || reqTab === 'home' || reqTab === 'wallet') {
+        if (['hub', 'home', 'shopping', 'wallet'].includes(reqTab)) {
           this.tab = reqTab;
         }
 
-        if (reqNew === 'task' || reqNew === 'expense') {
+        if (['task', 'expense', 'shopping'].includes(reqNew)) {
           this.pendingDeepLink = { mode: reqNew, title: reqTitle, amount: reqAmount };
         }
 
@@ -2057,6 +2255,16 @@
           });
           this.sheet = 'quick-add';
           this.renderSheet();
+        } else if (dl.mode === 'shopping') {
+          this.tab = 'shopping';
+          this.renderHeader(); this.renderMain(); this.renderNav();
+          setTimeout(() => {
+            const inp = document.getElementById('shop-add-input');
+            if (inp) {
+              if (dl.title) inp.value = dl.title;
+              inp.focus();
+            }
+          }, 50);
         }
       }
 
@@ -2077,8 +2285,11 @@
         if (root.tasks && typeof root.tasks === 'object') Object.entries(root.tasks).forEach(([k, v]) => { if (v) { const t = normTask({ ...v, id: v.id || k }, this.user); nextTasks[t.id] = t; } });
         const nextExp = {};
         if (root.expenses && typeof root.expenses === 'object') Object.entries(root.expenses).forEach(([k, v]) => { if (v) { const e = normExpense({ ...v, id: v.id || k }); nextExp[e.id] = e; } });
+        const nextShop = {};
+        if (root.shopping && typeof root.shopping === 'object') Object.entries(root.shopping).forEach(([k, v]) => { if (v) { const s = normShoppingItem({ ...v, id: v.id || k }, this.user); nextShop[s.id] = s; } });
         this.tasksMap = nextTasks;
         this.expensesMap = nextExp;
+        this.shoppingMap = nextShop;
         if (root.audit && typeof root.audit === 'object') {
           const nextAudit = {};
           Object.entries(root.audit).forEach(([k, v]) => { if (v) nextAudit[k] = v; });
@@ -2093,6 +2304,7 @@
           if (isPatch && data && typeof data === 'object') {
             if (data.tasks !== undefined) this.applyCloudStreamDelta('/tasks', data.tasks, false);
             if (data.expenses !== undefined) this.applyCloudStreamDelta('/expenses', data.expenses, false);
+            if (data.shopping !== undefined) this.applyCloudStreamDelta('/shopping', data.shopping, false);
             if (data.audit !== undefined) this.applyCloudStreamDelta('/audit', data.audit, false);
           } else if (data) this.hydrateFromCloudRoot(data);
           return;
@@ -2100,30 +2312,34 @@
         const parts = path.split('/').filter(Boolean);
         const col = parts[0], id = parts[1];
         if (parts.length === 2 && this.cloud.isEcho(col, id, data)) return;
-        const map = col === 'tasks' ? this.tasksMap : col === 'expenses' ? this.expensesMap : col === 'audit' ? this.auditMap : null;
+        const map = col === 'tasks' ? this.tasksMap : col === 'expenses' ? this.expensesMap : col === 'shopping' ? this.shoppingMap : col === 'audit' ? this.auditMap : null;
         if (!map) return;
+
+        const normCol = (val, key) => col === 'tasks'
+          ? normTask({ ...val, id: key }, this.user)
+          : col === 'expenses'
+          ? normExpense({ ...val, id: key })
+          : col === 'shopping'
+          ? normShoppingItem({ ...val, id: key }, this.user)
+          : val;
 
         if (parts.length === 1) {
           const obj = {};
           if (data && typeof data === 'object') {
-            Object.entries(data).forEach(([k, v]) => {
-              if (!v) return;
-              obj[k] = col === 'tasks' ? normTask({ ...v, id: k }, this.user) : col === 'expenses' ? normExpense({ ...v, id: k }) : v;
-            });
+            Object.entries(data).forEach(([k, v]) => { if (v) obj[k] = normCol(v, k); });
           }
           if (col === 'tasks') this.tasksMap = obj;
           else if (col === 'expenses') this.expensesMap = obj;
+          else if (col === 'shopping') this.shoppingMap = obj;
           else this.auditMap = obj;
         } else if (parts.length === 2) {
           if (data === null) delete map[id];
           else {
             const merged = isPatch && map[id] ? { ...map[id], ...data } : data;
-            map[id] = col === 'tasks' ? normTask({ ...merged, id }, this.user) : col === 'expenses' ? normExpense({ ...merged, id }) : merged;
+            map[id] = normCol(merged, id);
           }
         } else if (parts.length >= 3 && map[id]) {
-          map[id] = { ...map[id], [parts[2]]: data };
-          if (col === 'tasks') map[id] = normTask(map[id], this.user);
-          if (col === 'expenses') map[id] = normExpense(map[id]);
+          map[id] = normCol({ ...map[id], [parts[2]]: data }, id);
         }
 
         this.saveLocal();
@@ -2190,6 +2406,98 @@
         });
       }
 
+      saveShoppingItem(item, verb = 'עדכן/ה קניות') {
+        const clean = normShoppingItem({ ...item, updatedAt: new Date().toISOString() }, this.user);
+        this.shoppingMap[clean.id] = clean;
+        this.renderMainPreservingFocus();
+        if (verb) this.logAudit(verb, clean.title);
+        this.saveLocal();
+        this.cloud.atomicWrite('shopping', clean.id, clean);
+      }
+
+      addShoppingFromText(rawText) {
+        const parts = String(rawText || '')
+          .split(/[,،\n]+/)
+          .map(s => s.trim())
+          .filter(Boolean);
+        if (!parts.length) return 0;
+        let added = 0;
+        for (const title of parts) {
+          // אם פריט זהה כבר נמצא מסומן בעגלה — נחזיר אותו לרשימה במקום ליצור כפילות
+          const existingChecked = Object.values(this.shoppingMap).find(
+            x => x.checked && x.title.trim().toLowerCase() === title.toLowerCase()
+          );
+          if (existingChecked) {
+            this.saveShoppingItem({ ...existingChecked, checked: false }, 'החזיר/ה לקניות');
+          } else {
+            const item = normShoppingItem({ title, checked: false, addedBy: this.user }, this.user);
+            this.saveShoppingItem(item, parts.length === 1 ? 'הוסיף/ה לקניות' : '');
+          }
+          added++;
+        }
+        if (parts.length > 1) this.logAudit('הוסיף/ה לקניות', `${added} פריטים`);
+        FeedbackEngine.play('pop', this.settings.soundEnabled);
+        return added;
+      }
+
+      toggleShoppingItem(id) {
+        const it = this.shoppingMap[id];
+        if (!it) return;
+        const next = !it.checked;
+        this.saveShoppingItem({ ...it, checked: next }, '');
+        FeedbackEngine.play(next ? 'complete' : 'pop', this.settings.soundEnabled);
+      }
+
+      deleteShoppingItem(id) {
+        const backup = this.shoppingMap[id];
+        if (!backup) return;
+        delete this.shoppingMap[id];
+        if (this.shopIconPickerId === id) this.shopIconPickerId = null;
+        this.renderMainPreservingFocus();
+        this.saveLocal();
+        this.cloud.atomicWrite('shopping', id, null);
+        this.toast(`"${backup.title}" הוסר מהקניות`, 'dark', {
+          label: '↩️ בטל',
+          onClick: () => this.saveShoppingItem(backup, 'שחזר/ה לקניות')
+        });
+      }
+
+      clearCheckedShopping(openExpenseAfter = false) {
+        const checkedItems = this.shoppingList.filter(s => s.checked);
+        if (!checkedItems.length) return;
+        const backups = checkedItems.map(x => ({ ...x }));
+        const allButcher = checkedItems.every(x => x.icon === '🥩');
+        for (const it of checkedItems) {
+          delete this.shoppingMap[it.id];
+          this.cloud.atomicWrite('shopping', it.id, null);
+        }
+        this.shopIconPickerId = null;
+        this.logAudit('סיים/ה קניות', `${backups.length} פריטים`);
+        this.saveLocal();
+        this.renderMainPreservingFocus();
+        FeedbackEngine.play('complete', this.settings.soundEnabled);
+
+        if (openExpenseAfter) {
+          this.quickMode = 'expense';
+          this.showExpMore = false;
+          this.quickExpenseDraft = this.freshExpenseDraft({
+            title: allButcher ? 'בשר מהקצביה' : 'קניות בסופר',
+            category: 'shopping'
+          });
+          this.sheet = 'quick-add';
+          this.renderSheet();
+          this.renderNav();
+        } else {
+          this.toast(`נוקו ${backups.length} פריטים מהעגלה 🧹`, 'emerald', {
+            label: '↩️ בטל',
+            onClick: () => {
+              for (const b of backups) this.saveShoppingItem(b, '');
+              this.toast('הפריטים שוחזרו לרשימה', 'indigo');
+            }
+          });
+        }
+      }
+
       startNotificationLoop() {
         const run = () => AlertEngine.checkBrowserNotifications(this.tasksList, this.settings);
         setTimeout(run, 1800);
@@ -2202,10 +2510,31 @@
         if (!root) return;
         const el = document.createElement('div');
         el.className = `toast-item toast-${tone}`;
-        el.innerHTML = `<span style="flex:1">${esc(msg)}</span>${action ? `<button type="button" class="toast-action">${esc(action.label)}</button>` : ''}`;
-        if (action) el.querySelector('button').addEventListener('click', () => { action.onClick(); el.remove(); });
+        el.setAttribute('role', 'status');
+        el.setAttribute('title', 'לחץ לסגירה');
+        el.innerHTML = `<span style="flex:1">${esc(msg)}</span>${action ? `<button type="button" class="toast-action">${esc(action.label)}</button>` : ''}<span class="toast-dismiss-hint" aria-hidden="true">✕</span>`;
+
+        let closed = false;
+        let autoTimer = null;
+        const dismiss = () => {
+          if (closed) return;
+          closed = true;
+          if (autoTimer) clearTimeout(autoTimer);
+          el.classList.add('is-closing');
+          setTimeout(() => el.remove(), 120);
+        };
+
+        if (action) {
+          el.querySelector('button.toast-action')?.addEventListener('click', ev => {
+            ev.stopPropagation();
+            dismiss();
+            action.onClick();
+          });
+        }
+        el.addEventListener('click', dismiss);
+
         root.appendChild(el);
-        setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 180); }, action ? 5200 : 2800);
+        autoTimer = setTimeout(dismiss, action ? 3800 : 2200);
       }
 
       // =======================================================================
@@ -2263,6 +2592,7 @@
               <nav class="desk-tabs">
                 <button type="button" data-act="tab" data-tab="hub" class="${this.tab === 'hub' ? 'active' : ''}">🏠 בית</button>
                 <button type="button" data-act="tab" data-tab="home" class="${this.tab === 'home' ? 'active' : ''}">⚡ משימות</button>
+                <button type="button" data-act="tab" data-tab="shopping" class="${this.tab === 'shopping' ? 'active' : ''}">🛒 קניות</button>
                 <button type="button" data-act="tab" data-tab="wallet" class="${this.tab === 'wallet' ? 'active' : ''}">💸 התחשבנות</button>
               </nav>
 
@@ -2280,6 +2610,8 @@
       }
 
       renderNav() {
+        const fabAct = this.tab === 'shopping' ? 'focus-shop-add' : 'open-quick';
+        const fabMode = this.tab === 'wallet' ? 'expense' : 'task';
         document.getElementById('nav-root').innerHTML = `
           <div class="bottom-nav">
             <div class="bottom-nav-inner">
@@ -2289,12 +2621,12 @@
               <button type="button" data-act="tab" data-tab="home" class="nav-btn ${this.tab === 'home' ? 'active' : ''}">
                 <span class="ico">⚡</span><span>משימות</span>
               </button>
-              <button type="button" data-act="open-quick" data-mode="${this.tab === 'wallet' ? 'expense' : 'task'}" class="fab-btn" aria-label="הוספה מהירה">+</button>
+              <button type="button" data-act="${fabAct}" data-mode="${fabMode}" class="fab-btn" aria-label="הוספה מהירה">+</button>
+              <button type="button" data-act="tab" data-tab="shopping" class="nav-btn ${this.tab === 'shopping' ? 'active' : ''}">
+                <span class="ico">🛒</span><span>קניות</span>
+              </button>
               <button type="button" data-act="tab" data-tab="wallet" class="nav-btn ${this.tab === 'wallet' ? 'active' : ''}">
                 <span class="ico">💸</span><span>התחשבנות</span>
-              </button>
-              <button type="button" data-act="open-sheet" data-sheet="tools" class="nav-btn ${this.sheet === 'tools' ? 'active' : ''}">
-                <span class="ico">⚙️</span><span>הגדרות</span>
               </button>
             </div>
           </div>
@@ -2305,6 +2637,7 @@
         const m = document.getElementById('main-root');
         if (this.tab === 'hub') m.innerHTML = this.buildHubView();
         else if (this.tab === 'home') m.innerHTML = this.buildHomeView();
+        else if (this.tab === 'shopping') m.innerHTML = this.buildShoppingView();
         else m.innerHTML = this.buildWalletView();
       }
 
@@ -2331,12 +2664,82 @@
         return { label, kpi: absStr, sub: openTxt };
       }
 
+      openPeek(key) {
+        const root = document.getElementById('peek-root');
+        if (!root) return;
+        let title = '', sub = '', rows = [];
+
+        if (key === 'tasks') {
+          const open = this.tasksList.filter(t => !t.done).sort((a, b) => {
+            const ak = (a.dueDate || '9999-99-99') + (a.dueTime || '23:59');
+            const bk = (b.dueDate || '9999-99-99') + (b.dueTime || '23:59');
+            return ak.localeCompare(bk);
+          });
+          title = `⚡ משימות הבית (${open.length} פתוחות)`;
+          sub = 'שחרר אצבע לסגירה';
+          rows = open.slice(0, 5).map(t => {
+            const own = USERS[t.assignee] || USERS.both;
+            const dt = t.dueDate ? `${formatShortHebDate(t.dueDate)}${t.dueTime ? ' ' + t.dueTime : ''}` : '';
+            return `<div class="peek-item"><span class="truncate" style="font-weight:700">${t.priority === 'urgent' ? '🔥 ' : ''}${esc(t.title)}</span><span style="font-size:11px;color:var(--text-2);flex-shrink:0">${dt ? esc(dt) + ' ' : ''}${own.avatar}</span></div>`;
+          });
+          if (!rows.length) rows.push('<div style="text-align:center;font-size:13px;color:var(--text-2);padding:10px">הלוח נקי לגמרי ✨</div>');
+        } else if (key === 'shopping') {
+          const toBuy = this.shoppingList.filter(s => !s.checked);
+          const inCart = this.shoppingList.filter(s => s.checked);
+          title = `🛒 רשימת קניות (${toBuy.length} לקנות)`;
+          sub = inCart.length ? `${inCart.length} כבר בעגלה • שחרר אצבע לסגירה` : 'שחרר אצבע לסגירה';
+          rows = toBuy.slice(0, 7).map(s => `<div class="peek-item"><span class="truncate" style="font-weight:700">${esc(s.icon)} ${esc(s.title)}</span><span style="font-size:11px;color:var(--text-3)">${(USERS[s.addedBy] || USERS.ronen).avatar}</span></div>`);
+          if (toBuy.length > 7) rows.push(`<div style="text-align:center;font-size:11px;font-weight:800;color:var(--text-2)">ועוד ${toBuy.length - 7} פריטים...</div>`);
+          if (!rows.length) rows.push('<div style="text-align:center;font-size:13px;color:var(--text-2);padding:10px">אין פריטים לקנות כרגע ✨</div>');
+        } else if (key === 'wallet') {
+          const fin = FinanceEngine.computeSummary(this.expensesList);
+          const bal = this.getPersonalBalanceCopy(fin);
+          title = `💸 ${bal.label}: ${bal.kpi}`;
+          sub = 'הוצאות פתוחות אחרונות • שחרר אצבע לסגירה';
+          rows = fin.openPersonal.slice(0, 5).map(e => {
+            const payer = USERS[e.paidBy] || USERS.ronen;
+            return `<div class="peek-item"><span class="truncate" style="font-weight:700">${payer.avatar} ${esc(e.title)}</span><span class="mono" style="font-weight:900;flex-shrink:0">${formatILS(e.amountAgorot)}</span></div>`;
+          });
+          if (!rows.length) rows.push('<div style="text-align:center;font-size:13px;color:var(--text-2);padding:10px">אין חובות פתוחים ביניכם ✨</div>');
+        } else if (key === 'radar') {
+          const radar = AlertEngine.getUrgentDeadlineTasks(this.tasksList);
+          title = `🔔 דדליינים קרובים (${radar.length})`;
+          sub = '3 הימים הקרובים ובאיחור • שחרר אצבע לסגירה';
+          rows = radar.slice(0, 5).map(t => `<div class="peek-item"><span class="truncate" style="font-weight:700">${esc(t.title)}</span><span class="badge badge-today" style="flex-shrink:0">${esc(formatShortHebDate(t.dueDate))}${t.dueTime ? ' ' + esc(t.dueTime) : ''}</span></div>`);
+          if (!rows.length) rows.push('<div style="text-align:center;font-size:13px;color:var(--text-2);padding:10px">שקט בגזרה ✨</div>');
+        } else {
+          return;
+        }
+
+        this.peekActive = true;
+        if (navigator.vibrate) try { navigator.vibrate(14); } catch {}
+        root.innerHTML = `
+          <div class="peek-backdrop">
+            <div class="peek-card">
+              <div>
+                <div style="font-size:15px;font-weight:900">${esc(title)}</div>
+                <div style="font-size:11px;color:var(--text-3);margin-top:2px">${esc(sub)}</div>
+              </div>
+              <div class="stack-sm">${rows.join('')}</div>
+            </div>
+          </div>
+        `;
+      }
+
+      closePeek() {
+        if (!this.peekActive) return;
+        this.peekActive = false;
+        const root = document.getElementById('peek-root');
+        if (root) root.innerHTML = '';
+      }
+
       buildHubView() {
         const allTasks = this.tasksList;
         const openTasks = allTasks.filter(t => !t.done);
         const radar = AlertEngine.getUrgentDeadlineTasks(allTasks);
         const fin = FinanceEngine.computeSummary(this.expensesList);
         const balCopy = this.getPersonalBalanceCopy(fin);
+        const toBuy = this.shoppingList.filter(s => !s.checked);
         const uObj = USERS[this.user] || USERS.ronen;
 
         const hr = new Date().getHours();
@@ -2347,7 +2750,7 @@
         if (this.hubTiles.tasks) {
           const nextU = radar[0];
           tiles.push(`
-            <div class="hub-tile tile-tasks" data-act="tab" data-tab="home" role="button" tabindex="0">
+            <div class="hub-tile tile-tasks" data-act="tab" data-tab="home" data-peek="tasks" role="button" tabindex="0">
               <div class="hub-tile-top">
                 <div class="hub-ico">⚡</div>
                 <span class="hub-tile-arrow">ללוח ←</span>
@@ -2364,10 +2767,28 @@
           `);
         }
 
+        if (this.hubTiles.shopping) {
+          const preview = toBuy.slice(0, 3).map(s => `${s.icon} ${s.title}`).join(' • ');
+          tiles.push(`
+            <div class="hub-tile tile-shopping" data-act="tab" data-tab="shopping" data-peek="shopping" role="button" tabindex="0">
+              <div class="hub-tile-top">
+                <div class="hub-ico">🛒</div>
+                <span class="hub-tile-arrow">לרשימה ←</span>
+              </div>
+              <div>
+                <div class="hub-label">רשימת קניות</div>
+                <div class="hub-kpi mono">${toBuy.length ? `${toBuy.length} לקנות` : 'רשימה ריקה ✨'}</div>
+                <div class="hub-sub truncate" style="margin-top:4px">${preview ? esc(preview) : 'מוכן למקרר ולקופה'}</div>
+              </div>
+              <button type="button" data-act="go-add-shopping" class="hub-cta-btn">+ הוסף פריט</button>
+            </div>
+          `);
+        }
+
         if (this.hubTiles.wallet) {
           const wTone = fin.balanceAgorot > 0 ? 'is-owed-ronen' : fin.balanceAgorot < 0 ? 'is-owed-adi' : '';
           tiles.push(`
-            <div class="hub-tile tile-wallet ${wTone}" data-act="tab" data-tab="wallet" role="button" tabindex="0">
+            <div class="hub-tile tile-wallet ${wTone}" data-act="tab" data-tab="wallet" data-peek="wallet" role="button" tabindex="0">
               <div class="hub-tile-top">
                 <div class="hub-ico">💸</div>
                 <span class="hub-tile-arrow">לארנק ←</span>
@@ -2387,7 +2808,7 @@
           const rCls = hasOverdue ? 'tile-radar-hot' : radar.length ? 'tile-radar-warm' : '';
           const next3 = radar.slice(0, 2).map(t => `${formatShortHebDate(t.dueDate)}${t.dueTime ? ' ' + t.dueTime : ''} — ${t.title}`).join(' • ');
           tiles.push(`
-            <div class="hub-tile ${rCls}" data-act="hub-open-radar" role="button" tabindex="0">
+            <div class="hub-tile ${rCls}" data-act="hub-open-radar" data-peek="radar" role="button" tabindex="0">
               <div class="hub-tile-top">
                 <div class="hub-ico">🔔</div>
                 <span class="badge ${hasOverdue ? 'badge-overdue' : radar.length ? 'badge-today' : 'badge-emerald'} mono">${radar.length}</span>
@@ -2423,7 +2844,7 @@
             <div class="hub-tile tile-travel" data-act="hub-travel-preview" role="button" tabindex="0">
               <div class="hub-tile-top">
                 <div class="hub-ico">✈️</div>
-                <span class="hub-plus-btn">בקרוב v5.2</span>
+                <span class="hub-plus-btn">בקרוב</span>
               </div>
               <div>
                 <div class="hub-label">התחשבנות חו״ל</div>
@@ -2442,7 +2863,7 @@
           <section class="hub-greeting">
             <div>
               <h1>${greet}, ${uObj.name} ${uObj.avatar}</h1>
-              <p>לחץ על אריח לצפייה או על הכפתור התחתון להוספה מהירה</p>
+              <p>לחיצה ארוכה על אריח להצצה מהירה • כפתור תחתון להוספה</p>
             </div>
             <button type="button" data-act="open-sheet" data-sheet="tools" class="btn-soft" style="padding:7px 11px;font-size:11px">🎛️ התאם בית</button>
           </section>
@@ -2461,11 +2882,102 @@
             <section class="card" style="padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px">
               <div style="min-width:0">
                 <div style="font-size:13px;font-weight:900">📱 גישה מהירה מהטלפון כמו אפליקציה</div>
-                <div style="font-size:11px;color:var(--text-2);margin-top:2px">התקנה למסך הבית עם אייקון וחיבור ענן קבוע + קיצור דרך לאייפון</div>
+                <div style="font-size:11px;color:var(--text-2);margin-top:2px">התקנה למסך הבית עם אייקון וחיבור ענן קבוע + NFC למקרר</div>
               </div>
               <button type="button" data-act="open-sheet" data-sheet="install" class="pill-mini">התקנה</button>
             </section>
           ` : ''}
+        `;
+      }
+
+      // -----------------------------------------------------------------------
+      // לשונית קניות שטוחה ומהירה (🛒 קניות — אייקון אופציונלי, ללא חובת קטגוריה)
+      // -----------------------------------------------------------------------
+      buildShoppingView() {
+        const list = this.shoppingList;
+        const toBuy = list.filter(s => !s.checked);
+        const checked = list.filter(s => s.checked);
+        const hasVoice = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+
+        const activeTitles = new Set(toBuy.map(s => s.title.trim().toLowerCase()));
+        const quickStaples = SHOPPING_STAPLES.filter(st => !activeTitles.has(st.toLowerCase()));
+
+        return `
+          <section class="shop-hero">
+            <div>
+              <div style="font-size:12px;font-weight:800;opacity:.92">🛒 רשימת קניות משותפת</div>
+              <div class="mono" style="font-size:24px;font-weight:900;line-height:1.15;margin-top:2px">
+                ${toBuy.length ? `${toBuy.length} פריטים לקנות` : 'הרשימה ריקה ✨'}
+              </div>
+              <div style="font-size:11px;opacity:.88;margin-top:2px">
+                ${checked.length ? `${checked.length} מסומנים בעגלה` : 'הקלד כמה פריטים בפסיקים (למשל: חלב, טורטיות, אנטריקוט)'}
+              </div>
+            </div>
+            <button type="button" data-act="wa-share-shopping" style="background:rgba(255,255,255,0.22);color:#fff;padding:8px 11px;border-radius:12px;font-size:12px;font-weight:800;flex-shrink:0">📲 שתף</button>
+          </section>
+
+          <form id="shop-add-form" style="display:flex;gap:6px">
+            <input type="text" id="shop-add-input" placeholder='הוסף פריט... (אפשר בפסיקים: "חלב, טורטיות, בשר")' class="field" style="flex:1;font-weight:700" autocomplete="off" />
+            ${hasVoice ? `<button type="button" data-act="shop-voice-input" class="icon-btn" style="width:44px;height:44px;font-size:18px" title="הכתבה קולית לקניות">🎤</button>` : ''}
+            <button type="submit" class="btn-primary" style="padding:0 16px;font-size:16px;font-weight:900;background:var(--amber)">+</button>
+          </form>
+
+          ${quickStaples.length ? `
+            <div class="chip-strip no-scroll">
+              ${quickStaples.map(st => `<button type="button" data-act="shop-staple" data-val="${esc(st)}" class="chip">+ ${esc(guessShoppingIcon(st))} ${esc(st)}</button>`).join('')}
+            </div>
+          ` : ''}
+
+          <div class="stack-sm">
+            ${toBuy.length ? toBuy.map(s => this.buildShoppingRow(s)).join('') : `
+              <div class="card empty-box">
+                <div style="font-size:32px">🛒</div>
+                <strong style="font-size:15px">אין פריטים פתוחים כרגע</strong>
+                <span style="font-size:12px;color:var(--text-2)">הוסף למעלה בהקלדה, במיקרופון או בנגיעה על אחד הקבועים.</span>
+              </div>
+            `}
+          </div>
+
+          ${checked.length ? `
+            <section class="stack-sm" style="margin-top:4px">
+              <div class="group-head" style="color:var(--emerald)">
+                <span>✅ כבר בעגלה (${checked.length})</span>
+                <button type="button" data-act="shop-clear-checked" style="font-size:11px;font-weight:800;color:var(--text-3)">🧹 נקה מסומנים</button>
+              </div>
+              ${checked.map(s => this.buildShoppingRow(s)).join('')}
+            </section>
+
+            <div class="shop-finish-bar">
+              <button type="button" data-act="shop-finish-expense" class="btn-emerald" style="flex:1;padding:11px;font-size:13px">
+                💸 סיימתי קניות (${checked.length}) • רשום הוצאה
+              </button>
+              <button type="button" data-act="shop-clear-checked" class="btn-soft" style="padding:11px 12px" title="נקה בלי לרשום הוצאה">🧹</button>
+            </div>
+          ` : ''}
+        `;
+      }
+
+      buildShoppingRow(s) {
+        const pickerOpen = this.shopIconPickerId === s.id;
+        return `
+          <article class="card" style="overflow:hidden">
+            <div class="shop-row ${s.checked ? 'is-checked' : ''}">
+              <button type="button" data-act="toggle-shop" data-id="${s.id}" class="check-circle ${s.checked ? 'checked' : ''}" aria-label="סמן בעגלה">✓</button>
+              <button type="button" data-act="toggle-shop-icon-picker" data-id="${s.id}" class="shop-icon-btn" title="שנה אייקון (אופציונלי)">${esc(s.icon)}</button>
+              <div data-act="toggle-shop" data-id="${s.id}" style="flex:1;min-width:0;cursor:pointer">
+                <div style="font-size:14px;font-weight:800;${s.checked ? 'text-decoration:line-through;color:var(--text-3)' : ''}" class="truncate">${esc(s.title)}</div>
+              </div>
+              <span style="font-size:12px;opacity:0.7" title="${(USERS[s.addedBy] || USERS.ronen).name}">${(USERS[s.addedBy] || USERS.ronen).avatar}</span>
+              <button type="button" data-act="del-shop" data-id="${s.id}" style="color:var(--text-3);padding:4px 6px;font-size:13px" title="הסר">✕</button>
+            </div>
+            ${pickerOpen ? `
+              <div class="shop-icon-picker">
+                ${SHOPPING_ICON_OPTIONS.map(ic => `
+                  <button type="button" data-act="set-shop-icon" data-id="${s.id}" data-icon="${esc(ic)}" class="shop-icon-opt ${s.icon === ic ? 'active' : ''}">${ic}</button>
+                `).join('')}
+              </div>
+            ` : ''}
+          </article>
         `;
       }
 
@@ -3116,10 +3628,11 @@
         const permTxt = perm === 'granted' ? '✅ פעיל' : perm === 'denied' ? '🚫 חסום' : perm === 'default' ? '⏳ לא הופעל' : 'לא נתמך';
         const tileDefs = [
           { key: 'tasks', label: '⚡ משימות הבית', desc: 'אריח משימות + דדליינים וכפתור +' },
+          { key: 'shopping', label: '🛒 רשימת קניות', desc: 'רשימה שטוחה מהירה + גשר להוצאה' },
           { key: 'wallet', label: '💸 התחשבנות בית', desc: 'מאזן החזרים חי וכפתור + הוצאה' },
           { key: 'radar', label: '🔔 דדליינים קרובים', desc: 'אריח התמקדות ל-3 הימים הקרובים' },
           { key: 'wa', label: '📲 וואטסאפ מהיר', desc: 'קיצור לייבוא ושליחת עדכון' },
-          { key: 'travel', label: '✈️ התחשבנות חו״ל (בקרוב)', desc: 'אריח לטיולים — יופעל מלא ב-v5.2' }
+          { key: 'travel', label: '✈️ התחשבנות חו״ל (בקרוב)', desc: 'אריח לטיולים — מודול עתידי' }
         ];
 
         return `
@@ -3165,10 +3678,11 @@
             <strong style="font-size:13px">🎛️ התאמת מסך הבית (בטלפון זה)</strong>
             <div>
               <span class="lbl">באיזה מסך האפליקציה נפתחת?</span>
-              <div class="seg-bar" style="width:100%;display:grid;grid-template-columns:repeat(3,1fr)">
-                <button type="button" data-act="set-start-tab" data-val="hub" class="${this.startTab === 'hub' ? 'active-indigo' : ''}">🏠 מסך הבית</button>
+              <div class="seg-bar" style="width:100%;display:grid;grid-template-columns:repeat(4,1fr)">
+                <button type="button" data-act="set-start-tab" data-val="hub" class="${this.startTab === 'hub' ? 'active-indigo' : ''}">🏠 בית</button>
                 <button type="button" data-act="set-start-tab" data-val="home" class="${this.startTab === 'home' ? 'active-indigo' : ''}">⚡ משימות</button>
-                <button type="button" data-act="set-start-tab" data-val="wallet" class="${this.startTab === 'wallet' ? 'active-indigo' : ''}">💸 התחשבנות</button>
+                <button type="button" data-act="set-start-tab" data-val="shopping" class="${this.startTab === 'shopping' ? 'active-indigo' : ''}">🛒 קניות</button>
+                <button type="button" data-act="set-start-tab" data-val="wallet" class="${this.startTab === 'wallet' ? 'active-indigo' : ''}">💸 ארנק</button>
               </div>
             </div>
             <div class="stack-sm">
@@ -3282,32 +3796,43 @@
       buildShortcutsSheet() {
         const base = this.getBaseAppUrl();
         const tasksEndpoint = this.cloudUrl ? `${this.cloudUrl}/ronen_adi_v4/tasks.json` : 'https://YOUR-DB.firebaseio.com/ronen_adi_v4/tasks.json';
+        const shopEndpoint = this.cloudUrl ? `${this.cloudUrl}/ronen_adi_v4/shopping.json` : 'https://YOUR-DB.firebaseio.com/ronen_adi_v4/shopping.json';
         const expEndpoint = this.cloudUrl ? `${this.cloudUrl}/ronen_adi_v4/expenses.json` : 'https://YOUR-DB.firebaseio.com/ronen_adi_v4/expenses.json';
 
+        const dlShopNew = `${base}?new=shopping`;
+        const dlShopTab = `${base}?tab=shopping`;
         const dlTask = `${base}?new=task`;
         const dlExp = `${base}?new=expense`;
         const dlWallet = `${base}?tab=wallet`;
 
         return `
           <div class="sheet-head">
-            <strong style="font-size:16px">⚡ קיצורי דרך, סירי ו-NFC</strong>
+            <strong style="font-size:16px">⚡ קיצורי דרך, סירי ו-NFC למקרר</strong>
             <button type="button" data-act="close-sheet" class="close-btn">✕</button>
           </div>
 
           <div style="padding:12px;border-radius:14px;background:var(--bg-elev);display:flex;flex-direction:column;gap:8px">
-            <strong style="font-size:13px">🔗 קישורי פתיחה ישירה (למדבקת NFC / ווידג׳ט / Shortcuts)</strong>
+            <strong style="font-size:13px">🧲 קישורי פתיחה ישירה (לצריבה על מדבקת NFC / ווידג׳ט)</strong>
             <div class="stack-sm">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                <span style="font-size:12px;font-weight:700">🛒 הוספה לקניות (מומלץ ל-NFC מקרר)</span>
+                <button type="button" data-act="copy-val" data-val="${esc(dlShopNew)}" class="mini-act" style="color:var(--amber);background:var(--amber-soft);border-color:transparent">📋 ?new=shopping</button>
+              </div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                <span style="font-size:12px;font-weight:700">🛒 פתיחת רשימת הקניות (גיבוי תגית)</span>
+                <button type="button" data-act="copy-val" data-val="${esc(dlShopTab)}" class="mini-act">📋 ?tab=shopping</button>
+              </div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
                 <span style="font-size:12px;font-weight:700">✅ הוספת משימה מיידית</span>
-                <button type="button" data-act="copy-val" data-val="${esc(dlTask)}" class="mini-act indigo">📋 העתק ?new=task</button>
+                <button type="button" data-act="copy-val" data-val="${esc(dlTask)}" class="mini-act indigo">📋 ?new=task</button>
               </div>
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
                 <span style="font-size:12px;font-weight:700">💸 הוספת הוצאה (אחרי קופה)</span>
-                <button type="button" data-act="copy-val" data-val="${esc(dlExp)}" class="mini-act emerald">📋 העתק ?new=expense</button>
+                <button type="button" data-act="copy-val" data-val="${esc(dlExp)}" class="mini-act emerald">📋 ?new=expense</button>
               </div>
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
                 <span style="font-size:12px;font-weight:700">💳 פתיחה ישירה למאזן החזרים</span>
-                <button type="button" data-act="copy-val" data-val="${esc(dlWallet)}" class="mini-act">📋 העתק ?tab=wallet</button>
+                <button type="button" data-act="copy-val" data-val="${esc(dlWallet)}" class="mini-act">📋 ?tab=wallet</button>
               </div>
             </div>
           </div>
@@ -3315,7 +3840,12 @@
           <div style="padding:12px;border-radius:14px;background:var(--bg-elev);display:flex;flex-direction:column;gap:8px">
             <strong style="font-size:13px">🍎 Apple Shortcuts ישיר ל-Firebase (בלי לפתוח דפדפן)</strong>
             <div style="font-size:11px;color:var(--text-2)">העתק ל-Action "קבל תוכן מכתובת URL" ← שיטה <strong>POST</strong> ← גוף <strong>JSON</strong>:</div>
-            <span class="lbl" style="margin:0">כתובת POST למשימות:</span>
+
+            <span class="lbl" style="margin:0">כתובת POST לקניות (לאוטומציית NFC מקרר):</span>
+            <div class="code-box">${esc(shopEndpoint)}</div>
+            <button type="button" data-act="copy-val" data-val="${esc(shopEndpoint)}" class="btn-soft" style="background:var(--bg-card)">📋 העתק כתובת קניות</button>
+
+            <span class="lbl" style="margin:4px 0 0">כתובת POST למשימות:</span>
             <div class="code-box">${esc(tasksEndpoint)}</div>
             <button type="button" data-act="copy-val" data-val="${esc(tasksEndpoint)}" class="btn-soft" style="background:var(--bg-card)">📋 העתק כתובת משימות</button>
 
@@ -3557,6 +4087,7 @@
             <button type="button" data-act="wa-share-mode" data-mode="adi_focus" class="chip ${this.waShareMode === 'adi_focus' ? 'active-emerald' : ''}">👩🏻 משימות עדי</button>
             <button type="button" data-act="wa-share-mode" data-mode="all" class="chip ${this.waShareMode === 'all' ? 'active-emerald' : ''}">📋 הכל</button>
             <button type="button" data-act="wa-share-mode" data-mode="balance" class="chip ${this.waShareMode === 'balance' ? 'active-emerald' : ''}">💸 מאזן החזרים</button>
+            <button type="button" data-act="wa-share-mode" data-mode="shopping" class="chip ${this.waShareMode === 'shopping' ? 'active-emerald' : ''}">🛒 רשימת קניות</button>
           </div>
           <textarea id="wa-share-box" rows="7" class="field field-sm">${esc(this.composeWaShareMsg())}</textarea>
           <div class="grid-2">
@@ -3569,6 +4100,11 @@
       composeWaShareMsg() {
         const base = this.getBaseAppUrl();
         const link = this.cloudUrl ? `${base}?cloud=${encodeURIComponent(this.cloudUrl)}` : base;
+        if (this.waShareMode === 'shopping') {
+          const toBuy = this.shoppingList.filter(s => !s.checked);
+          const rows = toBuy.map(s => `• ${s.icon} ${s.title}`).join('\n');
+          return `היי ❤️ רשימת קניות מעודכנת:\n\n${rows || '🛒 הרשימה ריקה כרגע'}\n\n🔗 לפתיחה וסימון בסופר:\n${link}${link.includes('?') ? '&' : '?'}tab=shopping`;
+        }
         if (this.waShareMode === 'balance') {
           const fin = FinanceEngine.computeSummary(this.expensesList);
           const rows = fin.openPersonal.slice(0, 8).map(e => `• ${e.title}: ${formatILS(e.amountAgorot)} (${USERS[e.paidBy].name})`).join('\n');
@@ -3587,7 +4123,7 @@
             <button type="button" data-act="close-sheet" class="close-btn">✕</button>
           </div>
           <div style="font-size:12px;color:var(--text-2)">מיזוג חכם לפי ID — לא מוחק משימות או הוצאות קיימות.</div>
-          <textarea id="gemini-json-box" rows="7" class="field field-sm mono">${esc(JSON.stringify({ tasks: this.tasksList, expenses: this.expensesList }, null, 2))}</textarea>
+          <textarea id="gemini-json-box" rows="7" class="field field-sm mono">${esc(JSON.stringify({ tasks: this.tasksList, shopping: this.shoppingList, expenses: this.expensesList }, null, 2))}</textarea>
           <div class="grid-2">
             <button type="button" data-act="copy-gemini" class="btn-soft">📋 העתק מצב</button>
             <button type="button" data-act="merge-gemini" class="btn-primary">🔀 מזג JSON</button>
@@ -3621,6 +4157,53 @@
           if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
           if ((e.key === 'n' || e.key === 'N' || e.key === 'מ') && !e.metaKey && !e.ctrlKey) { e.preventDefault(); this.openQuickSheet('task'); }
           else if ((e.key === 'e' || e.key === 'E') && !e.metaKey && !e.ctrlKey) { e.preventDefault(); this.openQuickSheet('expense'); }
+        });
+
+        // לחיצה ארוכה (Peek Pop-up) על אריחים במסך הבית — נפתח בהחזקה ונסגר מיד בשחרור האצבע
+        let pkTimer = null, pkX = 0, pkY = 0;
+        const startPeekTimer = (el, cx, cy) => {
+          const key = el?.dataset?.peek;
+          if (!key) return;
+          clearTimeout(pkTimer);
+          pkX = cx; pkY = cy;
+          pkTimer = setTimeout(() => {
+            this.suppressNextClick = true;
+            this.openPeek(key);
+          }, 340);
+        };
+        const endPeekInteraction = () => {
+          clearTimeout(pkTimer);
+          pkTimer = null;
+          if (this.peekActive) {
+            this.closePeek();
+            setTimeout(() => { this.suppressNextClick = false; }, 320);
+          }
+        };
+
+        document.addEventListener('touchstart', e => {
+          if (e.touches.length !== 1 || e.target.closest('button')) return;
+          const tile = e.target.closest('.hub-tile[data-peek]');
+          if (tile) startPeekTimer(tile, e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: true });
+
+        document.addEventListener('touchmove', e => {
+          if (!pkTimer) return;
+          const dx = Math.abs(e.touches[0].clientX - pkX);
+          const dy = Math.abs(e.touches[0].clientY - pkY);
+          if (dx > 12 || dy > 12) { clearTimeout(pkTimer); pkTimer = null; }
+        }, { passive: true });
+
+        document.addEventListener('touchend', endPeekInteraction, { passive: true });
+        document.addEventListener('touchcancel', endPeekInteraction, { passive: true });
+
+        document.addEventListener('mousedown', e => {
+          if (e.button !== 0 || e.target.closest('button')) return;
+          const tile = e.target.closest('.hub-tile[data-peek]');
+          if (tile) startPeekTimer(tile, e.clientX, e.clientY);
+        });
+        document.addEventListener('mouseup', endPeekInteraction);
+        document.addEventListener('contextmenu', e => {
+          if (e.target.closest('.hub-tile[data-peek]')) e.preventDefault();
         });
 
         // Swipe חלק במובייל
@@ -3720,6 +4303,19 @@
         // Submit events
         document.addEventListener('submit', e => {
           const form = e.target;
+          if (form.id === 'shop-add-form') {
+            e.preventDefault();
+            const inp = document.getElementById('shop-add-input');
+            const raw = inp?.value.trim();
+            if (!raw) return;
+            const cnt = this.addShoppingFromText(raw);
+            if (inp) inp.value = '';
+            const afterInp = document.getElementById('shop-add-input');
+            if (afterInp) afterInp.focus();
+            if (cnt > 1) this.toast(`נוספו ${cnt} פריטים לקניות 🛒`, 'emerald');
+            return;
+          }
+
           if (form.dataset.subForm) {
             e.preventDefault();
             const tid = form.dataset.subForm;
@@ -3863,6 +4459,7 @@
 
         // Click delegation
         document.addEventListener('click', e => {
+          if (this.suppressNextClick) { e.preventDefault(); e.stopPropagation(); return; }
           if (e.target.id === 'sheet-backdrop') { this.sheet = null; this.renderSheet(); this.renderNav(); return; }
           const btn = e.target.closest('[data-act]');
           if (!btn) return;
@@ -3884,12 +4481,12 @@
             return;
           }
           if (act === 'hub-travel-preview') {
-            this.toast('✈️ מודול התחשבנות חו״ל המלא (שער יומי אוטומטי + מזומן) יגיע ב-v5.2!', 'indigo');
+            this.toast('✈️ מודול התחשבנות חו״ל המלא (שער יומי אוטומטי + מזומן) יגיע בגרסת הטיולים הבאה!', 'indigo');
             return;
           }
           if (act === 'set-start-tab') {
             const val = btn.dataset.val;
-            if (['hub', 'home', 'wallet'].includes(val)) {
+            if (['hub', 'home', 'shopping', 'wallet'].includes(val)) {
               this.startTab = val;
               this.saveLocalImmediate();
               this.renderSheet();
@@ -4013,6 +4610,62 @@
             this.syncQuickSheetUI();
             return;
           }
+          if (act === 'go-add-shopping') {
+            this.tab = 'shopping';
+            this.renderHeader(); this.renderMain(); this.renderNav();
+            window.scrollTo(0, 0);
+            const inp = document.getElementById('shop-add-input');
+            if (inp) inp.focus();
+            return;
+          }
+          if (act === 'focus-shop-add') {
+            window.scrollTo(0, 0);
+            const inp = document.getElementById('shop-add-input');
+            if (inp) inp.focus();
+            return;
+          }
+          if (act === 'shop-staple') {
+            const val = btn.dataset.val || '';
+            if (val) {
+              this.addShoppingFromText(val);
+              this.toast(`נוסף לקניות: ${val} 🛒`, 'indigo');
+            }
+            return;
+          }
+          if (act === 'shop-voice-input') {
+            const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SR) return;
+            const rec = new SR(); rec.lang = 'he-IL'; rec.interimResults = false;
+            this.toast('מקשיב לרשימת קניות... 🎤', 'amber');
+            rec.onresult = ev => {
+              const spoken = ev.results?.[0]?.[0]?.transcript || '';
+              if (spoken) {
+                const cnt = this.addShoppingFromText(spoken.replace(/\s+ו(?=[א-ת])/g, ', '));
+                this.toast(cnt > 1 ? `נוספו ${cnt} פריטים לקניות 🛒` : `נוסף: "${spoken}" 🛒`, 'emerald');
+              }
+            };
+            rec.onerror = () => this.toast('לא זוהתה הקלטה', 'amber');
+            rec.start();
+            return;
+          }
+          if (act === 'toggle-shop') { this.toggleShoppingItem(btn.dataset.id); return; }
+          if (act === 'del-shop') { this.deleteShoppingItem(btn.dataset.id); return; }
+          if (act === 'toggle-shop-icon-picker') {
+            this.shopIconPickerId = this.shopIconPickerId === btn.dataset.id ? null : btn.dataset.id;
+            this.renderMain();
+            return;
+          }
+          if (act === 'set-shop-icon') {
+            const it = this.shoppingMap[btn.dataset.id];
+            if (it && btn.dataset.icon) {
+              this.shopIconPickerId = null;
+              this.saveShoppingItem({ ...it, icon: btn.dataset.icon }, '');
+            }
+            return;
+          }
+          if (act === 'shop-clear-checked') { this.clearCheckedShopping(false); return; }
+          if (act === 'shop-finish-expense') { this.clearCheckedShopping(true); return; }
+          if (act === 'wa-share-shopping') { this.waShareMode = 'shopping'; this.sheet = 'wa-share'; this.renderSheet(); return; }
           if (act === 'qa-exp-split') {
             if (this.quickExpenseDraft.paymentMethod === 'joint_card') {
               this.quickExpenseDraft.paymentMethod = 'personal';
@@ -4141,7 +4794,7 @@
             this.saveLocal(); this.toast('שערי המטבע עודכנו! 💱', 'emerald'); return;
           }
           if (act === 'export-json') {
-            const blob = new Blob([JSON.stringify({ version: '5.1.1', exportedAt: new Date().toISOString(), tasks: this.tasksList, expenses: this.expensesList }, null, 2)], { type: 'application/json' });
+            const blob = new Blob([JSON.stringify({ version: '5.2', exportedAt: new Date().toISOString(), tasks: this.tasksList, shopping: this.shoppingList, expenses: this.expensesList }, null, 2)], { type: 'application/json' });
             const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `pulse-duo-backup-${todayISO(0)}.json`; a.click();
             this.toast('קובץ גיבוי ירד 💾', 'emerald'); return;
           }
@@ -4231,12 +4884,14 @@
           const parsed = JSON.parse(m ? m[1] : rawStr);
           const tasks = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.tasks) ? parsed.tasks : []);
           const exps = Array.isArray(parsed.expenses) ? parsed.expenses : [];
-          let tc = 0, ec = 0;
+          const shops = Array.isArray(parsed.shopping) ? parsed.shopping : [];
+          let tc = 0, ec = 0, sc = 0;
           for (const rt of tasks) { const nt = normTask(rt, this.user); this.tasksMap[nt.id] = nt; this.cloud.atomicWrite('tasks', nt.id, nt); tc++; }
           for (const re of exps) { const ne = normExpense(re); this.expensesMap[ne.id] = ne; this.cloud.atomicWrite('expenses', ne.id, ne); ec++; }
-          this.logAudit('מיזג/ה JSON', `${tc} משימות, ${ec} הוצאות`);
+          for (const rs of shops) { const ns = normShoppingItem(rs, this.user); this.shoppingMap[ns.id] = ns; this.cloud.atomicWrite('shopping', ns.id, ns); sc++; }
+          this.logAudit('מיזג/ה JSON', `${tc} משימות, ${sc} קניות, ${ec} הוצאות`);
           this.saveLocal(); this.sheet = null; this.renderAll();
-          this.toast(`מוזגו: ${tc} משימות ו-${ec} הוצאות! 🔀`, 'emerald');
+          this.toast(`מוזגו: ${tc} משימות, ${sc} קניות, ${ec} הוצאות! 🔀`, 'emerald');
         } catch {
           this.toast('פורמט JSON לא תקין — בדוק והדבק שוב', 'rose');
         }
