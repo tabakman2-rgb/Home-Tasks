@@ -1,5 +1,5 @@
-// Pulse Duo v5.9 Service Worker — Network-First (no-cache navigation) + Offline Fallback
-const CACHE_NAME = 'pulse-duo-v5.9';
+// Pulse Duo v5.10 Service Worker — Network-First (no-cache navigation) + Offline Fallback
+const CACHE_NAME = 'pulse-duo-v5.10';
 const CORE_ASSETS = [
   './',
   './index.html',

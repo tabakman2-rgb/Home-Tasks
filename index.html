@@ -8,7 +8,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="רונן & עדי" />
-  <title>Pulse Duo ⚡ רונן ועדי v5.9</title>
+  <title>Pulse Duo ⚡ רונן ועדי v5.10</title>
 
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
@@ -1863,14 +1863,21 @@
     .toast-indigo { background: #4f46e5; }
     .toast-amber { background: #d97706; }
     .toast-rose { background: #e11d48; }
+    .toast-actions-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
     .toast-action {
       background: rgba(255, 255, 255, 0.22);
       color: #fff;
-      padding: 5px 10px;
+      padding: 5px 9px;
       border-radius: 9px;
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 900;
       flex-shrink: 0;
+      white-space: nowrap;
     }
 
     .empty-box {
@@ -2738,6 +2745,19 @@
     // -------------------------------------------------------------------------
     // שורת "נקנה לאחרונה / קבועים שלכם" החכמה (v5.4 Stage 3)
     // -------------------------------------------------------------------------
+    function stripLeadingShoppingQty(title = '') {
+      let s = String(title || '').trim();
+      if (!s) return '';
+      // Strip leading digit quantities + optional units (e.g. "3 ביצים" -> "ביצים", "2 קילו עגבניות" -> "עגבניות")
+      const mNum = s.match(/^\d+(?:[.,]\d+)?\s*(?:(?:קילו|ק"ג|ק״ג|קג|גרם|ליטר|מ"ל|מ״ל|מל|חבילות|חבילת|אריזות|אריזת|בקבוקי|בקבוקים|בקבוק|קרטוני|קרטון|קופסאות|קופסת|שקיות|שקית|יחידות|מארז|מארזי)\s+)?(.+)$/);
+      if (mNum && mNum[1].trim().length >= 2) s = mNum[1].trim();
+      else {
+        const mHeb = s.match(/^(?:אחד|אחת|שני|שתי|שניים|שתיים|שלוש|שלושה|ארבע|ארבעה|חמש|חמישה|שש|שישה|שבע|שבעה|שמונה|תשע|תשעה|עשר|עשרה|חצי\s+קילו|קילו)\s+(?:(?:קילו|ק"ג|ק״ג|ליטר|חבילות|חבילת|אריזות|בקבוקי|קרטוני|קופסאות|שקיות|יחידות)\s+)?(.+)$/);
+        if (mHeb && mHeb[1].trim().length >= 2) s = mHeb[1].trim();
+      }
+      return s;
+    }
+
     function makeShopStatId(title = '') {
       const clean = String(title || '').trim().toLowerCase().replace(/\s+/g, ' ');
       let h = 2166136261;
@@ -3304,23 +3324,343 @@
         return null;
       }
 
-      static parseQuickTaskInput(rawText = '') {
+      static parseNumericToken(rawNum = '') {
+        let numStr = String(rawNum || '').replace(/\s+/g, '');
+        if (!numStr) return 0;
+        if (numStr.includes(',') && numStr.includes('.')) {
+          if (numStr.lastIndexOf(',') > numStr.lastIndexOf('.')) {
+            numStr = numStr.replace(/\./g, '').replace(',', '.');
+          } else {
+            numStr = numStr.replace(/,/g, '');
+          }
+        } else if (numStr.includes(',')) {
+          const parts = numStr.split(',');
+          if (parts.length === 2 && parts[1].length <= 2) {
+            numStr = parts[0] + '.' + parts[1];
+          } else {
+            numStr = numStr.replace(/,/g, '');
+          }
+        }
+        const v = parseFloat(numStr);
+        return Number.isFinite(v) && v > 0 ? Math.round((v + Number.EPSILON) * 100) / 100 : 0;
+      }
+
+      static convertHebrewNumberWords(rawText = '', { allowBareOne = false, allowHalf = true } = {}) {
         const original = this.sanitizeText(rawText);
+        if (!original) return '';
+
+        const UNITS = {
+          'אחד': 1, 'אחת': 1,
+          'שניים': 2, 'שתיים': 2, 'שני': 2, 'שתי': 2,
+          'שלוש': 3, 'שלושה': 3, 'שלושת': 3,
+          'ארבע': 4, 'ארבעה': 4, 'ארבעת': 4,
+          'חמש': 5, 'חמישה': 5, 'חמשת': 5,
+          'שש': 6, 'שישה': 6, 'ששת': 6,
+          'שבע': 7, 'שבעה': 7, 'שבעת': 7,
+          'שמונה': 8, 'שמונת': 8,
+          'תשע': 9, 'תשעה': 9, 'תשעת': 9
+        };
+        const TENS_WORD = { 'עשר': 10, 'עשרה': 10, 'עשרת': 10 };
+        const TENS = {
+          'עשרים': 20, 'שלושים': 30, 'ארבעים': 40, 'חמישים': 50,
+          'שישים': 60, 'שבעים': 70, 'שמונים': 80, 'תשעים': 90
+        };
+        const HUNDREDS = { 'מאה': 100, 'מאתיים': 200 };
+        const THOUSANDS = { 'אלף': 1000, 'אלפיים': 2000 };
+
+        const classifyWord = (word, allowConj, allowPrep) => {
+          const m = word.match(/^([.,:;!?()"״׳]*)(.*?)([.,:;!?()"״׳]*)$/);
+          if (!m) return null;
+          const leadP = m[1], core = m[2], trailP = m[3];
+          if (!core) return null;
+
+          const lookup = (w) => {
+            if (Object.prototype.hasOwnProperty.call(UNITS, w)) return { kind: 'unit', val: UNITS[w] };
+            if (Object.prototype.hasOwnProperty.call(TENS_WORD, w)) return { kind: 'ten_word', val: 10 };
+            if (Object.prototype.hasOwnProperty.call(TENS, w)) return { kind: 'tens', val: TENS[w] };
+            if (Object.prototype.hasOwnProperty.call(HUNDREDS, w)) return { kind: 'hundred', val: HUNDREDS[w] };
+            if (w === 'מאות') return { kind: 'hundred_mult', val: 100 };
+            if (Object.prototype.hasOwnProperty.call(THOUSANDS, w)) return { kind: 'thousand', val: THOUSANDS[w] };
+            if (w === 'אלפים') return { kind: 'thousand_mult', val: 1000 };
+            if (allowHalf && w === 'חצי') return { kind: 'half', val: 0.5 };
+            return null;
+          };
+
+          let hit = lookup(core);
+          if (hit) return { ...hit, prep: '', conj: false, leadP, trailP, raw: core };
+
+          if (allowConj && /^ו-?/.test(core)) {
+            const stripped = core.replace(/^ו-?/, '');
+            hit = lookup(stripped);
+            if (hit) return { ...hit, prep: '', conj: true, leadP, trailP, raw: stripped };
+          }
+
+          if (allowPrep && /^[בלכ]-?/.test(core)) {
+            const prep = core[0];
+            const stripped = core.replace(/^[בלכ]-?/, '');
+            // Protect non-numeric Hebrew words starting with ב/ל/כ if any, and avoid "באחד" (date/pronoun)
+            if (stripped === 'אחד' || stripped === 'אחת' || stripped === 'חצי') return null;
+            hit = lookup(stripped);
+            if (hit && hit.kind !== 'hundred_mult' && hit.kind !== 'thousand_mult') {
+              return { ...hit, prep, conj: false, leadP, trailP, raw: stripped };
+            }
+          }
+          return null;
+        };
+
+        const tokens = original.split(/\s+/);
+        const out = [];
+        const WEEKDAY_PREV = new Set(['יום', 'ביום', 'ליום', 'מיום', 'היום']);
+        const CURR_NEXT_RE = /^(?:שקל|שקלים|ש"ח|ש״ח|שח|₪|יורו|אירו|€|דולר|דולרים|\$|ליש"ט|ליש״ט|פאונד|פאונדים|£|פרנק|פרנקים|פורינט|קורונה|קורונות|זלוטי|באט|ין|דירהם|לארי|לירה|לירות|ימים|שבועות|חודשים)[.,:;!?]?$/i;
+
+        let i = 0;
+        while (i < tokens.length) {
+          const prevWord = i > 0 ? tokens[i - 1].replace(/[.,:;!?()"״׳]/g, '') : '';
+          const nextWord = i + 1 < tokens.length ? tokens[i + 1].replace(/[.,:;!?()"״׳]/g, '') : '';
+
+          // Protect "חצי חינם" (supermarket name) and "יום שני/שלישי/רביעי/חמישי"
+          if (WEEKDAY_PREV.has(prevWord)) {
+            out.push(tokens[i]);
+            i++;
+            continue;
+          }
+          if (tokens[i].replace(/[.,:;!?]/g, '') === 'חצי' && nextWord === 'חינם') {
+            out.push(tokens[i]);
+            i++;
+            continue;
+          }
+
+          // Handle digit followed by "וחצי" (e.g. "10 וחצי", "100 וחצי", "1,000 וחצי")
+          const digM = tokens[i].match(/^([בלכ]-?)?(\d[\d.,]*)([.,:;!?]?)$/);
+          if (digM && allowHalf && i + 1 < tokens.length && /^וחצי[.,:;!?]?$/.test(tokens[i + 1])) {
+            const baseNum = this.parseNumericToken(digM[2]);
+            if (baseNum > 0) {
+              const add = baseNum === 1000 ? 500 : (baseNum === 100 ? 50 : 0.5);
+              const trail = tokens[i + 1].replace(/^וחצי/, '');
+              out.push(`${digM[1] || ''}${baseNum + add}${trail}`);
+              i += 2;
+              continue;
+            }
+          }
+
+          const first = classifyWord(tokens[i], false, true);
+          if (!first || first.kind === 'hundred_mult' || first.kind === 'thousand_mult' || first.kind === 'half') {
+            out.push(tokens[i]);
+            i++;
+            continue;
+          }
+
+          // Skip bare "אחד"/"אחת" unless allowed or followed by currency/unit
+          if (first.kind === 'unit' && first.val === 1 && !allowBareOne && !first.prep) {
+            const peek2 = i + 1 < tokens.length ? classifyWord(tokens[i + 1], true, false) : null;
+            const isTeen = peek2 && peek2.kind === 'ten_word';
+            if (!isTeen && !CURR_NEXT_RE.test(nextWord)) {
+              out.push(tokens[i]);
+              i++;
+              continue;
+            }
+          }
+
+          // Skip bare "שני"/"שתי" only when NOT part of a compound/currency (keep "שני" in "שני שקל" / "שני אלף")
+          // Parse compound Hebrew number greedily in strictly decreasing magnitude order
+          let total = 0;
+          let current = 0;
+          let lastRank = 99; // 4=thousands, 3=hundreds, 2=tens/teens, 1=units, 0=half
+          let consumed = 0;
+          let trailP = first.trailP;
+
+          let j = i;
+          let tok = first;
+          while (tok) {
+            // Check 2-word teens: unit (1..9) + עשר/עשרה (e.g. "אחד עשר", "חמש עשרה", "שנים עשר")
+            if ((tok.kind === 'unit' || tok.raw === 'שנים' || tok.raw === 'שתים') && j + 1 < tokens.length) {
+              const nxt = classifyWord(tokens[j + 1], false, false);
+              if (nxt && nxt.kind === 'ten_word' && lastRank > 2) {
+                const uVal = tok.raw === 'שנים' || tok.raw === 'שתים' ? 2 : tok.val;
+                current += 10 + uVal;
+                lastRank = 2;
+                trailP = nxt.trailP;
+                consumed += 2;
+                j += 2;
+                tok = j < tokens.length ? classifyWord(tokens[j], true, false) : null;
+                continue;
+              }
+            }
+
+            if (tok.kind === 'thousand') {
+              // e.g. "שלוש אלף" (current is 2..99) or standalone "אלף"/"אלפיים"
+              if (current > 0 && current < 100 && tok.val === 1000 && lastRank >= 1 && total === 0) {
+                total += current * 1000;
+                current = 0;
+                lastRank = 4;
+              } else if (lastRank > 4) {
+                total += tok.val;
+                lastRank = 4;
+              } else {
+                break;
+              }
+            } else if (tok.kind === 'thousand_mult') {
+              if (current > 0 && current < 1000 && total === 0) {
+                total += current * 1000;
+                current = 0;
+                lastRank = 4;
+              } else {
+                break;
+              }
+            } else if (tok.kind === 'hundred') {
+              if (lastRank > 3) {
+                current += tok.val;
+                lastRank = 3;
+              } else {
+                break;
+              }
+            } else if (tok.kind === 'hundred_mult') {
+              if (current >= 2 && current <= 9 && lastRank === 1) {
+                current = current * 100;
+                lastRank = 3;
+              } else {
+                break;
+              }
+            } else if (tok.kind === 'tens') {
+              if (lastRank > 2) {
+                current += tok.val;
+                lastRank = 2;
+              } else {
+                break;
+              }
+            } else if (tok.kind === 'ten_word') {
+              if (lastRank > 2) {
+                current += 10;
+                lastRank = 2;
+              } else {
+                break;
+              }
+            } else if (tok.kind === 'unit') {
+              if (lastRank > 1) {
+                current += tok.val;
+                lastRank = 1;
+              } else {
+                break;
+              }
+            } else if (tok.kind === 'half' && tok.conj && consumed > 0 && lastRank > 0) {
+              const soFar = total + current;
+              if (soFar === 1000) current += 500;
+              else if (soFar === 100) current += 50;
+              else current += 0.5;
+              lastRank = 0;
+              trailP = tok.trailP;
+              consumed++;
+              j++;
+              break;
+            } else {
+              break;
+            }
+
+            trailP = tok.trailP;
+            consumed++;
+            j++;
+            if (trailP) break;
+            // Handle "שנים עשר" / "שתים עשרה" inside compound (e.g. "מאה ושנים עשר")
+            if (j < tokens.length) {
+              const cleanNext = tokens[j].replace(/^ו-?/, '').replace(/[.,:;!?]/g, '');
+              if ((cleanNext === 'שנים' || cleanNext === 'שתים') && j + 1 < tokens.length) {
+                const nxt2 = classifyWord(tokens[j + 1], false, false);
+                if (nxt2 && nxt2.kind === 'ten_word') {
+                  tok = { kind: 'unit', val: 2, raw: cleanNext, prep: '', conj: /^ו/.test(tokens[j]), leadP: '', trailP: '' };
+                  continue;
+                }
+              }
+              tok = classifyWord(tokens[j], true, false);
+            } else {
+              tok = null;
+            }
+          }
+
+          // Special check if first token was "שנים"/"שתים" + "עשר"/"עשרה"
+          if (consumed === 0) {
+            out.push(tokens[i]);
+            i++;
+            continue;
+          }
+
+          const finalVal = total + current;
+          const prefixStr = first.prep ? `${first.prep}-` : '';
+          out.push(`${first.leadP}${prefixStr}${finalVal}${trailP}`);
+          i += consumed;
+        }
+
+        // Also handle standalone "שנים עשר" / "שתים עשרה" that started at i (since שנים/שתים aren't in UNITS to avoid "שנים" = years!)
+        let res = out.join(' ');
+        res = res.replace(/(?:^|\s)([בלכ]-?)?(?:שנים\s+עשר|שתים\s+עשרה|שתיים\s+עשרה|שניים\s+עשר)(?=\s|$|[,.:;!?])/g, (m, p1) => (m.startsWith(' ') ? ' ' : '') + (p1 || '') + '12');
+
+        // Handle "[number] [currency] וחצי" (e.g. "100 שקל וחצי" -> "100.5 שקל", "2 יורו וחצי" -> "2.5 יורו")
+        if (allowHalf) {
+          res = res.replace(/(\d+(?:\.\d+)?)\s+(שקלים|שקל|ש"ח|ש״ח|שח|₪|יורו|אירו|€|דולרים|דולר|\$|פאונדים|פאונד|£)\s+וחצי(?=\s|$|[,.:;!?])/gi, (_, n, c) => {
+            const num = parseFloat(n);
+            return Number.isFinite(num) ? `${num + 0.5} ${c}` : _;
+          });
+          // Handle "שקל וחצי" / "יורו וחצי" / "דולר וחצי" without preceding number
+          res = res.replace(/(?:^|\s)([בלכ]-?)?(שקל|יורו|אירו|דולר|פאונד)\s+וחצי(?=\s|$|[,.:;!?])/gi, (m, p1, c) => {
+            return (m.startsWith(' ') ? ' ' : '') + (p1 || '') + `1.5 ${c}`;
+          });
+        }
+        return res;
+      }
+
+      static parseQuickTaskInput(rawText = '', activeUser = 'ronen') {
+        const original = this.sanitizeText(rawText).trim();
         let title = original;
         const p = { cleanTitle: '', dueDate: '', dueTime: '', assignee: null, priority: null, category: null, estimatedBudget: 0 };
 
+        // 0. Strip polite spoken task lead-ins BEFORE date/priority stripping
+        title = title.replace(/^(?:תזכיר\s+לי|תזכירי\s+לי|תזכרו\s+לי|תרשום\s+לי|תרשמי\s+לי|תרשום|תרשמי|להוסיף\s+משימה|הוסף\s+משימה|משימה\s+חדשה|משימה\s+ל(?:בית|טיול)?)\s*[:,.\-–]?\s*/i, '').trim();
+
+        // 1. Assignee (explicit @tag or natural Hebrew speech)
         if (/@עדי(?=\s|$|[,.:;!?])/.test(title)) { p.assignee = 'adi'; title = title.replace(/@עדי(?=\s|$|[,.:;!?])/g, ''); }
         else if (/@רונן(?=\s|$|[,.:;!?])/.test(title)) { p.assignee = 'ronen'; title = title.replace(/@רונן(?=\s|$|[,.:;!?])/g, ''); }
         else if (/@משותף(?=\s|$|[,.:;!?])/.test(title)) { p.assignee = 'both'; title = title.replace(/@משותף(?=\s|$|[,.:;!?])/g, ''); }
-
-        if (/(!דחוף|!!|דחוף!)/i.test(title)) { p.priority = 'urgent'; title = title.replace(/(!דחוף|!!|דחוף!)/gi, ''); }
-        else if (/(!חשוב|!גבוה)/i.test(title)) { p.priority = 'high'; title = title.replace(/(!חשוב|!גבוה)/gi, ''); }
-
-        const bm = title.match(/(?:₪\s*(\d[\d,]*))|(?:(\d[\d,]*)\s*(?:₪|ש"ח|ש״ח|שח))/);
-        if (bm) {
-          p.estimatedBudget = Number((bm[1] || bm[2]).replace(/,/g, '')) || 0;
-          title = title.replace(bm[0], '');
+        else if (/(?:^|\s)(?:עדי\s+(?:ת[א-ת]{2,}|צריכה|חייבת|רוצה|אחראית)|לעדי(?=\s|$|[,.:;!?])|של\s+עדי(?=\s|$|[,.:;!?])|אצל\s+עדי(?=\s|$|[,.:;!?]))/.test(original)) {
+          p.assignee = 'adi';
+        } else if (/(?:^|\s)(?:רונן\s+(?:י[א-ת]{2,}|צריך|חייב|רוצה|אחראי)|לרונן(?=\s|$|[,.:;!?])|של\s+רונן(?=\s|$|[,.:;!?])|אצל\s+רונן(?=\s|$|[,.:;!?]))/.test(original)) {
+          p.assignee = 'ronen';
+        } else if (/(?:^|\s)(?:אני\s+(?:רוצה|צריך|צריכה|חייב|חייבת|אעשה|אטפל|אקח|אדבר|אקבע|אכין|אנקה|אשטוף|אשלח|אבדוק|אזמין)|אצלי)(?=\s|$|[,.:;!?])/.test(original)) {
+          p.assignee = activeUser === 'adi' ? 'adi' : 'ronen';
         }
+
+        // 2. Priority (explicit !tag OR spoken word at start/end of sentence)
+        if (/(!דחוף|!!|דחוף!)/i.test(title)) {
+          p.priority = 'urgent';
+          title = title.replace(/(!דחוף|!!|דחוף!)/gi, '');
+        } else if (/^דחוף[,:\-–\s]+|[\s,\-–]+דחוף$/i.test(title)) {
+          p.priority = 'urgent';
+          title = title.replace(/^דחוף[,:\-–\s]+|[\s,\-–]+דחוף$/gi, '');
+        } else if (/(!חשוב|!גבוה)/i.test(title)) {
+          p.priority = 'high';
+          title = title.replace(/(!חשוב|!גבוה)/gi, '');
+        } else if (/^חשוב[,:\-–\s]+|[\s,\-–]+חשוב$/i.test(title)) {
+          p.priority = 'high';
+          title = title.replace(/^חשוב[,:\-–\s]+|[\s,\-–]+חשוב$/gi, '');
+        }
+
+        // 3. Estimated Budget (with spoken Hebrew number support)
+        const numOrig = this.convertHebrewNumberWords(original, { allowBareOne: false, allowHalf: true });
+        const bm = numOrig.match(/(?:₪\s*(\d[\d.,]*))|(?:(\d[\d.,]*)\s*(?:₪|ש"ח|ש״ח|שח|שקלים|שקל)(?=\s|$|[,.:;!?]))/i);
+        if (bm) {
+          p.estimatedBudget = Math.round(this.parseNumericToken(bm[1] || bm[2]));
+          title = title.replace(/(?:₪\s*\d[\d.,]*)|(?:\d[\d.,]*\s*(?:₪|ש"ח|ש״ח|שח|שקלים|שקל)(?=\s|$|[,.:;!?]))/i, '');
+        }
+
+        // 4. Time parsing (HH:MM, spoken Hebrew hours with וחצי/ורבע, bare ב-19 / ב-9, or time of day)
+        const SPOKEN_HOURS = {
+          'אחת': 1, 'שתיים': 2, 'שלוש': 3, 'ארבע': 4, 'חמש': 5, 'שש': 6,
+          'שבע': 7, 'שמונה': 8, 'תשע': 9, 'עשר': 10, 'אחת עשרה': 11, 'שתים עשרה': 12, 'שתיים עשרה': 12
+        };
+        const applyPeriodToHour = (h, per) => {
+          if (!per) return h;
+          if (/(בערב|בלילה|אחה|אחר הצהריים)/.test(per) && h >= 1 && h <= 11) return h + 12;
+          if (/(בצהריים|בצהרים)/.test(per) && h >= 1 && h <= 6) return h + 12;
+          return h;
+        };
 
         const tm = original.match(/(?:(?:עד|ב-?|בשעה|לשעה|שעה)\s*)?(\d{1,2}):(\d{2})/);
         if (tm) {
@@ -3329,18 +3669,31 @@
             p.dueTime = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
           }
         } else {
-          const hebPeriodHour = original.match(/(?:עד|ב-?|בשעה|לשעה)?\s*(\d{1,2})\s+(בערב|בלילה|אחה["״]צ|אחר הצהריים|בצהריים|בצהרים|בבוקר)(?=\s|$|[,.:;!?–\-])/);
+          // Spoken Hebrew hour: "בשמונה וחצי", "בשבע בערב", "בשעה תשע ורבע", "עד שבע וחצי בערב"
+          const shRe = /(?:^|\s)(?:(?:עד|בשעה|לשעה)\s+|ב-?)(אחת\s+עשרה|שתים\s+עשרה|שתיים\s+עשרה|אחת|שתיים|שלוש|ארבע|חמש|שש|שבע|שמונה|תשע|עשר)(?:\s+(וחצי|ורבע|ושלושת\s+רבעי))?(?:\s+(בערב|בלילה|אחה["״]צ|אחר הצהריים|בצהריים|בצהרים|בבוקר))?(?=\s|$|[,.:;!?–\-])/;
+          const shm = original.match(shRe);
+          const hebPeriodHour = original.match(/(?:עד|ב-?|בשעה|לשעה)?\s*(\d{1,2})(?:\s+(וחצי|ורבע))?\s+(בערב|בלילה|אחה["״]צ|אחר הצהריים|בצהריים|בצהרים|בבוקר)(?=\s|$|[,.:;!?–\-])/);
+
           if (hebPeriodHour) {
-            let h = Number(hebPeriodHour[1]);
-            const per = hebPeriodHour[2];
-            if (/(בערב|בלילה|אחה|אחר הצהריים)/.test(per) && h >= 1 && h <= 11) h += 12;
-            else if (/(בצהריים|בצהרים)/.test(per) && h >= 1 && h <= 6) h += 12;
-            if (h >= 0 && h <= 23) p.dueTime = `${String(h).padStart(2, '0')}:00`;
+            const h = applyPeriodToHour(Number(hebPeriodHour[1]), hebPeriodHour[3]);
+            const mins = hebPeriodHour[2] === 'וחצי' ? 30 : hebPeriodHour[2] === 'ורבע' ? 15 : 0;
+            if (h >= 0 && h <= 23) p.dueTime = `${String(h).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
+          } else if (shm) {
+            const key = shm[1].replace(/\s+/g, ' ');
+            let h = SPOKEN_HOURS[key];
+            if (h !== undefined) {
+              h = applyPeriodToHour(h, shm[3] || '');
+              const frac = shm[2] || '';
+              const mins = frac === 'וחצי' ? 30 : frac === 'ורבע' ? 15 : /שלושת/.test(frac) ? 45 : 0;
+              p.dueTime = `${String(h).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
+            }
           } else {
-            const hourOnly = original.match(/(?:עד|בשעה|לשעה)\s+(\d{1,2})(?=\s|$|[,.:;!?–\-])/);
+            // Bare numeric hour: "עד 19", "בשעה 8", "ב-19", "ב-9" (guarded against dates/money/units!)
+            const hourOnly = original.match(/(?:^|\s)(?:(?:עד|בשעה|לשעה)\s+|ב-?\s*)(\d{1,2})(?:\s+(וחצי|ורבע))?(?!\s*(?:לחודש|ל[א-ת]+|שקל|שקלים|ש"ח|ש״ח|שח|₪|יורו|אירו|דולר|פאונד|%|אחוז|קילו|ק"ג|גרם|ליטר|[./]\d))(?=\s|$|[,.:;!?–\-])/);
             if (hourOnly) {
               const h = Number(hourOnly[1]);
-              if (h >= 0 && h <= 23) p.dueTime = `${String(h).padStart(2, '0')}:00`;
+              const mins = hourOnly[2] === 'וחצי' ? 30 : hourOnly[2] === 'ורבע' ? 15 : 0;
+              if (h >= 0 && h <= 23) p.dueTime = `${String(h).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
             } else if (/(?:^|[\s,.:;!?–\-])בבוקר(?=\s|$|[,.:;!?–\-])/.test(original)) {
               p.dueTime = '09:00';
             } else if (/(?:^|[\s,.:;!?–\-])(?:בצהריים|בצהרים)(?=\s|$|[,.:;!?–\-])/.test(original)) {
@@ -3355,7 +3708,10 @@
           }
         }
 
-        const relDaysMatch = original.match(/(?:^|[\s,.:;!?–\-])ב?עוד\s+(\d{1,2})\s+ימים(?=\s|$|[,.:;!?–\-])/);
+        // 5. Date parsing (relative digits/words, weekend, motzash, day-of-month, weekday, DD/MM)
+        const relDaysMatch = numOrig.match(/(?:^|[\s,.:;!?–\-])ב?עוד\s+(\d{1,2})\s+ימים(?=\s|$|[,.:;!?–\-])/);
+        const dayOfMonthMatch = numOrig.match(/(?:^|\s)(?:עד\s+ה-?|ב-?ה?|ל-?ה?)\s*(\d{1,2})\s+לחודש(?=\s|$|[,.:;!?–\-])/);
+
         if (/(?:^|[\s,.:;!?–\-])[למוש]?מחרתיים(?=\s|$|[,.:;!?–\-"״׳])/.test(original) || /(?:^|[\s,.:;!?–\-])ב?עוד\s+יומיים(?=\s|$|[,.:;!?–\-])/.test(original)) {
           p.dueDate = todayISO(2);
           title = title.replace(/^(?:משימה\s+(?:של\s+)?)?[למוש]?מחרתיים[,.:;\-–]?\s+|\s+(?:עד\s+|של\s+)?[למוש]?מחרתיים[,.:;\-–]?$/g, '');
@@ -3370,9 +3726,30 @@
           if (nDays >= 1 && nDays <= 90) p.dueDate = todayISO(nDays);
         } else if (/(?:^|[\s,.:;!?–\-])(?:ב?עוד\s+שבוע|[לב]?שבוע\s+הבא)(?=\s|$|[,.:;!?–\-])/.test(original)) {
           p.dueDate = todayISO(7);
-        } else if (/(?:סופ"ש|סופ״ש|שישי הקרוב)/.test(original)) {
+        } else if (/(?:^|[\s,.:;!?–\-])(?:ב?חודש\s+הבא|ב?עוד\s+חודש)(?=\s|$|[,.:;!?–\-])/.test(original)) {
+          const now = new Date();
+          const targetM = now.getMonth() + 1;
+          const targetY = now.getFullYear() + Math.floor(targetM / 12);
+          const moIdx = targetM % 12;
+          const maxD = new Date(targetY, moIdx + 1, 0).getDate();
+          const dayClamped = Math.min(now.getDate(), maxD);
+          p.dueDate = `${targetY}-${String(moIdx + 1).padStart(2, '0')}-${String(dayClamped).padStart(2, '0')}`;
+        } else if (/(?:^|[\s,.:;!?–\-])(?:ב?מוצאי\s+שבת|ב?מוצ["״]?ש)(?=\s|$|[,.:;!?–\-])/.test(original)) {
+          const dSat = (6 - new Date().getDay() + 7) % 7;
+          p.dueDate = todayISO(dSat);
+          if (!p.dueTime) p.dueTime = '20:00';
+        } else if (/(?:^|[\s,.:;!?–\-])(?:ב?סוף\s+השבוע|ב?סופ["״]?ש|שישי\s+הקרוב)(?=\s|$|[,.:;!?–\-])/.test(original)) {
           const dFri = (5 - new Date().getDay() + 7) % 7 || 7;
           p.dueDate = todayISO(dFri);
+        } else if (dayOfMonthMatch) {
+          const dNum = Number(dayOfMonthMatch[1]);
+          if (dNum >= 1 && dNum <= 31) {
+            const now = new Date();
+            let y = now.getFullYear(), mo = now.getMonth();
+            if (dNum < now.getDate()) { mo += 1; if (mo > 11) { mo = 0; y += 1; } }
+            const maxD = new Date(y, mo + 1, 0).getDate();
+            p.dueDate = `${y}-${String(mo + 1).padStart(2, '0')}-${String(Math.min(dNum, maxD)).padStart(2, '0')}`;
+          }
         } else {
           const dm = original.match(/(?:[בלמ]?יום\s+)(ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת)/);
           if (dm) {
@@ -3446,59 +3823,209 @@
       static stripShoppingLead(text = '') {
         let s = this.sanitizeText(text).trim();
         s = s.replace(/^(?:היי\s+|מאמי\s+|אהובה\s+|אחי\s+|בבקשה\s+)+/i, '').trim();
-        s = s.replace(/^(?:אנחנו\s+|אני\s+)?(?:צריכים|צריכות|צריך|צריכה|חסרים|חסרות|חסר|חסרה|נגמרו|נגמר|נגמרה|אזל|אזלו|אין\s+לנו|אין|תביא|תביאי|תביאו|להביא|לקנות|תקנה|תקני|תוסיף|תוסיפי|להוסיף|שכחנו)\s+/i, '').trim();
+        s = s.replace(/^(?:אנחנו\s+|אני\s+)?(?:צריכים|צריכות|צריך|צריכה|חסרים|חסרות|חסר|חסרה|נגמרו|נגמר|נגמרה|אזל|אזלו|אין\s+לנו|אין|תביא|תביאי|תביאו|להביא|לקנות|תקנה|תקני|קנה|קני|תוסיף|תוסיפי|להוסיף|תרשום|תרשמי|רשום|תשים|תשימי|שים|תכניס|תכניסי|להכניס|שכחנו)\s+/i, '').trim();
         s = s.replace(/^(?:לנו\s+|לי\s+|לקנות\s+|להביא\s+|את\s+|גם\s+|עוד\s+|קצת\s+)+/i, '').trim();
         s = s.replace(/\s+(?:מהסופר|בסופר|מהקצב|בקצביה|לקניות|לרשימת הקניות|לרשימה)$/i, '').trim();
         return s;
       }
 
+      static splitByKnownCatalog(chunk = '', knownSet = new Set()) {
+        const clean = String(chunk || '').trim();
+        if (!clean || !knownSet || !knownSet.size) return [clean];
+        const lowFull = clean.toLowerCase();
+        if (knownSet.has(lowFull)) return [clean];
+        if (lowFull.startsWith('ה') && knownSet.has(lowFull.slice(1))) return [clean.slice(1)];
+
+        const words = clean.split(/\s+/);
+        if (words.length < 2 || words.length > 10) return [clean];
+        // Skip greedy catalog split if chunk starts with a quantity (already split by quantity)
+        if (/^\d/.test(words[0])) return [clean];
+
+        const matchKnown = (phrase) => {
+          const low = phrase.toLowerCase();
+          if (knownSet.has(low)) return phrase;
+          if (low.startsWith('ה') && low.length >= 3 && knownSet.has(low.slice(1))) return phrase.slice(1);
+          return null;
+        };
+
+        const out = [];
+        let idx = 0;
+        while (idx < words.length) {
+          let found = null;
+          let foundLen = 0;
+          const maxLen = Math.min(3, words.length - idx);
+          for (let len = maxLen; len >= 1; len--) {
+            const cand = words.slice(idx, idx + len).join(' ');
+            const hit = matchKnown(cand);
+            if (hit) {
+              found = hit;
+              foundLen = len;
+              break;
+            }
+          }
+          if (!found) return [clean]; // Unrecognized word -> keep whole phrase intact!
+          out.push(found);
+          idx += foundLen;
+        }
+        return out.length >= 2 ? out : [clean];
+      }
+
       static extractShoppingItems(rawText = '', knownSet = new Set()) {
         const cleaned = this.stripShoppingLead(rawText);
         if (!cleaned) return [];
-        const rawParts = cleaned
-          .split(/[,،\n]+|\s+ו(?=[א-ת]|\d)|\s+(?=\d+(?!\s*(?:%|אחוז)))|\s+(?=(?:שני|שתי|שלוש|שלושה|ארבע|ארבעה|חמש|חמישה|שש|שישה|שבע|שבעה|שמונה|תשע|עשר)\s+[א-ת])/)
-          .map(x => x.trim().replace(/^(?:גם\s+|עוד\s+|את\s+|קצת\s+)/i, '').trim())
-          .filter(Boolean);
-        return rawParts.map(item => {
-          if (item.startsWith('ה') && item.length >= 3) {
-            const noHe = item.slice(1);
-            if (knownSet.has(noHe.toLowerCase())) return noHe;
+
+        // 1. Split on commas/newlines and conjunctive "ו" / "ו-" (protecting root-ו words like וניל, ורודה, וודקה, ויניגרט, וופלים, ורדים)
+        const ROOT_VAV_RE = /^(?:וניל|ורוד|ורודה|ורודים|ורדים|ורד|וודקה|וויסקי|ויסקי|ויניגרט|וופל|וופלים|וופלות|ויטמין|ויטמינים|וזלין|וילון|וילונות|ויקטורי|וולט|ווים)(?=\s|$|[,.:;!?])/;
+        const stage1 = cleaned.split(/[,،\n]+/).map(x => x.trim()).filter(Boolean);
+
+        const stage2 = [];
+        for (const seg of stage1) {
+          // Walk words to split on conjunctive "ו" / "ו-" safely
+          const words = seg.split(/\s+/);
+          let buf = [];
+          for (let i = 0; i < words.length; i++) {
+            const w = words[i];
+            if (i > 0 && /^ו-?(?=[א-ת]|\d)/.test(w) && !ROOT_VAV_RE.test(w)) {
+              if (buf.length) stage2.push(buf.join(' '));
+              buf = [w.replace(/^ו-?/, '')];
+            } else {
+              buf.push(w);
+            }
           }
-          return item;
-        });
+          if (buf.length) stage2.push(buf.join(' '));
+        }
+
+        // 2. Smart quantity splitting (digits & Hebrew spoken counts) protecting mid-phrase weights, volumes, fat %, models & trailing numbers
+        const PROTECT_PREV_RE = /^(?:תמי|שלב|סוג|מספר|מידה|גודל|חבילת|מארז|שישיית|אריזת|קופסת|זוג|שלושיית|רביעיית)$/;
+        const MEASURE_UNIT_RE = /^(?:%|אחוז|אחוזים|קילו|ק"ג|ק״ג|קג|גרם|ג׳|ליטר|ל׳|מ"ל|מ״ל|מל|יחידות|יח׳|חתיכות)$/;
+        const HEB_COUNT_RE = /^(?:אחד|אחת|שני|שתי|שניים|שתיים|שלוש|שלושה|ארבע|ארבעה|חמש|חמישה|שש|שישה|שבע|שבעה|שמונה|תשע|תשעה|עשר|עשרה)$/;
+
+        const stage3 = [];
+        for (const seg of stage2) {
+          const words = seg.split(/\s+/).filter(Boolean);
+          let buf = [];
+          for (let i = 0; i < words.length; i++) {
+            const w = words[i];
+            const prevW = i > 0 ? words[i - 1] : '';
+            const nextW = i + 1 < words.length ? words[i + 1] : '';
+            const next2W = i + 2 < words.length ? words[i + 2] : '';
+
+            let shouldSplit = false;
+            if (i > 0 && buf.length > 0) {
+              if (/^\d+(?:[.,]\d+)?$/.test(w)) {
+                // Do NOT split if trailing number ("ביצים 12"), after model/pack ("תמי 4", "חבילת 6"), or fat % ("חלב 3 אחוז")
+                if (nextW && !PROTECT_PREV_RE.test(prevW) && !/^(?:%|אחוז|אחוזים)$/.test(nextW)) {
+                  // If followed by measure unit ("1.5 קילו", "1.5 ליטר"):
+                  // split ONLY if there is a noun AFTER the measure unit ("2 קילו תפוחי אדמה"), NOT at end ("עוף 1.5 קילו")
+                  if (MEASURE_UNIT_RE.test(nextW)) {
+                    if (next2W && !MEASURE_UNIT_RE.test(next2W)) shouldSplit = true;
+                  } else {
+                    shouldSplit = true;
+                  }
+                }
+              } else if (HEB_COUNT_RE.test(w) && nextW && !PROTECT_PREV_RE.test(prevW) && !MEASURE_UNIT_RE.test(nextW)) {
+                // Split before spoken Hebrew count when followed by a noun ("שתי טורטיות שלושה מלפפונים")
+                shouldSplit = true;
+              }
+            }
+
+            if (shouldSplit) {
+              stage3.push(buf.join(' '));
+              buf = [w];
+            } else {
+              buf.push(w);
+            }
+          }
+          if (buf.length) stage3.push(buf.join(' '));
+        }
+
+        // 3. Clean prefixes, apply catalog-aware split for unseparated lists ("חלב לחם ביצים"), and strip definite "ה"
+        const finalItems = [];
+        for (const part of stage3) {
+          const cleanedPart = part.trim().replace(/^(?:גם\s+|עוד\s+|את\s+|קצת\s+)/i, '').trim();
+          if (!cleanedPart) continue;
+          const expanded = this.splitByKnownCatalog(cleanedPart, knownSet);
+          for (let item of expanded) {
+            item = item.trim();
+            if (!item) continue;
+            if (item.startsWith('ה') && item.length >= 3) {
+              const noHe = item.slice(1);
+              if (knownSet.has(noHe.toLowerCase())) item = noHe;
+            }
+            finalItems.push(item);
+          }
+        }
+        return finalItems;
       }
 
-      static parseExpenseSpeech(rawText = '', activeUser = 'ronen', mode = 'home', defaultCurrency = 'ILS') {
-        const original = this.sanitizeText(rawText).trim();
+      static parseExpenseSpeech(rawText = '', activeUser = 'ronen', mode = 'home', defaultCurrency = 'ILS', fxCache = null) {
+        const originalRaw = this.sanitizeText(rawText).trim();
+        const original = this.convertHebrewNumberWords(originalRaw, { allowBareOne: false, allowHalf: true });
         const me = activeUser === 'adi' ? 'adi' : 'ronen';
         const other = me === 'ronen' ? 'adi' : 'ronen';
 
-        // 1. Extract amount & currency
-        const expMoneyMatch = original.match(/(?:([₪€$£])\s*(\d[\d.,]*))|(?:(\d[\d.,]*)\s*(₪|€|\$|£|ש"ח|ש״ח|שח|שקל|שקלים|יורו|דולר|ליש"ט|ליש״ט|פאונד))/i);
-        const bareNumMatch = !expMoneyMatch ? original.match(/(?:^|\s|ב-?)(\d+(?:[.,]\d{1,2})?)(?=\s|$|[,.:;!?])/) : null;
+        // 1. Extract amount & currency (all 15 currencies + plurals + אירו, longest alternatives first!)
+        const CURR_WORD_PATTERN = '(?:₪|€|\\$|£|ש"ח|ש״ח|שח|שקלים|שקל|יורו|אירו|דולרים|דולר|ליש"ט|ליש״ט|לירות\\s+שטרלינג|פאונדים|פאונד|פרנקים|פרנק|פורינטים|פורינט|קורונות|קורונה|זלוטים|זלוטי|באטים|באט|בהט|ינים|ין|דירהמים|דירהם|לארים|לארי|לירות|לירה)';
+        const expMoneyRe = new RegExp(`(?:([₪€$£])\\s*(\\d[\\d.,]*))|(?:(\\d[\\d.,]*)\\s*(${CURR_WORD_PATTERN})(?=\\s|$|[,.:;!?]))`, 'i');
+        const expMoneyMatch = original.match(expMoneyRe);
+
+        // Protect proper-noun numbers ("תמי 4", "כביש 6", "10 ביס") when searching for bare numbers without currency
+        const maskedForBare = original
+          .replace(/תמי\s*4/gi, 'תמי_X')
+          .replace(/כביש\s*6/gi, 'כביש_X')
+          .replace(/10\s*ביס/gi, 'X_ביס');
+        const bareNumMatch = !expMoneyMatch ? maskedForBare.match(/(?:^|\s|ב-?)(\d[\d.,]*)(?=\s|$|[,.:;!?])/) : null;
 
         let amount = 0;
         let currency = defaultCurrency || 'ILS';
         let matchedChunk = '';
 
+        const mapCurrencyWord = (symRaw) => {
+          const sym = String(symRaw || '').trim().toLowerCase();
+          if (sym === '€' || sym === 'יורו' || sym === 'אירו') return 'EUR';
+          if (sym === '$' || sym === 'דולר' || sym === 'דולרים') return 'USD';
+          if (sym === '£' || sym.includes('ליש') || sym.includes('פאונד') || sym.includes('שטרלינג')) return 'GBP';
+          if (sym.includes('פרנק')) return 'CHF';
+          if (sym.includes('פורינט')) return 'HUF';
+          if (sym.includes('קורונ')) return 'CZK';
+          if (sym.includes('זלוטי')) return 'PLN';
+          if (sym.includes('באט') || sym === 'בהט') return 'THB';
+          if (sym === 'ין' || sym === 'ינים') return 'JPY';
+          if (sym.includes('דירהם')) return 'AED';
+          if (sym.includes('לארי')) return 'GEL';
+          if (sym === 'לירה' || sym === 'לירות') return 'TRY';
+          return 'ILS';
+        };
+
         if (expMoneyMatch) {
           matchedChunk = expMoneyMatch[0];
-          const sym = (expMoneyMatch[1] || expMoneyMatch[4] || '').toLowerCase();
-          const numRaw = (expMoneyMatch[2] || expMoneyMatch[3] || '').replace(/,/g, '.');
-          amount = parseFloat(numRaw) || 0;
-          if (sym === '€' || sym === 'יורו') currency = 'EUR';
-          else if (sym === '$' || sym === 'דולר') currency = 'USD';
-          else if (sym === '£' || sym.includes('ליש') || sym === 'פאונד') currency = mode === 'trip' ? 'GBP' : 'ILS';
-          else currency = 'ILS';
+          const sym = expMoneyMatch[1] || expMoneyMatch[4] || '';
+          amount = this.parseNumericToken(expMoneyMatch[2] || expMoneyMatch[3] || '');
+          currency = mapCurrencyWord(sym);
         } else if (bareNumMatch) {
           matchedChunk = bareNumMatch[0];
-          amount = parseFloat(bareNumMatch[1].replace(/,/g, '.')) || 0;
+          amount = this.parseNumericToken(bareNumMatch[1]);
         }
 
-        // 2. Detect direction, debt obligation, settlement, joint card, or normal split
-        const isJoint = /(?:מהמשותף|באשראי\s+משותף|כרטיס\s+משותף|משותף|משותפת)/.test(original);
-        const isObligationVerb = /(?:צריך|צריכה|חייב|חייבת|תחזיר|יחזיר|להחזיר)/.test(original);
-        const isPastTransferVerb = /(?:החזרתי|החזירה|החזיר|העברתי|העבירה|העביר|העברה)/.test(original);
+        // Convert unsupported non-ILS/EUR/USD currencies to ILS in Home mode using FxEngine
+        let convertedNote = '';
+        if (mode === 'home' && amount > 0 && !['ILS', 'EUR', 'USD'].includes(currency)) {
+          const rate = FxEngine.getRate(fxCache, currency).rate;
+          const origSym = getCurrSym(currency);
+          const origAmt = amount;
+          amount = Math.round((amount * rate + Number.EPSILON) * 100) / 100;
+          convertedNote = `${origSym}${origAmt} → ₪${amount}`;
+          currency = 'ILS';
+        }
+
+        // 2. Detect payment method, debt obligation, settlement, personal-only, or normal shared split
+        const isJoint = /(?:מהמשותף|באשראי\s+ה?משותף|ב?כרטיס\s+ה?משותף|מהכרטיס\s+ה?משותף|ה?משותף|משותפת)/.test(original);
+        const isPoolHint = /(?:מהקופה|מהמעטפה|בקופה|קופת\s+ה?מזומן)/.test(original);
+        const isCashHint = /(?:במזומן|ממזומן|מזומן)/.test(original);
+        const isObligationVerb = /(?:צריך|צריכה|חייב|חייבת|תחזיר|יחזיר|להחזיר|לשלם|להעביר)/.test(original);
+        const isPastTransferVerb = /(?:החזרתי|החזירה|החזיר|העברתי|העבירה|העביר|העברה|נתתי|נתנה|קיבלתי|קיבלה)/.test(original);
+        const isDirectPayToPartner = !isObligationVerb && /(?:שילמתי\s+לעדי|שילמתי\s+לרונן|עדי\s+שילמה\s+לי|רונן\s+שילם\s+לי)/.test(original);
+        const isForSelf = /(?:אישי\s+שלי|רק\s+עליי?|בשבילי|עבורי|לעצמי)/.test(original);
 
         let isSettlement = false;
         let paymentMethod = isJoint ? 'joint_card' : 'personal';
@@ -3507,17 +4034,20 @@
         let defaultDebtTitle = '';
 
         if (!isJoint) {
-          // A. Past-tense settlement transfer ("החזרתי 100 לעדי", "העברתי 100 לעדי", "עדי העבירה לי 100")
-          if (!isObligationVerb && isPastTransferVerb && /(?:לעדי|לרונן|\s+לי(?:\s|$|[,.:;!?]))/.test(original)) {
+          // A. Past-tense settlement transfer ("החזרתי 100 לעדי", "העברתי לעדי 150", "שילמתי לעדי 100", "קיבלתי מעדי 150", "עדי העבירה לי 100")
+          if ((!isObligationVerb && isPastTransferVerb && /(?:לעדי|לרונן|מעדי|מרונן|\s+לי(?:\s|$|[,.:;!?]))/.test(original)) || isDirectPayToPartner) {
             isSettlement = true;
-            if (/לעדי/.test(original) || /רונן\s+(?:החזיר|העביר)/.test(original)) paidBy = 'ronen';
-            else if (/לרונן/.test(original) || /עדי\s+(?:החזירה|העבירה)/.test(original)) paidBy = 'adi';
+            if (/מעדי/.test(original) || /עדי\s+(?:החזירה|העבירה|שילמה|נתנה)/.test(original)) paidBy = 'adi';
+            else if (/מרונן/.test(original) || /רונן\s+(?:החזיר|העביר|שילם|נתן)/.test(original)) paidBy = 'ronen';
+            else if (/לעדי/.test(original)) paidBy = 'ronen';
+            else if (/לרונן/.test(original)) paidBy = 'adi';
+            else if (/(?:קיבלתי|קיבלה)/.test(original)) paidBy = other;
             else paidBy = me;
             splitType = 'settlement';
           }
           // B. Future debt / I owe Adi ("אני צריך להחזיר 100 לעדי", "חייב לעדי 100")
           else if (
-            (/לעדי/.test(original) && /(?:צריך|צריכה|חייב|חייבת|להחזיר|להעביר)/.test(original))
+            (/לעדי/.test(original) && /(?:צריך|צריכה|חייב|חייבת|להחזיר|להעביר|לשלם)/.test(original))
             || (/רונן\s+(?:צריך|חייב)/.test(original) && /(?:להחזיר|לשלם|להעביר|לי)/.test(original))
           ) {
             paidBy = 'adi';
@@ -3526,7 +4056,7 @@
           }
           // C. Future debt / I owe Ronen ("אני צריכה להחזיר 100 לרונן", "חייבת לרונן 100")
           else if (
-            (/לרונן/.test(original) && /(?:צריך|צריכה|חייב|חייבת|להחזיר|להעביר)/.test(original))
+            (/לרונן/.test(original) && /(?:צריך|צריכה|חייב|חייבת|להחזיר|להעביר|לשלם)/.test(original))
             || (/עדי\s+(?:צריכה|חייבת)/.test(original) && /לרונן/.test(original))
           ) {
             paidBy = 'ronen';
@@ -3569,7 +4099,14 @@
             paidBy = 'adi';
             splitType = 'for_other';
           }
-          // F. Normal shared expense (detect who paid)
+          // F. Explicit personal-only ("אישי שלי", "רק עליי", "בשבילי")
+          else if (isForSelf) {
+            if (/(?:^|\s)(?:עדי\s+שילמה|עדי\s+קנתה|@עדי)/.test(original)) paidBy = 'adi';
+            else if (/(?:^|\s)(?:רונן\s+שילם|רונן\s+קנה|@רונן)/.test(original)) paidBy = 'ronen';
+            else paidBy = me;
+            splitType = mode === 'trip' ? 'for_self' : 'custom_self';
+          }
+          // G. Normal shared expense (detect who paid)
           else {
             if (/(?:^|\s)(?:עדי\s+שילמה|עדי\s+קנתה|עדי\s+הזמינה|@עדי)/.test(original)) paidBy = 'adi';
             else if (/(?:^|\s)(?:רונן\s+שילם|רונן\s+קנה|רונן\s+הזמין|@רונן)/.test(original)) paidBy = 'ronen';
@@ -3579,26 +4116,30 @@
         }
 
         // 3. Clean title & classify category
-        let title = original
-          .replace(matchedChunk, ' ')
-          .replace(/(?:^|\s)(?:אני|אנחנו|רונן|עדי|שעדי|שרונן|לעדי|לרונן|מעדי|מרונן|לי|לה|לו|@עדי|@רונן)(?=\s|$|[,.:;!?])/gi, ' ')
-          .replace(/(?:^|\s)(?:צריך|צריכה|חייב|חייבת|להחזיר|תחזיר|יחזיר|להעביר|לשלם|שילמתי|שילמה|שילם|שולם|עלה|עלתה|הוצאתי|קניתי|קנתה|החזרתי|החזירה|החזיר|העברתי|העבירה|העביר|העברה|כבר|מהמשותף|באשראי\s+משותף|כרטיס\s+משותף|משותף|משותפת|הכל\s+על|100%\s+על|בשביל|עבור)(?=\s|$|[,.:;!?])/gi, ' ')
+        let title = (matchedChunk ? original.replace(matchedChunk, ' ') : original)
+          .replace(/(?:^|\s)(?:באשראי\s+ה?משותף|ב?כרטיס\s+ה?משותף|מהכרטיס\s+ה?משותף|מהמשותף|ה?משותף|משותפת|מהקופה|מהמעטפה|בקופה|קופת\s+ה?מזומן|במזומן|ממזומן|מזומן)(?=\s|$|[,.:;!?])/gi, ' ')
+          .replace(/(?:^|\s)(?:אישי\s+שלי|רק\s+עליי?|בשבילי|עבורי|לעצמי|בביט|בפייבוקס|בהעברה\s+בנקאית)(?=\s|$|[,.:;!?])/gi, ' ')
+          .replace(/(?:^|\s)(?:אני|אנחנו|רונן|עדי|שעדי|שרונן|לעדי|לרונן|מעדי|מרונן|לי|לנו|לה|לו|@עדי|@רונן)(?=\s|$|[,.:;!?])/gi, ' ')
+          .replace(/(?:^|\s)(?:צריך|צריכה|חייב|חייבת|להחזיר|תחזיר|יחזיר|להעביר|לשלם|שילמתי|שילמה|שילם|שולם|עלה|עלתה|הוצאתי|קניתי|קנתה|החזרתי|החזירה|החזיר|העברתי|העבירה|העביר|העברה|נתתי|נתנה|קיבלתי|קיבלה|כבר|הכל\s+על|100%\s+על|בשביל|עבור)(?=\s|$|[,.:;!?])/gi, ' ')
           .replace(/(?:^|\s)(?:על|ב-?|ל-?)(?=\s|$)/gi, ' ')
           .replace(/[.,:;!?]+/g, ' ')
           .replace(/\s{2,}/g, ' ')
           .trim();
 
         const catMap = mode === 'trip' ? TRIP_CATEGORIES : CATEGORIES;
-        const category = classifyMerchantCategory(title || original, mode)
-          || (mode === 'home' ? (this.classifyCategory(original) || (isSettlement || defaultDebtTitle ? 'bills' : 'other')) : 'other');
+        const category = classifyMerchantCategory(title || originalRaw, mode)
+          || (mode === 'home' ? (this.classifyCategory(originalRaw) || (isSettlement || defaultDebtTitle ? 'bills' : 'other')) : 'other');
 
         if (!title || title.length < 2) {
-          title = defaultDebtTitle || (isSettlement ? `העברת התחשבנות` : (catMap[category]?.label || 'הוצאה'));
+          title = defaultDebtTitle || (isSettlement ? 'העברת התחשבנות' : (catMap[category]?.label || 'הוצאה'));
         }
 
         return {
           kind: 'expense',
           isSettlement,
+          isPoolHint,
+          isCashHint,
+          convertedNote,
           amount,
           amountStr: amount > 0 ? String(amount) : '',
           currency,
@@ -3610,7 +4151,7 @@
         };
       }
 
-      static classifyOmniInput(rawText = '', { activeUser = 'ronen', shopHistory = [], shopStatsMap = {}, forcedMode = 'auto' } = {}) {
+      static classifyOmniInput(rawText = '', { activeUser = 'ronen', shopHistory = [], shopStatsMap = {}, forcedMode = 'auto', fxCache = null } = {}) {
         const original = this.sanitizeText(rawText).trim();
         if (!original) return null;
 
@@ -3623,32 +4164,24 @@
         const isGroceryTerm = (term) => {
           const low = String(term || '').trim().toLowerCase();
           if (!low) return false;
-          if (knownSet.has(low)) return true;
+          const base = stripLeadingShoppingQty(low);
+          if (knownSet.has(low) || knownSet.has(base)) return true;
           if (low.startsWith('ה') && knownSet.has(low.slice(1))) return true;
-          const words = low.split(/\s+/);
+          if (base.startsWith('ה') && knownSet.has(base.slice(1))) return true;
+          const words = base.split(/\s+/);
           if (words.length <= 3 && words.some(w => knownSet.has(w) || (w.startsWith('ה') && knownSet.has(w.slice(1))))) return true;
           return false;
         };
 
-        const expMoneyMatch = original.match(/(?:([₪€$£])\s*(\d[\d.,]*))|(?:(\d[\d.,]*)\s*(₪|€|\$|£|ש"ח|ש״ח|שח|שקל|שקלים|יורו|דולר))/i);
-        const expVerbRe = /(?:שילמתי|שילמה|שילם|שולם|עלה|עלתה|העברתי|העבירה|החזרתי|החזירה|להחזיר|חייב|חייבת|קניתי|קנתה|חיוב|הוצאה|הוצאתי|ב-\s*\d)/i;
-        const bareMoneyVerbMatch = !expMoneyMatch && expVerbRe.test(original) ? original.match(/(?:^|\s|ב-?)(\d+(?:[.,]\d{1,2})?)(?=\s|$|[,.:;!?])/) : null;
+        const numConverted = this.convertHebrewNumberWords(original, { allowBareOne: false, allowHalf: true });
+        const expMoneyMatch = numConverted.match(/(?:([₪€$£])\s*(\d[\d.,]*))|(?:(\d[\d.,]*)\s*(₪|€|\$|£|ש"ח|ש״ח|שח|שקלים|שקל|יורו|אירו|דולרים|דולר|פאונדים|פאונד)(?=\s|$|[,.:;!?]))/i);
+        const expVerbRe = /(?:שילמתי|שילמה|שילם|שולם|עלה|עלתה|העברתי|העבירה|החזרתי|החזירה|קיבלתי|להחזיר|חייב|חייבת|קניתי|קנתה|חיוב|הוצאה|הוצאתי|ב-?\s*\d)/i;
+        const bareMoneyVerbMatch = !expMoneyMatch && expVerbRe.test(numConverted) ? numConverted.match(/(?:^|\s|ב-?)(\d[\d.,]*)(?=\s|$|[,.:;!?])/) : null;
 
-        const tp = this.parseQuickTaskInput(original);
+        const tp = this.parseQuickTaskInput(original, activeUser);
         const buildTaskResult = () => {
-          let assignee = tp.assignee;
-          let title = tp.cleanTitle || original;
-          if (!assignee) {
-            if (/(?:^|\s)(?:אני\s+(?:רוצה|צריך|צריכה|אעשה|אטפל|אקח|אדבר|אקבע|אכין|אנקה)|אצלי)(?=\s|$)/.test(original)) {
-              assignee = activeUser === 'adi' ? 'adi' : 'ronen';
-            } else if (/(?:^|\s)(?:עדי\s+ת|לעדי)(?=\s|$)/.test(original)) {
-              assignee = 'adi';
-            } else if (/(?:^|\s)(?:רונן\s+י|לרונן)(?=\s|$)/.test(original)) {
-              assignee = 'ronen';
-            } else {
-              assignee = 'both';
-            }
-          }
+          const assignee = tp.assignee || 'both';
+          const title = tp.cleanTitle || original;
           const cleanedTaskTitle = title
             .replace(/^(?:אני\s+(?:רוצה|צריך|צריכה)|אנחנו\s+(?:רוצים|צריכים|צריכות)|צריך|צריכים)\s+(?=(?:ל[א-ת]{2,}))/i, '')
             .replace(/\s{2,}/g, ' ')
@@ -3670,21 +4203,21 @@
           return { kind: 'shopping', items: items.length ? items : [original] };
         }
         if (forcedMode === 'expense') {
-          return this.parseExpenseSpeech(original, activeUser, 'home', 'ILS');
+          return this.parseExpenseSpeech(original, activeUser, 'home', 'ILS', fxCache);
         }
         if (forcedMode === 'task') {
           return buildTaskResult();
         }
 
-        if ((expMoneyMatch && (expVerbRe.test(original) || !tp.dueDate)) || bareMoneyVerbMatch) {
-          const er = this.parseExpenseSpeech(original, activeUser, 'home', 'ILS');
+        if ((expMoneyMatch && (expVerbRe.test(numConverted) || !tp.dueDate)) || bareMoneyVerbMatch) {
+          const er = this.parseExpenseSpeech(original, activeUser, 'home', 'ILS', fxCache);
           if (er.amount > 0 && !/(?:להזמין|לקבוע|לתקן|לנקות|להכין|לבשל|חתונה|רבנות)/.test(original)) {
             return er;
           }
         }
 
         const hasTaskActionVerb = /(?:לנקות|לסדר|להכין|לבשל|לאפות|לשטוף|לתקן|לשלם|לבטל|להתקשר|לדבר|לקבוע|לשלוח|לבדוק|לסגור|להחזיר|כביסה|כלים|טסט|מוסך|רופא|חתונה|רבנות|טיסה|ביטוח)/.test(original);
-        const hasShopLead = /^(?:היי\s+|מאמי\s+)?(?:אנחנו\s+|אני\s+)?(?:צריכים|צריכות|צריך|צריכה|חסרים|חסרות|חסר|חסרה|נגמרו|נגמר|נגמרה|אזל|אין\s+לנו|אין|תביא|תביאי|להביא|לקנות|תקנה|תקני|תוסיף|תוסיפי|שכחנו)\s+/i.test(original)
+        const hasShopLead = /^(?:היי\s+|מאמי\s+)?(?:אנחנו\s+|אני\s+)?(?:צריכים|צריכות|צריך|צריכה|חסרים|חסרות|חסר|חסרה|נגמרו|נגמר|נגמרה|אזל|אין\s+לנו|אין|תביא|תביאי|להביא|לקנות|תקנה|תקני|תוסיף|תוסיפי|תרשום|שים|שכחנו)\s+/i.test(original)
           || /(?:מהסופר|בסופר|מהקצב|בקצביה|לקניות|לרשימת הקניות)/.test(original);
 
         if (!hasTaskActionVerb && !tp.dueDate && !tp.dueTime) {
@@ -5338,6 +5871,7 @@ ${JSON.stringify(payload)}
         SHOPPING_CATALOG.forEach(x => knownSet.add(x.toLowerCase()));
         SHOPPING_STAPLES.forEach(x => knownSet.add(x.toLowerCase()));
         (this.shopHistory || []).forEach(x => { if (x) knownSet.add(String(x).trim().toLowerCase()); });
+        Object.values(this.shopStatsMap || {}).forEach(st => { if (st?.title) knownSet.add(st.title.trim().toLowerCase()); });
         const parts = NLPEngine.extractShoppingItems(rawText, knownSet);
         if (!parts.length) return 0;
         let added = 0;
@@ -5630,22 +6164,23 @@ ${JSON.stringify(payload)}
       }
 
       recordShoppingPurchase(item) {
-        const cleanTitle = String(item?.title || '').trim();
-        if (!cleanTitle || cleanTitle.length < 2) return;
-        const statId = makeShopStatId(cleanTitle);
+        const rawTitle = String(item?.title || '').trim();
+        const baseTitle = stripLeadingShoppingQty(rawTitle) || rawTitle;
+        if (!baseTitle || baseTitle.length < 2) return;
+        const statId = makeShopStatId(baseTitle);
         const prev = this.shopStatsMap[statId];
         const nowIso = new Date().toISOString();
         const next = normShopStat({
           id: statId,
-          title: cleanTitle,
-          icon: item.icon || prev?.icon || guessShoppingIcon(cleanTitle),
+          title: prev?.title || baseTitle,
+          icon: item.icon || prev?.icon || guessShoppingIcon(baseTitle),
           count: (prev?.count || 0) + 1,
           lastBoughtAt: nowIso,
           hidden: false,
           updatedAt: nowIso
         }, statId);
         this.shopStatsMap[statId] = next;
-        this.rememberShoppingTitle(cleanTitle);
+        this.rememberShoppingTitle(baseTitle);
         this.cloud.atomicWrite('shop_stats', statId, next);
       }
 
@@ -5772,11 +6307,15 @@ ${JSON.stringify(payload)}
       toast(msg, tone = 'dark', action = null, durationMs = null) {
         const root = document.getElementById('toast-root');
         if (!root) return;
+        const actions = Array.isArray(action) ? action.filter(Boolean) : (action ? [action] : []);
         const el = document.createElement('div');
         el.className = `toast-item toast-${tone}`;
         el.setAttribute('role', 'status');
         el.setAttribute('title', 'לחץ לסגירה');
-        el.innerHTML = `<span style="flex:1">${esc(msg)}</span>${action ? `<button type="button" class="toast-action">${esc(action.label)}</button>` : ''}<span class="toast-dismiss-hint" aria-hidden="true">✕</span>`;
+        const btnsHtml = actions.length
+          ? `<span class="toast-actions-wrap">${actions.map((a, idx) => `<button type="button" class="toast-action" data-tact-idx="${idx}">${esc(a.label)}</button>`).join('')}</span>`
+          : '';
+        el.innerHTML = `<span style="flex:1;min-width:0">${esc(msg)}</span>${btnsHtml}<span class="toast-dismiss-hint" aria-hidden="true">✕</span>`;
 
         let closed = false;
         let autoTimer = null;
@@ -5788,17 +6327,20 @@ ${JSON.stringify(payload)}
           setTimeout(() => el.remove(), 120);
         };
 
-        if (action) {
-          el.querySelector('button.toast-action')?.addEventListener('click', ev => {
-            ev.stopPropagation();
-            dismiss();
-            action.onClick();
+        if (actions.length) {
+          el.querySelectorAll('button.toast-action').forEach(btn => {
+            btn.addEventListener('click', ev => {
+              ev.stopPropagation();
+              const idx = Number(btn.dataset.tactIdx);
+              dismiss();
+              actions[idx]?.onClick?.();
+            });
           });
         }
         el.addEventListener('click', dismiss);
 
         root.appendChild(el);
-        autoTimer = setTimeout(dismiss, durationMs || (action ? 6500 : 2200));
+        autoTimer = setTimeout(dismiss, durationMs || (actions.length ? 6500 : 2200));
       }
 
       // =======================================================================
@@ -6324,7 +6866,13 @@ ${JSON.stringify(payload)}
         const checked = list.filter(s => s.checked);
         const hasVoice = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
 
-        const activeTitles = new Set(toBuy.map(s => s.title.trim().toLowerCase()));
+        const activeTitles = new Set();
+        toBuy.forEach(s => {
+          const low = s.title.trim().toLowerCase();
+          activeTitles.add(low);
+          const base = stripLeadingShoppingQty(low);
+          if (base) activeTitles.add(base);
+        });
         const smartRegulars = rankSmartRegulars(this.shopStatsMap, activeTitles);
         const hiddenRegularsCount = Object.values(this.shopStatsMap).filter(s => s && s.hidden && s.count > 0).length;
         const shownRegSet = new Set(smartRegulars.map(r => r.title.trim().toLowerCase()));
@@ -7318,6 +7866,7 @@ ${JSON.stringify(payload)}
             <div style="display:flex;gap:6px">
               <input type="text" id="qa-task-input" value="${esc(td.rawInput)}" placeholder='למשל: "מחר לנקות" או "מחר להכין אוכל עד 19:00"' class="field" style="font-weight:700;flex:1" autocomplete="off" required />
               ${hasVoice ? `<button type="button" id="qa-voice-btn" data-act="voice-input" class="icon-btn" style="width:44px;height:44px;font-size:18px" title="הכתבה קולית (נסגר אחרי 5 שנ׳ שקט)">🎤</button>` : ''}
+              ${this.geminiKey ? `<button type="button" id="qa-ai-btn" data-act="qa-ai-parse" class="icon-btn ai-btn" style="width:44px;height:44px;font-size:17px" title="פירוק חכם עם Gemini AI">✨</button>` : ''}
             </div>
 
             <div id="qa-nlp-preview" class="stack-sm"></div>
@@ -7369,6 +7918,14 @@ ${JSON.stringify(payload)}
             <div style="display:flex;gap:8px;align-items:center">
               <input type="text" dir="ltr" inputmode="decimal" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" id="qa-exp-amount" value="${esc(ed.amountStr)}" placeholder="0" required class="field mono amount-input" style="flex:1" />
               <button type="button" data-act="qa-exp-curr" id="qa-exp-curr-btn" class="btn-soft mono" style="height:56px;min-width:56px;font-size:19px;font-weight:900" title="החלף מטבע">₪</button>
+            </div>
+            <div class="calc-strip" aria-label="מחשבון מהיר">
+              <button type="button" data-calc-target="qa" data-calc-op="+" class="calc-btn" title="חיבור">+</button>
+              <button type="button" data-calc-target="qa" data-calc-op="-" class="calc-btn" title="חיסור">−</button>
+              <button type="button" data-calc-target="qa" data-calc-op="*" class="calc-btn" title="כפל">×</button>
+              <button type="button" data-calc-target="qa" data-calc-op="/" class="calc-btn" title="חילוק">÷</button>
+              <button type="button" data-calc-target="qa" data-calc-op="half" class="calc-btn" title="חלק ל-2">÷2</button>
+              <button type="button" data-calc-target="qa" data-calc-op="eq" id="qa-calc-eq" class="calc-btn" title="חשב תוצאה">=</button>
             </div>
             <div id="qa-exp-fx-hint" class="mono hidden" style="text-align:center;font-size:11px;color:var(--text-2);margin-top:-2px"></div>
 
@@ -7541,7 +8098,7 @@ ${JSON.stringify(payload)}
       updateQuickTaskNLP(rawVal) {
         const td = this.quickTaskDraft;
         td.rawInput = rawVal;
-        const p = NLPEngine.parseQuickTaskInput(rawVal);
+        const p = NLPEngine.parseQuickTaskInput(rawVal, this.user);
 
         if (!td.touched.date) td.dueDate = p.dueDate;
         if (!td.touched.time) td.dueTime = p.dueTime;
@@ -7792,7 +8349,7 @@ ${JSON.stringify(payload)}
               </div>
             </div>
           </details>
-          <div style="text-align:center;font-size:10px;color:var(--text-3)" class="mono">Pulse Duo v5.9</div>
+          <div style="text-align:center;font-size:10px;color:var(--text-3)" class="mono">Pulse Duo v5.10</div>
         `;
       }
 
@@ -9714,7 +10271,7 @@ ${JSON.stringify(payload)}
           clearTimeout(pkTimer);
           pkTimer = null;
           if (this.suppressNextClick) {
-            setTimeout(() => { this.suppressNextClick = false; }, 320);
+            setTimeout(() => { this.suppressNextClick = false; }, 160);
           }
         };
 
@@ -10530,7 +11087,7 @@ ${JSON.stringify(payload)}
             e.preventDefault();
             const raw = document.getElementById('qa-task-input')?.value.trim();
             if (!raw) return;
-            const p = NLPEngine.parseQuickTaskInput(raw);
+            const p = NLPEngine.parseQuickTaskInput(raw, this.user);
             const td = this.quickTaskDraft;
             const dueTime = document.getElementById('qa-time-manual')?.value || td.dueTime || p.dueTime;
             let dueDate = document.getElementById('qa-date-manual')?.value || (td.touched.date ? td.dueDate : (td.dueDate || p.dueDate));
@@ -10676,7 +11233,7 @@ ${JSON.stringify(payload)}
 
         // Click delegation
         document.addEventListener('click', e => {
-          if (this.suppressNextClick) { e.preventDefault(); e.stopPropagation(); return; }
+          if (this.suppressNextClick) { this.suppressNextClick = false; e.preventDefault(); e.stopPropagation(); return; }
           if (!e.target.closest('#shop-add-wrap')) this.hideShoppingSuggestions();
           if (e.target.id === 'peek-backdrop') {
             if (Date.now() - this.peekOpenedAt > 260) this.closePeek();
@@ -10695,10 +11252,11 @@ ${JSON.stringify(payload)}
           if (act === 'close-sheet') { this.stopVoiceRecognition(true); this.confirmDelTripId = null; this.settleDraft = null; this.sheet = null; this.renderSheet(); this.renderNav(); return; }
           if (act === 'close-peek') { this.closePeek(); return; }
           if (act === 'peek-open-full') {
+            this.stopVoiceRecognition(true);
             const pk = btn.dataset.peek;
             this.closePeek();
             this.userNavigated = true;
-            if (pk === 'tasks') { this.tab = 'home'; }
+            if (pk === 'tasks') { this.tab = 'home'; this.taskFilters.radarOnly = false; }
             else if (pk === 'shopping') { this.tab = 'shopping'; }
             else if (pk === 'wallet') { this.tab = 'wallet'; }
             else if (pk === 'radar') { this.tab = 'home'; this.taskFilters.radarOnly = true; }
@@ -10712,14 +11270,17 @@ ${JSON.stringify(payload)}
           }
           if (act === 'dismiss-setup') { this.setupMode = false; this.renderHeader(); return; }
           if (act === 'tab') {
+            this.stopVoiceRecognition(true);
             this.userNavigated = true;
             this.tab = btn.dataset.tab;
+            if (this.tab === 'home') this.taskFilters.radarOnly = false;
             if (this.tab === 'travel') this.travelView = 'hub';
             this.renderHeader(); this.renderMain(); this.renderNav();
             window.scrollTo(0, 0);
             return;
           }
           if (act === 'hub-open-radar') {
+            this.stopVoiceRecognition(true);
             this.tab = 'home';
             this.taskFilters.radarOnly = true;
             this.renderHeader(); this.renderMain(); this.renderNav();
@@ -10734,6 +11295,7 @@ ${JSON.stringify(payload)}
             return;
           }
           if (act === 'open-trip-view') {
+            this.stopVoiceRecognition(true);
             this.userNavigated = true;
             if (btn.dataset.id) this.currentTripId = btn.dataset.id;
             this.tab = 'travel';
@@ -10743,6 +11305,7 @@ ${JSON.stringify(payload)}
             return;
           }
           if (act === 'travel-view') {
+            this.stopVoiceRecognition(true);
             this.userNavigated = true;
             this.travelView = btn.dataset.view || 'hub';
             this.renderMain(); this.renderNav();
@@ -10755,6 +11318,7 @@ ${JSON.stringify(payload)}
             return;
           }
           if (act === 'open-trip-task') {
+            this.stopVoiceRecognition(true);
             this.quickMode = 'task';
             this.quickTaskDraft = this.freshTaskDraft({
               category: 'trip',
@@ -10767,15 +11331,18 @@ ${JSON.stringify(payload)}
             return;
           }
           if (act === 'open-trip-expense') {
+            this.stopVoiceRecognition(true);
             this.openTripExpenseSheet(btn.dataset.id || this.selectedTrip?.id);
             return;
           }
           if (act === 'open-trip-expense-pool') {
+            this.stopVoiceRecognition(true);
             const tr = this.tripsMap[btn.dataset.id] || this.selectedTrip;
             this.openTripExpenseSheet(tr?.id, { paymentMethod: 'shared_pool', currency: tr?.currency || 'EUR' });
             return;
           }
           if (act === 'open-trip-expense-pcash') {
+            this.stopVoiceRecognition(true);
             this.openTripExpenseSheet(btn.dataset.id || this.selectedTrip?.id, { paymentMethod: 'personal_cash' });
             return;
           }
@@ -11179,6 +11746,7 @@ ${JSON.stringify(payload)}
             return;
           }
           if (act === 'toggle-user') {
+            this.stopVoiceRecognition(true);
             this.user = this.user === 'ronen' ? 'adi' : 'ronen';
             localStorage.setItem(KEYS.USER, this.user);
             FeedbackEngine.play('pop', this.settings.soundEnabled);
@@ -11204,8 +11772,8 @@ ${JSON.stringify(payload)}
             if (this.sheet === 'tools') this.renderSheet();
             return;
           }
-          if (act === 'open-quick') { this.openQuickSheet(btn.dataset.mode || 'task'); return; }
-          if (act === 'open-sheet') { this.sheet = btn.dataset.sheet; this.renderSheet(); this.renderNav(); return; }
+          if (act === 'open-quick') { this.stopVoiceRecognition(true); this.openQuickSheet(btn.dataset.mode || 'task'); return; }
+          if (act === 'open-sheet') { this.stopVoiceRecognition(true); this.sheet = btn.dataset.sheet; this.renderSheet(); this.renderNav(); return; }
 
           // Quick Add instant in-place updates
           if (act === 'quick-mode') {
@@ -11303,6 +11871,7 @@ ${JSON.stringify(payload)}
             return;
           }
           if (act === 'go-add-shopping') {
+            this.stopVoiceRecognition(true);
             this.tab = 'shopping';
             this.renderHeader(); this.renderMain(); this.renderNav();
             window.scrollTo(0, 0);
@@ -11511,7 +12080,7 @@ ${JSON.stringify(payload)}
           }
 
           if (act === 'export-json') {
-            const blob = new Blob([JSON.stringify({ version: '5.9', exportedAt: new Date().toISOString(), tasks: this.tasksList, shopping: this.shoppingList, shop_stats: Object.values(this.shopStatsMap), expenses: this.expensesList, trips: this.tripsList, trip_expenses: this.tripExpensesList }, null, 2)], { type: 'application/json' });
+            const blob = new Blob([JSON.stringify({ version: '5.10', exportedAt: new Date().toISOString(), tasks: this.tasksList, shopping: this.shoppingList, shop_stats: Object.values(this.shopStatsMap), expenses: this.expensesList, trips: this.tripsList, trip_expenses: this.tripExpensesList }, null, 2)], { type: 'application/json' });
             const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `pulse-duo-backup-${todayISO(0)}.json`; a.click();
             this.toast('קובץ גיבוי ירד 💾', 'emerald'); return;
           }
@@ -11704,22 +12273,60 @@ ${JSON.stringify(payload)}
         const clean = String(rawText || '').trim();
         if (!clean) return;
 
+        // 1. Shopping Tile Mic
         if (mode === 'tile-shopping') {
+          const beforeIds = new Set(Object.keys(this.shoppingMap));
           const knownSet = new Set();
           SHOPPING_CATALOG.forEach(x => knownSet.add(x.toLowerCase()));
           SHOPPING_STAPLES.forEach(x => knownSet.add(x.toLowerCase()));
+          (this.shopHistory || []).forEach(x => { if (x) knownSet.add(String(x).trim().toLowerCase()); });
+          Object.values(this.shopStatsMap || {}).forEach(st => { if (st?.title) knownSet.add(st.title.trim().toLowerCase()); });
+
           const parsedItems = NLPEngine.extractShoppingItems(clean, knownSet);
           const cnt = this.addShoppingFromText(clean);
+          const createdIds = Object.keys(this.shoppingMap).filter(id => !beforeIds.has(id));
           this.renderMainPreservingFocus();
+
           if (cnt > 0) {
             const preview = parsedItems.slice(0, 3).map(it => `${guessShoppingIcon(it)} ${it}`).join(' • ');
-            this.toast(cnt > 1 ? `🛒 נוספו ${cnt} פריטים: ${preview}` : `🛒 נוסף לקניות: ${preview || clean}`, 'emerald');
+            const autoCheck = NLPEngine.classifyOmniInput(clean, { activeUser: this.user, shopHistory: this.shopHistory, shopStatsMap: this.shopStatsMap, fxCache: this.fxCache });
+            const acts = [];
+            if (autoCheck?.kind === 'expense' && autoCheck.amount > 0) {
+              acts.push({
+                label: '💸 להוצאה',
+                onClick: () => {
+                  for (const cid of createdIds) { delete this.shoppingMap[cid]; this.cloud.atomicWrite('shopping', cid, null); }
+                  this.saveLocal();
+                  this.handleTileVoiceResult('tile-expense', clean, meta);
+                }
+              });
+            } else if (autoCheck?.kind === 'task' && (autoCheck.dueDate || autoCheck.dueTime)) {
+              acts.push({
+                label: '⚡ למשימה',
+                onClick: () => {
+                  for (const cid of createdIds) { delete this.shoppingMap[cid]; this.cloud.atomicWrite('shopping', cid, null); }
+                  this.saveLocal();
+                  this.handleTileVoiceResult('tile-task', clean, meta);
+                }
+              });
+            }
+            acts.push({
+              label: '↩️ בטל',
+              onClick: () => {
+                for (const cid of createdIds) { delete this.shoppingMap[cid]; this.cloud.atomicWrite('shopping', cid, null); }
+                this.saveLocal();
+                this.renderMainPreservingFocus();
+                this.toast('הוספת הקניות בוטלה', 'dark');
+              }
+            });
+            this.toast(cnt > 1 ? `🛒 נוספו ${cnt} פריטים: ${preview}` : `🛒 נוסף לקניות: ${preview || clean}`, 'emerald', acts, 6500);
           }
           return;
         }
 
+        // 2. Task / Trip-Task Tile Mic
         if (mode === 'tile-task' || mode === 'tile-trip-task') {
-          const parsed = NLPEngine.classifyOmniInput(clean, { activeUser: this.user, forcedMode: 'task' });
+          const parsed = NLPEngine.classifyOmniInput(clean, { activeUser: this.user, forcedMode: 'task', fxCache: this.fxCache });
           const isTrip = mode === 'tile-trip-task';
           const task = normTask({
             title: parsed.title || clean,
@@ -11737,84 +12344,220 @@ ${JSON.stringify(payload)}
           if (this.settings.ntfyTopic && this.settings.ntfyOnAssign && task.assignee !== this.user) {
             AlertEngine.sendNtfyPush(this.settings.ntfyTopic, `⚡ ${USERS[this.user].name} הוסיף/ה: ${task.title}${task.dueDate ? ' (' + formatShortHebDate(task.dueDate) + (task.dueTime ? ' ' + task.dueTime : '') + ')' : ''}`);
           }
+
           const dtTag = task.dueDate ? ` (${formatShortHebDate(task.dueDate)}${task.dueTime ? ' ' + task.dueTime : ''})` : '';
+          const acts = [];
           if (task.dueDate) {
-            this.toast(`⚡ נוספה משימה: "${task.title}"${dtTag}`, 'indigo', {
+            acts.push({
               label: '📅 ליומן',
               onClick: async () => {
                 const r = await AlertEngine.exportICS([task], `task-${task.id}.ics`);
                 if (r.ok && r.mode === 'download') this.toast('קובץ ליומן ירד 📅', 'emerald');
               }
-            }, 7000);
-          } else {
-            this.toast(`⚡ נוספה משימה: "${task.title}"`, 'indigo', {
-              label: '✏️ ערוך',
-              onClick: () => {
-                this.editingTask = JSON.parse(JSON.stringify(task));
-                this.sheet = 'edit-task';
-                this.renderSheet();
-              }
-            }, 6000);
+            });
+          } else if (!isTrip) {
+            const autoCheck = NLPEngine.classifyOmniInput(clean, { activeUser: this.user, shopHistory: this.shopHistory, shopStatsMap: this.shopStatsMap, fxCache: this.fxCache });
+            if (autoCheck?.kind === 'shopping') {
+              acts.push({
+                label: '🛒 לקניות',
+                onClick: () => {
+                  delete this.tasksMap[task.id]; this.cloud.atomicWrite('tasks', task.id, null); this.saveLocal();
+                  this.handleTileVoiceResult('tile-shopping', clean, meta);
+                }
+              });
+            } else if (autoCheck?.kind === 'expense' && autoCheck.amount > 0) {
+              acts.push({
+                label: '💸 להוצאה',
+                onClick: () => {
+                  delete this.tasksMap[task.id]; this.cloud.atomicWrite('tasks', task.id, null); this.saveLocal();
+                  this.handleTileVoiceResult('tile-expense', clean, meta);
+                }
+              });
+            }
           }
+          acts.push({
+            label: '✏️ ערוך',
+            onClick: () => {
+              this.editingTask = JSON.parse(JSON.stringify(this.tasksMap[task.id] || task));
+              this.sheet = 'edit-task';
+              this.renderSheet();
+            }
+          });
+          this.toast(`⚡ נוספה משימה: "${task.title}"${dtTag}`, 'indigo', acts, 7000);
+
           if (this.geminiKey && this.settings.aiAutoRefine !== false && clean.length >= 6) {
             this.runBackgroundTaskRefine(task.id, clean, isTrip ? { category: true } : {});
           }
           return;
         }
 
+        // 3. Home Expense Tile Mic — Instant Save ("לדבר ולשכוח") when amount > 0!
         if (mode === 'tile-expense') {
-          const pe = NLPEngine.parseExpenseSpeech(clean, this.user, 'home', 'ILS');
-          if (pe.isSettlement) {
-            this.settleDraft = {
+          const pe = NLPEngine.parseExpenseSpeech(clean, this.user, 'home', 'ILS', this.fxCache);
+
+          if (pe.amount > 0) {
+            // A. Instant Settlement Save
+            if (pe.isSettlement) {
+              const set = normExpense({
+                title: `העברת התחשבנות (${USERS[pe.paidBy].name} ← ${pe.paidBy === 'adi' ? 'רונן' : 'עדי'})`,
+                amountAgorot: Math.round(pe.amount * 100),
+                paymentMethod: 'personal',
+                paidBy: pe.paidBy,
+                splitType: 'settlement',
+                category: 'bills',
+                date: todayISO(0),
+                createdBy: this.user
+              });
+              this.saveExpense(set, 'סגר/ה התחשבנות');
+              FeedbackEngine.play('complete', this.settings.soundEnabled);
+              this.toast(`🤝 נרשמה העברה: ${formatILS(set.amountAgorot)} (${USERS[pe.paidBy].name} ← ${pe.paidBy === 'adi' ? 'רונן' : 'עדי'})`, 'emerald', [
+                { label: '✏️ תקן', onClick: () => { this.editingExpense = JSON.parse(JSON.stringify(this.expensesMap[set.id] || set)); this.sheet = 'edit-expense'; this.renderSheet(); } },
+                { label: '↩️ בטל', onClick: () => { delete this.expensesMap[set.id]; this.cloud.atomicWrite('expenses', set.id, null); this.saveLocal(); this.renderMainPreservingFocus(); this.toast('ההעברה בוטלה', 'dark'); } }
+              ], 7000);
+              return;
+            }
+
+            // B. Instant Expense / Debt Save
+            const rate = pe.currency === 'ILS' ? 1 : FxEngine.getRate(this.fxCache, pe.currency).rate;
+            const agorot = Math.round(pe.amount * rate * 100);
+            const isSelfOnly = pe.splitType === 'custom_self';
+            const splitType = isSelfOnly ? 'custom' : pe.splitType;
+            const ronenCustom = isSelfOnly ? (pe.paidBy === 'ronen' ? agorot : 0) : 0;
+
+            const exp = normExpense({
+              title: pe.title,
+              amountAgorot: agorot,
+              originalAmount: pe.amount,
+              currency: ['ILS', 'EUR', 'USD'].includes(pe.currency) ? pe.currency : 'ILS',
+              rateUsed: rate,
+              paymentMethod: pe.paymentMethod,
               paidBy: pe.paidBy,
-              amountStr: pe.amountStr
-            };
-            this.sheet = 'settle';
-            this.renderSheet();
-            this.renderNav();
-            this.toast('🤝 זיהינו העברת התחשבנות — אשר ולחץ לשמירה', 'emerald');
+              splitType,
+              ronenShareAgorot: ronenCustom,
+              category: pe.category,
+              date: todayISO(0),
+              notes: pe.convertedNote || '',
+              createdBy: this.user
+            });
+            this.saveExpense(exp, 'רשם/ה הוצאה');
+            FeedbackEngine.play('coin', this.settings.soundEnabled);
+            if (this.settings.ntfyTopic && this.settings.ntfyOnExpense && exp.paymentMethod === 'personal') {
+              const fin = FinanceEngine.computeSummary(this.expensesList);
+              AlertEngine.sendNtfyPush(this.settings.ntfyTopic, `💸 ${USERS[this.user].name} רשם/ה: ${exp.title} (${formatILS(exp.amountAgorot)}). מאזן: ${fin.direction.shortText}`);
+            }
+
+            const delta = FinanceEngine.expenseDelta(exp);
+            let impactTxt = '';
+            if (exp.paymentMethod === 'joint_card') impactTxt = 'באשראי משותף';
+            else if (delta > 0) impactTxt = this.user === 'ronen' ? `עדי מחזירה לך ${formatILS(delta)}` : `את מחזירה לרונן ${formatILS(delta)}`;
+            else if (delta < 0) impactTxt = this.user === 'ronen' ? `אתה מחזיר לעדי ${formatILS(Math.abs(delta))}` : `רונן מחזיר לך ${formatILS(Math.abs(delta))}`;
+            else impactTxt = 'ללא החזר';
+
+            const fxTag = pe.convertedNote ? ` (${pe.convertedNote})` : '';
+            this.toast(`💸 נשמר: ${exp.title} ${formatILS(exp.amountAgorot)}${fxTag} • ${impactTxt}`, 'emerald', [
+              { label: '✏️ תקן', onClick: () => { this.editingExpense = JSON.parse(JSON.stringify(this.expensesMap[exp.id] || exp)); this.sheet = 'edit-expense'; this.renderSheet(); } },
+              { label: '↩️ בטל', onClick: () => { delete this.expensesMap[exp.id]; this.cloud.atomicWrite('expenses', exp.id, null); this.saveLocal(); this.renderMainPreservingFocus(); this.toast(`ההוצאה "${exp.title}" בוטלה`, 'dark'); } }
+            ], 7500);
             return;
           }
+
+          // C. No amount detected -> Open form ready for typing amount + offer cross-tile rescue if it looks like shopping/task
           this.quickMode = 'expense';
           this.showExpMore = (pe.splitType !== 'equal' || pe.paymentMethod === 'joint_card');
           this.quickExpenseDraft = this.freshExpenseDraft({
             title: pe.title,
-            amountStr: pe.amountStr,
+            amountStr: '',
             currency: ['ILS', 'EUR', 'USD'].includes(pe.currency) ? pe.currency : 'ILS',
             paymentMethod: pe.paymentMethod,
             paidBy: pe.paidBy,
-            splitType: pe.splitType,
+            splitType: pe.splitType === 'custom_self' ? 'equal' : pe.splitType,
             category: pe.category
           });
           this.sheet = 'quick-add';
           this.renderSheet();
           this.renderNav();
-          this.toast(`🎤 נקלט: "${clean}" — בדוק ולחץ שמור`, 'indigo');
+          const autoCheck = NLPEngine.classifyOmniInput(clean, { activeUser: this.user, shopHistory: this.shopHistory, shopStatsMap: this.shopStatsMap, fxCache: this.fxCache });
+          const rescue = autoCheck?.kind === 'shopping'
+            ? { label: '🛒 העבר לקניות', onClick: () => { this.sheet = null; this.renderSheet(); this.handleTileVoiceResult('tile-shopping', clean, meta); } }
+            : (autoCheck?.kind === 'task' && (autoCheck.dueDate || autoCheck.dueTime))
+            ? { label: '⚡ העבר למשימה', onClick: () => { this.sheet = null; this.renderSheet(); this.handleTileVoiceResult('tile-task', clean, meta); } }
+            : null;
+          this.toast(`🎤 לא נקלט סכום ב-"${clean}" — הזן סכום ושמור`, 'amber', rescue, 6500);
           return;
         }
 
+        // 4. Travel Expense / Pool / Cash Tile Mic — Instant Save ("לדבר ולשכוח") when amount > 0!
         if (mode === 'tile-trip-expense' || mode === 'tile-trip-pool' || mode === 'tile-trip-pcash') {
           const trip = this.tripsMap[meta.tripId] || this.selectedTrip;
           if (!trip) return;
           const defCurr = mode === 'tile-trip-pool' ? trip.currency : (trip.lastCurrency || trip.currency || 'EUR');
-          const pe = NLPEngine.parseExpenseSpeech(clean, this.user, 'trip', defCurr);
-          const method = mode === 'tile-trip-pool' ? 'shared_pool'
-            : mode === 'tile-trip-pcash' ? 'personal_cash'
-            : (pe.paymentMethod === 'joint_card' ? 'joint_card' : 'personal_card');
+          const pe = NLPEngine.parseExpenseSpeech(clean, this.user, 'trip', defCurr, this.fxCache);
+
+          let method = 'personal_card';
+          if (mode === 'tile-trip-pool') method = 'shared_pool';
+          else if (mode === 'tile-trip-pcash') method = 'personal_cash';
+          else if (pe.paymentMethod === 'joint_card') method = 'joint_card';
+          else if (pe.isPoolHint && trip.cashMode === 'shared_pool') method = 'shared_pool';
+          else if (pe.isCashHint) method = trip.cashMode === 'shared_pool' ? 'shared_pool' : 'personal_cash';
+
+          const splitType = pe.isSettlement ? 'equal' : (pe.splitType === 'custom_self' ? 'for_self' : pe.splitType);
+          const paidBy = method === 'joint_card' ? 'joint' : pe.paidBy;
+
+          if (pe.amount > 0) {
+            const draftForRate = { currency: pe.currency, customRateStr: '', paymentMethod: method, date: todayISO(0) };
+            const rInfo = this.getEffectiveTripExpenseRate(trip, draftForRate);
+            const foreignCents = Math.round(pe.amount * 100);
+            const agorot = Math.round(foreignCents * rInfo.rate);
+            const exp = normTripExpense({
+              tripId: trip.id,
+              entryType: 'expense',
+              title: pe.title,
+              category: pe.category,
+              currency: pe.currency,
+              foreignCents,
+              rateUsed: rInfo.rate,
+              rateDate: rInfo.date,
+              amountAgorot: agorot,
+              paymentMethod: method,
+              paidBy,
+              splitType: method === 'joint_card' ? 'equal' : splitType,
+              date: todayISO(0),
+              createdBy: this.user
+            }, this.user);
+            this.saveTripExpense(exp, 'רשם/ה הוצאת טיול');
+            FeedbackEngine.play('coin', this.settings.soundEnabled);
+
+            const delta = TravelFinanceEngine.entryDelta(exp);
+            const amtLabel = exp.currency !== 'ILS' ? `${formatForeign(exp.foreignCents, exp.currency)} (${formatILS(exp.amountAgorot)})` : formatILS(exp.amountAgorot);
+            let impactTxt = '';
+            if (method === 'shared_pool' && delta === 0) impactTxt = 'מהקופה';
+            else if (method === 'joint_card') impactTxt = 'במשותף';
+            else if (delta > 0) impactTxt = this.user === 'ronen' ? `עדי ← ${formatILS(delta)}` : `את ← ${formatILS(delta)}`;
+            else if (delta < 0) impactTxt = this.user === 'ronen' ? `אתה ← ${formatILS(Math.abs(delta))}` : `רונן ← ${formatILS(Math.abs(delta))}`;
+            else impactTxt = 'אישי';
+
+            this.toast(`✈️ נשמר ב-${trip.name}: ${exp.title} ${amtLabel} • ${impactTxt}`, 'emerald', [
+              { label: '✏️ תקן', onClick: () => { this.editingTripExpense = JSON.parse(JSON.stringify(this.tripExpensesMap[exp.id] || exp)); this.sheet = 'edit-trip-expense'; this.renderSheet(); } },
+              { label: '↩️ בטל', onClick: () => { delete this.tripExpensesMap[exp.id]; this.cloud.atomicWrite('trip_expenses', exp.id, null); this.saveLocal(); this.renderMainPreservingFocus(); this.toast(`"${exp.title}" בוטל מהטיול`, 'dark'); } }
+            ], 7500);
+            return;
+          }
+
+          // No amount detected -> Open pre-filled trip expense sheet
           this.openTripExpenseSheet(trip.id, {
             title: pe.title,
-            amountStr: pe.amountStr,
+            amountStr: '',
             currency: pe.currency,
             category: pe.category,
             paymentMethod: method,
-            paidBy: method === 'joint_card' ? 'joint' : pe.paidBy,
-            splitType: pe.isSettlement ? 'equal' : pe.splitType
+            paidBy,
+            splitType
           });
-          if (pe.splitType !== 'equal' || method === 'joint_card') {
+          if (splitType !== 'equal' || method === 'joint_card') {
             this.showTripExpMore = true;
             this.syncTripExpenseSheetUI();
           }
-          this.toast(`🎤 נקלט ל-${trip.name}: "${clean}" — בדוק ולחץ שמור`, 'indigo');
+          this.toast(`🎤 לא נקלט סכום ל-${trip.name} — הזן סכום ושמור`, 'amber');
         }
       }
 
@@ -11833,16 +12576,25 @@ ${JSON.stringify(payload)}
           const prev = this.activeVoice;
           const sameMode = prev.mode === mode;
           const pending = (prev.latestTranscript || '').trim();
-          const shouldCommit = sameMode && isTileMode && pending && !prev.committed;
+          const shouldCommit = sameMode && pending && !prev.committed;
           if (shouldCommit) prev.committed = true;
           this.stopVoiceRecognition(shouldCommit, shouldCommit ? '' : 'ההקלטה הופסקה 🎤');
-          if (shouldCommit) this.handleTileVoiceResult(mode, pending, prev.meta || meta);
+          if (shouldCommit) {
+            if (isTileMode) this.handleTileVoiceResult(mode, pending, prev.meta || meta);
+            else if (mode === 'shopping') {
+              const cnt = this.addShoppingFromText(pending);
+              if (cnt > 0) this.toast(cnt > 1 ? `נוספו ${cnt} פריטים לקניות 🛒` : `נוסף: "${pending}" 🛒`, 'emerald');
+            } else {
+              const inp = document.getElementById('qa-task-input');
+              if (inp) { inp.value = pending; this.updateQuickTaskNLP(pending); inp.focus(); }
+            }
+          }
           if (sameMode) return;
         }
 
         const rec = new SR();
         rec.lang = 'he-IL';
-        rec.interimResults = isTileMode;
+        rec.interimResults = true;
         rec.continuous = false;
 
         const session = {
@@ -11874,7 +12626,7 @@ ${JSON.stringify(payload)}
             this.handleTileVoiceResult(mode, clean, session.meta || meta);
           } else if (mode === 'shopping') {
             const cnt = this.addShoppingFromText(clean);
-            this.toast(cnt > 1 ? `נוספו ${cnt} פריטים לקניות 🛒` : `נוסף: "${clean}" 🛒`, 'emerald');
+            if (cnt > 0) this.toast(cnt > 1 ? `נוספו ${cnt} פריטים לקניות 🛒` : `נוסף: "${clean}" 🛒`, 'emerald');
           } else {
             const inp = document.getElementById('qa-task-input');
             if (inp) {
@@ -11920,10 +12672,18 @@ ${JSON.stringify(payload)}
           spoken = spoken.replace(/\s{2,}/g, ' ').trim();
           if (spoken) {
             session.latestTranscript = spoken;
-            if (isTileMode) this.setVoiceButtonUI(mode, true, spoken);
+            if (isTileMode) {
+              this.setVoiceButtonUI(mode, true, spoken);
+            } else if (mode === 'task') {
+              const inp = document.getElementById('qa-task-input');
+              if (inp) inp.value = spoken;
+            } else if (mode === 'shopping') {
+              const inp = document.getElementById('shop-add-input');
+              if (inp) inp.value = spoken;
+            }
           }
 
-          if (!isTileMode || hasFinal) {
+          if (hasFinal) {
             clearTimeout(session.commitTimer);
             commitVoice(spoken);
           } else if (spoken) {
@@ -12235,7 +12995,8 @@ ${JSON.stringify(payload)}
           activeUser: this.user,
           shopHistory: this.shopHistory,
           shopStatsMap: this.shopStatsMap,
-          forcedMode: mode
+          forcedMode: mode,
+          fxCache: this.fxCache
         });
         if (!parsed) return;
 
@@ -12273,26 +13034,7 @@ ${JSON.stringify(payload)}
         }
 
         if (parsed.kind === 'expense') {
-          if (parsed.isSettlement) {
-            this.settleDraft = { paidBy: parsed.paidBy, amountStr: parsed.amountStr };
-            this.sheet = 'settle';
-            this.renderSheet();
-            return;
-          }
-          this.quickMode = 'expense';
-          this.showExpMore = (parsed.splitType !== 'equal' || parsed.paymentMethod === 'joint_card');
-          this.quickExpenseDraft = this.freshExpenseDraft({
-            title: parsed.title,
-            amountStr: parsed.amountStr,
-            currency: ['ILS', 'EUR', 'USD'].includes(parsed.currency) ? parsed.currency : 'ILS',
-            paymentMethod: parsed.paymentMethod,
-            paidBy: parsed.paidBy,
-            splitType: parsed.splitType || 'equal',
-            category: parsed.category
-          });
-          this.sheet = 'quick-add';
-          this.renderSheet();
-          this.toast('💸 בדוק את כיוון ההוצאה ולחץ שמור', 'indigo');
+          this.handleTileVoiceResult('tile-expense', raw, {});
           return;
         }
 
