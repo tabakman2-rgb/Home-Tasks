@@ -1,5 +1,5 @@
-// Pulse Duo v5.5 Service Worker — Network-First with Offline Cache Fallback
-const CACHE_NAME = 'pulse-duo-v5.5';
+// Pulse Duo v5.8 Service Worker — Network-First (no-cache navigation) + Offline Fallback
+const CACHE_NAME = 'pulse-duo-v5.8';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -30,7 +30,7 @@ self.addEventListener('fetch', event => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-  // Never cache live sync, FX APIs, or push endpoints
+  // Never cache live sync, FX APIs, push, or Gemini AI endpoints
   if (
     url.hostname.includes('firebaseio.com') ||
     url.hostname.includes('frankfurter.dev') ||
@@ -46,12 +46,15 @@ self.addEventListener('fetch', event => {
   const isFont = url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
   if (!isSameOrigin && !isFont) return;
 
+  const isNav = isSameOrigin && req.mode === 'navigate';
+  const netFetch = isNav ? fetch(req, { cache: 'no-cache' }) : fetch(req);
+
   event.respondWith(
-    fetch(req)
+    netFetch
       .then(res => {
         if (res && res.status === 200) {
           const copy = res.clone();
-          const cacheKey = (isSameOrigin && req.mode === 'navigate') ? './index.html' : req;
+          const cacheKey = isNav ? './index.html' : req;
           caches.open(CACHE_NAME).then(c => c.put(cacheKey, copy)).catch(() => {});
         }
         return res;

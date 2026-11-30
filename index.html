@@ -8,7 +8,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="רונן & עדי" />
-  <title>Pulse Duo ⚡ רונן ועדי v5.5.1</title>
+  <title>Pulse Duo ⚡ רונן ועדי v5.8</title>
 
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
@@ -206,6 +206,7 @@
     .dot-online { background: #10b981; }
     .dot-connecting { background: #f59e0b; }
     .dot-error { background: #f43f5e; }
+    .dot-auth_error { background: #f43f5e; box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.28); }
     .dot-offline { background: #94a3b8; }
 
     .desk-tabs {
@@ -368,7 +369,7 @@
       position: relative;
       border-radius: 22px;
       padding: 15px;
-      min-height: 168px;
+      min-height: 152px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
@@ -1880,6 +1881,78 @@
       gap: 6px;
     }
 
+
+    /* Voice + Tap-to-Type Unified Bar (v5.8 — Zero Keyboard Icon) */
+    .hub-capture-bar {
+      padding: 6px;
+      border-radius: 18px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border: 1.5px solid rgba(79, 70, 229, 0.24);
+      box-shadow: 0 4px 16px rgba(79, 70, 229, 0.08);
+      transition: border-color 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
+    }
+    .hub-capture-bar:focus-within {
+      border-color: var(--indigo);
+      box-shadow: 0 0 0 3px var(--indigo-soft);
+    }
+    .hub-capture-bar.is-listening {
+      border-color: var(--rose);
+      box-shadow: 0 0 0 3px var(--rose-soft);
+    }
+    .hub-mic-pill {
+      height: 44px;
+      padding: 0 14px;
+      border-radius: 13px;
+      background: linear-gradient(135deg, #4f46e5, #7c3aed);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 900;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      flex-shrink: 0;
+      box-shadow: 0 4px 12px rgba(79, 70, 229, 0.26);
+      transition: transform 0.12s ease, background 0.16s ease;
+    }
+    .hub-mic-pill:active { transform: scale(0.96); }
+    .hub-mic-pill.is-listening {
+      background: linear-gradient(135deg, #e11d48, #db2777);
+      box-shadow: 0 4px 14px rgba(225, 29, 72, 0.34);
+      animation: micPulse 1.1s ease-in-out infinite;
+    }
+    .hub-capture-input {
+      flex: 1;
+      min-width: 0;
+      border: 0;
+      background: transparent;
+      color: var(--text-1);
+      font-size: 16px;
+      font-weight: 700;
+      padding: 8px 4px;
+      outline: none;
+    }
+    .hub-capture-input::placeholder {
+      color: var(--text-3);
+      font-weight: 600;
+      font-size: 14px;
+    }
+    .hub-capture-send {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: var(--indigo);
+      color: #fff;
+      font-size: 15px;
+      font-weight: 900;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
     @media (min-width: 768px) {
       body { padding-bottom: 36px; }
       .desk-tabs { display: flex; }
@@ -1925,7 +1998,8 @@
       FX_CACHE: 'ra_v5_fx_cache',
       SHOP_STATS: 'ra_v5_shop_stats',
       GEMINI_KEY: 'ra_v5_gemini_key',
-      GEMINI_MODELS: 'ra_v5_gemini_models'
+      GEMINI_MODELS: 'ra_v5_gemini_models',
+      GEMINI_ZERO_QUOTA: 'ra_v5_gemini_zero_quota'
     };
 
     const USERS = {
@@ -1964,6 +2038,7 @@
       ntfyTopic: '',
       ntfyOnAssign: true,
       ntfyOnExpense: true,
+      ntfyOnShopping: true,
       alertLeadDays: 1,
       rates: { ILS: 1, EUR: 4.0, USD: 3.7 },
       aiModel: 'auto',
@@ -1975,12 +2050,26 @@
     ];
     const GEMINI_FALLBACK_CANDIDATES = [
       'gemini-flash-latest',
+      'gemini-flash-lite-latest',
+      'gemini-2.5-flash-lite',
+      'gemini-2.5-flash',
       'gemini-3.8-flash',
       'gemini-3.5-flash',
       'gemini-3.0-flash',
       'gemini-3-flash',
-      'gemini-2.5-flash'
+      'gemini-2.0-flash-lite'
     ];
+
+    const FIREBASE_RECOMMENDED_RULES = JSON.stringify({
+      rules: {
+        '.read': false,
+        '.write': false,
+        ronen_adi_v4: {
+          '.read': true,
+          '.write': true
+        }
+      }
+    }, null, 2);
 
     const DEFAULT_HUB_TILES = {
       tasks: true,
@@ -2805,6 +2894,19 @@
       return new Date(y, m - 1, d, 23, 59, 0, 0);
     }
 
+    function formatRelativeHebTime(ts) {
+      const n = Number(ts) || 0;
+      if (!n) return '';
+      const diffSec = Math.max(0, Math.floor((Date.now() - n) / 1000));
+      if (diffSec < 60) return 'עכשיו';
+      const mins = Math.floor(diffSec / 60);
+      if (mins < 60) return `לפני ${mins} דק׳`;
+      const hrs = Math.floor(mins / 60);
+      if (hrs < 24) return hrs === 1 ? 'לפני שעה' : `לפני ${hrs} שע׳`;
+      const days = Math.floor(hrs / 24);
+      return days === 1 ? 'אתמול' : `לפני ${days} ימים`;
+    }
+
     function formatShortHebDate(isoStr) {
       if (!isoStr) return '';
       const d = parseLocalDate(isoStr);
@@ -3341,6 +3443,166 @@
         return best && bestScore >= 45 ? { parentTask: best, cleanSubtaskTitle: clean, reason } : null;
       }
 
+      static stripShoppingLead(text = '') {
+        let s = this.sanitizeText(text).trim();
+        s = s.replace(/^(?:היי\s+|מאמי\s+|אהובה\s+|אחי\s+|בבקשה\s+)+/i, '').trim();
+        s = s.replace(/^(?:אנחנו\s+|אני\s+)?(?:צריכים|צריכות|צריך|צריכה|חסרים|חסרות|חסר|חסרה|נגמרו|נגמר|נגמרה|אזל|אזלו|אין\s+לנו|אין|תביא|תביאי|תביאו|להביא|לקנות|תקנה|תקני|תוסיף|תוסיפי|להוסיף|שכחנו)\s+/i, '').trim();
+        s = s.replace(/^(?:לנו\s+|לי\s+|לקנות\s+|להביא\s+|את\s+|גם\s+|עוד\s+|קצת\s+)+/i, '').trim();
+        s = s.replace(/\s+(?:מהסופר|בסופר|מהקצב|בקצביה|לקניות|לרשימת הקניות|לרשימה)$/i, '').trim();
+        return s;
+      }
+
+      static extractShoppingItems(rawText = '', knownSet = new Set()) {
+        const cleaned = this.stripShoppingLead(rawText);
+        if (!cleaned) return [];
+        const rawParts = cleaned
+          .split(/[,،\n]+|\s+ו(?=[א-ת])/)
+          .map(x => x.trim().replace(/^(?:גם\s+|עוד\s+|את\s+|קצת\s+)/i, '').trim())
+          .filter(Boolean);
+        return rawParts.map(item => {
+          // Strip definite article "ה" only if stripped form is a known grocery word (e.g. "החלב" -> "חלב")
+          if (item.startsWith('ה') && item.length >= 3) {
+            const noHe = item.slice(1);
+            if (knownSet.has(noHe.toLowerCase())) return noHe;
+          }
+          return item;
+        });
+      }
+
+      static classifyOmniInput(rawText = '', { activeUser = 'ronen', shopHistory = [], shopStatsMap = {}, forcedMode = 'auto' } = {}) {
+        const original = this.sanitizeText(rawText).trim();
+        if (!original) return null;
+
+        const knownSet = new Set();
+        SHOPPING_CATALOG.forEach(x => knownSet.add(x.toLowerCase()));
+        SHOPPING_STAPLES.forEach(x => knownSet.add(x.toLowerCase()));
+        (shopHistory || []).forEach(x => { if (x) knownSet.add(String(x).trim().toLowerCase()); });
+        Object.values(shopStatsMap || {}).forEach(st => { if (st?.title) knownSet.add(st.title.trim().toLowerCase()); });
+
+        const isGroceryTerm = (term) => {
+          const low = String(term || '').trim().toLowerCase();
+          if (!low) return false;
+          if (knownSet.has(low)) return true;
+          if (low.startsWith('ה') && knownSet.has(low.slice(1))) return true;
+          const words = low.split(/\s+/);
+          if (words.length <= 3 && words.some(w => knownSet.has(w) || (w.startsWith('ה') && knownSet.has(w.slice(1))))) return true;
+          return false;
+        };
+
+        // 1. Parse potential expense signals
+        const expMoneyMatch = original.match(/(?:([₪€$£])\s*(\d[\d.,]*))|(?:(\d[\d.,]*)\s*(₪|€|\$|£|ש"ח|ש״ח|שח|שקל|שקלים|יורו|דולר))/i);
+        const expVerbRe = /(?:שילמתי|שילמה|שילם|שולם|עלה|עלתה|העברתי|העבירה|קניתי|קנתה|חיוב|הוצאה|הוצאתי|ב-\s*\d)/i;
+        const bareMoneyVerbMatch = !expMoneyMatch && expVerbRe.test(original) ? original.match(/(?:^|\s|ב-?)(\d+(?:[.,]\d{1,2})?)(?=\s|$|[,.:;!?])/) : null;
+
+        const buildExpenseResult = () => {
+          let amount = 0, currency = 'ILS', matchedChunk = '';
+          if (expMoneyMatch) {
+            matchedChunk = expMoneyMatch[0];
+            const sym = (expMoneyMatch[1] || expMoneyMatch[4] || '').toLowerCase();
+            const numRaw = (expMoneyMatch[2] || expMoneyMatch[3] || '').replace(/,/g, '.');
+            amount = parseFloat(numRaw) || 0;
+            if (sym === '€' || sym === 'יורו') currency = 'EUR';
+            else if (sym === '$' || sym === 'דולר') currency = 'USD';
+            else currency = 'ILS';
+          } else if (bareMoneyVerbMatch) {
+            matchedChunk = bareMoneyVerbMatch[0];
+            amount = parseFloat(bareMoneyVerbMatch[1].replace(/,/g, '.')) || 0;
+          }
+          let paidBy = activeUser === 'adi' ? 'adi' : 'ronen';
+          if (/(?:^|\s)(?:עדי\s+שילמה|עדי\s+קנתה|עדי\s+העבירה|@עדי)/.test(original)) paidBy = 'adi';
+          else if (/(?:^|\s)(?:רונן\s+שילם|רונן\s+קנה|רונן\s+העביר|@רונן)/.test(original)) paidBy = 'ronen';
+          const isJoint = /(?:משותף|משותפת|מהמשותף)/.test(original);
+
+          let title = original
+            .replace(matchedChunk, ' ')
+            .replace(/(?:^|\s)(?:רונן\s+|עדי\s+)?(?:שילמתי|שילמה|שילם|שולם|עלה|עלתה|הוצאתי|קניתי|קנתה|העברתי|העבירה|על|ב-?|ל-?|מהמשותף|באשראי\s+משותף|משותף)(?=\s|$)/gi, ' ')
+            .replace(/\s{2,}/g, ' ')
+            .trim();
+          const category = classifyMerchantCategory(title || original, 'home') || this.classifyCategory(original) || 'other';
+          if (!title || title.length < 2) title = CATEGORIES[category]?.label || 'הוצאה';
+          return {
+            kind: 'expense',
+            amount,
+            currency,
+            title,
+            category,
+            paidBy,
+            paymentMethod: isJoint ? 'joint_card' : 'personal'
+          };
+        };
+
+        // 2. Parse task signals
+        const tp = this.parseQuickTaskInput(original);
+        const buildTaskResult = () => {
+          let assignee = tp.assignee;
+          let title = tp.cleanTitle || original;
+          if (!assignee) {
+            if (/(?:^|\s)(?:אני\s+(?:רוצה|צריך|צריכה|אעשה|אטפל|אקח|אדבר|אקבע|אכין|אנקה)|אצלי)(?=\s|$)/.test(original)) {
+              assignee = activeUser === 'adi' ? 'adi' : 'ronen';
+            } else if (/(?:^|\s)(?:עדי\s+ת|לעדי)(?=\s|$)/.test(original)) {
+              assignee = 'adi';
+            } else if (/(?:^|\s)(?:רונן\s+י|לרונן)(?=\s|$)/.test(original)) {
+              assignee = 'ronen';
+            } else {
+              assignee = 'both';
+            }
+          }
+          // Trim polite conversational lead-in for cleaner task title (e.g. "אני רוצה לנקות" -> "לנקות")
+          const cleanedTaskTitle = title
+            .replace(/^(?:אני\s+(?:רוצה|צריך|צריכה)|אנחנו\s+(?:רוצים|צריכים|צריכות)|צריך|צריכים)\s+(?=(?:ל[א-ת]{2,}))/i, '')
+            .replace(/\s{2,}/g, ' ')
+            .trim();
+          return {
+            kind: 'task',
+            title: cleanedTaskTitle || title || original,
+            dueDate: tp.dueDate,
+            dueTime: tp.dueTime,
+            assignee,
+            category: tp.category || 'home',
+            priority: tp.priority || 'medium',
+            estimatedBudget: tp.estimatedBudget || 0
+          };
+        };
+
+        // 3. Forced override mode from Omnibox pills
+        if (forcedMode === 'shopping') {
+          const items = this.extractShoppingItems(original, knownSet);
+          return { kind: 'shopping', items: items.length ? items : [original] };
+        }
+        if (forcedMode === 'expense') {
+          return buildExpenseResult();
+        }
+        if (forcedMode === 'task') {
+          return buildTaskResult();
+        }
+
+        // 4. Automatic 0ms Routing Logic
+        // A. Strong Expense signal
+        if ((expMoneyMatch && (expVerbRe.test(original) || !tp.dueDate)) || bareMoneyVerbMatch) {
+          const er = buildExpenseResult();
+          if (er.amount > 0 && !/(?:להזמין|לקבוע|לתקן|לנקות|להכין|לבשל|חתונה|רבנות)/.test(original)) {
+            return er;
+          }
+        }
+
+        // B. Shopping signal (unless it's clearly a scheduled task / non-grocery verb)
+        const hasTaskActionVerb = /(?:לנקות|לסדר|להכין|לבשל|לאפות|לשטוף|לתקן|לשלם|לבטל|להתקשר|לדבר|לקבוע|לשלוח|לבדוק|לסגור|להחזיר|כביסה|כלים|טסט|מוסך|רופא|חתונה|רבנות|טיסה|ביטוח)/.test(original);
+        const hasShopLead = /^(?:היי\s+|מאמי\s+)?(?:אנחנו\s+|אני\s+)?(?:צריכים|צריכות|צריך|צריכה|חסרים|חסרות|חסר|חסרה|נגמרו|נגמר|נגמרה|אזל|אין\s+לנו|אין|תביא|תביאי|להביא|לקנות|תקנה|תקני|תוסיף|תוסיפי|שכחנו)\s+/i.test(original)
+          || /(?:מהסופר|בסופר|מהקצב|בקצביה|לקניות|לרשימת הקניות)/.test(original);
+
+        if (!hasTaskActionVerb && !tp.dueDate && !tp.dueTime) {
+          const candItems = this.extractShoppingItems(original, knownSet);
+          const allLookGrocery = candItems.length > 0 && candItems.every(it => isGroceryTerm(it));
+          const anyLooksGrocery = candItems.some(it => isGroceryTerm(it));
+          if (allLookGrocery || (hasShopLead && (anyLooksGrocery || candItems.every(it => it.split(/\s+/).length <= 3)))) {
+            return { kind: 'shopping', items: candItems };
+          }
+        }
+
+        // C. Default -> Task
+        return buildTaskResult();
+      }
+
       static parseWhatsApp(rawText = '', tasks = []) {
         const lines = String(rawText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
         const headerRe = /^(?:\[?\d{1,2}[./-]\d{1,2}[./-]\d{2,4},?\s+\d{1,2}:\d{2}(?::\d{2})?\]?\s*[-–]?\s*)([^:]+):\s*(.+)$/;
@@ -3441,40 +3703,140 @@
         return String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
       }
 
+      static formatICSLocalStamp(d) {
+        return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}T${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}00`;
+      }
+
       static buildVEvent(task) {
-        if (!task.dueDate) return '';
+        if (!task.dueDate || !/^\d{4}-\d{2}-\d{2}$/.test(task.dueDate)) return '';
         const dc = task.dueDate.replace(/-/g, '');
         const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
+        const hasTime = Boolean(task.dueTime && /^\d{2}:\d{2}$/.test(task.dueTime));
+        const rawLead = task.remindLead !== undefined && task.remindLead !== '' ? Number(task.remindLead) : 1;
+        const leadDays = Number.isFinite(rawLead) ? Math.max(0, Math.round(rawLead)) : 1;
+
         let dt = [];
-        if (task.dueTime && /^\d{2}:\d{2}$/.test(task.dueTime)) {
+        const alarms = [];
+        const [y, mo, da] = task.dueDate.split('-').map(Number);
+
+        if (hasTime) {
           const [hh, mm] = task.dueTime.split(':').map(Number);
-          const endH = String(Math.min(23, hh + 1)).padStart(2, '0');
-          dt = [`DTSTART:${dc}T${String(hh).padStart(2, '0')}${String(mm).padStart(2, '0')}00`, `DTEND:${dc}T${endH}${String(mm).padStart(2, '0')}00`];
+          const startD = new Date(y, mo - 1, da, hh, mm, 0, 0);
+          const endD = new Date(startD.getTime() + 60 * 60000);
+          dt = [
+            `DTSTART:${this.formatICSLocalStamp(startD)}`,
+            `DTEND:${this.formatICSLocalStamp(endD)}`
+          ];
+          if (leadDays > 0) {
+            alarms.push(
+              `BEGIN:VALARM\r\nTRIGGER:-P${leadDays}D\r\nACTION:DISPLAY\r\nDESCRIPTION:${this.escapeICS('תזכורת דדליין: ' + task.title)}\r\nEND:VALARM`
+            );
+          }
+          alarms.push(
+            `BEGIN:VALARM\r\nTRIGGER:-PT1H\r\nACTION:DISPLAY\r\nDESCRIPTION:${this.escapeICS('עוד שעה דדליין: ' + task.title)}\r\nEND:VALARM`
+          );
+          if (leadDays === 0) {
+            alarms.push(
+              `BEGIN:VALARM\r\nTRIGGER:-PT15M\r\nACTION:DISPLAY\r\nDESCRIPTION:${this.escapeICS('עוד רבע שעה: ' + task.title)}\r\nEND:VALARM`
+            );
+          }
         } else {
-          const nd = parseLocalDate(task.dueDate);
-          nd.setDate(nd.getDate() + 1);
-          dt = [`DTSTART;VALUE=DATE:${dc}`, `DTEND;VALUE=DATE:${nd.getFullYear()}${String(nd.getMonth() + 1).padStart(2, '0')}${String(nd.getDate()).padStart(2, '0')}`];
+          const nextD = new Date(y, mo - 1, da + 1, 12, 0, 0, 0);
+          const nextDC = `${nextD.getFullYear()}${String(nextD.getMonth() + 1).padStart(2, '0')}${String(nextD.getDate()).padStart(2, '0')}`;
+          dt = [`DTSTART;VALUE=DATE:${dc}`, `DTEND;VALUE=DATE:${nextDC}`];
+          if (leadDays > 0) {
+            // 09:00 AM on (dueDate - leadDays) => (leadDays * 24 - 9) hours before 00:00 of dueDate
+            const hrsBefore = leadDays * 24 - 9;
+            const dPart = Math.floor(hrsBefore / 24);
+            const hPart = hrsBefore % 24;
+            const trig = dPart > 0 ? `-P${dPart}DT${hPart}H` : `-PT${hPart}H`;
+            alarms.push(
+              `BEGIN:VALARM\r\nTRIGGER;RELATED=START:${trig}\r\nACTION:DISPLAY\r\nDESCRIPTION:${this.escapeICS('תזכורת דדליין: ' + task.title)}\r\nEND:VALARM`
+            );
+          }
+          // Morning of due date at 09:00 AM (never 23:00 the night before!)
+          alarms.push(
+            `BEGIN:VALARM\r\nTRIGGER;RELATED=START:PT9H\r\nACTION:DISPLAY\r\nDESCRIPTION:${this.escapeICS('היום הדדליין: ' + task.title)}\r\nEND:VALARM`
+          );
         }
-        const leadDays = Math.max(1, Number(task.remindLead) || 1);
+
         const desc = [`אחראי: ${USERS[task.assignee]?.name || 'משותף'}`, task.notes ? `הערות: ${task.notes}` : ''].filter(Boolean).join('\n');
         return [
           'BEGIN:VEVENT', `UID:${task.id}@pulseduo.local`, `DTSTAMP:${stamp}`, ...dt,
           `SUMMARY:${this.escapeICS('⚡ ' + task.title)}`, `DESCRIPTION:${this.escapeICS(desc)}`,
-          'BEGIN:VALARM', `TRIGGER:-P${leadDays}D`, 'ACTION:DISPLAY', `DESCRIPTION:${this.escapeICS('תזכורת דדליין: ' + task.title)}`, 'END:VALARM',
-          'BEGIN:VALARM', 'TRIGGER:-PT1H', 'ACTION:DISPLAY', `DESCRIPTION:${this.escapeICS('עוד שעה דדליין: ' + task.title)}`, 'END:VALARM',
+          ...alarms,
           'END:VEVENT'
         ].join('\r\n');
       }
 
-      static downloadICS(list = [], filename = 'pulse-duo-deadlines.ics') {
+      static buildICSContent(list = []) {
         const events = list.filter(t => !t.done && t.dueDate).map(t => this.buildVEvent(t)).filter(Boolean);
-        if (!events.length) return false;
-        const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//PulseDuo//RonenAdi//HE', 'CALSCALE:GREGORIAN', ...events, 'END:VCALENDAR'].join('\r\n');
+        if (!events.length) return '';
+        return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//PulseDuo//RonenAdi//HE', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', ...events, 'END:VCALENDAR'].join('\r\n');
+      }
+
+      static async exportICS(list = [], filename = 'pulse-duo-deadlines.ics') {
+        const ics = this.buildICSContent(list);
+        if (!ics) return { ok: false, mode: 'empty' };
+
+        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        if (isIOS && typeof File !== 'undefined' && navigator.share && navigator.canShare) {
+          try {
+            const file = new File([ics], filename, { type: 'text/calendar;charset=utf-8' });
+            if (navigator.canShare({ files: [file] })) {
+              await navigator.share({ files: [file], title: 'תזכורת ליומן (Pulse Duo)' });
+              return { ok: true, mode: 'share' };
+            }
+          } catch (err) {
+            if (err && err.name === 'AbortError') return { ok: true, mode: 'cancelled' };
+          }
+        }
+
+        const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
-        a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
+        a.href = url;
         a.download = filename;
+        a.style.display = 'none';
+        document.body.appendChild(a);
         a.click();
+        setTimeout(() => {
+          URL.revokeObjectURL(url);
+          a.remove();
+        }, 5000);
+        return { ok: true, mode: 'download' };
+      }
+
+      static downloadICS(list = [], filename = 'pulse-duo-deadlines.ics') {
+        const ics = this.buildICSContent(list);
+        if (!ics) return false;
+        this.exportICS(list, filename);
         return true;
+      }
+
+      static buildGoogleCalendarUrl(task) {
+        if (!task || !task.dueDate || !/^\d{4}-\d{2}-\d{2}$/.test(task.dueDate)) return '';
+        const [y, mo, da] = task.dueDate.split('-').map(Number);
+        const dc = task.dueDate.replace(/-/g, '');
+        let dates = '';
+        if (task.dueTime && /^\d{2}:\d{2}$/.test(task.dueTime)) {
+          const [hh, mm] = task.dueTime.split(':').map(Number);
+          const startD = new Date(y, mo - 1, da, hh, mm, 0, 0);
+          const endD = new Date(startD.getTime() + 60 * 60000);
+          dates = `${this.formatICSLocalStamp(startD)}/${this.formatICSLocalStamp(endD)}`;
+        } else {
+          const nextD = new Date(y, mo - 1, da + 1, 12, 0, 0, 0);
+          const nextDC = `${nextD.getFullYear()}${String(nextD.getMonth() + 1).padStart(2, '0')}${String(nextD.getDate()).padStart(2, '0')}`;
+          dates = `${dc}/${nextDC}`;
+        }
+        const details = [`אחראי: ${USERS[task.assignee]?.name || 'משותף'}`, task.notes ? `הערות: ${task.notes}` : '', 'נוסף מתוך Pulse Duo ⚡'].filter(Boolean).join('\n');
+        const params = new URLSearchParams({
+          action: 'TEMPLATE',
+          text: `⚡ ${task.title}`,
+          dates,
+          details
+        });
+        return `https://calendar.google.com/calendar/render?${params.toString()}`;
       }
 
       static async sendNtfyPush(topic, text) {
@@ -3492,6 +3854,55 @@
     // =========================================================================
     class GeminiAIEngine {
       static discoveredCache = null;
+      static ZERO_QUOTA_TTL_MS = 6 * 3600 * 1000;
+
+      static keyFingerprint(apiKey = '') {
+        const s = String(apiKey || '').trim();
+        return s.length >= 6 ? s.slice(-6) : s;
+      }
+
+      static loadZeroQuotaStore(apiKey = '') {
+        try {
+          const raw = JSON.parse(localStorage.getItem(KEYS.GEMINI_ZERO_QUOTA) || 'null');
+          const fp = this.keyFingerprint(apiKey);
+          if (!raw || typeof raw !== 'object' || (fp && raw.fp && raw.fp !== fp)) return {};
+          const now = Date.now();
+          const map = raw.models && typeof raw.models === 'object' ? raw.models : {};
+          const clean = {};
+          for (const [id, ts] of Object.entries(map)) {
+            if (typeof ts === 'number' && (now - ts) < this.ZERO_QUOTA_TTL_MS) clean[id] = ts;
+          }
+          return clean;
+        } catch {
+          return {};
+        }
+      }
+
+      static saveZeroQuotaStore(modelsMap = {}, apiKey = '') {
+        try {
+          localStorage.setItem(KEYS.GEMINI_ZERO_QUOTA, JSON.stringify({
+            fp: this.keyFingerprint(apiKey),
+            models: modelsMap
+          }));
+        } catch {}
+      }
+
+      static isZeroQuota(id = '', apiKey = '') {
+        if (!id) return false;
+        const store = this.loadZeroQuotaStore(apiKey);
+        return Boolean(store[id]);
+      }
+
+      static markZeroQuota(id = '', apiKey = '') {
+        if (!id) return;
+        const store = this.loadZeroQuotaStore(apiKey);
+        store[id] = Date.now();
+        this.saveZeroQuotaStore(store, apiKey);
+      }
+
+      static clearZeroQuota() {
+        try { localStorage.removeItem(KEYS.GEMINI_ZERO_QUOTA); } catch {}
+      }
 
       static extractJSON(text = '') {
         const s = String(text || '').trim();
@@ -3520,30 +3931,44 @@
       static saveStoredModels(models = []) {
         try {
           if (Array.isArray(models) && models.length) {
-            localStorage.setItem(KEYS.GEMINI_MODELS, JSON.stringify(models.slice(0, 12)));
+            localStorage.setItem(KEYS.GEMINI_MODELS, JSON.stringify(models.slice(0, 18)));
           }
         } catch {}
       }
 
-      static scoreModelId(id = '') {
+      static scoreModelId(id = '', apiKey = '') {
         const low = id.toLowerCase();
         let score = 0;
-        // Parse major.minor version (e.g. gemini-3.8-flash -> 3.8)
-        const vm = low.match(/gemini-(\d+)(?:\.(\d+))?/);
-        if (vm) {
-          const maj = Number(vm[1]) || 0;
-          const min = Number(vm[2]) || 0;
-          score += maj * 1000 + min * 100;
-        } else if (low === 'gemini-flash-latest') {
-          score += 2900;
+        // Strongly prefer stable Flash & Flash-Lite (2.5+, 3.x+, -latest)
+        if (/^gemma-/.test(low)) {
+          score -= 350;
+          const gm = low.match(/gemma-(\d+)/);
+          if (gm) score += Number(gm[1]) * 15;
+          if (low.includes('27b')) score += 20;
+          else if (low.includes('12b')) score += 15;
+        } else {
+          if (low.includes('flash') && !low.includes('lite')) score += 600;
+          else if (low.includes('flash-lite')) score += 585;
+          else if (low.includes('pro')) score += 150;
+          else score += 200;
+
+          const vm = low.match(/gemini-(\d+)(?:\.(\d+))?/);
+          if (vm) {
+            const maj = Number(vm[1]) || 0;
+            const min = Number(vm[2]) || 0;
+            score += maj * 40 + min * 4;
+            if (maj === 2 && min === 0) score -= 250; // keep 2.0-flash-lite as tail fallback only
+          } else if (low === 'gemini-flash-latest') {
+            score += 130;
+          } else if (low === 'gemini-flash-lite-latest') {
+            score += 125;
+          }
         }
-        // Prefer Flash for speed & structured JSON, then Flash-Lite, then Pro
-        if (low.includes('flash') && !low.includes('lite')) score += 60;
-        else if (low.includes('flash-lite')) score += 45;
-        else if (low.includes('pro')) score += 30;
+
         // Prefer stable releases over preview/exp/dated snapshots
-        if (/(preview|exp|beta|alpha)/.test(low)) score -= 25;
-        if (/-\d{2}-\d{2}$|-\d{3}$/.test(low)) score -= 18;
+        if (/(preview|exp|beta|alpha)/.test(low)) score -= 90;
+        if (/-\d{2}-\d{2}$|-\d{3}$/.test(low)) score -= 45;
+        if (this.isZeroQuota(id, apiKey)) score -= 600;
         return score;
       }
 
@@ -3558,33 +3983,45 @@
         try {
           const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(cleanKey)}&pageSize=100`;
           const res = await fetch(url, { method: 'GET', signal: ctrl.signal });
-          if (!res.ok) return [];
+          if (!res.ok) {
+            if (res.status === 401 || res.status === 403) {
+              let detail = '';
+              try { detail = (await res.json())?.error?.message || ''; } catch {}
+              const authErr = new Error(detail || `HTTP ${res.status}`);
+              authErr.status = res.status;
+              authErr.rawMessage = detail;
+              throw authErr;
+            }
+            return [];
+          }
           const data = await res.json();
           const rawModels = Array.isArray(data?.models) ? data.models : [];
-          const badRe = /(embedding|imagen|veo|tts|audio|live|robotics|computer-use|deep-research|aqa|vision|gemma|learnlm|nano|gemini-1\.|gemini-2\.0)/i;
+          // Keep gemini-2.0-flash-lite & gemma-3 as low-priority fallbacks; still block non-text/legacy-1.x models
+          const badRe = /(embedding|imagen|veo|tts|audio|live|robotics|computer-use|deep-research|aqa|vision|learnlm|nano|gemini-1\.|gemini-2\.0-flash-001$|gemini-2\.0-flash$)/i;
           const filtered = [];
           const seen = new Set();
           for (const m of rawModels) {
             const methods = Array.isArray(m?.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
             if (!methods.includes('generateContent')) continue;
             const id = String(m?.name || '').replace(/^models\//, '').trim();
-            if (!id || !/^gemini-/i.test(id) || badRe.test(id) || seen.has(id)) continue;
+            if (!id || !/^(?:gemini|gemma)-/i.test(id) || badRe.test(id) || seen.has(id)) continue;
             seen.add(id);
             const disp = String(m?.displayName || id).trim();
             filtered.push({
               id,
               label: disp === id ? id : `${disp} (${id})`,
-              score: this.scoreModelId(id)
+              score: this.scoreModelId(id, cleanKey)
             });
           }
           filtered.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
-          const cleanList = filtered.slice(0, 10).map(({ id, label }) => ({ id, label }));
+          const cleanList = filtered.slice(0, 18).map(({ id, label }) => ({ id, label }));
           if (cleanList.length) {
             this.discoveredCache = { key: cleanKey, models: cleanList };
             this.saveStoredModels(cleanList);
           }
           return cleanList;
-        } catch {
+        } catch (err) {
+          if (err && (err.status === 401 || err.status === 403)) throw err;
           return [];
         } finally {
           clearTimeout(timer);
@@ -3593,7 +4030,7 @@
 
       static extractSuggestedModelsFromError(errMsg = '', excludeSet = new Set()) {
         const out = [];
-        const matches = String(errMsg || '').matchAll(/models\/(gemini-[a-z0-9._-]+)/gi);
+        const matches = String(errMsg || '').matchAll(/models\/((?:gemini|gemma)-[a-z0-9._-]+)/gi);
         for (const m of matches) {
           const id = m[1].replace(/[.,;)]+$/, '');
           if (id && !excludeSet.has(id) && !out.includes(id)) out.push(id);
@@ -3601,29 +4038,36 @@
         return out;
       }
 
-      static isModelUnavailableError(err) {
+      static isAuthError(err) {
         if (!err) return false;
-        if (err.status === 404) return true;
-        const msg = String(err.message || '').toLowerCase();
-        return /(no longer available|not found|not supported|deprecated|unknown model|invalid model)/i.test(msg);
+        const msg = String(err.message || '');
+        return err.status === 401 || err.status === 403 || /api[_\s-]?key.*(invalid|not valid|missing|expired)/i.test(msg);
       }
 
-      static async callOnce(apiKey, model, prompt, timeoutMs = 15000) {
+      static isRetryableOnNextModel(err) {
+        if (!err || this.isAuthError(err)) return false;
+        if (err.status === 404 || err.status === 429 || err.status === 503) return true;
+        const msg = String(err.message || '').toLowerCase();
+        if (err.status === 400 && /(json mode|responsemimetype|not enabled|not supported|invalid model)/i.test(msg)) return true;
+        return /(no longer available|not found|not supported|deprecated|unknown model|invalid model|quota|rate limit|resource_exhausted|overloaded)/i.test(msg);
+      }
+
+      static async callOnce(apiKey, model, prompt, timeoutMs = 15000, useJsonMime = true) {
+        const cleanModel = String(model || '').replace(/^models\//, '').trim();
+        const effectiveJsonMime = useJsonMime && !/^gemma-/i.test(cleanModel);
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), timeoutMs);
         try {
-          const cleanModel = String(model || '').replace(/^models\//, '').trim();
           const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+          const genCfg = { temperature: 0.15 };
+          if (effectiveJsonMime) genCfg.responseMimeType = 'application/json';
           const res = await fetch(url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             signal: ctrl.signal,
             body: JSON.stringify({
               contents: [{ role: 'user', parts: [{ text: prompt }] }],
-              generationConfig: {
-                temperature: 0.15,
-                responseMimeType: 'application/json'
-              }
+              generationConfig: genCfg
             })
           });
           if (!res.ok) {
@@ -3632,8 +4076,17 @@
               const errJson = await res.json();
               detail = errJson?.error?.message || '';
             } catch {}
+            if (res.status === 400 && effectiveJsonMime && /(json mode|responsemimetype|mime)/i.test(detail)) {
+              clearTimeout(timer);
+              return await this.callOnce(apiKey, cleanModel, prompt, timeoutMs, false);
+            }
             const err = new Error(detail || `HTTP ${res.status}`);
             err.status = res.status;
+            err.model = cleanModel;
+            err.rawMessage = detail;
+            if (res.status === 429 && /limit:\s*0\b/i.test(detail)) {
+              this.markZeroQuota(cleanModel, apiKey);
+            }
             throw err;
           }
           const data = await res.json();
@@ -3648,11 +4101,18 @@
       static humanError(err) {
         if (!err) return 'שגיאה לא ידועה';
         if (err.name === 'AbortError') return 'פג זמן ההמתנה ל-Gemini — נסה שוב';
-        const msg = String(err.message || '');
-        if (err.status === 401 || err.status === 403 || /api[_\s-]?key/i.test(msg)) {
+        const msg = String(err.rawMessage || err.message || '');
+        if (this.isAuthError(err)) {
           return 'מפתח ה-API אינו תקין או ללא הרשאה';
         }
-        if (err.status === 429) return 'חריגה ממכסת הבקשות לדקה — המתן כמה שניות';
+        if (err.status === 429) {
+          const isZeroQuota = /limit:\s*0\b/i.test(msg);
+          const mdl = err.model ? ` (${err.model})` : '';
+          if (isZeroQuota) {
+            return `למודל${mdl} יש מכסת Free Tier של 0 בחשבון זה — נדרש מפתח AI Studio (AIzaSy) או הפעלת Billing`;
+          }
+          return `חריגה ממכסת הבקשות (429)${mdl} — ${msg ? msg.slice(0, 120) : 'המתן כמה שניות'}`;
+        }
         return msg || 'שגיאת תקשורת מול Gemini';
       }
 
@@ -3661,34 +4121,38 @@
         if (!cleanKey) throw new Error('חסר מפתח Gemini API');
 
         const tried = new Set();
+        const triedLog = [];
         const queue = [];
         const enqueue = (id) => {
           const c = String(id || '').replace(/^models\//, '').trim();
-          if (c && c !== 'auto' && !tried.has(c) && !queue.includes(c)) queue.push(c);
+          if (!c || c === 'auto' || tried.has(c) || queue.includes(c) || this.isZeroQuota(c, cleanKey)) return;
+          // Avoid queuing dated snapshot if base alias is already queued
+          const baseAlias = c.replace(/-\d{2}-\d{2}$|-\d{3}$/, '');
+          if (baseAlias !== c && queue.includes(baseAlias)) return;
+          queue.push(c);
         };
 
         if (model && model !== 'auto') enqueue(model);
 
-        // If auto or no model set, prefer cached live models first
         const stored = this.discoveredCache?.key === cleanKey ? this.discoveredCache.models : this.loadStoredModels();
-        if (!queue.length && stored.length) {
-          stored.slice(0, 3).forEach(m => enqueue(m.id));
-        }
-
-        // If still nothing queued yet, discover live models before first call
         let didLiveDiscovery = false;
-        if (!queue.length) {
+        if (stored.length) {
+          stored.forEach(m => enqueue(m.id));
+        } else {
           didLiveDiscovery = true;
           const live = await this.fetchAvailableModels(cleanKey, false);
-          live.slice(0, 3).forEach(m => enqueue(m.id));
+          live.forEach(m => enqueue(m.id));
         }
 
-        // Add static fallback aliases at the tail just in case listModels was unavailable
+        // Static fallback list at the tail
         GEMINI_FALLBACK_CANDIDATES.forEach(enqueue);
 
         let lastErr = null;
+        let firstQuotaErr = null;
         let attempts = 0;
-        while (queue.length && attempts < 6) {
+        const maxAttempts = 15;
+
+        while (queue.length && attempts < maxAttempts) {
           const candidate = queue.shift();
           if (tried.has(candidate)) continue;
           tried.add(candidate);
@@ -3697,40 +4161,63 @@
             return await this.callOnce(cleanKey, candidate, prompt, timeoutMs);
           } catch (err) {
             lastErr = err;
-            if (!this.isModelUnavailableError(err)) {
+            triedLog.push(`${candidate} (${err.status || 'ERR'})`);
+            if (err.status === 429 && !firstQuotaErr) firstQuotaErr = err;
+            if (!this.isRetryableOnNextModel(err)) {
+              err.triedLog = triedLog;
               throw err;
             }
-            // 1. Prioritize any model explicitly recommended in Google's error message!
             const hinted = this.extractSuggestedModelsFromError(err.message, tried);
             for (let i = hinted.length - 1; i >= 0; i--) {
-              if (!queue.includes(hinted[i])) queue.unshift(hinted[i]);
+              if (!queue.includes(hinted[i]) && !this.isZeroQuota(hinted[i], cleanKey)) queue.unshift(hinted[i]);
             }
-            // 2. Discover live models from Google API if not yet done
             if (!didLiveDiscovery) {
               didLiveDiscovery = true;
               const live = await this.fetchAvailableModels(cleanKey, true);
-              for (let i = Math.min(live.length, 3) - 1; i >= 0; i--) {
+              for (let i = live.length - 1; i >= 0; i--) {
                 const lid = live[i].id;
-                if (!tried.has(lid) && !queue.includes(lid)) queue.unshift(lid);
+                if (!tried.has(lid) && !queue.includes(lid) && !this.isZeroQuota(lid, cleanKey)) queue.unshift(lid);
               }
             }
           }
         }
-        throw lastErr || new Error('לא נמצא מודל Gemini זמין לחשבון זה');
+        const finalErr = firstQuotaErr || lastErr || new Error('לא נמצא מודל Gemini זמין לחשבון זה');
+        finalErr.triedLog = triedLog;
+        throw finalErr;
       }
 
       static async testConnection(apiKey, preferredModel = 'auto') {
+        const cleanKey = String(apiKey || '').trim();
+        const isVertexExpressKey = /^AQ\./.test(cleanKey);
+        this.clearZeroQuota();
+        let liveModels = [];
         try {
-          const liveModels = await this.fetchAvailableModels(apiKey, true);
+          liveModels = await this.fetchAvailableModels(cleanKey, true);
           let target = preferredModel || 'auto';
           if (liveModels.length) {
             const exists = liveModels.some(m => m.id === target);
             if (!exists || target === 'auto') target = liveModels[0].id;
           }
-          const res = await this.generateJSON(apiKey, target, 'Return strict JSON: {"ok": true}', 12000);
-          return { ok: Boolean(res?.parsed?.ok), modelUsed: res.modelUsed, models: liveModels, error: '' };
+          const res = await this.generateJSON(cleanKey, target, 'Return strict JSON: {"ok": true}', 12000);
+          return {
+            ok: Boolean(res?.parsed?.ok),
+            modelUsed: res.modelUsed,
+            models: liveModels,
+            error: '',
+            detail: '',
+            triedLog: [],
+            isVertexExpressKey
+          };
         } catch (err) {
-          return { ok: false, modelUsed: preferredModel, models: [], error: this.humanError(err) };
+          return {
+            ok: false,
+            modelUsed: err?.model || preferredModel,
+            models: liveModels,
+            error: this.humanError(err),
+            detail: String(err?.rawMessage || err?.message || '').slice(0, 360),
+            triedLog: Array.isArray(err?.triedLog) ? err.triedLog : [],
+            isVertexExpressKey
+          };
         }
       }
 
@@ -3931,13 +4418,19 @@ ${JSON.stringify(payload)}
         this.reconnectTimer = null;
         this.recentWrites = new Map();
         this.queue = JSON.parse(localStorage.getItem(KEYS.QUEUE) || '[]');
-        window.addEventListener('online', () => this.flushQueue());
+        window.addEventListener('online', () => {
+          if (this.app.cloudStatus !== 'auth_error') this.flushQueue();
+        });
         document.addEventListener('visibilitychange', () => {
-          if (document.visibilityState === 'visible' && this.base) this.connect();
+          if (document.visibilityState === 'visible' && this.base && this.app.cloudStatus !== 'auth_error') this.connect();
         });
       }
 
       get base() { return this.app.cloudUrl ? `${this.app.cloudUrl}/ronen_adi_v4` : ''; }
+
+      isAuthStatus(status) {
+        return status === 401 || status === 403;
+      }
 
       markLocalWrite(col, id, stamp) {
         this.recentWrites.set(`${col}/${id}`, stamp || 'DEL');
@@ -3955,6 +4448,21 @@ ${JSON.stringify(payload)}
 
       saveQueue() { localStorage.setItem(KEYS.QUEUE, JSON.stringify(this.queue)); }
 
+      enqueueWrite(col, id, data) {
+        // Deduplicate by col/id so offline queue never bloats or replays stale overwrites
+        const idx = this.queue.findIndex(it => it.col === col && it.id === id);
+        if (idx !== -1) this.queue[idx] = { col, id, data };
+        else this.queue.push({ col, id, data });
+        if (this.queue.length > 200) this.queue = this.queue.slice(-200);
+        this.saveQueue();
+      }
+
+      handleAuthFailure() {
+        this.disconnect();
+        this.app.setCloudStatus('auth_error');
+        this.app.notifyCloudAuthError();
+      }
+
       async atomicWrite(col, id, data) {
         if (!this.base) return;
         this.markLocalWrite(col, id, data === null ? 'DEL' : (data.updatedAt || data.ts || ''));
@@ -3964,19 +4472,30 @@ ${JSON.stringify(payload)}
             headers: data === null ? {} : { 'Content-Type': 'application/json' },
             body: data === null ? undefined : JSON.stringify(data)
           });
+          if (this.isAuthStatus(res.status)) {
+            this.enqueueWrite(col, id, data);
+            this.handleAuthFailure();
+            return;
+          }
           if (!res.ok) throw new Error(res.status);
           this.app.setCloudStatus('online');
         } catch {
-          this.queue.push({ col, id, data });
-          this.saveQueue();
+          this.enqueueWrite(col, id, data);
           this.app.setCloudStatus('error');
         }
       }
 
       async flushQueue() {
-        if (!this.base || !this.queue.length) return;
+        if (!this.base || !this.queue.length || this.app.cloudStatus === 'auth_error') return;
         const list = [...this.queue]; this.queue = []; this.saveQueue();
-        for (const it of list) await this.atomicWrite(it.col, it.id, it.data);
+        for (let i = 0; i < list.length; i++) {
+          const it = list[i];
+          await this.atomicWrite(it.col, it.id, it.data);
+          if (this.app.cloudStatus === 'auth_error') {
+            for (let j = i + 1; j < list.length; j++) this.enqueueWrite(list[j].col, list[j].id, list[j].data);
+            return;
+          }
+        }
       }
 
       async connect() {
@@ -3985,6 +4504,10 @@ ${JSON.stringify(payload)}
         this.app.setCloudStatus('connecting');
         try {
           const res = await fetch(`${this.base}.json`);
+          if (this.isAuthStatus(res.status)) {
+            this.handleAuthFailure();
+            return;
+          }
           if (!res.ok) throw new Error(res.status);
           let data = await res.json();
           if (!data || (!data.tasks && !data.expenses && !data.shopping && !data.trips)) {
@@ -3992,12 +4515,15 @@ ${JSON.stringify(payload)}
             if (mig) data = mig;
             else if (Object.keys(this.app.tasksMap).length || Object.keys(this.app.expensesMap).length || Object.keys(this.app.shoppingMap).length || Object.keys(this.app.tripsMap).length) {
               const seed = { tasks: this.app.tasksMap, expenses: this.app.expensesMap, shopping: this.app.shoppingMap, shop_stats: this.app.shopStatsMap, trips: this.app.tripsMap, trip_expenses: this.app.tripExpensesMap, audit: this.app.auditMap };
-              await fetch(`${this.base}.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(seed) });
+              const putRes = await fetch(`${this.base}.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(seed) });
+              if (this.isAuthStatus(putRes.status)) { this.handleAuthFailure(); return; }
               data = seed;
             }
           }
           if (data) this.app.hydrateFromCloudRoot(data);
           await this.flushQueue();
+          if (this.app.cloudStatus === 'auth_error') return;
+          this.app.cloudAuthAlerted = false;
           this.app.setCloudStatus('online');
           this.openEventStream();
         } catch {
@@ -4037,11 +4563,17 @@ ${JSON.stringify(payload)}
           };
           this.es.addEventListener('put', onEv(false));
           this.es.addEventListener('patch', onEv(true));
-          this.es.onerror = () => { this.disconnect(); this.app.setCloudStatus('error'); this.scheduleReconnect(); };
+          this.es.onerror = () => {
+            this.disconnect();
+            if (this.app.cloudStatus === 'auth_error') return;
+            this.app.setCloudStatus('error');
+            this.scheduleReconnect();
+          };
         } catch { this.scheduleReconnect(); }
       }
 
       scheduleReconnect() {
+        if (this.app.cloudStatus === 'auth_error') return;
         if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
         this.reconnectTimer = setTimeout(() => this.connect(), 8000);
       }
@@ -4060,6 +4592,8 @@ ${JSON.stringify(payload)}
         this.cloudUrl = (localStorage.getItem(KEYS.CLOUD) || '').replace(/\/$/, '');
         this.darkMode = localStorage.getItem(KEYS.THEME) === 'dark';
         this.cloudStatus = this.cloudUrl ? 'connecting' : 'offline';
+        this.cloudAuthAlerted = false;
+        this.lastSwUpdateCheck = 0;
 
         this.settings = { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(KEYS.SETTINGS) || '{}') };
         if (!this.settings.rates) this.settings.rates = { ...DEFAULT_SETTINGS.rates };
@@ -4078,6 +4612,7 @@ ${JSON.stringify(payload)}
         this.showSettledHistory = false;
         this.showToolsAudit = false;
         this.showExpMore = false;
+        this.showTaskMore = false;
         this.shopIconPickerId = null;
         this.shopSuggestIdx = -1;
         this.shopHistory = JSON.parse(localStorage.getItem(KEYS.SHOP_HISTORY) || '[]');
@@ -4091,6 +4626,7 @@ ${JSON.stringify(payload)}
         this.aiBrief = null;
         this.aiBriefLoading = false;
         this.aiBriefError = '';
+        this.aiTestDiag = null;
         this.suppressNextClick = false;
 
         this.fxCache = FxEngine.loadCache();
@@ -4154,7 +4690,14 @@ ${JSON.stringify(payload)}
 
       registerServiceWorker() {
         if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-          navigator.serviceWorker.register('./sw.js').catch(() => {});
+          navigator.serviceWorker.register('./sw.js').then(reg => {
+            document.addEventListener('visibilitychange', () => {
+              if (document.visibilityState === 'visible' && Date.now() - this.lastSwUpdateCheck > 1800000) {
+                this.lastSwUpdateCheck = Date.now();
+                reg.update().catch(() => {});
+              }
+            });
+          }).catch(() => {});
         }
       }
 
@@ -4282,6 +4825,7 @@ ${JSON.stringify(payload)}
         const setup = sp.get('setup') === '1';
         const reqTab = sp.get('tab');
         const reqNew = sp.get('new');
+        const reqOmni = sp.get('omni');
         const reqTitle = sp.get('merchant') || sp.get('title') || sp.get('item') || '';
         const reqAmount = sp.get('amount') || '';
         const reqCurr = sp.get('currency') || sp.get('curr') || '';
@@ -4307,7 +4851,11 @@ ${JSON.stringify(payload)}
           this.explicitTabFromUrl = true;
         }
 
-        if (['task', 'expense', 'shopping', 'trip-expense', 'auto-expense'].includes(reqNew)) {
+        if (reqOmni !== null || reqNew === 'omni') {
+          this.pendingDeepLink = { mode: 'omni', title: reqOmni || reqTitle };
+          this.tab = 'hub';
+          this.explicitTabFromUrl = true;
+        } else if (['task', 'expense', 'shopping', 'trip-expense', 'auto-expense'].includes(reqNew)) {
           this.pendingDeepLink = {
             mode: reqNew,
             title: reqTitle,
@@ -4346,6 +4894,16 @@ ${JSON.stringify(payload)}
       executeDeepLink(dl) {
         this.pendingDeepLink = null;
         if (!dl) return;
+        if (dl.mode === 'omni') {
+          this.tab = 'hub';
+          this.renderHeader(); this.renderMain(); this.renderNav();
+          if (dl.title && dl.title.trim()) {
+            this.submitOmniInput(dl.title.trim(), 'auto');
+          } else {
+            setTimeout(() => document.getElementById('hub-omni-input')?.focus(), 60);
+          }
+          return;
+        }
         if (dl.mode === 'task') {
           this.openQuickSheet('task');
           if (dl.title) {
@@ -4458,13 +5016,26 @@ ${JSON.stringify(payload)}
         this.toast(`🍎 Apple Pay ← בית${amtStr ? ' • ' + sym + amtStr : ''}${merchant ? ' • ' + merchant : ''} (${catObj.icon})${fxNote}`, 'emerald');
       }
 
+      notifyCloudAuthError() {
+        if (this.cloudAuthAlerted) return;
+        this.cloudAuthAlerted = true;
+        this.toast('🔒 הרשאת Firebase פגה (401) — יש לעדכן Rules', 'rose', {
+          label: '🔧 תקן עכשיו',
+          onClick: () => { this.sheet = 'cloud'; this.renderSheet(); }
+        }, 9000);
+      }
+
       setCloudStatus(s) {
         if (this.cloudStatus === s) return;
         this.cloudStatus = s;
         const btn = document.getElementById('hdr-cloud-btn');
         const dot = document.getElementById('hdr-cloud-dot');
         const txt = document.getElementById('hdr-cloud-txt');
-        const label = s === 'online' ? 'ענן חי' : s === 'connecting' ? 'מתחבר...' : s === 'error' ? 'אופליין' : 'חבר ענן';
+        const label = s === 'online' ? 'ענן חי'
+          : s === 'connecting' ? 'מתחבר...'
+          : s === 'auth_error' ? '🔒 הרשאת ענן'
+          : s === 'error' ? 'אופליין'
+          : 'חבר ענן';
         const compact = (s === 'online' || s === 'connecting');
         if (btn) {
           btn.classList.toggle('is-compact', compact);
@@ -4472,6 +5043,7 @@ ${JSON.stringify(payload)}
         }
         if (dot) dot.className = `dot dot-${s}`;
         if (txt) txt.textContent = label;
+        if (this.sheet === 'cloud') this.renderSheet();
       }
 
       hydrateFromCloudRoot(root) {
@@ -4692,8 +5264,14 @@ ${JSON.stringify(payload)}
           this.rememberShoppingTitle(title);
           added++;
         }
-        if (parts.length > 1 && added > 0) this.logAudit('הוסיף/ה לקניות', `${added} פריטים`);
-        if (added > 0) FeedbackEngine.play('pop', this.settings.soundEnabled);
+        if (parts.length > 1 && added > 0) this.logAudit('הוסיף/ה לקניות', `${added} פריטים (${parts.slice(0, 3).join(', ')})`);
+        if (added > 0) {
+          FeedbackEngine.play('pop', this.settings.soundEnabled);
+          if (this.settings.ntfyTopic && this.settings.ntfyOnShopping !== false) {
+            const label = parts.length === 1 ? parts[0] : `${added} פריטים (${parts.slice(0, 3).join(', ')})`;
+            AlertEngine.sendNtfyPush(this.settings.ntfyTopic, `🛒 ${USERS[this.user].name} הוסיף/ה לקניות: ${label}`);
+          }
+        }
         else if (skippedDup > 0 && parts.length === 1) this.toast(`"${parts[0]}" כבר נמצא ברשימה 🛒`, 'amber');
         return added;
       }
@@ -5092,7 +5670,7 @@ ${JSON.stringify(payload)}
         document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') run(); });
       }
 
-      toast(msg, tone = 'dark', action = null) {
+      toast(msg, tone = 'dark', action = null, durationMs = null) {
         const root = document.getElementById('toast-root');
         if (!root) return;
         const el = document.createElement('div');
@@ -5121,7 +5699,7 @@ ${JSON.stringify(payload)}
         el.addEventListener('click', dismiss);
 
         root.appendChild(el);
-        autoTimer = setTimeout(dismiss, action ? 3800 : 2200);
+        autoTimer = setTimeout(dismiss, durationMs || (action ? 6500 : 2200));
       }
 
       // =======================================================================
@@ -5151,7 +5729,7 @@ ${JSON.stringify(payload)}
       }
 
       renderHeader() {
-        const cl = this.cloudStatus === 'online' ? 'ענן חי' : this.cloudStatus === 'connecting' ? 'מתחבר...' : this.cloudStatus === 'error' ? 'אופליין' : 'חבר ענן';
+        const cl = this.cloudStatus === 'online' ? 'ענן חי' : this.cloudStatus === 'connecting' ? 'מתחבר...' : this.cloudStatus === 'auth_error' ? '🔒 הרשאת ענן' : this.cloudStatus === 'error' ? 'אופליין' : 'חבר ענן';
         const isCompact = (this.cloudStatus === 'online' || this.cloudStatus === 'connecting');
         const uObj = USERS[this.user] || USERS.ronen;
         document.getElementById('header-root').innerHTML = `
@@ -5561,14 +6139,30 @@ ${JSON.stringify(payload)}
           tiles[tiles.length - 1] = tiles[tiles.length - 1].replace('class="hub-tile', 'class="hub-tile span-2');
         }
 
+        const listening = Boolean(this.activeVoice && this.activeVoice.mode === 'omni');
+        const liveTxt = listening ? (this.activeVoice.latestTranscript || '') : '';
+
         return `
           <section class="hub-greeting">
-            <div>
-              <h1>${greet}, ${uObj.name} ${uObj.avatar}</h1>
-              <p>לחיצה ארוכה על אריח להצצה מהירה • כפתור תחתון להוספה</p>
-            </div>
-            <button type="button" data-act="open-sheet" data-sheet="tools" class="btn-soft" style="padding:7px 11px;font-size:11px">🎛️ התאם בית</button>
+            <h1>${greet}, ${uObj.name} ${uObj.avatar}</h1>
           </section>
+
+          <form id="hub-omni-form" class="card hub-capture-bar ${listening ? 'is-listening' : ''}">
+            <button type="button" id="omni-voice-btn" data-act="omni-voice-input" class="hub-mic-pill ${listening ? 'is-listening' : ''}">
+              <span id="omni-voice-ico" style="font-size:16px">${listening ? '⏹️' : '🎤'}</span>
+              <span id="omni-voice-lbl">${listening ? 'עצור' : 'הקרא'}</span>
+            </button>
+            <input
+              type="text"
+              id="hub-omni-input"
+              value="${esc(liveTxt)}"
+              placeholder="${listening ? 'מקשיב... דבר חופשי' : 'או כתוב כאן (קניות, משימה, הוצאה)...'}"
+              class="hub-capture-input"
+              autocomplete="off"
+              enterkeyhint="send"
+            />
+            <button type="submit" id="hub-omni-send" class="hub-capture-send hidden" aria-label="שלח">➤</button>
+          </form>
 
           <section class="hub-grid">
             ${tiles.join('') || `
@@ -5579,16 +6173,6 @@ ${JSON.stringify(payload)}
               </div>
             `}
           </section>
-
-          ${!isStandaloneMode() ? `
-            <section class="card" style="padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px">
-              <div style="min-width:0">
-                <div style="font-size:13px;font-weight:900">📱 גישה מהירה מהטלפון כמו אפליקציה</div>
-                <div style="font-size:11px;color:var(--text-2);margin-top:2px">התקנה למסך הבית עם אייקון וחיבור ענן קבוע + NFC למקרר</div>
-              </div>
-              <button type="button" data-act="open-sheet" data-sheet="install" class="pill-mini">התקנה</button>
-            </section>
-          ` : ''}
         `;
       }
 
@@ -6212,14 +6796,6 @@ ${JSON.stringify(payload)}
             </button>
           </section>
 
-          <section class="launch-row">
-            <button type="button" data-act="open-quick" data-mode="task" class="card launch-main">
-              <span class="truncate">✨ הוסף משימה... ("מחר להכין אוכל עד 19:00")</span>
-              <span class="pill-mini">+ משימה</span>
-            </button>
-            <button type="button" data-act="open-quick" data-mode="expense" class="card launch-exp">💸 + הוצאה</button>
-          </section>
-
           <section class="stack-sm">
             <div class="compact-filter">
               <div class="seg-bar">
@@ -6348,7 +6924,7 @@ ${JSON.stringify(payload)}
 
                 <div class="action-bar">
                   <div style="display:flex;flex-wrap:wrap;gap:5px">
-                    ${t.dueDate ? `<button type="button" data-act="ics-single" data-id="${t.id}" class="mini-act indigo">🔔 ליומן (.ics)</button>` : ''}
+                    ${t.dueDate ? `<button type="button" data-act="ics-single" data-id="${t.id}" class="mini-act indigo">🔔 ליומן (.ics)</button><button type="button" data-act="gcal-single" data-id="${t.id}" class="mini-act">🗓️ Google</button>` : ''}
                     ${!t.done ? `<button type="button" data-act="snooze-task" data-id="${t.id}" class="mini-act">⏰ למחר</button>` : ''}
                     <button type="button" data-act="task-to-expense" data-id="${t.id}" class="mini-act emerald">💸 הוצאה</button>
                     <button type="button" data-act="react-task" data-id="${t.id}" class="mini-act">${t.reaction || '❤️'}</button>
@@ -6584,64 +7160,61 @@ ${JSON.stringify(payload)}
             <button type="button" data-act="close-sheet" class="close-btn">✕</button>
           </div>
 
-          <form id="quick-task-form" class="stack-md ${isTask ? '' : 'hidden'}">
+          <form id="quick-task-form" class="stack-sm ${isTask ? '' : 'hidden'}">
             <div style="display:flex;gap:6px">
-              <input type="text" id="qa-task-input" value="${esc(td.rawInput)}" placeholder='למשל: "מחר להכין אוכל עד 19:00" או "לקנות בשר @רונן"' class="field" style="font-weight:700;flex:1" autocomplete="off" required />
-              <button type="button" id="qa-ai-btn" data-act="qa-ai-parse" class="icon-btn ai-btn" style="width:44px;height:44px;font-size:17px" title="${this.geminiKey ? 'פירוק חכם עם Gemini AI' : 'חבר Gemini AI לפירוק חכם'}">✨</button>
+              <input type="text" id="qa-task-input" value="${esc(td.rawInput)}" placeholder='למשל: "מחר לנקות" או "מחר להכין אוכל עד 19:00"' class="field" style="font-weight:700;flex:1" autocomplete="off" required />
               ${hasVoice ? `<button type="button" id="qa-voice-btn" data-act="voice-input" class="icon-btn" style="width:44px;height:44px;font-size:18px" title="הכתבה קולית (נסגר אחרי 5 שנ׳ שקט)">🎤</button>` : ''}
             </div>
 
             <div id="qa-nlp-preview" class="stack-sm"></div>
 
-            <div>
-              <span class="lbl">📅 מתי?</span>
-              <div class="chip-strip no-scroll" style="margin-bottom:8px">
-                <button type="button" data-act="qa-date-chip" data-days="0" class="chip">היום</button>
-                <button type="button" data-act="qa-date-chip" data-days="1" class="chip">מחר</button>
-                <button type="button" data-act="qa-date-chip" data-days="3" class="chip">עוד 3 ימים</button>
-                <button type="button" data-act="qa-date-chip" data-days="7" class="chip">עוד שבוע</button>
-                <button type="button" data-act="qa-date-chip" data-days="-1" class="chip">ללא תאריך</button>
+            <div class="qa-mini-pills">
+              <button type="button" data-act="qa-date-chip" data-days="0" id="qa-quick-today" class="qa-pill-btn">📅 היום</button>
+              <button type="button" data-act="qa-date-chip" data-days="1" id="qa-quick-tmrw" class="qa-pill-btn">📅 מחר</button>
+              <button type="button" data-act="toggle-task-more" id="qa-task-more-btn" class="qa-pill-btn">⚙️ פרטים ▾</button>
+            </div>
+
+            <div id="qa-task-more-drawer" class="exp-more-drawer ${this.showTaskMore ? '' : 'hidden'}">
+              <div>
+                <span class="lbl">📅 מתי?</span>
+                <div class="chip-strip no-scroll" style="margin-bottom:8px">
+                  <button type="button" data-act="qa-date-chip" data-days="3" class="chip">עוד 3 ימים</button>
+                  <button type="button" data-act="qa-date-chip" data-days="7" class="chip">עוד שבוע</button>
+                  <button type="button" data-act="qa-date-chip" data-days="-1" class="chip">ללא תאריך</button>
+                </div>
+                <div class="grid-3">
+                  <input type="date" id="qa-date-manual" value="${esc(td.dueDate)}" class="field field-sm" aria-label="תאריך" />
+                  <input type="time" id="qa-time-manual" value="${esc(td.dueTime)}" class="field field-sm" aria-label="שעה" />
+                  <select id="qa-remind-lead" class="field field-sm" aria-label="תזכורת">
+                    <option value="0" ${td.remindLead == 0 ? 'selected' : ''}>🔔 ביום היעד</option>
+                    <option value="1" ${td.remindLead == 1 ? 'selected' : ''}>🔔 יום לפני</option>
+                    <option value="3" ${td.remindLead == 3 ? 'selected' : ''}>🔔 3 ימים לפני</option>
+                    <option value="7" ${td.remindLead == 7 ? 'selected' : ''}>🔔 שבוע לפני</option>
+                  </select>
+                </div>
               </div>
-              <div class="grid-3">
-                <input type="date" id="qa-date-manual" value="${esc(td.dueDate)}" class="field field-sm" aria-label="תאריך" />
-                <input type="time" id="qa-time-manual" value="${esc(td.dueTime)}" class="field field-sm" aria-label="שעה" />
-                <select id="qa-remind-lead" class="field field-sm" aria-label="תזכורת">
-                  <option value="0" ${td.remindLead == 0 ? 'selected' : ''}>🔔 ביום היעד</option>
-                  <option value="1" ${td.remindLead == 1 ? 'selected' : ''}>🔔 יום לפני</option>
-                  <option value="3" ${td.remindLead == 3 ? 'selected' : ''}>🔔 3 ימים לפני</option>
-                  <option value="7" ${td.remindLead == 7 ? 'selected' : ''}>🔔 שבוע לפני</option>
-                </select>
+
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+                <div style="display:flex;gap:5px">
+                  ${['both', 'ronen', 'adi'].map(u => `<button type="button" data-act="qa-assignee" data-val="${u}" class="chip">${USERS[u].avatar} ${USERS[u].name}</button>`).join('')}
+                </div>
+                <div style="display:flex;gap:5px">
+                  ${['medium', 'high', 'urgent'].map(p => `<button type="button" data-act="qa-priority" data-val="${p}" class="chip">${PRIORITIES[p].icon} ${PRIORITIES[p].label}</button>`).join('')}
+                </div>
+              </div>
+
+              <div class="chip-strip no-scroll">
+                ${Object.values(CATEGORIES).map(c => `<button type="button" data-act="qa-cat" data-val="${c.id}" class="chip">${c.icon} ${c.label}</button>`).join('')}
               </div>
             </div>
 
-            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-              <div style="display:flex;gap:5px">
-                ${['both', 'ronen', 'adi'].map(u => `<button type="button" data-act="qa-assignee" data-val="${u}" class="chip">${USERS[u].avatar} ${USERS[u].name}</button>`).join('')}
-              </div>
-              <div style="display:flex;gap:5px">
-                ${['medium', 'high', 'urgent'].map(p => `<button type="button" data-act="qa-priority" data-val="${p}" class="chip">${PRIORITIES[p].icon} ${PRIORITIES[p].label}</button>`).join('')}
-              </div>
-            </div>
-
-            <div class="chip-strip no-scroll">
-              ${Object.values(CATEGORIES).map(c => `<button type="button" data-act="qa-cat" data-val="${c.id}" class="chip">${c.icon} ${c.label}</button>`).join('')}
-            </div>
-
-            <button type="submit" class="btn-primary" style="width:100%;padding:13px;font-size:14px">⚡ הוסף משימה</button>
+            <button type="submit" id="qa-task-submit-btn" class="btn-primary" style="width:100%;padding:13px;font-size:14px;margin-top:2px">⚡ הוסף משימה</button>
           </form>
 
           <form id="quick-expense-form" class="stack-sm ${!isTask ? '' : 'hidden'}">
             <div style="display:flex;gap:8px;align-items:center">
               <input type="text" dir="ltr" inputmode="decimal" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" id="qa-exp-amount" value="${esc(ed.amountStr)}" placeholder="0" required class="field mono amount-input" style="flex:1" />
               <button type="button" data-act="qa-exp-curr" id="qa-exp-curr-btn" class="btn-soft mono" style="height:56px;min-width:56px;font-size:19px;font-weight:900" title="החלף מטבע">₪</button>
-            </div>
-            <div class="calc-strip" aria-label="מחשבון מהיר">
-              <button type="button" data-calc-target="qa" data-calc-op="+" class="calc-btn" title="חיבור">+</button>
-              <button type="button" data-calc-target="qa" data-calc-op="-" class="calc-btn" title="חיסור">−</button>
-              <button type="button" data-calc-target="qa" data-calc-op="*" class="calc-btn" title="כפל">×</button>
-              <button type="button" data-calc-target="qa" data-calc-op="/" class="calc-btn" title="חילוק">÷</button>
-              <button type="button" data-calc-target="qa" data-calc-op="half" class="calc-btn" title="חלק ל-2">÷2</button>
-              <button type="button" data-calc-target="qa" data-calc-op="eq" id="qa-calc-eq" class="calc-btn" title="חשב תוצאה">=</button>
             </div>
             <div id="qa-exp-fx-hint" class="mono hidden" style="text-align:center;font-size:11px;color:var(--text-2);margin-top:-2px"></div>
 
@@ -6714,8 +7287,30 @@ ${JSON.stringify(payload)}
         document.querySelectorAll('[data-act="qa-date-chip"]').forEach(b => {
           const d = Number(b.dataset.days);
           const match = d === -1 ? !td.dueDate : td.dueDate === todayISO(d);
-          b.className = `chip ${match ? 'active-indigo' : ''}`;
+          if (b.id === 'qa-quick-today' || b.id === 'qa-quick-tmrw') {
+            b.className = `qa-pill-btn ${match ? 'active-more' : ''}`;
+          } else {
+            b.className = `chip ${match ? 'active-indigo' : ''}`;
+          }
         });
+        const tMoreDrawer = document.getElementById('qa-task-more-drawer');
+        if (tMoreDrawer) tMoreDrawer.classList.toggle('hidden', !this.showTaskMore);
+        const tMoreBtn = document.getElementById('qa-task-more-btn');
+        if (tMoreBtn) {
+          const hasExtra = Boolean(td.dueTime || td.assignee !== 'both' || td.priority !== 'medium' || (td.dueDate && td.dueDate !== todayISO(0) && td.dueDate !== todayISO(1)));
+          let lbl = '⚙️ פרטים';
+          if (td.priority === 'urgent') lbl = '🔥 דחוף';
+          else if (td.dueTime) lbl = `⏰ ${td.dueTime}`;
+          else if (td.assignee !== 'both') lbl = `${USERS[td.assignee].avatar} ${USERS[td.assignee].name}`;
+          else if (td.dueDate && td.dueDate !== todayISO(0) && td.dueDate !== todayISO(1)) lbl = `📅 ${formatShortHebDate(td.dueDate)}`;
+          tMoreBtn.textContent = `${lbl} ${this.showTaskMore ? '▴' : '▾'}`;
+          tMoreBtn.className = `qa-pill-btn ${this.showTaskMore || hasExtra ? 'active-more' : ''}`;
+        }
+        const tSubBtn = document.getElementById('qa-task-submit-btn');
+        if (tSubBtn) {
+          const dtTag = td.dueDate ? ` • ${formatShortHebDate(td.dueDate)}${td.dueTime ? ' ' + td.dueTime : ''}` : '';
+          tSubBtn.textContent = `⚡ הוסף משימה${dtTag}`;
+        }
         const dm = document.getElementById('qa-date-manual');
         if (dm && dm.value !== td.dueDate) dm.value = td.dueDate;
         const tm = document.getElementById('qa-time-manual');
@@ -7043,6 +7638,7 @@ ${JSON.stringify(payload)}
               </div>
             </div>
           </details>
+          <div style="text-align:center;font-size:10px;color:var(--text-3)" class="mono">Pulse Duo v5.8</div>
         `;
       }
 
@@ -7146,6 +7742,15 @@ ${JSON.stringify(payload)}
                 <button type="submit" class="btn-primary" style="width:100%;padding:9px;font-size:12px">⚡ הפעל סימולציית Apple Pay</button>
               </form>
             </details>
+          </div>
+
+          <div style="padding:12px;border-radius:14px;background:var(--indigo-soft);border:1.5px solid rgba(79,70,229,0.34);display:flex;flex-direction:column;gap:8px">
+            <strong style="font-size:13px;color:var(--indigo)">🎙️ קיצור סירי / "זרוק מחשבה" אוטומטי (?omni=)</strong>
+            <div style="font-size:11px;color:var(--text-2);line-height:1.45">
+              קיצור אחד באייפון ("היי סירי, תרשמי לבית...") ששולח כל משפט ישר למנוע המיון האוטומטי — קניות, משימה או הוצאה בלי לבחור מסך:
+            </div>
+            <div class="code-box">${esc(base)}?omni=[Text]</div>
+            <button type="button" data-act="copy-val" data-val="${esc(base + '?omni=')}" class="btn-primary" style="width:100%;padding:9px;font-size:12px">📋 העתק קישור סירי חכם (?omni=)</button>
           </div>
 
           <div style="padding:12px;border-radius:14px;background:var(--bg-elev);display:flex;flex-direction:column;gap:8px">
@@ -7485,17 +8090,32 @@ ${JSON.stringify(payload)}
       }
 
       buildCloudSheet() {
+        const isAuthErr = this.cloudStatus === 'auth_error';
         return `
           <div class="sheet-head">
             <strong style="font-size:16px">☁️ ענן Firebase בזמן אמת</strong>
             <button type="button" data-act="close-sheet" class="close-btn">✕</button>
           </div>
+          ${isAuthErr ? `
+            <div style="padding:11px 12px;border-radius:14px;background:var(--rose-soft);border:1px solid rgba(225,29,72,0.38);display:flex;flex-direction:column;gap:7px;font-size:12px">
+              <strong style="color:var(--rose)">🔒 הגישה ל-Firebase נחסמה (HTTP 401 — Test Mode פג)</strong>
+              <div style="color:var(--text-2);line-height:1.45">הנתונים שלך בטוחים. כנס ב-Firebase Console ל-<strong>Realtime Database ← Rules</strong>, הדבק את החוקים למטה ולחץ <strong>Publish</strong>, ואז לחץ כאן <strong>🔄 סנכרן</strong>.</div>
+              <button type="button" data-act="copy-firebase-rules" class="btn-primary" style="width:100%;padding:9px;font-size:12px">📋 העתק חוקי Rules ל-Firebase</button>
+            </div>
+          ` : ''}
           <div style="font-size:12px;color:var(--text-2)">כתיבה אטומית לפי ID + סנכרון חי (SSE) ותאימות מלאה לכתובת הקיימת שלך.</div>
           <input type="url" id="cloud-url-in" value="${esc(this.cloudUrl)}" placeholder="https://your-project-default-rtdb.firebaseio.com" class="field field-sm mono" />
           <div class="grid-2">
             <button type="button" data-act="force-sync" class="btn-soft">🔄 סנכרן</button>
             <button type="button" data-act="save-cloud-url" class="btn-emerald">💾 שמור והתחבר</button>
           </div>
+          <details class="acc-box" ${isAuthErr ? 'open' : ''}>
+            <summary>🔒 חוקי אבטחה ל-Firebase Rules (ללא פקיעת 30 יום)</summary>
+            <div class="acc-body">
+              <div class="code-box">${esc(FIREBASE_RECOMMENDED_RULES)}</div>
+              <button type="button" data-act="copy-firebase-rules" class="btn-soft" style="background:var(--bg-card)">📋 העתק Rules</button>
+            </div>
+          </details>
         `;
       }
 
@@ -8737,6 +9357,18 @@ ${JSON.stringify(payload)}
             </div>
           </div>
 
+          ${this.aiTestDiag ? `
+            <div style="padding:11px 12px;border-radius:14px;background:var(--rose-soft);border:1px solid rgba(225,29,72,0.34);display:flex;flex-direction:column;gap:6px;font-size:12px">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                <strong style="color:var(--rose)">⚠️ ${esc(this.aiTestDiag.error)}</strong>
+                <button type="button" data-act="copy-ai-diag" class="mini-act" style="flex-shrink:0">📋 העתק</button>
+              </div>
+              ${this.aiTestDiag.isVertexExpressKey ? `<div style="padding:7px 9px;border-radius:10px;background:var(--amber-soft);color:var(--amber);font-size:11px;font-weight:800">💡 המפתח שהוזן מתחיל ב-AQ. (Vertex Express). מומלץ להפיק ב-Google AI Studio מפתח Gemini Developer API המתחיל ב-AIzaSy...</div>` : ''}
+              ${this.aiTestDiag.triedLog?.length ? `<div style="font-size:11px;color:var(--text-2)"><strong>מודלים שנבדקו (${this.aiTestDiag.triedLog.length}):</strong> <span class="mono" dir="ltr">${esc(this.aiTestDiag.triedLog.join(', '))}</span></div>` : ''}
+              ${this.aiTestDiag.detail ? `<div class="code-box" style="font-size:10px;max-height:92px;overflow-y:auto">${esc(this.aiTestDiag.detail)}</div>` : ''}
+            </div>
+          ` : ''}
+
           <div class="stack-sm">
             <div>
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
@@ -9035,6 +9667,7 @@ ${JSON.stringify(payload)}
         document.addEventListener('compositionend', e => {
           if (e.target.id === 'qa-task-input') this.updateQuickTaskNLP(e.target.value);
           else if (e.target.id === 'shop-add-input') this.updateShoppingSuggestions(e.target.value);
+          else if (e.target.id === 'hub-omni-input') document.getElementById('hub-omni-send')?.classList.toggle('hidden', !e.target.value.trim());
         });
 
         // Input events
@@ -9051,6 +9684,7 @@ ${JSON.stringify(payload)}
             return;
           }
           if (id === 'shop-add-input') { this.updateShoppingSuggestions(e.target.value); return; }
+          if (id === 'hub-omni-input') { document.getElementById('hub-omni-send')?.classList.toggle('hidden', !e.target.value.trim()); return; }
           if (id === 'te-amount' && this.tripExpenseDraft) {
             this.tripExpenseDraft.amountStr = e.target.value;
             this.updateTripExpenseLive();
@@ -9396,6 +10030,16 @@ ${JSON.stringify(payload)}
             const merchant = document.getElementById('apay-sim-merchant')?.value.trim() || '';
             const card = document.getElementById('apay-sim-card')?.value.trim() || '';
             this.executeAutoExpense({ amount, title: merchant, card, target: 'auto' });
+            return;
+          }
+          if (form.id === 'hub-omni-form') {
+            e.preventDefault();
+            const inp = document.getElementById('hub-omni-input');
+            const raw = (inp?.value || '').trim();
+            if (!raw) { inp?.focus(); return; }
+            if (inp) { inp.value = ''; inp.blur(); }
+            document.getElementById('hub-omni-send')?.classList.add('hidden');
+            this.submitOmniInput(raw, 'auto');
             return;
           }
           if (form.id === 'shop-add-form') {
@@ -9766,7 +10410,17 @@ ${JSON.stringify(payload)}
             if (this.settings.ntfyTopic && this.settings.ntfyOnAssign && task.assignee !== this.user) {
               AlertEngine.sendNtfyPush(this.settings.ntfyTopic, `⚡ ${USERS[this.user].name} הוסיף/ה: ${task.title}${task.dueDate ? ' (' + formatShortHebDate(task.dueDate) + (task.dueTime ? ' ' + task.dueTime : '') + ')' : ''}`);
             }
-            this.toast(`נוספה משימה: "${task.title}"`, 'indigo');
+            if (task.dueDate) {
+              this.toast(`נוספה משימה: "${task.title}"`, 'indigo', {
+                label: '📅 ליומן',
+                onClick: async () => {
+                  const res = await AlertEngine.exportICS([task], `task-${task.id}.ics`);
+                  if (res.ok && res.mode === 'download') this.toast('קובץ ליומן ירד — פתח אותו להוספה ביומן 📅', 'emerald');
+                }
+              }, 7000);
+            } else {
+              this.toast(`נוספה משימה: "${task.title}"`, 'indigo');
+            }
             if (this.geminiKey && this.settings.aiAutoRefine !== false && raw.length >= 6) {
               this.runBackgroundTaskRefine(task.id, raw, { ...td.touched });
             }
@@ -10343,6 +10997,16 @@ ${JSON.stringify(payload)}
             this.copyText(btn.dataset.val || '');
             return;
           }
+          if (act === 'copy-firebase-rules') {
+            this.copyText(FIREBASE_RECOMMENDED_RULES);
+            return;
+          }
+          if (act === 'copy-ai-diag' && this.aiTestDiag) {
+            const d = this.aiTestDiag;
+            const txt = `Error: ${d.error} | Tried: ${(d.triedLog || []).join(', ')} | Detail: ${d.detail || ''}`;
+            this.copyText(txt);
+            return;
+          }
           if (act === 'wa-send-install-adi') {
             const link = this.buildInstallLink('adi');
             const msg = `היי עדי ❤️ הנה קישור להתקנת האפליקציה המשותפת שלנו על מסך הבית באייפון (עם הענן והשם שלך כבר מחוברים לתמיד):\n\n${link}\n\n1. לפתוח ב-Safari\n2. ללחוץ למטה על שתף (⬆️) ← "הוסף למסך הבית" ✨`;
@@ -10440,6 +11104,15 @@ ${JSON.stringify(payload)}
           if (act === 'qa-exp-method') {
             this.quickExpenseDraft.paymentMethod = btn.dataset.val;
             this.syncQuickSheetUI(); return;
+          }
+          if (act === 'omni-voice-input') {
+            this.toggleVoiceRecognition('omni');
+            return;
+          }
+          if (act === 'toggle-task-more') {
+            this.showTaskMore = !this.showTaskMore;
+            this.syncQuickSheetUI();
+            return;
           }
           if (act === 'toggle-exp-more') {
             this.showExpMore = !this.showExpMore;
@@ -10597,8 +11270,28 @@ ${JSON.stringify(payload)}
             this.quickExpenseDraft = this.freshExpenseDraft({ title: t.title, amountStr: t.estimatedBudget > 0 ? String(t.estimatedBudget) : '', category: t.category, linkedTaskId: t.id });
             this.sheet = 'quick-add'; this.renderSheet(); return;
           }
-          if (act === 'ics-single') { const t = this.tasksMap[btn.dataset.id]; if (t && AlertEngine.downloadICS([t], `task-${t.id}.ics`)) this.toast('קובץ ליומן ירד — פתח אותו להתראה בטוחה! 📅', 'indigo'); return; }
-          if (act === 'ics-all') { if (AlertEngine.downloadICS(this.tasksList, 'ronen-adi-deadlines.ics')) this.toast('כל הדדליינים יוצאו ליומן (.ics)! 📅', 'emerald'); else this.toast('אין משימות פתוחות עם תאריך יעד', 'amber'); return; }
+          if (act === 'ics-single') {
+            const t = this.tasksMap[btn.dataset.id];
+            if (t) {
+              AlertEngine.exportICS([t], `task-${t.id}.ics`).then(r => {
+                if (r.ok && r.mode === 'download') this.toast('קובץ ליומן ירד — פתח אותו להוספה ליומן 📅', 'indigo');
+              });
+            }
+            return;
+          }
+          if (act === 'gcal-single') {
+            const t = this.tasksMap[btn.dataset.id];
+            const url = t ? AlertEngine.buildGoogleCalendarUrl(t) : '';
+            if (url) window.open(url, '_blank', 'noopener,noreferrer');
+            return;
+          }
+          if (act === 'ics-all') {
+            AlertEngine.exportICS(this.tasksList, 'ronen-adi-deadlines.ics').then(r => {
+              if (!r.ok) this.toast('אין משימות פתוחות עם תאריך יעד', 'amber');
+              else if (r.mode === 'download') this.toast('כל הדדליינים יוצאו ליומן (.ics)! 📅', 'emerald');
+            });
+            return;
+          }
           if (act === 'wa-single') {
             const t = this.tasksMap[btn.dataset.id]; if (!t) return;
             const subs = (t.subtasks || []).map(s => `${s.done ? '✅' : '▫️'} ${s.title}`).join('\n');
@@ -10635,7 +11328,7 @@ ${JSON.stringify(payload)}
           }
 
           if (act === 'export-json') {
-            const blob = new Blob([JSON.stringify({ version: '5.5.1', exportedAt: new Date().toISOString(), tasks: this.tasksList, shopping: this.shoppingList, shop_stats: Object.values(this.shopStatsMap), expenses: this.expensesList, trips: this.tripsList, trip_expenses: this.tripExpensesList }, null, 2)], { type: 'application/json' });
+            const blob = new Blob([JSON.stringify({ version: '5.8', exportedAt: new Date().toISOString(), tasks: this.tasksList, shopping: this.shoppingList, shop_stats: Object.values(this.shopStatsMap), expenses: this.expensesList, trips: this.tripsList, trip_expenses: this.tripExpensesList }, null, 2)], { type: 'application/json' });
             const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `pulse-duo-backup-${todayISO(0)}.json`; a.click();
             this.toast('קובץ גיבוי ירד 💾', 'emerald'); return;
           }
@@ -10703,6 +11396,7 @@ ${JSON.stringify(payload)}
             this.geminiKey = '';
             localStorage.removeItem(KEYS.GEMINI_KEY);
             this.aiBrief = null;
+            this.aiTestDiag = null;
             this.renderSheet();
             this.toast('מפתח ה-Gemini נמחק ממכשיר זה 🗑️', 'amber');
             return;
@@ -10731,6 +11425,7 @@ ${JSON.stringify(payload)}
           }
           if (act === 'force-sync') {
             if (!this.cloudUrl) { this.toast('לא הוגדרה כתובת ענן', 'amber'); return; }
+            this.cloudAuthAlerted = false;
             this.cloud.connect(); this.toast('מסנכרן מול הענן... 🔄', 'indigo');
           }
         });
@@ -10779,7 +11474,25 @@ ${JSON.stringify(payload)}
         }
       }
 
-      setVoiceButtonUI(mode, listening) {
+      setVoiceButtonUI(mode, listening, liveText = '') {
+        if (mode === 'omni') {
+          const form = document.getElementById('hub-omni-form');
+          const btn = document.getElementById('omni-voice-btn');
+          const ico = document.getElementById('omni-voice-ico');
+          const lbl = document.getElementById('omni-voice-lbl');
+          const inp = document.getElementById('hub-omni-input');
+          const sendBtn = document.getElementById('hub-omni-send');
+          if (form) form.classList.toggle('is-listening', Boolean(listening));
+          if (btn) btn.classList.toggle('is-listening', Boolean(listening));
+          if (ico) ico.textContent = listening ? '⏹️' : '🎤';
+          if (lbl) lbl.textContent = listening ? 'עצור' : 'הקרא';
+          if (inp) {
+            inp.placeholder = listening ? 'מקשיב... דבר חופשי' : 'או כתוב כאן (קניות, משימה, הוצאה)...';
+            if (listening && liveText) inp.value = liveText;
+          }
+          if (sendBtn) sendBtn.classList.toggle('hidden', Boolean(listening) || !inp?.value.trim());
+          return;
+        }
         const id = mode === 'shopping' ? 'shop-voice-btn' : 'qa-voice-btn';
         const btn = document.getElementById(id);
         if (!btn) return;
@@ -10793,26 +11506,34 @@ ${JSON.stringify(payload)}
         this.activeVoice = null;
         clearTimeout(av.silenceTimer);
         clearTimeout(av.maxTimer);
+        clearTimeout(av.commitTimer);
         this.setVoiceButtonUI(av.mode, false);
         try { av.rec.onresult = null; av.rec.onerror = null; av.rec.onend = null; av.rec.stop(); } catch {}
+        if (av.mode === 'omni' && !av.committed && av.latestTranscript) { const i = document.getElementById('hub-omni-input'); if (i && i.value === av.latestTranscript) { i.value = ''; document.getElementById('hub-omni-send')?.classList.add('hidden'); } }
         if (!silent && reasonMsg) this.toast(reasonMsg, 'amber');
       }
 
       toggleVoiceRecognition(mode = 'task') {
         const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
         if (!SR) {
-          this.toast('הדפדפן לא תומך בהכתבה — השתמש ב-🎙️ במקלדת האייפון', 'amber');
+          if (mode === 'omni') document.getElementById('hub-omni-input')?.focus();
+          this.toast('לחץ על 🎙️ במקלדת האייפון להכתבה מהירה', 'amber');
           return;
         }
         if (this.activeVoice) {
-          const sameMode = this.activeVoice.mode === mode;
-          this.stopVoiceRecognition(false, 'ההקלטה הופסקה 🎤');
+          const prev = this.activeVoice;
+          const sameMode = prev.mode === mode;
+          const pending = (prev.latestTranscript || '').trim();
+          const shouldCommit = sameMode && mode === 'omni' && pending && !prev.committed;
+          if (shouldCommit) prev.committed = true;
+          this.stopVoiceRecognition(shouldCommit, shouldCommit ? '' : 'ההקלטה הופסקה 🎤');
+          if (shouldCommit) this.submitOmniInput(pending, 'auto');
           if (sameMode) return;
         }
 
         const rec = new SR();
         rec.lang = 'he-IL';
-        rec.interimResults = false;
+        rec.interimResults = (mode === 'omni');
         rec.continuous = false;
 
         const session = {
@@ -10820,17 +11541,44 @@ ${JSON.stringify(payload)}
           rec,
           heardSpeech: false,
           gotResult: false,
+          committed: false,
+          latestTranscript: '',
           silenceTimer: null,
-          maxTimer: null
+          maxTimer: null,
+          commitTimer: null
         };
         this.activeVoice = session;
         this.setVoiceButtonUI(mode, true);
-        this.toast(mode === 'shopping' ? 'מקשיב לקניות... (נסגר אחרי 5 שנ׳ שקט) 🎤' : 'מקשיב בעברית... (נסגר אחרי 5 שנ׳ שקט) 🎤', mode === 'shopping' ? 'amber' : 'indigo');
+        if (navigator.vibrate) try { navigator.vibrate(10); } catch {}
+        if (mode !== 'omni') {
+          this.toast(mode === 'shopping' ? 'מקשיב לקניות... 🎤' : 'מקשיב בעברית... 🎤', mode === 'shopping' ? 'amber' : 'indigo');
+        }
 
-        // סגירה אוטומטית אחרי 5 שניות ללא קלט דיבור
+        const commitVoice = (text) => {
+          if (session.committed) return;
+          const clean = String(text || '').replace(/\s{2,}/g, ' ').trim();
+          session.committed = true;
+          this.stopVoiceRecognition(true);
+          if (!clean) return;
+          if (mode === 'omni') {
+            this.submitOmniInput(clean, 'auto');
+          } else if (mode === 'shopping') {
+            const cnt = this.addShoppingFromText(clean.replace(/\s+ו(?=[א-ת])/g, ', '));
+            this.toast(cnt > 1 ? `נוספו ${cnt} פריטים לקניות 🛒` : `נוסף: "${clean}" 🛒`, 'emerald');
+          } else {
+            const inp = document.getElementById('qa-task-input');
+            if (inp) {
+              inp.value = clean;
+              this.updateQuickTaskNLP(clean);
+              inp.focus();
+            }
+          }
+        };
+
+        // סגירה אוטומטית אחרי 5 שניות ללא דיבור
         session.silenceTimer = setTimeout(() => {
           if (this.activeVoice === session && !session.heardSpeech && !session.gotResult) {
-            this.stopVoiceRecognition(false, 'לא נקלט דיבור (5 שנ׳) — המיקרופון נסגר 🎤');
+            this.stopVoiceRecognition(false, 'לא נקלט דיבור — המיקרופון נסגר 🎤');
           }
         }, 5000);
 
@@ -10838,10 +11586,12 @@ ${JSON.stringify(payload)}
           if (this.activeVoice !== session) return;
           session.heardSpeech = true;
           clearTimeout(session.silenceTimer);
-          // תקרת ביטחון של 12 שניות לאחר תחילת דיבור כדי לא להיתקע פתוח
           clearTimeout(session.maxTimer);
           session.maxTimer = setTimeout(() => {
-            if (this.activeVoice === session) this.stopVoiceRecognition(true);
+            if (this.activeVoice === session) {
+              if (session.latestTranscript) commitVoice(session.latestTranscript);
+              else this.stopVoiceRecognition(true);
+            }
           }, 12000);
         };
 
@@ -10850,36 +11600,43 @@ ${JSON.stringify(payload)}
           session.heardSpeech = true;
           session.gotResult = true;
           clearTimeout(session.silenceTimer);
-          clearTimeout(session.maxTimer);
 
-          const spoken = Array.from(ev.results || [])
-            .map(r => r?.[0]?.transcript || '')
-            .join(' ')
-            .replace(/\s{2,}/g, ' ')
-            .trim();
+          let spoken = '';
+          let hasFinal = false;
+          const results = ev.results || [];
+          for (let i = 0; i < results.length; i++) {
+            spoken += (results[i]?.[0]?.transcript || '') + ' ';
+            if (results[i]?.isFinal) hasFinal = true;
+          }
+          spoken = spoken.replace(/\s{2,}/g, ' ').trim();
+          if (spoken) {
+            session.latestTranscript = spoken;
+            if (mode === 'omni') this.setVoiceButtonUI('omni', true, spoken);
+          }
 
-          this.stopVoiceRecognition(true);
-          if (!spoken) return;
-
-          if (mode === 'shopping') {
-            const cnt = this.addShoppingFromText(spoken.replace(/\s+ו(?=[א-ת])/g, ', '));
-            this.toast(cnt > 1 ? `נוספו ${cnt} פריטים לקניות 🛒` : `נוסף: "${spoken}" 🛒`, 'emerald');
-          } else {
-            const inp = document.getElementById('qa-task-input');
-            if (inp) {
-              inp.value = spoken;
-              this.updateQuickTaskNLP(spoken);
-              inp.focus();
-            }
+          if (mode !== 'omni' || hasFinal) {
+            clearTimeout(session.commitTimer);
+            commitVoice(spoken);
+          } else if (spoken) {
+            // If iOS Safari pauses without firing isFinal immediately, auto-commit after 1.7s of silence
+            clearTimeout(session.commitTimer);
+            session.commitTimer = setTimeout(() => {
+              if (this.activeVoice === session && !session.committed) commitVoice(session.latestTranscript);
+            }, 1700);
           }
         };
 
         rec.onerror = ev => {
           if (this.activeVoice !== session) return;
           const err = ev?.error || '';
+          if (session.latestTranscript && !session.committed && err !== 'not-allowed') {
+            commitVoice(session.latestTranscript);
+            return;
+          }
           this.stopVoiceRecognition(true);
           if (err === 'not-allowed' || err === 'service-not-allowed') {
-            this.toast('אין הרשאת מיקרופון — אפשר ב-Safari או השתמש ב-🎙️ במקלדת', 'rose');
+            if (mode === 'omni') document.getElementById('hub-omni-input')?.focus();
+            this.toast('אין הרשאת מיקרופון — השתמש ב-🎙️ במקלדת האייפון', 'rose');
           } else if (err === 'no-speech') {
             this.toast('לא נקלט דיבור — המיקרופון נסגר 🎤', 'amber');
           } else if (err !== 'aborted') {
@@ -10889,7 +11646,8 @@ ${JSON.stringify(payload)}
 
         rec.onend = () => {
           if (this.activeVoice === session) {
-            this.stopVoiceRecognition(true);
+            if (session.latestTranscript && !session.committed) commitVoice(session.latestTranscript);
+            else this.stopVoiceRecognition(true);
           }
         };
 
@@ -10919,16 +11677,17 @@ ${JSON.stringify(payload)}
           this.toast('הדבק מפתח Gemini API (מתחיל ב-AQ או AIza)', 'amber');
           return;
         }
+        this.aiTestDiag = null;
         const btn = document.getElementById('save-gemini-key-btn');
-        if (btn) { btn.disabled = true; btn.textContent = '⏳ מאתר מודל פעיל ובודק...'; }
-        const model = this.settings.aiModel || 'auto';
+        if (btn) { btn.disabled = true; btn.textContent = '⏳ בודק מודלים זמינים בחשבון...'; }
+        const model = !this.geminiKey ? 'auto' : (this.settings.aiModel || 'auto');
         const res = await GeminiAIEngine.testConnection(key, model);
+        if (Array.isArray(res.models) && res.models.length) {
+          this.geminiModels = res.models;
+        }
         if (res.ok) {
           this.geminiKey = key;
           localStorage.setItem(KEYS.GEMINI_KEY, key);
-          if (Array.isArray(res.models) && res.models.length) {
-            this.geminiModels = res.models;
-          }
           if (res.modelUsed) {
             this.settings.aiModel = res.modelUsed;
             if (!this.geminiModels.some(m => m.id === res.modelUsed)) {
@@ -10941,8 +11700,16 @@ ${JSON.stringify(payload)}
           this.toast(`Gemini AI מחובר ופעיל! ✨ (${res.modelUsed})`, 'emerald');
           this.renderSheet();
         } else {
-          if (btn) { btn.disabled = false; btn.textContent = '💾 שמור ובדוק חיבור'; }
-          this.toast(`שגיאה בבדיקת המפתח: ${res.error}`, 'rose');
+          this.aiTestDiag = {
+            error: res.error,
+            detail: res.detail,
+            triedLog: res.triedLog || [],
+            isVertexExpressKey: Boolean(res.isVertexExpressKey)
+          };
+          this.renderSheet();
+          const keyIn = document.getElementById('gemini-key-in');
+          if (keyIn) keyIn.value = key;
+          this.toast(`לא נמצא מודל פנוי: ${res.error}`, 'rose');
         }
       }
 
@@ -11154,9 +11921,140 @@ ${JSON.stringify(payload)}
         }
       }
 
+      submitOmniInput(rawText, mode = 'auto') {
+        const raw = String(rawText || '').trim();
+        if (!raw) return;
+        const parsed = NLPEngine.classifyOmniInput(raw, {
+          activeUser: this.user,
+          shopHistory: this.shopHistory,
+          shopStatsMap: this.shopStatsMap,
+          forcedMode: mode
+        });
+        if (!parsed) return;
+
+        const inp = document.getElementById('hub-omni-input');
+        if (inp) inp.value = '';
+        document.getElementById('hub-omni-send')?.classList.add('hidden');
+
+        if (parsed.kind === 'shopping') {
+          const items = (parsed.items || []).filter(Boolean);
+          const beforeIds = new Set(Object.keys(this.shoppingMap));
+          const cnt = this.addShoppingFromText(items.join(', '));
+          const createdIds = Object.keys(this.shoppingMap).filter(id => !beforeIds.has(id));
+          this.renderMainPreservingFocus();
+          if (cnt > 0) {
+            const label = items.length === 1 ? `${guessShoppingIcon(items[0])} ${items[0]}` : `${cnt} פריטים (${items.slice(0, 2).join(', ')})`;
+            this.toast(`🛒 נוסף לקניות: ${label}`, 'amber', {
+              label: '⚡ הפוך למשימה',
+              onClick: () => {
+                for (const cid of createdIds) {
+                  delete this.shoppingMap[cid];
+                  this.cloud.atomicWrite('shopping', cid, null);
+                }
+                const tp = NLPEngine.parseQuickTaskInput(raw);
+                const task = normTask({
+                  title: tp.cleanTitle || raw,
+                  category: tp.category || 'shopping',
+                  assignee: tp.assignee || 'both',
+                  dueDate: tp.dueDate,
+                  dueTime: tp.dueTime,
+                  priority: tp.priority || 'medium'
+                }, this.user);
+                this.saveTask(task, 'הוסיף/ה משימה');
+                this.toast(`הועבר למשימות: "${task.title}" ⚡`, 'indigo');
+              }
+            }, 6500);
+          }
+          return;
+        }
+
+        if (parsed.kind === 'expense') {
+          if (!(parsed.amount > 0)) {
+            this.quickMode = 'expense';
+            this.showExpMore = false;
+            this.quickExpenseDraft = this.freshExpenseDraft({ title: parsed.title, category: parsed.category });
+            this.sheet = 'quick-add';
+            this.renderSheet();
+            this.toast('הזן סכום להוצאה 💸', 'amber');
+            return;
+          }
+          const rate = parsed.currency === 'ILS' ? 1 : FxEngine.getRate(this.fxCache, parsed.currency).rate;
+          const agorot = Math.round(parsed.amount * rate * 100);
+          const exp = normExpense({
+            title: parsed.title,
+            amountAgorot: agorot,
+            originalAmount: parsed.amount,
+            currency: parsed.currency,
+            rateUsed: rate,
+            paymentMethod: parsed.paymentMethod,
+            paidBy: parsed.paidBy,
+            splitType: 'equal',
+            category: parsed.category,
+            date: todayISO(0),
+            createdBy: this.user
+          });
+          this.saveExpense(exp, 'רשם/ה הוצאה');
+          FeedbackEngine.play('coin', this.settings.soundEnabled);
+          if (this.settings.ntfyTopic && this.settings.ntfyOnExpense && exp.paymentMethod === 'personal') {
+            const fin = FinanceEngine.computeSummary(this.expensesList);
+            AlertEngine.sendNtfyPush(this.settings.ntfyTopic, `💸 ${USERS[this.user].name} רשם/ה: ${exp.title} (${formatILS(exp.amountAgorot)}). מאזן: ${fin.direction.shortText}`);
+          }
+          this.toast(`💸 נרשמה הוצאה: ${exp.title} (${formatILS(exp.amountAgorot)})`, 'emerald', {
+            label: '✏️ ערוך',
+            onClick: () => {
+              this.editingExpense = JSON.parse(JSON.stringify(exp));
+              this.sheet = 'edit-expense';
+              this.renderSheet();
+            }
+          }, 6500);
+          return;
+        }
+
+        // Default: Task
+        const task = normTask({
+          title: parsed.title,
+          assignee: parsed.assignee,
+          category: parsed.category,
+          priority: parsed.priority,
+          dueDate: parsed.dueDate,
+          dueTime: parsed.dueTime,
+          remindLead: this.settings.alertLeadDays,
+          estimatedBudget: parsed.estimatedBudget || 0
+        }, this.user);
+        this.saveTask(task, 'הוסיף/ה משימה');
+        FeedbackEngine.play('pop', this.settings.soundEnabled);
+        if (this.settings.ntfyTopic && this.settings.ntfyOnAssign && task.assignee !== this.user) {
+          AlertEngine.sendNtfyPush(this.settings.ntfyTopic, `⚡ ${USERS[this.user].name} הוסיף/ה: ${task.title}${task.dueDate ? ' (' + formatShortHebDate(task.dueDate) + (task.dueTime ? ' ' + task.dueTime : '') + ')' : ''}`);
+        }
+        const dtTag = task.dueDate ? ` (${formatShortHebDate(task.dueDate)}${task.dueTime ? ' ' + task.dueTime : ''})` : '';
+        if (task.dueDate) {
+          this.toast(`⚡ נוסף למשימות: "${task.title}"${dtTag}`, 'indigo', {
+            label: '📅 ליומן',
+            onClick: async () => {
+              const r = await AlertEngine.exportICS([task], `task-${task.id}.ics`);
+              if (r.ok && r.mode === 'download') this.toast('קובץ ליומן ירד 📅', 'emerald');
+            }
+          }, 7000);
+        } else {
+          this.toast(`⚡ נוסף למשימות: "${task.title}"`, 'indigo', {
+            label: '🛒 לקניות',
+            onClick: () => {
+              delete this.tasksMap[task.id];
+              this.cloud.atomicWrite('tasks', task.id, null);
+              this.addShoppingFromText(task.title);
+              this.toast(`הועבר לקניות: "${task.title}" 🛒`, 'amber');
+            }
+          }, 6500);
+        }
+        if (this.geminiKey && this.settings.aiAutoRefine !== false && raw.length >= 6) {
+          this.runBackgroundTaskRefine(task.id, raw, {});
+        }
+      }
+
       openQuickSheet(mode = 'task') {
         this.quickMode = mode;
         this.showExpMore = false;
+        this.showTaskMore = false;
         this.quickTaskDraft = this.freshTaskDraft();
         this.quickExpenseDraft = this.freshExpenseDraft();
         this.sheet = 'quick-add';
