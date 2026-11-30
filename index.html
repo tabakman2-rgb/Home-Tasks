@@ -8,7 +8,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="רונן & עדי" />
-  <title>Pulse Duo ⚡ רונן ועדי v5.10</title>
+  <title>Pulse Duo ⚡ רונן ועדי v5.11</title>
 
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
@@ -1960,6 +1960,247 @@
       animation: micPulse 1s ease-in-out infinite;
     }
 
+
+    .tile-voice-banner.is-ai-thinking {
+      border-color: var(--indigo);
+      background: var(--indigo-soft);
+      box-shadow: 0 6px 18px rgba(79, 70, 229, 0.16);
+    }
+    .tile-voice-banner.is-ai-thinking .voice-live-dot {
+      background: var(--indigo);
+      animation: aiPulse 0.9s ease-in-out infinite;
+    }
+
+    /* Supermarket Mode (מצב סופר — v5.11) */
+    body.is-shop-mode {
+      padding-bottom: calc(108px + env(safe-area-inset-bottom, 0px));
+    }
+    body.is-shop-mode main.container {
+      padding-top: 0;
+      gap: 10px;
+    }
+    .sm-header {
+      position: sticky;
+      top: 0;
+      z-index: 35;
+      margin: 0 -14px;
+      padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 12px;
+      background: linear-gradient(145deg, #d97706, #ea580c);
+      color: #fff;
+      box-shadow: 0 6px 20px rgba(217, 119, 6, 0.25);
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .sm-header.is-complete {
+      background: linear-gradient(145deg, #059669, #0f766e);
+      box-shadow: 0 6px 20px rgba(5, 150, 105, 0.25);
+    }
+    .sm-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .sm-pill-btn {
+      padding: 7px 11px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.2);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+      backdrop-filter: blur(4px);
+    }
+    .sm-pill-btn.is-active {
+      background: #fff;
+      color: #b45309;
+      border-color: #fff;
+    }
+    .sm-progress-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .sm-progress-track {
+      width: 100%;
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.24);
+      overflow: hidden;
+    }
+    .sm-progress-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: #ffffff;
+      transition: width 0.22s ease;
+    }
+    .sm-aisle-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 4px 4px;
+      font-size: 13px;
+      font-weight: 900;
+      color: var(--text-2);
+    }
+    .sm-row {
+      width: 100%;
+      min-height: 62px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      text-align: right;
+      background: var(--bg-card);
+      border: 1.5px solid var(--border);
+      border-radius: 18px;
+      box-shadow: var(--shadow-sm);
+      cursor: pointer;
+      transition: transform 0.1s ease, background 0.14s ease, border-color 0.14s ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .sm-row:active {
+      transform: scale(0.982);
+      background: var(--amber-soft);
+      border-color: var(--amber);
+    }
+    .sm-row.is-checked {
+      min-height: 50px;
+      padding: 10px 13px;
+      opacity: 0.68;
+      background: var(--bg-elev);
+      border-color: transparent;
+      box-shadow: none;
+    }
+    .sm-check {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: 2.5px solid var(--border-2);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      font-size: 16px;
+      font-weight: 900;
+      color: transparent;
+      background: var(--bg-input);
+    }
+    .sm-check.checked {
+      background: var(--emerald);
+      border-color: var(--emerald);
+      color: #fff;
+    }
+    .sm-ico {
+      font-size: 23px;
+      line-height: 1;
+      flex-shrink: 0;
+    }
+    .sm-title {
+      font-size: 17px;
+      font-weight: 800;
+      line-height: 1.3;
+      color: var(--text-1);
+      word-break: break-word;
+    }
+    .sm-row.is-checked .sm-title {
+      font-size: 15px;
+      text-decoration: line-through;
+      color: var(--text-3);
+    }
+    .sm-live-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      margin-top: 3px;
+      padding: 2px 7px;
+      border-radius: 7px;
+      background: var(--indigo-soft);
+      color: var(--indigo);
+      font-size: 11px;
+      font-weight: 800;
+    }
+    .sm-bottom-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 45;
+      background: var(--bg-bar);
+      border-top: 1px solid var(--border);
+      padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+      box-shadow: 0 -6px 24px rgba(15, 23, 42, 0.08);
+    }
+    .sm-bottom-inner {
+      max-width: 760px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .sm-checkout-box {
+      padding: 12px;
+      border-radius: 15px;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .sm-checkout-box.is-remaining {
+      background: var(--amber-soft);
+      border-color: rgba(217, 119, 6, 0.36);
+    }
+    .sm-checkout-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .sm-co-chip {
+      padding: 6px 10px;
+      border-radius: 10px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--text-1);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .sm-co-chip.is-bought {
+      background: var(--emerald-soft);
+      border-color: rgba(5, 150, 105, 0.3);
+      color: var(--emerald);
+    }
+    .shop-hero-btns {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex-shrink: 0;
+      align-items: stretch;
+    }
+    .shop-mode-launch-btn {
+      background: #ffffff;
+      color: #b45309;
+      padding: 9px 13px;
+      border-radius: 13px;
+      font-size: 13px;
+      font-weight: 900;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+
     @media (min-width: 768px) {
       body { padding-bottom: 36px; }
       .desk-tabs { display: flex; }
@@ -2006,7 +2247,11 @@
       SHOP_STATS: 'ra_v5_shop_stats',
       GEMINI_KEY: 'ra_v5_gemini_key',
       GEMINI_MODELS: 'ra_v5_gemini_models',
-      GEMINI_ZERO_QUOTA: 'ra_v5_gemini_zero_quota'
+      GEMINI_ZERO_QUOTA: 'ra_v5_gemini_zero_quota',
+      SHOP_GROUP_BY_AISLE: 'ra_v5_shop_aisle',
+      AI_PROVIDER: 'ra_v5_ai_provider',
+      AI_KEYS: 'ra_v5_ai_keys',
+      AI_MODELS_BY_PROV: 'ra_v5_ai_models_map'
     };
 
     const USERS = {
@@ -2049,7 +2294,8 @@
       alertLeadDays: 1,
       rates: { ILS: 1, EUR: 4.0, USD: 3.7 },
       aiModel: 'auto',
-      aiAutoRefine: true
+      aiAutoRefine: true,
+      aiSmartDecide: true
     };
 
     const DEFAULT_GEMINI_MODELS = [
@@ -2726,6 +2972,37 @@
       if (/(שמן|סויה|טריאקי|רוטב|קטשופ|מיונז|חרדל|טחינה|חומוס|מטבוחה|תבלין|מלח|פפריקה|פסטו|רסק|שימורים|תירס|זיתים|חמוצים|דבש)/.test(s)) return '🫙';
       if (/(שוקולד|חטיף|במבה|ביסלי|עוגי|גלידה|פיצוחים|גומי|מתוק|עוגה)/.test(s)) return '🍫';
       return '🛒';
+    }
+
+    const SHOPPING_AISLES = [
+      { id: 'produce', label: 'ירקות ופירות', icon: '🥬' },
+      { id: 'meat', label: 'בשר, עוף וקצביה', icon: '🥩' },
+      { id: 'dairy', label: 'חלב, גבינות וביצים', icon: '🥛' },
+      { id: 'bakery', label: 'לחם, טורטיות ומאפים', icon: '🫓' },
+      { id: 'pantry', label: 'מזווה, יבשים ורטבים', icon: '🫙' },
+      { id: 'drinks', label: 'שתייה, קפה ונשנושים', icon: '🍷' },
+      { id: 'cleaning', label: 'ניקיון, בית ופארם', icon: '🧼' },
+      { id: 'other', label: 'כללי', icon: '🛒' }
+    ];
+
+    function classifyShoppingAisle(title = '', icon = '') {
+      const s = String(title || '').toLowerCase();
+      if (/(פסטה|אורז|קמח|סוכר|פתיתים|קוסקוס|נודלס|אטריות|פירורי לחם|שימורים|עדשים|שעועית|רסק|שמן|סויה|טריאקי|רוטב|קטשופ|מיונז|חרדל|טחינה|חומוס|מטבוחה|תבלין|מלח|פפריקה|כמון|פסטו|תירס|זיתים|חמוצים|דבש|סילאן|ריבה|חמאת בוטנים|קרם קוקוס|חומץ)/.test(s)) return 'pantry';
+      if (/(מים|סודה|קולה|ספרייט|מיץ|שתייה|בירה|יין|אלכוהול|וודקה|ויסקי|ערק|קאווה|קפה|נס |קפסול|תה|אספרסו|שוקולד|חטיף|במבה|ביסלי|תפוצ|עוגי|גלידה|פיצוחים|בוטנים|שקדים|גומי|מתוק|עוגה)/.test(s)) return 'drinks';
+      if (/(בשר|אנטריקוט|אסאדו|סטייק|קצב|טחון|עוף|חזה עוף|שניצל|פרגית|קבב|המבורגר|נקניק|פסטרמה|כנפיים|צלעות|סינטה|פילה|כבד|פחמים)/.test(s)) return 'meat';
+      if (/(חלב|גבינה|יוגורט|קוטג|שמנת|חמאה|לבנה|מעדן|מוצרלה|פרמזן|בולגרית|צפתית|ביצ)/.test(s)) return 'dairy';
+      if (/(טורטי|לחם|פיתה|לחמני|בגט|חלה|מאפה)/.test(s)) return 'bakery';
+      if (/(עגבני|מלפפון|בצל|שום|תפוח אדמה|תפו"א|תפוחי אדמה|בטטה|חסה|כרוב|פלפל|גמבה|גזר|קישוא|חציל|ברוקולי|כרובית|פטריות|תרד|ירק|פרי|פירות|בננה|בננות|תפוח|תפוז|אבוקדו|לימון|פטרוזיליה|כוסברה|נענע|שמיר|תות|ענבים|אבטיח|מלון|מנגו|אפרסק|אגס)/.test(s)) return 'produce';
+      if (/(נייר|מגבונ|סבון|שמפו|מרכך|כביסה|מדיח|שקיות|אשפה|אקונומיקה|רצפות|חלונות|משחת שיניים|מברשת שיניים|דאודורנט|מקלות אוזניים|פארם|ספוג|מטליות|ניקיון|ניילון נצמד)/.test(s)) return 'cleaning';
+      const ic = icon || guessShoppingIcon(title);
+      if (ic === '🥬') return 'produce';
+      if (ic === '🥩') return 'meat';
+      if (ic === '🥛' || ic === '🥚') return 'dairy';
+      if (ic === '🫓') return 'bakery';
+      if (ic === '🫙') return 'pantry';
+      if (ic === '🍷' || ic === '☕' || ic === '🍫') return 'drinks';
+      if (ic === '🧼' || ic === '🏠') return 'cleaning';
+      return 'other';
     }
 
     function normShoppingItem(raw = {}, actor = 'ronen') {
@@ -3443,7 +3720,14 @@
             }
           }
 
-          const first = classifyWord(tokens[i], false, true);
+          let first = classifyWord(tokens[i], false, true);
+          if (!first && i + 1 < tokens.length) {
+            const m12 = tokens[i].match(/^([.,:;!?()"״׳]*)([בלכ]-?)?(שנים|שתים)$/);
+            const nxt12 = classifyWord(tokens[i + 1], false, false);
+            if (m12 && nxt12 && nxt12.kind === 'ten_word') {
+              first = { kind: 'unit', val: 2, prep: m12[2] ? m12[2][0] : '', conj: false, leadP: m12[1], trailP: '', raw: m12[3] };
+            }
+          }
           if (!first || first.kind === 'hundred_mult' || first.kind === 'thousand_mult' || first.kind === 'half') {
             out.push(tokens[i]);
             i++;
@@ -3589,9 +3873,8 @@
           i += consumed;
         }
 
-        // Also handle standalone "שנים עשר" / "שתים עשרה" that started at i (since שנים/שתים aren't in UNITS to avoid "שנים" = years!)
         let res = out.join(' ');
-        res = res.replace(/(?:^|\s)([בלכ]-?)?(?:שנים\s+עשר|שתים\s+עשרה|שתיים\s+עשרה|שניים\s+עשר)(?=\s|$|[,.:;!?])/g, (m, p1) => (m.startsWith(' ') ? ' ' : '') + (p1 || '') + '12');
+        res = res.replace(/(?:^|\s)([בלכ]-?)?(שקל|יורו|אירו|דולר|פאונד)\s+אחד(?=\s|$|[,.:;!?])/gi, (m, p1, c) => (m.startsWith(' ') ? ' ' : '') + (p1 || '') + `1 ${c}`);
 
         // Handle "[number] [currency] וחצי" (e.g. "100 שקל וחצי" -> "100.5 שקל", "2 יורו וחצי" -> "2.5 יורו")
         if (allowHalf) {
@@ -3689,7 +3972,7 @@
             }
           } else {
             // Bare numeric hour: "עד 19", "בשעה 8", "ב-19", "ב-9" (guarded against dates/money/units!)
-            const hourOnly = original.match(/(?:^|\s)(?:(?:עד|בשעה|לשעה)\s+|ב-?\s*)(\d{1,2})(?:\s+(וחצי|ורבע))?(?!\s*(?:לחודש|ל[א-ת]+|שקל|שקלים|ש"ח|ש״ח|שח|₪|יורו|אירו|דולר|פאונד|%|אחוז|קילו|ק"ג|גרם|ליטר|[./]\d))(?=\s|$|[,.:;!?–\-])/);
+            const hourOnly = original.match(/(?:^|\s)(?:(?:עד|בשעה|לשעה)\s+|ב-?\s*)(\d{1,2})(?:\s+(וחצי|ורבע))?(?!\s*(?:לחודש|לינואר|לפברואר|למרץ|לאפריל|למאי|ליוני|ליולי|לאוגוסט|לספטמבר|לאוקטובר|לנובמבר|לדצמבר|שקל|שקלים|ש"ח|ש״ח|שח|₪|יורו|אירו|דולר|דולרים|פאונד|פאונדים|%|אחוז|קילו|ק"ג|גרם|ליטר|[./]\d))(?=\s|$|[,.:;!?–\-])/);
             if (hourOnly) {
               const h = Number(hourOnly[1]);
               const mins = hourOnly[2] === 'וחצי' ? 30 : hourOnly[2] === 'ורבע' ? 15 : 0;
@@ -3966,15 +4249,19 @@
 
         // 1. Extract amount & currency (all 15 currencies + plurals + אירו, longest alternatives first!)
         const CURR_WORD_PATTERN = '(?:₪|€|\\$|£|ש"ח|ש״ח|שח|שקלים|שקל|יורו|אירו|דולרים|דולר|ליש"ט|ליש״ט|לירות\\s+שטרלינג|פאונדים|פאונד|פרנקים|פרנק|פורינטים|פורינט|קורונות|קורונה|זלוטים|זלוטי|באטים|באט|בהט|ינים|ין|דירהמים|דירהם|לארים|לארי|לירות|לירה)';
-        const expMoneyRe = new RegExp(`(?:([₪€$£])\\s*(\\d[\\d.,]*))|(?:(\\d[\\d.,]*)\\s*(${CURR_WORD_PATTERN})(?=\\s|$|[,.:;!?]))`, 'i');
-        const expMoneyMatch = original.match(expMoneyRe);
+        // Mask standalone negative numbers ("-50") while keeping Hebrew preposition "ב-50" intact!
+        const safeOrig = original.replace(/(^|\s)-([\d₪€$£])/g, '$1NEG_$2');
+        const expMoneyRe = new RegExp(`(?:(?:^|\\s|ב-?)([₪€$£])\\s*(\\d[\\d.,]*))|(?:(?:^|\\s|ב-?)(\\d[\\d.,]*)\\s*(${CURR_WORD_PATTERN})(?=\\s|$|[,.:;!?]))`, 'i');
+        const expMoneyMatch = safeOrig.match(expMoneyRe);
 
         // Protect proper-noun numbers ("תמי 4", "כביש 6", "10 ביס") when searching for bare numbers without currency
-        const maskedForBare = original
+        const maskedForBare = safeOrig
           .replace(/תמי\s*4/gi, 'תמי_X')
           .replace(/כביש\s*6/gi, 'כביש_X')
           .replace(/10\s*ביס/gi, 'X_ביס');
-        const bareNumMatch = !expMoneyMatch ? maskedForBare.match(/(?:^|\s|ב-?)(\d[\d.,]*)(?=\s|$|[,.:;!?])/) : null;
+        // Prioritize ב-prefixed price ("קניתי 2 קפה ב-30" -> 30) over first bare count ("2")
+        const bPrefixedMatch = !expMoneyMatch ? maskedForBare.match(/(?:^|\s)ב-?\s*(\d[\d.,]*)(?=\s|$|[,.:;!?])/) : null;
+        const bareNumMatch = (!expMoneyMatch && !bPrefixedMatch) ? maskedForBare.match(/(?:^|\s)(\d[\d.,]*)(?=\s|$|[,.:;!?])/) : null;
 
         let amount = 0;
         let currency = defaultCurrency || 'ILS';
@@ -4002,6 +4289,9 @@
           const sym = expMoneyMatch[1] || expMoneyMatch[4] || '';
           amount = this.parseNumericToken(expMoneyMatch[2] || expMoneyMatch[3] || '');
           currency = mapCurrencyWord(sym);
+        } else if (bPrefixedMatch) {
+          matchedChunk = bPrefixedMatch[0];
+          amount = this.parseNumericToken(bPrefixedMatch[1]);
         } else if (bareNumMatch) {
           matchedChunk = bareNumMatch[0];
           amount = this.parseNumericToken(bareNumMatch[1]);
@@ -4101,15 +4391,15 @@
           }
           // F. Explicit personal-only ("אישי שלי", "רק עליי", "בשבילי")
           else if (isForSelf) {
-            if (/(?:^|\s)(?:עדי\s+שילמה|עדי\s+קנתה|@עדי)/.test(original)) paidBy = 'adi';
-            else if (/(?:^|\s)(?:רונן\s+שילם|רונן\s+קנה|@רונן)/.test(original)) paidBy = 'ronen';
+            if (/(?:^|\s)(?:ש?עדי\s+(?:שילמה|קנתה|שמה|הוציאה|סגרה|פינקה|גיהצה|הזמינה)|(?:מהכרטיס|בכרטיס|על\s+הכרטיס)\s+של\s+עדי|@עדי)/.test(original)) paidBy = 'adi';
+            else if (/(?:^|\s)(?:ש?רונן\s+(?:שילם|קנה|שם|הוציא|סגר|פינק|גיהץ|הזמין)|(?:מהכרטיס|בכרטיס|על\s+הכרטיס)\s+של\s+רונן|@רונן)/.test(original)) paidBy = 'ronen';
             else paidBy = me;
             splitType = mode === 'trip' ? 'for_self' : 'custom_self';
           }
-          // G. Normal shared expense (detect who paid)
+          // G. Normal shared expense (detect who paid — including Israeli slang: שמה, הוציאה, סגרה, גיהצה, פינקה, מהכרטיס של...)
           else {
-            if (/(?:^|\s)(?:עדי\s+שילמה|עדי\s+קנתה|עדי\s+הזמינה|@עדי)/.test(original)) paidBy = 'adi';
-            else if (/(?:^|\s)(?:רונן\s+שילם|רונן\s+קנה|רונן\s+הזמין|@רונן)/.test(original)) paidBy = 'ronen';
+            if (/(?:^|\s)(?:ש?עדי\s+(?:שילמה|קנתה|הזמינה|שמה|הוציאה|סגרה|פינקה|גיהצה|הכניסה|שילמה\s+על)|(?:מהכרטיס|בכרטיס|על\s+הכרטיס)\s+של\s+עדי|עדי\s+ב-?\s*\d|@עדי)/.test(original)) paidBy = 'adi';
+            else if (/(?:^|\s)(?:ש?רונן\s+(?:שילם|קנה|הזמין|שם|הוציא|סגר|פינק|גיהץ|הכניס|שילם\s+על)|(?:מהכרטיס|בכרטיס|על\s+הכרטיס)\s+של\s+רונן|רונן\s+ב-?\s*\d|@רונן)/.test(original)) paidBy = 'ronen';
             else paidBy = me;
             splitType = 'equal';
           }
@@ -4120,7 +4410,7 @@
           .replace(/(?:^|\s)(?:באשראי\s+ה?משותף|ב?כרטיס\s+ה?משותף|מהכרטיס\s+ה?משותף|מהמשותף|ה?משותף|משותפת|מהקופה|מהמעטפה|בקופה|קופת\s+ה?מזומן|במזומן|ממזומן|מזומן)(?=\s|$|[,.:;!?])/gi, ' ')
           .replace(/(?:^|\s)(?:אישי\s+שלי|רק\s+עליי?|בשבילי|עבורי|לעצמי|בביט|בפייבוקס|בהעברה\s+בנקאית)(?=\s|$|[,.:;!?])/gi, ' ')
           .replace(/(?:^|\s)(?:אני|אנחנו|רונן|עדי|שעדי|שרונן|לעדי|לרונן|מעדי|מרונן|לי|לנו|לה|לו|@עדי|@רונן)(?=\s|$|[,.:;!?])/gi, ' ')
-          .replace(/(?:^|\s)(?:צריך|צריכה|חייב|חייבת|להחזיר|תחזיר|יחזיר|להעביר|לשלם|שילמתי|שילמה|שילם|שולם|עלה|עלתה|הוצאתי|קניתי|קנתה|החזרתי|החזירה|החזיר|העברתי|העבירה|העביר|העברה|נתתי|נתנה|קיבלתי|קיבלה|כבר|הכל\s+על|100%\s+על|בשביל|עבור)(?=\s|$|[,.:;!?])/gi, ' ')
+          .replace(/(?:^|\s)(?:צריך|צריכה|חייב|חייבת|להחזיר|תחזיר|יחזיר|להעביר|לשלם|שילמתי|שילמה|שילם|שולם|עלה|עלתה|הוצאתי|הוציאה|הוציא|קניתי|קנתה|קנה|שמתי|שמה|שם|שמנו|סגרתי|סגרה|סגר|פינקתי|פינקה|פינק|גיהצתי|גיהצה|גיהץ|החזרתי|החזירה|החזיר|העברתי|העבירה|העביר|העברה|נתתי|נתנה|קיבלתי|קיבלה|כבר|מהכרטיס\s+של|בכרטיס\s+של|הכל\s+על|100%\s+על|בשביל|עבור)(?=\s|$|[,.:;!?])/gi, ' ')
           .replace(/(?:^|\s)(?:על|ב-?|ל-?)(?=\s|$)/gi, ' ')
           .replace(/[.,:;!?]+/g, ' ')
           .replace(/\s{2,}/g, ' ')
@@ -4175,7 +4465,7 @@
 
         const numConverted = this.convertHebrewNumberWords(original, { allowBareOne: false, allowHalf: true });
         const expMoneyMatch = numConverted.match(/(?:([₪€$£])\s*(\d[\d.,]*))|(?:(\d[\d.,]*)\s*(₪|€|\$|£|ש"ח|ש״ח|שח|שקלים|שקל|יורו|אירו|דולרים|דולר|פאונדים|פאונד)(?=\s|$|[,.:;!?]))/i);
-        const expVerbRe = /(?:שילמתי|שילמה|שילם|שולם|עלה|עלתה|העברתי|העבירה|החזרתי|החזירה|קיבלתי|להחזיר|חייב|חייבת|קניתי|קנתה|חיוב|הוצאה|הוצאתי|ב-?\s*\d)/i;
+        const expVerbRe = /(?:שילמתי|שילמה|שילם|שולם|עלה|עלתה|שמתי|שמה|שם|שמנו|הוצאתי|הוציאה|הוציא|סגרה|סגר|פינקה|פינק|גיהצה|גיהץ|העברתי|העבירה|החזרתי|החזירה|קיבלתי|להחזיר|חייב|חייבת|קניתי|קנתה|קנה|חיוב|הוצאה|ב-?\s*\d)/i;
         const bareMoneyVerbMatch = !expMoneyMatch && expVerbRe.test(numConverted) ? numConverted.match(/(?:^|\s|ב-?)(\d[\d.,]*)(?=\s|$|[,.:;!?])/) : null;
 
         const tp = this.parseQuickTaskInput(original, activeUser);
@@ -4216,11 +4506,16 @@
           }
         }
 
+        const hasPastExpenseVerb = /(?:^|\s)(?:שילמתי|שילמה|שילם|שולם|עלה|עלתה|שמתי|שמה|שם|שמנו|הוצאתי|הוציאה|הוציא|סגרה|סגר|פינקה|פינק|גיהצה|גיהץ|החזרתי|החזירה|העברתי|העבירה|קיבלתי|קיבלה|קניתי|קנתה|קנה)(?=\s|$|[,.:;!?])/.test(original);
+        if (hasPastExpenseVerb && !tp.dueDate && !tp.dueTime) {
+          return this.parseExpenseSpeech(original, activeUser, 'home', 'ILS', fxCache);
+        }
+
         const hasTaskActionVerb = /(?:לנקות|לסדר|להכין|לבשל|לאפות|לשטוף|לתקן|לשלם|לבטל|להתקשר|לדבר|לקבוע|לשלוח|לבדוק|לסגור|להחזיר|כביסה|כלים|טסט|מוסך|רופא|חתונה|רבנות|טיסה|ביטוח)/.test(original);
         const hasShopLead = /^(?:היי\s+|מאמי\s+)?(?:אנחנו\s+|אני\s+)?(?:צריכים|צריכות|צריך|צריכה|חסרים|חסרות|חסר|חסרה|נגמרו|נגמר|נגמרה|אזל|אין\s+לנו|אין|תביא|תביאי|להביא|לקנות|תקנה|תקני|תוסיף|תוסיפי|תרשום|שים|שכחנו)\s+/i.test(original)
           || /(?:מהסופר|בסופר|מהקצב|בקצביה|לקניות|לרשימת הקניות)/.test(original);
 
-        if (!hasTaskActionVerb && !tp.dueDate && !tp.dueTime) {
+        if (!hasPastExpenseVerb && !hasTaskActionVerb && !tp.dueDate && !tp.dueTime) {
           const candItems = this.extractShoppingItems(original, knownSet);
           const allLookGrocery = candItems.length > 0 && candItems.every(it => isGroceryTerm(it));
           const anyLooksGrocery = candItems.some(it => isGroceryTerm(it));
@@ -5038,6 +5333,516 @@ ${JSON.stringify(payload)}
     }
 
     // =========================================================================
+    // 5.6 מנוע AI רב-ספקי מהיר (Groq + Gemini + OpenRouter — חינמי מדפדפן + Fallback אוטומטי)
+    // =========================================================================
+    const AI_PROVIDERS = {
+      groq: {
+        id: 'groq',
+        name: 'Groq',
+        badge: '⚡ הכי מהיר (~0.4 שנ׳)',
+        url: 'https://console.groq.com/keys',
+        urlLabel: 'הפק מפתח חינם ב-Groq ↗',
+        placeholder: 'gsk_...',
+        endpoint: 'https://api.groq.com/openai/v1/chat/completions',
+        modelsEndpoint: 'https://api.groq.com/openai/v1/models',
+        fallbackModels: [
+          'llama-3.3-70b-versatile',
+          'openai/gpt-oss-120b',
+          'meta-llama/llama-4-scout-17b-16e-instruct',
+          'qwen/qwen3-32b',
+          'llama-3.1-8b-instant'
+        ]
+      },
+      gemini: {
+        id: 'gemini',
+        name: 'Gemini',
+        badge: '✨ חזק בעברית',
+        url: 'https://aistudio.google.com/apikey',
+        urlLabel: 'הפק מפתח ב-AI Studio ↗',
+        placeholder: 'AIzaSy...',
+        fallbackModels: GEMINI_FALLBACK_CANDIDATES
+      },
+      openrouter: {
+        id: 'openrouter',
+        name: 'OpenRouter',
+        badge: '🌐 גיבוי חינמי',
+        url: 'https://openrouter.ai/keys',
+        urlLabel: 'הפק מפתח חינם ב-OpenRouter ↗',
+        placeholder: 'sk-or-v1-...',
+        endpoint: 'https://openrouter.ai/api/v1/chat/completions',
+        modelsEndpoint: 'https://openrouter.ai/api/v1/models',
+        fallbackModels: [
+          'openrouter/free',
+          'meta-llama/llama-3.3-70b-instruct:free',
+          'qwen/qwen3-next-80b-a3b-instruct:free',
+          'google/gemma-3-27b-it:free',
+          'mistralai/mistral-small-3.1-24b-instruct:free'
+        ]
+      }
+    };
+
+    class FastAIEngine {
+      static detectProviderFromKey(key = '') {
+        const k = String(key || '').trim();
+        if (!k) return null;
+        if (/^gsk_/i.test(k)) return 'groq';
+        if (/^sk-or-/i.test(k)) return 'openrouter';
+        if (/^(?:AIza|AQ\.)/.test(k)) return 'gemini';
+        return null;
+      }
+
+      static loadStoredModelsMap() {
+        try {
+          const obj = JSON.parse(localStorage.getItem(KEYS.AI_MODELS_BY_PROV) || 'null');
+          if (obj && typeof obj === 'object') return obj;
+        } catch {}
+        return {};
+      }
+
+      static saveStoredModelsFor(provider, list = []) {
+        if (!provider || !Array.isArray(list) || !list.length) return;
+        const map = this.loadStoredModelsMap();
+        map[provider] = list.slice(0, 18);
+        try { localStorage.setItem(KEYS.AI_MODELS_BY_PROV, JSON.stringify(map)); } catch {}
+      }
+
+      static getStoredModelsFor(provider) {
+        if (provider === 'gemini') return GeminiAIEngine.loadStoredModels();
+        const map = this.loadStoredModelsMap();
+        if (Array.isArray(map[provider]) && map[provider].length) return map[provider];
+        return (AI_PROVIDERS[provider]?.fallbackModels || []).map(id => ({ id, label: id }));
+      }
+
+      static async fetchModels(provider, apiKey, force = false) {
+        const cleanKey = String(apiKey || '').trim();
+        if (!cleanKey) return [];
+        if (provider === 'gemini') return await GeminiAIEngine.fetchAvailableModels(cleanKey, force);
+
+        const cfg = AI_PROVIDERS[provider];
+        if (!cfg?.modelsEndpoint) return [];
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 9000);
+        try {
+          const headers = { Authorization: `Bearer ${cleanKey}` };
+          const res = await fetch(cfg.modelsEndpoint, { method: 'GET', headers, signal: ctrl.signal });
+          if (!res.ok) {
+            if (res.status === 401 || res.status === 403) {
+              const err = new Error(`HTTP ${res.status}`);
+              err.status = res.status;
+              throw err;
+            }
+            return this.getStoredModelsFor(provider);
+          }
+          const data = await res.json();
+          const raw = Array.isArray(data?.data) ? data.data : [];
+          let list = [];
+          if (provider === 'groq') {
+            const skipRe = /(whisper|guard|tts|playai|orpheus|embed|safeguard|prompt-guard)/i;
+            const seen = new Set();
+            const scoreGroq = (id) => {
+              const l = id.toLowerCase();
+              let sc = 0;
+              if (l === 'llama-3.3-70b-versatile') sc += 900;
+              else if (l.includes('gpt-oss-120b')) sc += 880;
+              else if (l.includes('llama-4')) sc += 850;
+              else if (l.includes('qwen3-32b')) sc += 820;
+              else if (l.includes('70b')) sc += 780;
+              else if (l.includes('8b-instant')) sc += 700;
+              if (l.includes('compound')) sc -= 100;
+              return sc;
+            };
+            for (const m of raw) {
+              const id = String(m?.id || '').trim();
+              if (!id || skipRe.test(id) || seen.has(id)) continue;
+              seen.add(id);
+              list.push({ id, label: id, score: scoreGroq(id) });
+            }
+            list.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+            list = list.slice(0, 16).map(({ id, label }) => ({ id, label }));
+          } else if (provider === 'openrouter') {
+            const seen = new Set(['openrouter/free']);
+            list = [{ id: 'openrouter/free', label: 'openrouter/free (ראוטר חינמי אוטומטי)' }];
+            for (const m of raw) {
+              const id = String(m?.id || '').trim();
+              if (!id || !id.endsWith(':free') || seen.has(id)) continue;
+              if (/(vision|vl-|audio|embed|whisper)/i.test(id)) continue;
+              seen.add(id);
+              list.push({ id, label: id });
+              if (list.length >= 16) break;
+            }
+          }
+          if (list.length) this.saveStoredModelsFor(provider, list);
+          return list.length ? list : this.getStoredModelsFor(provider);
+        } catch (err) {
+          if (err && (err.status === 401 || err.status === 403)) throw err;
+          return this.getStoredModelsFor(provider);
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
+      static async callOpenAICompatOnce(provider, apiKey, model, prompt, timeoutMs = 8000, useJsonFormat = true) {
+        const cfg = AI_PROVIDERS[provider];
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+        try {
+          const headers = {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${apiKey}`
+          };
+          if (provider === 'openrouter') {
+            headers['HTTP-Referer'] = window.location.origin || 'https://tabakman2-rgb.github.io';
+            headers['X-Title'] = 'Pulse Duo';
+          }
+          const body = {
+            model,
+            temperature: 0.1,
+            messages: [
+              { role: 'system', content: 'You are a fast, precise Hebrew JSON parser for a couple task & expense app. Always respond with valid JSON only, no markdown, no explanations.' },
+              { role: 'user', content: prompt }
+            ]
+          };
+          if (useJsonFormat && !/gemma/i.test(model)) {
+            body.response_format = { type: 'json_object' };
+          }
+          const res = await fetch(cfg.endpoint, {
+            method: 'POST',
+            headers,
+            signal: ctrl.signal,
+            body: JSON.stringify(body)
+          });
+          if (!res.ok) {
+            let detail = '';
+            try {
+              const ej = await res.json();
+              detail = ej?.error?.message || ej?.message || '';
+            } catch {}
+            if (res.status === 400 && useJsonFormat && /(response_format|json_object|json mode|not supported)/i.test(detail)) {
+              clearTimeout(timer);
+              return await this.callOpenAICompatOnce(provider, apiKey, model, prompt, timeoutMs, false);
+            }
+            const err = new Error(detail || `HTTP ${res.status}`);
+            err.status = res.status;
+            err.model = model;
+            err.provider = provider;
+            err.rawMessage = detail;
+            throw err;
+          }
+          const data = await res.json();
+          let txt = String(data?.choices?.[0]?.message?.content || '').trim();
+          // Strip <think>...</think> blocks from reasoning models (e.g. Qwen3) if present
+          txt = txt.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+          if (!txt) throw new Error('המודל לא החזיר טקסט');
+          return { parsed: GeminiAIEngine.extractJSON(txt), modelUsed: model, providerUsed: provider };
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
+      static async generateJSONWithProvider(provider, apiKey, preferredModel, prompt, timeoutMs = 12000) {
+        const cleanKey = String(apiKey || '').trim();
+        if (!cleanKey) throw new Error('חסר מפתח API');
+        if (provider === 'gemini') {
+          const res = await GeminiAIEngine.generateJSON(cleanKey, preferredModel, prompt, timeoutMs);
+          return { ...res, providerUsed: 'gemini' };
+        }
+        const cfg = AI_PROVIDERS[provider];
+        if (!cfg) throw new Error('ספק AI לא מוכר');
+        const tried = new Set();
+        const triedLog = [];
+        const queue = [];
+        const enqueue = (id) => {
+          const c = String(id || '').trim();
+          if (!c || c === 'auto' || tried.has(c) || queue.includes(c)) return;
+          queue.push(c);
+        };
+        if (preferredModel && preferredModel !== 'auto') enqueue(preferredModel);
+        (cfg.fallbackModels || []).forEach(enqueue);
+        this.getStoredModelsFor(provider).forEach(m => enqueue(m.id));
+
+        let lastErr = null;
+        let attempts = 0;
+        while (queue.length && attempts < 6) {
+          const candidate = queue.shift();
+          if (tried.has(candidate)) continue;
+          tried.add(candidate);
+          attempts++;
+          try {
+            return await this.callOpenAICompatOnce(provider, cleanKey, candidate, prompt, timeoutMs, true);
+          } catch (err) {
+            lastErr = err;
+            triedLog.push(`${candidate} (${err.status || 'ERR'})`);
+            if (err.name === 'AbortError' || err.status === 401 || err.status === 403) {
+              err.triedLog = triedLog;
+              throw err;
+            }
+          }
+        }
+        const finalErr = lastErr || new Error(`לא נמצא מודל זמין ב-${cfg.name}`);
+        finalErr.triedLog = triedLog;
+        throw finalErr;
+      }
+
+      static async generateJSON(config, prompt, timeoutMs = 12000) {
+        const primary = config.provider || 'groq';
+        const keys = config.keys || {};
+        const order = [primary, ...['groq', 'gemini', 'openrouter'].filter(p => p !== primary)].filter(p => Boolean((keys[p] || '').trim()));
+        if (!order.length) throw new Error('לא הוגדר מפתח AI');
+        let lastErr = null;
+        for (const prov of order) {
+          try {
+            const prefModel = prov === primary ? (config.model || 'auto') : 'auto';
+            return await this.generateJSONWithProvider(prov, keys[prov], prefModel, prompt, timeoutMs);
+          } catch (err) {
+            lastErr = err;
+            if (err.name === 'AbortError' && order.length === 1) throw err;
+          }
+        }
+        throw lastErr || new Error('שגיאת AI');
+      }
+
+      static async testConnection(provider, apiKey, preferredModel = 'auto') {
+        const cleanKey = String(apiKey || '').trim();
+        if (provider === 'gemini') return await GeminiAIEngine.testConnection(cleanKey, preferredModel);
+        let liveModels = [];
+        try {
+          liveModels = await this.fetchModels(provider, cleanKey, true);
+          const target = (preferredModel && preferredModel !== 'auto' && liveModels.some(m => m.id === preferredModel))
+            ? preferredModel
+            : (AI_PROVIDERS[provider]?.fallbackModels?.[0] || liveModels[0]?.id || 'auto');
+          const res = await this.generateJSONWithProvider(provider, cleanKey, target, 'Return strict JSON: {"ok": true}', 10000);
+          return {
+            ok: Boolean(res?.parsed?.ok),
+            modelUsed: res.modelUsed,
+            models: liveModels,
+            error: '',
+            detail: '',
+            triedLog: [],
+            isVertexExpressKey: false
+          };
+        } catch (err) {
+          return {
+            ok: false,
+            modelUsed: err?.model || preferredModel,
+            models: liveModels,
+            error: this.humanError(err),
+            detail: String(err?.rawMessage || err?.message || '').slice(0, 360),
+            triedLog: Array.isArray(err?.triedLog) ? err.triedLog : [],
+            isVertexExpressKey: false
+          };
+        }
+      }
+
+      static humanError(err) {
+        if (!err) return 'שגיאה לא ידועה';
+        if (err.name === 'AbortError') return 'פג זמן ההמתנה ל-AI — נסה שוב';
+        if (err.status === 401 || err.status === 403) return 'מפתח ה-API שגוי או לא מורשה';
+        if (err.status === 429) return 'חריגה ממכסת הבקשות (429) — נסה שוב בעוד כמה שניות';
+        return GeminiAIEngine.humanError(err);
+      }
+
+      // -----------------------------------------------------------------------
+      // Pre-Save Fast AI Decision Engine for Voice / Omni Capture (~0.4s on Groq!)
+      // -----------------------------------------------------------------------
+      static async analyzeVoiceAction(config, rawText, tileMode, { activeUser = 'ronen', trips = [], activeTrip = null } = {}) {
+        const now = new Date();
+        const hebDays = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+        const today = todayISO(0);
+        const tomorrow = todayISO(1);
+        const otherUser = activeUser === 'adi' ? 'ronen' : 'adi';
+        const isTripTile = ['tile-trip-expense', 'tile-trip-pool', 'tile-trip-pcash', 'tile-trip-task'].includes(tileMode);
+        const defCurr = isTripTile && activeTrip ? (activeTrip.lastCurrency || activeTrip.currency || 'EUR') : 'ILS';
+
+        const prompt = `אתה מנוע החלטה מהיר ומדויק בעברית לאפליקציה זוגית של רונן (ronen) ועדי (adi).
+היום: ${today} (יום ${hebDays[now.getDay()]}), מחר: ${tomorrow}.
+הדובר כרגע (activeUser): ${activeUser} (${activeUser === 'ronen' ? 'רונן' : 'עדי'}). השותף/ה: ${otherUser}.
+האריח שממנו דיברו (tileMode): ${tileMode} (אפשרויות: tile-expense=הוצאת בית, tile-task=משימה, tile-shopping=קניות, tile-trip-expense=הוצאת טיול, tile-trip-pool=הוצאה מקופת מזומן בטיול, tile-trip-pcash=מזומן אישי בטיול, tile-trip-task=משימת טיול, omni=אוטומטי).
+${activeTrip ? `טיול פעיל: "${activeTrip.name}", מטבע ברירת מחדל: ${defCurr}, מוד מזומן: ${activeTrip.cashMode}.` : ''}
+
+המשפט שנאמר:
+"${String(rawText || '').trim()}"
+
+החזר JSON תקני בלבד:
+{
+  "kind": "expense" | "task" | "shopping",
+  "expense": {
+    "amount": 0,
+    "currency": "ILS" | "EUR" | "USD" | "GBP" | "CHF" | "HUF" | "CZK" | "PLN" | "THB" | "JPY" | "AED" | "GEL" | "TRY" | "CAD" | "AUD",
+    "title": "תיאור קצר ונקי בעברית בלי מילות תשלום/שמות",
+    "paidBy": "ronen" | "adi",
+    "paymentMethod": "personal" | "joint_card" | "shared_pool" | "personal_cash",
+    "splitType": "equal" | "for_other" | "for_self" | "settlement",
+    "category": "shopping" | "home" | "bills" | "wedding" | "trip" | "other" | "food" | "coffee" | "transport" | "attractions" | "stay"
+  },
+  "task": {
+    "title": "כותרת משימה נקייה בעברית",
+    "dueDate": "YYYY-MM-DD או ריק",
+    "dueTime": "HH:MM או ריק",
+    "assignee": "ronen" | "adi" | "both",
+    "category": "home" | "shopping" | "wedding" | "trip" | "bills" | "other",
+    "priority": "low" | "medium" | "high" | "urgent",
+    "estimatedBudget": 0
+  },
+  "shoppingItems": ["פריט 1", "פריט 2"]
+}
+
+כללי ברזל להוצאות (קריטי!):
+1. שים לב מי שילם בפועל ("שמה", "שילמה", "קנתה", "הוציאה", "סגרה", "פינקה", "גיהצה", "מהכרטיס של"):
+   - "עדי שמה 100 שקל" / "עדי שילמה 100" / "עדי הוציאה 100 על סופר" -> paidBy="adi", splitType="equal" (מתחלקים חצי-חצי, ולכן רונן מחזיר לעדי 50!).
+   - "רונן שם 100 שקל" / "שילמתי 100" (כשרונן מדבר) -> paidBy="ronen", splitType="equal".
+2. חובות עתידיים ("צריך להחזיר" / "חייב"):
+   - "אני צריך להחזיר 100 לעדי" (רונן מדבר) -> עדי שילמה את כל ה-100 עבור רונן => paidBy="adi", splitType="for_other".
+   - "עדי צריכה להחזיר לי 100" (רונן מדבר) -> רונן שילם 100 עבור עדי => paidBy="ronen", splitType="for_other".
+   - "שילמתי על עדי 100" / "הכל על עדי 100" -> paidBy="ronen", splitType="for_other".
+3. העברת התחשבנות שבוצעה בעבר ("החזרתי", "העברתי", "שילמתי לעדי", "קיבלתי מעדי"):
+   - "החזרתי 100 לעדי" / "העברתי לעדי 100" -> splitType="settlement", paidBy="ronen".
+   - "עדי העבירה לי 100" / "קיבלתי מעדי 100" -> splitType="settlement", paidBy="adi".
+4. אשראי משותף ("מהמשותף", "באשראי המשותף", "בכרטיס המשותף") -> paymentMethod="joint_card".
+5. אישי בלבד ("אישי שלי", "בשבילי", "לעצמי") -> splitType="for_self".
+6. אם לא נאמר סכום -> amount=0. אם לא צוין מטבע -> ${defCurr}.
+7. בקטגוריית הוצאות בית השתמש רק ב: shopping, home, bills, wedding, trip, other. בהוצאות טיול השתמש רק ב: food, coffee, transport, attractions, shopping, stay, other.
+8. בחירת kind:
+   - אם tileMode הוא tile-expense / tile-trip-* והמשפט אכן מתאר הוצאה/חוב/העברה -> kind="expense". רק אם המשפט הוא בבירור רשימת קניות (כמו "חלב לחם ביצים" בלי סכום) -> kind="shopping", או משימה עתידית בלי סכום -> kind="task".
+   - אם tileMode הוא tile-shopping -> kind="shopping" ופצל פריטים נפרדים ב-shoppingItems (שמור כמויות כמו "3 ביצים", "חלב 3%", ואל תפצל "גלידה וניל" או "פסטה ורודה"). רק אם המשפט בבירור הוצאה עם סכום ("שילמתי 100") -> kind="expense".
+   - אם tileMode הוא tile-task / tile-trip-task -> kind="task" (רק אם בבירור הוצאה עם סכום -> kind="expense", או רשימת קניות מובהקת בלי תאריך -> kind="shopping").`;
+
+        const { parsed, modelUsed, providerUsed } = await this.generateJSON(config, prompt, 4200);
+        if (!parsed || typeof parsed !== 'object') return null;
+
+        const kind = ['expense', 'task', 'shopping'].includes(parsed.kind) ? parsed.kind : null;
+        if (!kind) return null;
+
+        const validExpCats = isTripTile ? TRIP_CATEGORIES : CATEGORIES;
+        const rawE = parsed.expense || {};
+        const rawAmt = Number(rawE.amount);
+        const amount = Number.isFinite(rawAmt) && rawAmt > 0 ? Math.round((rawAmt + Number.EPSILON) * 100) / 100 : 0;
+        const curr = TRIP_CURRENCIES[String(rawE.currency || '').toUpperCase()] ? String(rawE.currency).toUpperCase() : defCurr;
+        const paidBy = rawE.paidBy === 'adi' ? 'adi' : rawE.paidBy === 'ronen' ? 'ronen' : activeUser;
+        const pmRaw = String(rawE.paymentMethod || 'personal');
+        const paymentMethod = ['personal', 'joint_card', 'shared_pool', 'personal_cash'].includes(pmRaw) ? pmRaw : 'personal';
+        const spRaw = String(rawE.splitType || 'equal');
+        const splitType = ['equal', 'for_other', 'for_self', 'settlement'].includes(spRaw) ? spRaw : 'equal';
+        const expCat = validExpCats[rawE.category] ? rawE.category : (classifyMerchantCategory(rawE.title || rawText, isTripTile ? 'trip' : 'home') || 'other');
+
+        const rawT = parsed.task || {};
+        const task = {
+          title: String(rawT.title || rawText).trim(),
+          dueDate: /^\d{4}-\d{2}-\d{2}$/.test(String(rawT.dueDate || '')) ? String(rawT.dueDate) : '',
+          dueTime: /^\d{2}:\d{2}$/.test(String(rawT.dueTime || '')) ? String(rawT.dueTime) : '',
+          assignee: USERS[rawT.assignee] ? rawT.assignee : 'both',
+          category: isTripTile ? 'trip' : (CATEGORIES[rawT.category] ? rawT.category : 'home'),
+          priority: PRIORITIES[rawT.priority] ? rawT.priority : 'medium',
+          estimatedBudget: Math.max(0, Math.round(Number(rawT.estimatedBudget) || 0))
+        };
+
+        const shoppingItems = Array.isArray(parsed.shoppingItems)
+          ? parsed.shoppingItems.map(x => String(x || '').trim()).filter(Boolean)
+          : [];
+
+        return {
+          kind,
+          modelUsed,
+          providerUsed,
+          expense: {
+            amount,
+            currency: curr,
+            title: String(rawE.title || '').trim() || (splitType === 'settlement' ? 'העברת התחשבנות' : (validExpCats[expCat]?.label || 'הוצאה')),
+            paidBy,
+            paymentMethod,
+            splitType,
+            isSettlement: splitType === 'settlement',
+            isPoolHint: paymentMethod === 'shared_pool',
+            isCashHint: paymentMethod === 'personal_cash',
+            category: expCat
+          },
+          task,
+          shoppingItems
+        };
+      }
+
+      static async smartParseText(config, rawText, ctxArgs = {}) {
+        if (config.provider === 'gemini' && !(config.keys?.groq || config.keys?.openrouter)) {
+          return await GeminiAIEngine.smartParseText(config.keys.gemini, config.model, rawText, ctxArgs);
+        }
+        const ctx = GeminiAIEngine.buildContextLines(ctxArgs.tasks || [], ctxArgs.trips || []);
+        const prompt = `אתה מנוע פיענוח חכם בעברית לאפליקציית ניהול זוגית ("רונן" = ronen, "עדי" = adi, משותף = both).
+היום: ${ctx.today} (${ctx.dayOfWeek}), מחר: ${ctx.tomorrow}.
+המשתמש הפעיל כרגע: ${ctxArgs.activeUser || 'ronen'}.
+טיולים קיימים: ${JSON.stringify(ctx.trips)}.
+משימות פתוחות: ${JSON.stringify(ctx.openTasks)}.
+נתח את הטקסט הבא ופרק לפריטים מובנים (task/subtask/expense/shopping):
+---
+${String(rawText || '').trim()}
+---
+החזר JSON בלבד:
+{"items":[{"type":"task"|"subtask"|"expense"|"shopping","title":"","dueDate":"YYYY-MM-DD או ריק","dueTime":"HH:MM או ריק","category":"home"|"shopping"|"wedding"|"trip"|"bills"|"other","assignee":"ronen"|"adi"|"both","priority":"low"|"medium"|"high"|"urgent","amount":0,"paidBy":"ronen"|"adi","parentTaskId":"","reason":"עד 4 מילים"}]}`;
+        const { parsed } = await this.generateJSON(config, prompt, 15000);
+        const items = Array.isArray(parsed?.items) ? parsed.items : [];
+        return items.filter(it => it && String(it.title || '').trim()).map(it => ({
+          type: ['task', 'subtask', 'expense', 'shopping'].includes(it.type) ? it.type : 'task',
+          title: String(it.title || '').trim(),
+          dueDate: /^\d{4}-\d{2}-\d{2}$/.test(String(it.dueDate || '')) ? String(it.dueDate) : '',
+          dueTime: /^\d{2}:\d{2}$/.test(String(it.dueTime || '')) ? String(it.dueTime) : '',
+          category: CATEGORIES[it.category] ? it.category : 'other',
+          assignee: USERS[it.assignee] ? it.assignee : 'both',
+          priority: PRIORITIES[it.priority] ? it.priority : 'medium',
+          amount: Math.max(0, Number(it.amount) || 0),
+          paidBy: it.paidBy === 'adi' ? 'adi' : 'ronen',
+          parentTaskId: String(it.parentTaskId || ''),
+          reason: String(it.reason || 'AI').trim().slice(0, 32)
+        }));
+      }
+
+      static async refineSingleTask(config, rawText, currentTask, ctxArgs = {}) {
+        const ctx = GeminiAIEngine.buildContextLines(ctxArgs.tasks || [], ctxArgs.trips || []);
+        const prompt = `אתה עוזר טיוב שקט למשימה באפליקציה הזוגית של רונן (ronen) ועדי (adi).
+היום: ${ctx.today} (${ctx.dayOfWeek}), מחר: ${ctx.tomorrow}. טיולים: ${JSON.stringify(ctx.trips)}.
+טקסט מקורי: "${String(rawText || '').trim()}"
+מצב נוכחי: ${JSON.stringify({ title: currentTask.title, dueDate: currentTask.dueDate, dueTime: currentTask.dueTime, category: currentTask.category, assignee: currentTask.assignee, priority: currentTask.priority, estimatedBudget: currentTask.estimatedBudget })}
+שדות שנקבעו ידנית (לא לשנות): ${JSON.stringify(ctxArgs.touched || {})}.
+אם אין שיפור מהותי החזר {"improved":false}, אחרת: {"improved":true,"title":"","dueDate":"","dueTime":"","category":"home"|"shopping"|"wedding"|"trip"|"bills"|"other","assignee":"ronen"|"adi"|"both","priority":"low"|"medium"|"high"|"urgent","estimatedBudget":0,"summary":"עד 5 מילים"}`;
+        const { parsed } = await this.generateJSON(config, prompt, 10000);
+        if (!parsed || !parsed.improved) return null;
+        return parsed;
+      }
+
+      static async generateWeeklyBrief(config, args = {}) {
+        const ctx = GeminiAIEngine.buildContextLines(args.tasks || [], args.trips || []);
+        const fin = FinanceEngine.computeSummary(args.expenses || []);
+        const openTasks = (args.tasks || []).filter(t => !t.done).slice(0, 40).map(t => ({
+          title: t.title, category: t.category, assignee: t.assignee, priority: t.priority,
+          dueDate: t.dueDate || '', dueTime: t.dueTime || '', bucket: AlertEngine.classifyTask(t)
+        }));
+        const activeTrip = (args.trips || []).find(tr => tr.status === 'active') || null;
+        let tripBrief = null;
+        if (activeTrip) {
+          const ts = TravelFinanceEngine.computeTripSummary(activeTrip, args.tripExpenses || [], args.fxCache);
+          tripBrief = { name: activeTrip.name, totalILS: Math.round(ts.totalCostAgorot / 100), budgetILS: activeTrip.budgetILS || 0, balanceText: ts.direction.fullText };
+        }
+        const payload = {
+          today: ctx.today, dayOfWeek: ctx.dayOfWeek, activeUser: args.activeUser || 'ronen',
+          openTasksCount: openTasks.length, openTasks,
+          shoppingOpenCount: (args.shopping || []).filter(s => !s.checked).length,
+          homeFinance: { balanceText: fin.direction.fullText, thisMonthILS: Math.round(fin.thisMonthTotalAgorot / 100) },
+          activeTrip: tripBrief
+        };
+        const prompt = `אתה עוזר זוגי תכליתי לרונן ועדי. הנה מצבם האמיתי:
+${JSON.stringify(payload)}
+החזר JSON בלבד: {"headline":"עד 12 מילים","topPriorities":[{"title":"","why":"משפט קצר","urgency":"high"|"medium"}],"bottlenecks":["עד 3 נקודות"],"financeInsight":"תובנה קצרה","coupleTip":"המלצה פרקטית"}`;
+        const { parsed, modelUsed, providerUsed } = await this.generateJSON(config, prompt, 20000);
+        return {
+          generatedAt: new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }),
+          modelUsed: `${AI_PROVIDERS[providerUsed]?.name || providerUsed} • ${modelUsed}`,
+          headline: String(parsed?.headline || 'סיכום שבועי מוכן').trim(),
+          topPriorities: Array.isArray(parsed?.topPriorities) ? parsed.topPriorities.slice(0, 4) : [],
+          bottlenecks: Array.isArray(parsed?.bottlenecks) ? parsed.bottlenecks.slice(0, 4) : [],
+          financeInsight: String(parsed?.financeInsight || '').trim(),
+          coupleTip: String(parsed?.coupleTip || '').trim()
+        };
+      }
+    }
+
+    // =========================================================================
     // 6. מנוע ענן אטומי + סינון Echo + סנכרון חי SSE (תואם v4.0/v5.0)
     // =========================================================================
     class CloudSyncEngine {
@@ -5247,12 +6052,28 @@ ${JSON.stringify(payload)}
         this.shopHistory = JSON.parse(localStorage.getItem(KEYS.SHOP_HISTORY) || '[]');
         this.shopStatsMap = {};
         this.editShopRegulars = false;
+        this.shopMode = false;
+        this.shopGroupByAisle = localStorage.getItem(KEYS.SHOP_GROUP_BY_AISLE) !== '0';
+        this.shopModeShowCart = false;
+        this.shopModeAddOpen = false;
+        this.wakeLockSentinel = null;
+        this.wakeLockActive = false;
         this.peekActive = false;
         this.peekOpenedAt = 0;
         this.settleDraft = null;
         this.activeVoice = null;
-        this.geminiKey = (localStorage.getItem(KEYS.GEMINI_KEY) || '').trim();
-        this.geminiModels = GeminiAIEngine.loadStoredModels();
+        this.aiKeys = (() => {
+          let m = {};
+          try { m = JSON.parse(localStorage.getItem(KEYS.AI_KEYS) || '{}') || {}; } catch {}
+          const legacyGem = (localStorage.getItem(KEYS.GEMINI_KEY) || '').trim();
+          if (legacyGem && !m.gemini) m.gemini = legacyGem;
+          return { groq: String(m.groq || '').trim(), gemini: String(m.gemini || '').trim(), openrouter: String(m.openrouter || '').trim() };
+        })();
+        const savedProv = localStorage.getItem(KEYS.AI_PROVIDER);
+        this.aiProvider = AI_PROVIDERS[savedProv] ? savedProv : (this.aiKeys.groq ? 'groq' : this.aiKeys.gemini ? 'gemini' : this.aiKeys.openrouter ? 'openrouter' : 'groq');
+        this.aiThinkingText = '';
+        this.geminiKey = this.aiKeys.gemini;
+        this.geminiModels = FastAIEngine.getStoredModelsFor(this.aiProvider);
         this.aiBusy = false;
         this.aiBrief = null;
         this.aiBriefLoading = false;
@@ -5317,6 +6138,11 @@ ${JSON.stringify(payload)}
         this.startNotificationLoop();
         this.refreshFxRates(false);
         this.registerServiceWorker();
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible' && this.tab === 'shopping' && this.shopMode) {
+            this.acquireWakeLock();
+          }
+        });
       }
 
       registerServiceWorker() {
@@ -5409,6 +6235,9 @@ ${JSON.stringify(payload)}
         return Object.values(this.tripExpensesMap).sort((a, b) => (b.date + (b.createdAt || b.updatedAt)).localeCompare(a.date + (a.createdAt || a.updatedAt)));
       }
       get auditList() { return Object.values(this.auditMap).sort((a, b) => (b.ts || 0) - (a.ts || 0)).slice(0, 60); }
+      get activeAIKey() { return String(this.aiKeys?.[this.aiProvider] || '').trim(); }
+      get hasAnyAIKey() { return Boolean(this.aiKeys?.groq || this.aiKeys?.gemini || this.aiKeys?.openrouter); }
+      get aiConfig() { return { provider: this.aiProvider, keys: this.aiKeys, model: this.settings.aiModel || 'auto' }; }
 
       saveLocal() {
         if (this.saveTimer) clearTimeout(this.saveTimer);
@@ -5456,6 +6285,7 @@ ${JSON.stringify(payload)}
         const setup = sp.get('setup') === '1';
         const reqTab = sp.get('tab');
         const reqNew = sp.get('new');
+        const reqShopMode = sp.get('shopmode') === '1';
         const reqOmni = sp.get('omni');
         const reqTitle = sp.get('merchant') || sp.get('title') || sp.get('item') || '';
         const reqAmount = sp.get('amount') || '';
@@ -5485,6 +6315,10 @@ ${JSON.stringify(payload)}
         if (reqOmni !== null || reqNew === 'omni') {
           this.pendingDeepLink = { mode: 'omni', title: reqOmni || reqTitle };
           this.tab = 'hub';
+          this.explicitTabFromUrl = true;
+        } else if (reqNew === 'shopmode' || (reqTab === 'shopping' && reqShopMode)) {
+          this.pendingDeepLink = { mode: 'shopmode' };
+          this.tab = 'shopping';
           this.explicitTabFromUrl = true;
         } else if (['task', 'expense', 'shopping', 'trip-expense', 'auto-expense'].includes(reqNew)) {
           this.pendingDeepLink = {
@@ -5563,6 +6397,9 @@ ${JSON.stringify(payload)}
           }
         } else if (dl.mode === 'auto-expense') {
           this.executeAutoExpense(dl);
+        } else if (dl.mode === 'shopmode') {
+          this.startShoppingMode();
+          return;
         } else if (dl.mode === 'shopping') {
           this.tab = 'shopping';
           this.renderHeader(); this.renderMain(); this.renderNav();
@@ -6221,6 +7058,67 @@ ${JSON.stringify(payload)}
         if (count > 0) this.toast(`שוחזרו ${count} פריטים קבועים 🔁`, 'emerald');
       }
 
+      async acquireWakeLock() {
+        if (!('wakeLock' in navigator) || !navigator.wakeLock?.request) return;
+        if (this.wakeLockSentinel) return;
+        try {
+          const sent = await navigator.wakeLock.request('screen');
+          this.wakeLockSentinel = sent;
+          this.wakeLockActive = true;
+          sent.addEventListener('release', () => {
+            if (this.wakeLockSentinel === sent) {
+              this.wakeLockSentinel = null;
+              this.wakeLockActive = false;
+              const pill = document.getElementById('sm-wakelock-pill');
+              if (pill) pill.classList.add('hidden');
+            }
+          });
+          const pill = document.getElementById('sm-wakelock-pill');
+          if (pill) pill.classList.remove('hidden');
+        } catch {}
+      }
+
+      releaseWakeLock() {
+        const sent = this.wakeLockSentinel;
+        this.wakeLockSentinel = null;
+        this.wakeLockActive = false;
+        if (sent) {
+          try { sent.release().catch(() => {}); } catch {}
+        }
+      }
+
+      startShoppingMode() {
+        this.stopVoiceRecognition(true);
+        this.userNavigated = true;
+        this.tab = 'shopping';
+        this.shopMode = true;
+        this.shopModeAddOpen = false;
+        this.shopModeShowCart = false;
+        this.shopIconPickerId = null;
+        this.editShopRegulars = false;
+        document.body.classList.add('is-shop-mode');
+        this.renderHeader();
+        this.renderMain();
+        this.renderNav();
+        this.acquireWakeLock();
+        window.scrollTo(0, 0);
+        FeedbackEngine.play('pop', this.settings.soundEnabled);
+      }
+
+      exitShoppingMode() {
+        if (!this.shopMode) return;
+        this.stopVoiceRecognition(true);
+        this.shopMode = false;
+        this.shopModeAddOpen = false;
+        this.shopModeShowCart = false;
+        document.body.classList.remove('is-shop-mode');
+        this.releaseWakeLock();
+        this.renderHeader();
+        this.renderMain();
+        this.renderNav();
+        window.scrollTo(0, 0);
+      }
+
       toggleShoppingItem(id) {
         const it = this.shoppingMap[id];
         if (!it) return;
@@ -6232,6 +7130,7 @@ ${JSON.stringify(payload)}
         }
         this.saveShoppingItem({ ...it, checked: next, countedInStats }, '');
         FeedbackEngine.play(next ? 'complete' : 'pop', this.settings.soundEnabled);
+        if (this.sheet === 'shop-checkout') this.renderSheet();
       }
 
       deleteShoppingItem(id) {
@@ -6270,11 +7169,35 @@ ${JSON.stringify(payload)}
           delete this.shoppingMap[it.id];
           this.cloud.atomicWrite('shopping', it.id, null);
         }
+        const remainingCount = this.shoppingList.filter(s => !s.checked).length;
+        const wasShopMode = this.shopMode;
+        if (wasShopMode) {
+          this.shopMode = false;
+          this.shopModeAddOpen = false;
+          this.shopModeShowCart = false;
+          document.body.classList.remove('is-shop-mode');
+          this.releaseWakeLock();
+        }
         this.shopIconPickerId = null;
-        this.logAudit('סיים/ה קניות', `${backups.length} פריטים`);
+        this.logAudit('סיים/ה קניות', `${backups.length} נקנו${remainingCount ? ` • ${remainingCount} נשארו` : ''}`);
         this.saveLocal();
-        this.renderMainPreservingFocus();
+        if (wasShopMode) {
+          this.renderHeader();
+          this.renderMain();
+          this.renderNav();
+        } else {
+          this.renderMainPreservingFocus();
+        }
         FeedbackEngine.play('complete', this.settings.soundEnabled);
+
+        const remainMsg = remainingCount > 0 ? ` • ${remainingCount} נשארו ברשימה` : ' • הרשימה הושלמה ✨';
+        const undoAct = {
+          label: '↩️ בטל',
+          onClick: () => {
+            for (const b of backups) this.saveShoppingItem(b, '');
+            this.toast('הפריטים שוחזרו לרשימה', 'indigo');
+          }
+        };
 
         if (openExpenseAfter) {
           this.quickMode = 'expense';
@@ -6286,14 +7209,9 @@ ${JSON.stringify(payload)}
           this.sheet = 'quick-add';
           this.renderSheet();
           this.renderNav();
+          this.toast(`✅ ${backups.length} נקנו וירדו${remainMsg}`, 'emerald', undoAct);
         } else {
-          this.toast(`נוקו ${backups.length} פריטים מהעגלה 🧹`, 'emerald', {
-            label: '↩️ בטל',
-            onClick: () => {
-              for (const b of backups) this.saveShoppingItem(b, '');
-              this.toast('הפריטים שוחזרו לרשימה', 'indigo');
-            }
-          });
+          this.toast(`✅ ${backups.length} נקנו וירדו${remainMsg}`, 'emerald', undoAct);
         }
       }
 
@@ -6370,6 +7288,12 @@ ${JSON.stringify(payload)}
       }
 
       renderHeader() {
+        const inShopMode = this.tab === 'shopping' && this.shopMode;
+        document.body.classList.toggle('is-shop-mode', inShopMode);
+        if (inShopMode) {
+          document.getElementById('header-root').innerHTML = '';
+          return;
+        }
         const cl = this.cloudStatus === 'online' ? 'ענן חי' : this.cloudStatus === 'connecting' ? 'מתחבר...' : this.cloudStatus === 'auth_error' ? '🔒 הרשאת ענן' : this.cloudStatus === 'error' ? 'אופליין' : 'חבר ענן';
         const isCompact = (this.cloudStatus === 'online' || this.cloudStatus === 'connecting');
         const uObj = USERS[this.user] || USERS.ronen;
@@ -6417,6 +7341,10 @@ ${JSON.stringify(payload)}
       }
 
       renderNav() {
+        if (this.tab === 'shopping' && this.shopMode) {
+          document.getElementById('nav-root').innerHTML = '';
+          return;
+        }
         const fabAct = this.tab === 'shopping'
           ? 'focus-shop-add'
           : this.tab === 'travel'
@@ -6649,6 +7577,7 @@ ${JSON.stringify(payload)}
       buildTileVoiceBanner() {
         const av = this.activeVoice;
         const isTile = Boolean(av && String(av.mode || '').startsWith('tile-'));
+        const isAI = !isTile && Boolean(this.aiThinkingText);
         const labels = {
           'tile-task': 'מקשיב למשימה חדשה ⚡',
           'tile-shopping': 'מקשיב לרשימת קניות 🛒',
@@ -6658,16 +7587,17 @@ ${JSON.stringify(payload)}
           'tile-trip-pcash': 'מקשיב להוצאה במזומן 💵',
           'tile-trip-task': 'מקשיב למשימת טיול 🧳'
         };
-        const lbl = isTile ? (labels[av.mode] || 'מקשיב...') : '';
-        const live = isTile ? (av.latestTranscript || 'דבר עכשיו בעברית...') : '';
+        const provName = AI_PROVIDERS[this.aiProvider]?.name || 'AI';
+        const lbl = isTile ? (labels[av.mode] || 'מקשיב...') : isAI ? `🧠 ${provName} מנתח ומחליט...` : '';
+        const live = isTile ? (av.latestTranscript || 'דבר עכשיו בעברית...') : isAI ? this.aiThinkingText : '';
         return `
-          <div id="tile-voice-banner" class="card tile-voice-banner ${isTile ? '' : 'hidden'}">
+          <div id="tile-voice-banner" class="card tile-voice-banner ${isAI ? 'is-ai-thinking' : ''} ${(isTile || isAI) ? '' : 'hidden'}">
             <span class="voice-live-dot"></span>
             <div style="flex:1;min-width:0">
-              <div id="tile-voice-label" style="font-size:12px;font-weight:900;color:var(--rose)">${esc(lbl)}</div>
+              <div id="tile-voice-label" style="font-size:12px;font-weight:900;color:${isAI ? 'var(--indigo)' : 'var(--rose)'}">${esc(lbl)}</div>
               <div id="tile-voice-text" style="font-size:14px;font-weight:800;margin-top:2px" class="truncate">${esc(live)}</div>
             </div>
-            <button type="button" data-act="stop-tile-voice" class="btn-primary" style="background:var(--rose);padding:8px 12px;font-size:12px;flex-shrink:0">⏹️ סיים</button>
+            ${isTile ? `<button type="button" data-act="stop-tile-voice" class="btn-primary" style="background:var(--rose);padding:8px 12px;font-size:12px;flex-shrink:0">⏹️ סיים</button>` : `<span style="font-size:18px;flex-shrink:0">✨</span>`}
           </div>
         `;
       }
@@ -6718,7 +7648,7 @@ ${JSON.stringify(payload)}
             <div class="hub-tile tile-shopping" data-act="tab" data-tab="shopping" data-peek="shopping" role="button" tabindex="0">
               <div class="hub-tile-top">
                 <div class="hub-ico">🛒</div>
-                <span class="hub-tile-arrow">לרשימה ←</span>
+                ${toBuy.length ? `<button type="button" data-act="start-shop-mode" class="hub-plus-btn">🛍️ יצאתי לקניות</button>` : `<span class="hub-tile-arrow">לרשימה ←</span>`}
               </div>
               <div>
                 <div class="hub-label">רשימת קניות</div>
@@ -6861,6 +7791,7 @@ ${JSON.stringify(payload)}
       // לשונית קניות שטוחה ומהירה (🛒 קניות — אייקון אופציונלי, ללא חובת קטגוריה)
       // -----------------------------------------------------------------------
       buildShoppingView() {
+        if (this.shopMode) return this.buildShoppingModeView();
         const list = this.shoppingList;
         const toBuy = list.filter(s => !s.checked);
         const checked = list.filter(s => s.checked);
@@ -6892,7 +7823,10 @@ ${JSON.stringify(payload)}
                 ${checked.length ? `${checked.length} מסומנים בעגלה` : 'הקלד כמה פריטים בפסיקים (למשל: חלב, טורטיות, אנטריקוט)'}
               </div>
             </div>
-            <button type="button" data-act="wa-share-shopping" style="background:rgba(255,255,255,0.22);color:#fff;padding:8px 11px;border-radius:12px;font-size:12px;font-weight:800;flex-shrink:0">📲 שתף</button>
+            <div class="shop-hero-btns">
+              ${list.length ? `<button type="button" data-act="start-shop-mode" class="shop-mode-launch-btn">🛍️ יצאתי לקניות</button>` : ''}
+              <button type="button" data-act="wa-share-shopping" style="background:rgba(255,255,255,0.22);color:#fff;padding:6px 11px;border-radius:11px;font-size:11px;font-weight:800">📲 שתף רשימה</button>
+            </div>
           </section>
 
           <div id="shop-add-wrap" class="shop-add-wrap">
@@ -6950,12 +7884,157 @@ ${JSON.stringify(payload)}
             </section>
 
             <div class="shop-finish-bar">
-              <button type="button" data-act="shop-finish-expense" class="btn-emerald" style="flex:1;padding:11px;font-size:13px">
-                💸 סיימתי קניות (${checked.length}) • רשום הוצאה
+              <button type="button" data-act="open-shop-checkout" class="btn-emerald" style="flex:1;padding:11px;font-size:13px">
+                🏁 סיימתי קניות (${checked.length} נקנו${toBuy.length ? ` • ${toBuy.length} יישארו` : ''})
               </button>
-              <button type="button" data-act="shop-clear-checked" class="btn-soft" style="padding:11px 12px" title="נקה בלי לרשום הוצאה">🧹</button>
+              <button type="button" data-act="shop-clear-checked" class="btn-soft" style="padding:11px 12px" title="נקה מסומנים מיד בלי לרשום הוצאה">🧹</button>
             </div>
           ` : ''}
+        `;
+      }
+
+      buildShoppingModeView() {
+        const list = this.shoppingList;
+        const toBuy = list.filter(s => !s.checked);
+        const checked = list.filter(s => s.checked);
+        const total = list.length;
+        const pct = total > 0 ? Math.round((checked.length / total) * 100) : 0;
+        const allDone = total > 0 && toBuy.length === 0;
+        const hasVoice = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+        const showCartList = this.shopModeShowCart || allDone;
+
+        let openListHtml = '';
+        if (!toBuy.length) {
+          openListHtml = total > 0
+            ? `
+              <div class="card empty-box" style="border-color:rgba(5,150,105,0.35);background:var(--emerald-soft)">
+                <div style="font-size:38px">🎉</div>
+                <strong style="font-size:17px;color:var(--emerald)">כל הפריטים בעגלה!</strong>
+                <span style="font-size:13px;color:var(--text-2)">לחץ למטה על <strong>🏁 סיימתי בקופה</strong> כדי לנקות ולרשום הוצאה.</span>
+              </div>
+            `
+            : `
+              <div class="card empty-box">
+                <div style="font-size:36px">🛒</div>
+                <strong style="font-size:16px">אין פריטים ברשימה כרגע</strong>
+                <span style="font-size:12px;color:var(--text-2)">אפשר להוסיף בלחיצה על <strong>+ הוסף</strong> למעלה או לצאת ממצב סופר.</span>
+              </div>
+            `;
+        } else if (this.shopGroupByAisle) {
+          const buckets = new Map();
+          for (const a of SHOPPING_AISLES) buckets.set(a.id, []);
+          for (const item of toBuy) {
+            const aid = classifyShoppingAisle(item.title, item.icon);
+            (buckets.get(aid) || buckets.get('other')).push(item);
+          }
+          openListHtml = SHOPPING_AISLES.map(a => {
+            const items = buckets.get(a.id) || [];
+            if (!items.length) return '';
+            return `
+              <section class="stack-sm">
+                <div class="sm-aisle-head">
+                  <span>${a.icon} ${a.label}</span>
+                  <span class="mono" style="font-size:11px;color:var(--text-3)">${items.length}</span>
+                </div>
+                ${items.map(s => this.buildShoppingModeRow(s)).join('')}
+              </section>
+            `;
+          }).join('');
+        } else {
+          openListHtml = `<div class="stack-sm">${toBuy.map(s => this.buildShoppingModeRow(s)).join('')}</div>`;
+        }
+
+        return `
+          <header class="sm-header ${allDone ? 'is-complete' : ''}">
+            <div class="sm-top-row">
+              <button type="button" data-act="exit-shop-mode" class="sm-pill-btn">→ יציאה</button>
+              <div style="display:flex;align-items:center;gap:5px">
+                <button type="button" data-act="toggle-shop-aisle" class="sm-pill-btn ${this.shopGroupByAisle ? 'is-active' : ''}" title="קיבוץ לפי מחלקות בסופר">
+                  ${this.shopGroupByAisle ? '🗂️ מחלקות' : '📋 רגיל'}
+                </button>
+                <button type="button" data-act="toggle-shop-mode-add" class="sm-pill-btn ${this.shopModeAddOpen ? 'is-active' : ''}" title="הוסף פריט באמצע הקניות">
+                  + הוסף
+                </button>
+              </div>
+            </div>
+
+            <div class="sm-progress-row">
+              <div>
+                <div style="font-size:12px;font-weight:800;opacity:.92;display:flex;align-items:center;gap:6px">
+                  <span>🛍️ מצב סופר</span>
+                  <span id="sm-wakelock-pill" class="${this.wakeLockActive ? '' : 'hidden'}" style="font-size:10px;padding:1px 6px;border-radius:999px;background:rgba(255,255,255,0.22)">☀️ מסך דולק</span>
+                </div>
+                <div class="mono" style="font-size:22px;font-weight:900;line-height:1.15;margin-top:2px">
+                  ${allDone ? `הכל בעגלה! (${checked.length}/${total})` : toBuy.length ? `נשארו ${toBuy.length} לקנות` : 'רשימה ריקה'}
+                </div>
+              </div>
+              <div class="mono" style="text-align:left;font-size:13px;font-weight:900;opacity:.95">
+                ${checked.length}/${total} (${pct}%)
+              </div>
+            </div>
+
+            <div class="sm-progress-track">
+              <div class="sm-progress-fill" style="width:${pct}%"></div>
+            </div>
+          </header>
+
+          ${this.shopModeAddOpen ? `
+            <div id="shop-add-wrap" class="shop-add-wrap" style="margin-top:2px">
+              <form id="shop-add-form" style="display:flex;gap:6px">
+                <input type="text" id="shop-add-input" placeholder='נזכרת במשהו? הקלד או דבר...' class="field" style="flex:1;font-weight:700" autocomplete="off" />
+                ${hasVoice ? `<button type="button" id="shop-voice-btn" data-act="shop-voice-input" class="icon-btn" style="width:44px;height:44px;font-size:18px" title="הכתבה קולית">🎤</button>` : ''}
+                <button type="submit" class="btn-primary" style="padding:0 16px;font-size:16px;font-weight:900;background:var(--amber)">+</button>
+              </form>
+              <div id="shop-suggest-box" class="shop-suggest-list hidden"></div>
+            </div>
+          ` : ''}
+
+          <div class="stack-md" style="margin-top:4px">
+            ${openListHtml}
+          </div>
+
+          ${checked.length ? `
+            <section class="stack-sm" style="margin-top:8px">
+              <button type="button" data-act="toggle-shop-mode-cart" class="group-head" style="color:var(--emerald);width:100%;padding:6px 4px">
+                <span>${showCartList ? '▾' : '◂'} ✅ כבר בעגלה (${checked.length})</span>
+                <span style="font-size:11px;font-weight:700;color:var(--text-3)">${showCartList ? 'לחץ על פריט להחזרה' : 'הצג'}</span>
+              </button>
+              ${showCartList ? checked.map(s => this.buildShoppingModeRow(s)).join('') : ''}
+            </section>
+          ` : ''}
+
+          <div class="sm-bottom-bar">
+            <div class="sm-bottom-inner">
+              ${checked.length ? `
+                <button type="button" data-act="open-shop-checkout" class="btn-emerald" style="width:100%;padding:14px;font-size:15px;border-radius:15px;box-shadow:0 6px 18px rgba(5,150,105,0.28)">
+                  🏁 סיימתי בקופה (${checked.length} נקנו)
+                </button>
+                ${toBuy.length ? `<div style="text-align:center;font-size:11px;font-weight:800;color:var(--text-2)">📌 ${toBuy.length} פריטים שלא סומנו יישארו ברשימה לפעם הבאה</div>` : ''}
+              ` : `
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+                  <span style="font-size:12px;font-weight:700;color:var(--text-2)">גע בכל פריט כדי להעביר לעגלה 🛒</span>
+                  <button type="button" data-act="exit-shop-mode" class="btn-soft">יציאה ממצב סופר</button>
+                </div>
+              `}
+            </div>
+          </div>
+        `;
+      }
+
+      buildShoppingModeRow(s) {
+        const addedMs = Date.parse(s.createdAt || '') || 0;
+        const isPartnerLive = !s.checked && s.addedBy && s.addedBy !== this.user && addedMs > 0 && (Date.now() - addedMs) < 600000;
+        const partnerName = USERS[s.addedBy]?.name || '';
+        const partnerVerb = s.addedBy === 'adi' ? 'הוסיפה עכשיו' : 'הוסיף עכשיו';
+        return `
+          <button type="button" data-act="toggle-shop" data-id="${s.id}" class="sm-row ${s.checked ? 'is-checked' : ''}" aria-pressed="${s.checked ? 'true' : 'false'}">
+            <span class="sm-check ${s.checked ? 'checked' : ''}">✓</span>
+            <span class="sm-ico">${esc(s.icon)}</span>
+            <span style="flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start">
+              <span class="sm-title">${esc(s.title)}</span>
+              ${isPartnerLive ? `<span class="sm-live-tag">✨ ${esc(partnerName)} ${partnerVerb}</span>` : ''}
+            </span>
+          </button>
         `;
       }
 
@@ -7816,6 +8895,7 @@ ${JSON.stringify(payload)}
         else if (this.sheet === 'trip-finish') html = this.buildTripFinishSheet();
         else if (this.sheet === 'gemini-ai') html = this.buildGeminiAISheet();
         else if (this.sheet === 'ai-brief') html = this.buildAIBriefSheet();
+        else if (this.sheet === 'shop-checkout') html = this.buildShopCheckoutSheet();
 
         root.innerHTML = `<div id="sheet-backdrop" class="sheet-backdrop"><div class="sheet-panel">${html}</div></div>`;
 
@@ -7866,7 +8946,7 @@ ${JSON.stringify(payload)}
             <div style="display:flex;gap:6px">
               <input type="text" id="qa-task-input" value="${esc(td.rawInput)}" placeholder='למשל: "מחר לנקות" או "מחר להכין אוכל עד 19:00"' class="field" style="font-weight:700;flex:1" autocomplete="off" required />
               ${hasVoice ? `<button type="button" id="qa-voice-btn" data-act="voice-input" class="icon-btn" style="width:44px;height:44px;font-size:18px" title="הכתבה קולית (נסגר אחרי 5 שנ׳ שקט)">🎤</button>` : ''}
-              ${this.geminiKey ? `<button type="button" id="qa-ai-btn" data-act="qa-ai-parse" class="icon-btn ai-btn" style="width:44px;height:44px;font-size:17px" title="פירוק חכם עם Gemini AI">✨</button>` : ''}
+              ${this.hasAnyAIKey ? `<button type="button" id="qa-ai-btn" data-act="qa-ai-parse" class="icon-btn ai-btn" style="width:44px;height:44px;font-size:17px" title="פירוק חכם עם Gemini AI">✨</button>` : ''}
             </div>
 
             <div id="qa-nlp-preview" class="stack-sm"></div>
@@ -8259,8 +9339,8 @@ ${JSON.stringify(payload)}
             </button>
             <button type="button" data-act="open-sheet" data-sheet="gemini-ai" class="tool-tile" style="background:linear-gradient(135deg,rgba(79,70,229,0.12),rgba(147,51,234,0.12));border-color:rgba(99,102,241,0.45)">
               <span style="font-size:20px">✨</span>
-              <strong style="font-size:13px;color:var(--indigo)">Gemini AI חכם</strong>
-              <span style="font-size:11px;color:var(--text-2)">${this.geminiKey ? '✅ מחובר • טיוב ופירוק חי' : 'חבר מפתח API מקומי'}</span>
+              <strong style="font-size:13px;color:var(--indigo)">מוח AI חכם (${AI_PROVIDERS[this.aiProvider]?.name || 'Groq'})</strong>
+              <span style="font-size:11px;color:var(--text-2)">${this.hasAnyAIKey ? `✅ ${AI_PROVIDERS[this.aiProvider]?.name} פעיל • ניתוח זריז` : 'חבר Groq / Gemini חינם'}</span>
             </button>
             <button type="button" data-act="run-ai-brief" class="tool-tile" style="background:rgba(124,58,237,0.09);border-color:rgba(124,58,237,0.34)">
               <span style="font-size:20px">🧠</span>
@@ -8349,7 +9429,7 @@ ${JSON.stringify(payload)}
               </div>
             </div>
           </details>
-          <div style="text-align:center;font-size:10px;color:var(--text-3)" class="mono">Pulse Duo v5.10</div>
+          <div style="text-align:center;font-size:10px;color:var(--text-3)" class="mono">Pulse Duo v5.11</div>
         `;
       }
 
@@ -8476,6 +9556,10 @@ ${JSON.stringify(payload)}
                 <button type="button" data-act="copy-val" data-val="${esc(dlShopTab)}" class="mini-act">📋 ?tab=shopping</button>
               </div>
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                <span style="font-size:12px;font-weight:700">🛍️ פתיחה ישירה למצב סופר</span>
+                <button type="button" data-act="copy-val" data-val="${esc(base + '?new=shopmode')}" class="mini-act" style="color:var(--emerald);background:var(--emerald-soft);border-color:transparent">📋 ?new=shopmode</button>
+              </div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
                 <span style="font-size:12px;font-weight:700">✅ הוספת משימה מיידית</span>
                 <button type="button" data-act="copy-val" data-val="${esc(dlTask)}" class="mini-act indigo">📋 ?new=task</button>
               </div>
@@ -8510,6 +9594,74 @@ ${JSON.stringify(payload)}
             <div class="code-box">${esc(expEndpoint)}</div>
             <button type="button" data-act="copy-val" data-val="${esc(expEndpoint)}" class="btn-soft" style="background:var(--bg-card)">📋 העתק כתובת הוצאות</button>
           </div>
+        `;
+      }
+
+      buildShopCheckoutSheet() {
+        const list = this.shoppingList;
+        const checked = list.filter(s => s.checked);
+        const toBuy = list.filter(s => !s.checked);
+        const allButcher = checked.length > 0 && checked.every(x => x.icon === '🥩');
+
+        return `
+          <div class="sheet-head">
+            <strong style="font-size:16px">🏁 סיום קניות בקופה</strong>
+            <button type="button" data-act="close-sheet" class="close-btn">✕</button>
+          </div>
+
+          <div class="grid-2">
+            <div class="card" style="padding:12px;text-align:center;background:var(--emerald-soft);border-color:rgba(5,150,105,0.32)">
+              <div style="font-size:11px;font-weight:800;color:var(--emerald)">✅ נקנו ויירדו</div>
+              <div class="mono" style="font-size:26px;font-weight:900;color:var(--emerald);margin-top:2px">${checked.length}</div>
+            </div>
+            <div class="card" style="padding:12px;text-align:center;background:${toBuy.length ? 'var(--amber-soft)' : 'var(--bg-elev)'};border-color:${toBuy.length ? 'rgba(217,119,6,0.34)' : 'var(--border)'}">
+              <div style="font-size:11px;font-weight:800;color:${toBuy.length ? 'var(--amber)' : 'var(--text-2)'}">📌 נשארים ברשימה</div>
+              <div class="mono" style="font-size:26px;font-weight:900;color:${toBuy.length ? 'var(--amber)' : 'var(--text-2)'};margin-top:2px">${toBuy.length}</div>
+            </div>
+          </div>
+
+          ${toBuy.length ? `
+            <div class="sm-checkout-box is-remaining">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                <strong style="font-size:13px;color:var(--amber)">📌 לא נקנו — יישארו ברשימה לפעם הבאה</strong>
+                <span style="font-size:10px;font-weight:700;color:var(--text-2)">שכחת לסמן? גע בפריט</span>
+              </div>
+              <div class="sm-checkout-chips">
+                ${toBuy.map(s => `<button type="button" data-act="toggle-shop" data-id="${s.id}" class="sm-co-chip">${esc(s.icon)} ${esc(s.title)}</button>`).join('')}
+              </div>
+            </div>
+          ` : `
+            <div class="impact-box" style="background:var(--emerald-soft);color:var(--emerald);border-color:rgba(5,150,105,0.3)">
+              🎉 כל הפריטים ברשימה נקנו! הרשימה תתאפס נקייה לקנייה הבאה.
+            </div>
+          `}
+
+          ${checked.length ? `
+            <details class="acc-box">
+              <summary>✅ בעגלה (${checked.length} פריטים שיימחקו ויישמרו בקבועים)</summary>
+              <div class="acc-body">
+                <div style="font-size:11px;color:var(--text-2)">סומן בטעות? גע בפריט כדי להחזיר אותו לרשימה:</div>
+                <div class="sm-checkout-chips">
+                  ${checked.map(s => `<button type="button" data-act="toggle-shop" data-id="${s.id}" class="sm-co-chip is-bought">✓ ${esc(s.icon)} ${esc(s.title)}</button>`).join('')}
+                </div>
+              </div>
+            </details>
+          ` : ''}
+
+          ${checked.length ? `
+            <div class="stack-sm">
+              <button type="button" data-act="shop-checkout-expense" class="btn-emerald" style="width:100%;padding:14px;font-size:14px">
+                💸 סיים (${checked.length} נקנו) ורשום "${allButcher ? 'בשר מהקצביה' : 'קניות בסופר'}"
+              </button>
+              <button type="button" data-act="shop-checkout-clear" class="btn-soft" style="width:100%;padding:12px;font-size:13px">
+                ✅ סיים ונקה בלי לרשום הוצאה
+              </button>
+            </div>
+          ` : `
+            <button type="button" data-act="close-sheet" class="btn-soft" style="width:100%;padding:12px;font-size:13px">
+              ← חזור לרשימה (לא סומנו פריטים)
+            </button>
+          `}
         `;
       }
 
@@ -10025,10 +11177,15 @@ ${JSON.stringify(payload)}
       // חיבור Gemini AI מקומי ותדריך שבועי חכם (v5.5)
       // -----------------------------------------------------------------------
       buildGeminiAISheet() {
-        const hasKey = Boolean(this.geminiKey);
+        const prov = this.aiProvider || 'groq';
+        const cfg = AI_PROVIDERS[prov] || AI_PROVIDERS.groq;
+        const curKey = this.aiKeys[prov] || '';
+        const hasKey = Boolean(curKey);
+        const hasAny = this.hasAnyAIKey;
+        const smartOn = this.settings.aiSmartDecide !== false;
         const autoOn = this.settings.aiAutoRefine !== false;
         const curModel = this.settings.aiModel || 'auto';
-        const modelOpts = [...DEFAULT_GEMINI_MODELS];
+        const modelOpts = [{ id: 'auto', label: `✨ אוטומטי — המודל המהיר המומלץ ב-${cfg.name}` }];
         for (const m of (this.geminiModels || [])) {
           if (!modelOpts.some(x => x.id === m.id)) modelOpts.push(m);
         }
@@ -10038,34 +11195,50 @@ ${JSON.stringify(payload)}
 
         return `
           <div class="sheet-head">
-            <strong style="font-size:16px">✨ חיבור Gemini AI חכם</strong>
+            <strong style="font-size:16px">✨ מוח AI זריז (חינמי מדפדפן)</strong>
             <button type="button" data-act="close-sheet" class="close-btn">✕</button>
           </div>
 
           <div class="ai-hero">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-              <strong style="font-size:15px">מודל היברידי — 0ms בהוספה רגילה</strong>
-              <span class="trip-fx-pill">${hasKey ? '✅ מחובר' : '⏳ לא מוגדר'}</span>
+              <strong style="font-size:15px">ניתוח חכם לפני שמירה (~0.4 שנ׳)</strong>
+              <span class="trip-fx-pill">${hasAny ? `✅ ${cfg.name} פעיל` : '⏳ לא מוגדר'}</span>
             </div>
             <div style="font-size:12px;opacity:.92;line-height:1.45">
-              האפליקציה שומרת משימות מיד כמו היום, ו-Gemini עוזר ברקע או בלחיצת <strong>✨</strong> לפרק משפטים מורכבים, הודעות וואטסאפ ותדריך שבועי.
+              מבין עברית מדוברת חופשית ("עדי שמה 100 שקל", "שילמתי עליה 80", "30 יורו מהקופה") ומחליט לבד מי שילם ולמי מגיע החזר — עם גיבוי אוטומטי לאופליין.
+            </div>
+          </div>
+
+          <div>
+            <span class="lbl">בחר ספק AI חינמי (אפשר לחבר גם יותר מאחד לגיבוי אוטומטי)</span>
+            <div class="grid-3">
+              ${['groq', 'gemini', 'openrouter'].map(pid => {
+                const pc = AI_PROVIDERS[pid];
+                const kOk = Boolean(this.aiKeys[pid]);
+                return `
+                  <button type="button" data-act="select-ai-provider" data-val="${pid}" class="split-card ${prov === pid ? 'active' : ''}" style="padding:9px 5px">
+                    <span class="sc-title">${kOk ? '✅ ' : ''}${pc.name}</span>
+                    <span class="sc-sub" style="font-size:10px">${pid === 'groq' ? '⚡ הכי מהיר' : pid === 'gemini' ? '✨ עברית חזקה' : '🌐 גיבוי חינם'}</span>
+                  </button>
+                `;
+              }).join('')}
             </div>
           </div>
 
           <div style="padding:12px;border-radius:14px;background:var(--bg-elev);border:1px solid var(--border);display:flex;flex-direction:column;gap:9px">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-              <span class="lbl" style="margin:0">🔑 מפתח Gemini API (נשמר רק בטלפון זה)</span>
-              <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" style="font-size:11px;font-weight:800;color:var(--indigo);text-decoration:none">הפק מפתח ב-AI Studio ↗</a>
+              <span class="lbl" style="margin:0">🔑 מפתח ${cfg.name} API (${cfg.badge})</span>
+              <a href="${cfg.url}" target="_blank" rel="noopener noreferrer" style="font-size:11px;font-weight:800;color:var(--indigo);text-decoration:none">${cfg.urlLabel}</a>
             </div>
-            <input type="password" id="gemini-key-in" value="${esc(this.geminiKey)}" placeholder="AQ... / AIzaSy..." class="field field-sm mono" dir="ltr" autocomplete="off" />
+            <input type="password" id="gemini-key-in" value="${esc(curKey)}" placeholder="${esc(cfg.placeholder)}" class="field field-sm mono" dir="ltr" autocomplete="off" />
             <div style="font-size:11px;color:var(--text-2);line-height:1.45">
-              🔒 <strong>אבטחה מלאה:</strong> המפתח נשמר אך ורק ב-<code>localStorage</code> של המכשיר שלך — לא עולה ל-GitHub ולא נשמר ב-Firebase.
+              🔒 נשמר רק ב-<code>localStorage</code> בטלפון הזה (לא עולה ל-GitHub או Firebase). ${prov === 'groq' ? 'ב-Groq מפיקים מפתח חינם תוך 30 שניות בלי כרטיס אשראי (~1,000 בקשות ביום).' : prov === 'openrouter' ? 'ב-OpenRouter אין צורך באשראי (~50 בקשות ביום במודלים חינמיים).' : 'ב-Google AI Studio הפק מפתח המתחיל ב-AIzaSy.'}
             </div>
             <div class="grid-2">
               <button type="button" id="save-gemini-key-btn" data-act="save-gemini-key" class="btn-emerald">💾 שמור ובדוק חיבור</button>
               ${hasKey
-                ? `<button type="button" data-act="clear-gemini-key" class="btn-soft" style="color:var(--rose)">🗑️ נתק מפתח</button>`
-                : `<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="btn-soft" style="text-decoration:none">🌐 פתח AI Studio</a>`
+                ? `<button type="button" data-act="clear-gemini-key" class="btn-soft" style="color:var(--rose)">🗑️ נתק ${cfg.name}</button>`
+                : `<a href="${cfg.url}" target="_blank" rel="noopener noreferrer" class="btn-soft" style="text-decoration:none">🌐 פתח ${cfg.name}</a>`
               }
             </div>
           </div>
@@ -10076,7 +11249,7 @@ ${JSON.stringify(payload)}
                 <strong style="color:var(--rose)">⚠️ ${esc(this.aiTestDiag.error)}</strong>
                 <button type="button" data-act="copy-ai-diag" class="mini-act" style="flex-shrink:0">📋 העתק</button>
               </div>
-              ${this.aiTestDiag.isVertexExpressKey ? `<div style="padding:7px 9px;border-radius:10px;background:var(--amber-soft);color:var(--amber);font-size:11px;font-weight:800">💡 המפתח שהוזן מתחיל ב-AQ. (Vertex Express). מומלץ להפיק ב-Google AI Studio מפתח Gemini Developer API המתחיל ב-AIzaSy...</div>` : ''}
+              ${this.aiTestDiag.isVertexExpressKey ? `<div style="padding:7px 9px;border-radius:10px;background:var(--amber-soft);color:var(--amber);font-size:11px;font-weight:800">💡 מפתח AQ. הוא של Vertex Express. להפעלה חלקה בחר Groq (הכי קל ומהיר) או הפק מפתח AIzaSy ב-AI Studio.</div>` : ''}
               ${this.aiTestDiag.triedLog?.length ? `<div style="font-size:11px;color:var(--text-2)"><strong>מודלים שנבדקו (${this.aiTestDiag.triedLog.length}):</strong> <span class="mono" dir="ltr">${esc(this.aiTestDiag.triedLog.join(', '))}</span></div>` : ''}
               ${this.aiTestDiag.detail ? `<div class="code-box" style="font-size:10px;max-height:92px;overflow-y:auto">${esc(this.aiTestDiag.detail)}</div>` : ''}
             </div>
@@ -10085,7 +11258,7 @@ ${JSON.stringify(payload)}
           <div class="stack-sm">
             <div>
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
-                <span class="lbl" style="margin:0">מודל מועדף (מתעדכן אוטומטית מהחשבון שלך)</span>
+                <span class="lbl" style="margin:0">מודל מועדף ב-${cfg.name}</span>
                 ${hasKey ? `<button type="button" data-act="refresh-ai-models" style="font-size:11px;font-weight:800;color:var(--indigo)">🔄 רענן מודלים</button>` : ''}
               </div>
               <select id="ai-model-select" class="field field-sm">
@@ -10093,10 +11266,18 @@ ${JSON.stringify(payload)}
               </select>
             </div>
 
+            <button type="button" data-act="toggle-ai-smart-decide" class="switch-row">
+              <div style="text-align:right">
+                <div style="font-size:12px;font-weight:800">🧠 ניתוח AI זריז לפני שמירה (קול ואריחים)</div>
+                <div style="font-size:10px;color:var(--text-2)">מנתח כל משפט קולי (~0.4 שנ׳) כדי לזהות מי שילם ולמי מגיע כסף — עם גיבוי מיידי באופליין</div>
+              </div>
+              <span class="toggle-pill ${smartOn ? 'on' : ''}"></span>
+            </button>
+
             <button type="button" data-act="toggle-ai-auto-refine" class="switch-row">
               <div style="text-align:right">
-                <div style="font-size:12px;font-weight:800">⚡ טיוב משימות שקט ברקע (Optimistic)</div>
-                <div style="font-size:10px;color:var(--text-2)">המשימה נשמרת מיד; Gemini משלים ברקע תאריך/שעה/קטגוריה אם פוספסו</div>
+                <div style="font-size:12px;font-weight:800">⚡ טיוב משימות שקט ברקע</div>
+                <div style="font-size:10px;color:var(--text-2)">משלים תאריך/שעה/קטגוריה למשימות שהוקלדו בטופס הרגיל</div>
               </div>
               <span class="toggle-pill ${autoOn ? 'on' : ''}"></span>
             </button>
@@ -10110,7 +11291,7 @@ ${JSON.stringify(payload)}
       }
 
       buildAIBriefSheet() {
-        if (!this.geminiKey) {
+        if (!this.hasAnyAIKey) {
           return `
             <div class="sheet-head">
               <strong style="font-size:16px">🧠 ניתוח ותדריך שבועי חכם</strong>
@@ -10118,9 +11299,9 @@ ${JSON.stringify(payload)}
             </div>
             <div class="empty-box">
               <div style="font-size:34px">🔑</div>
-              <strong>כדי להפיק ניתוח חכם צריך לחבר מפתח Gemini API</strong>
+              <strong>כדי להפיק ניתוח חכם צריך לחבר מפתח AI חינמי (Groq / Gemini / OpenRouter)</strong>
               <span style="font-size:12px;color:var(--text-2)">חיבור חד-פעמי של 30 שניות מדפדפן הטלפון — בלי להתקין כלום למחשב.</span>
-              <button type="button" data-act="open-sheet" data-sheet="gemini-ai" class="btn-primary" style="margin-top:8px">✨ הגדר מפתח Gemini עכשיו</button>
+              <button type="button" data-act="open-sheet" data-sheet="gemini-ai" class="btn-primary" style="margin-top:8px">✨ הגדר מפתח AI עכשיו</button>
             </div>
           `;
         }
@@ -11122,7 +12303,7 @@ ${JSON.stringify(payload)}
             } else {
               this.toast(`נוספה משימה: "${task.title}"`, 'indigo');
             }
-            if (this.geminiKey && this.settings.aiAutoRefine !== false && raw.length >= 6) {
+            if (this.hasAnyAIKey && this.settings.aiAutoRefine !== false && raw.length >= 6) {
               this.runBackgroundTaskRefine(task.id, raw, { ...td.touched });
             }
             return;
@@ -11272,6 +12453,13 @@ ${JSON.stringify(payload)}
           if (act === 'tab') {
             this.stopVoiceRecognition(true);
             this.userNavigated = true;
+            if (this.shopMode && btn.dataset.tab !== 'shopping') {
+              this.shopMode = false;
+              this.shopModeAddOpen = false;
+              this.shopModeShowCart = false;
+              this.releaseWakeLock();
+              document.body.classList.remove('is-shop-mode');
+            }
             this.tab = btn.dataset.tab;
             if (this.tab === 'home') this.taskFilters.radarOnly = false;
             if (this.tab === 'travel') this.travelView = 'hub';
@@ -11934,6 +13122,46 @@ ${JSON.stringify(payload)}
             }
             return;
           }
+          if (act === 'start-shop-mode') { this.startShoppingMode(); return; }
+          if (act === 'exit-shop-mode') { this.exitShoppingMode(); return; }
+          if (act === 'toggle-shop-aisle') {
+            this.shopGroupByAisle = !this.shopGroupByAisle;
+            try { localStorage.setItem(KEYS.SHOP_GROUP_BY_AISLE, this.shopGroupByAisle ? '1' : '0'); } catch {}
+            this.renderMain();
+            return;
+          }
+          if (act === 'toggle-shop-mode-add') {
+            this.shopModeAddOpen = !this.shopModeAddOpen;
+            this.renderMain();
+            if (this.shopModeAddOpen) {
+              const inp = document.getElementById('shop-add-input');
+              if (inp) inp.focus();
+            }
+            return;
+          }
+          if (act === 'toggle-shop-mode-cart') {
+            this.shopModeShowCart = !this.shopModeShowCart;
+            this.renderMain();
+            return;
+          }
+          if (act === 'open-shop-checkout') {
+            this.stopVoiceRecognition(true);
+            this.sheet = 'shop-checkout';
+            this.renderSheet();
+            return;
+          }
+          if (act === 'shop-checkout-expense') {
+            this.sheet = null;
+            this.renderSheet();
+            this.clearCheckedShopping(true);
+            return;
+          }
+          if (act === 'shop-checkout-clear') {
+            this.sheet = null;
+            this.renderSheet();
+            this.clearCheckedShopping(false);
+            return;
+          }
           if (act === 'shop-clear-checked') { this.clearCheckedShopping(false); return; }
           if (act === 'shop-finish-expense') { this.clearCheckedShopping(true); return; }
           if (act === 'wa-share-shopping') { this.waShareMode = 'shopping'; this.sheet = 'wa-share'; this.renderSheet(); return; }
@@ -12140,21 +13368,57 @@ ${JSON.stringify(payload)}
             this.runWaAIParse();
             return;
           }
+          if (act === 'select-ai-provider') {
+            const np = btn.dataset.val;
+            if (AI_PROVIDERS[np]) {
+              this.aiProvider = np;
+              localStorage.setItem(KEYS.AI_PROVIDER, np);
+              this.settings.aiModel = 'auto';
+              this.geminiModels = FastAIEngine.getStoredModelsFor(np);
+              this.aiTestDiag = null;
+              this.saveLocalImmediate();
+              this.renderSheet();
+            }
+            return;
+          }
+          if (act === 'copy-ai-diag' && this.aiTestDiag) {
+            const txt = `Provider: ${this.aiProvider}\nError: ${this.aiTestDiag.error}\nTried: ${(this.aiTestDiag.triedLog || []).join(', ')}\nDetail: ${this.aiTestDiag.detail || ''}`;
+            this.copyToClipboard(txt);
+            return;
+          }
           if (act === 'save-gemini-key') {
             this.saveAndTestGeminiKey();
             return;
           }
           if (act === 'clear-gemini-key') {
-            this.geminiKey = '';
-            localStorage.removeItem(KEYS.GEMINI_KEY);
+            const prov = this.aiProvider || 'groq';
+            this.aiKeys[prov] = '';
+            if (prov === 'gemini') {
+              this.geminiKey = '';
+              localStorage.removeItem(KEYS.GEMINI_KEY);
+            }
+            localStorage.setItem(KEYS.AI_KEYS, JSON.stringify(this.aiKeys));
+            const nextProv = ['groq', 'gemini', 'openrouter'].find(p => Boolean(this.aiKeys[p]));
+            if (nextProv) {
+              this.aiProvider = nextProv;
+              localStorage.setItem(KEYS.AI_PROVIDER, nextProv);
+              this.geminiModels = FastAIEngine.getStoredModelsFor(nextProv);
+            }
             this.aiBrief = null;
             this.aiTestDiag = null;
             this.renderSheet();
-            this.toast('מפתח ה-Gemini נמחק ממכשיר זה 🗑️', 'amber');
+            this.toast(`מפתח ${AI_PROVIDERS[prov]?.name || prov} נמחק ממכשיר זה 🗑️`, 'amber');
             return;
           }
           if (act === 'refresh-ai-models') {
             this.refreshGeminiModelsList();
+            return;
+          }
+          if (act === 'toggle-ai-smart-decide') {
+            this.settings.aiSmartDecide = !(this.settings.aiSmartDecide !== false);
+            this.saveLocalImmediate();
+            this.renderSheet();
+            this.toast(this.settings.aiSmartDecide ? 'ניתוח AI זריז לפני שמירה הופעל 🧠' : 'ניתוח AI זריז כובה (מצב 0ms מקומי)', 'indigo');
             return;
           }
           if (act === 'toggle-ai-auto-refine') {
@@ -12269,9 +13533,230 @@ ${JSON.stringify(payload)}
         if (!silent && reasonMsg) this.toast(reasonMsg, 'amber');
       }
 
-      handleTileVoiceResult(mode, rawText, meta = {}) {
+      setAIThinkingBanner(text = '') {
+        this.aiThinkingText = String(text || '').trim();
+        const banner = document.getElementById('tile-voice-banner');
+        const lblEl = document.getElementById('tile-voice-label');
+        const txtEl = document.getElementById('tile-voice-text');
+        if (!banner) return;
+        const active = Boolean(this.aiThinkingText);
+        banner.classList.toggle('hidden', !active);
+        banner.classList.toggle('is-ai-thinking', active);
+        if (active) {
+          const provName = AI_PROVIDERS[this.aiProvider]?.name || 'AI';
+          if (lblEl) { lblEl.style.color = 'var(--indigo)'; lblEl.textContent = `🧠 ${provName} מנתח ומחליט...`; }
+          if (txtEl) txtEl.textContent = this.aiThinkingText;
+        }
+      }
+
+      async handleTileVoiceResult(mode, rawText, meta = {}) {
         const clean = String(rawText || '').trim();
         if (!clean) return;
+
+        // Pre-Save Fast AI Decision (~0.4s on Groq) when enabled & key configured — with 100% seamless local fallback!
+        let aiDec = null;
+        if (!meta?.skipAI && this.hasAnyAIKey && this.settings.aiSmartDecide !== false && navigator.onLine !== false) {
+          this.setAIThinkingBanner(clean);
+          try {
+            const activeTrip = this.tripsMap[meta.tripId] || this.selectedTrip || null;
+            aiDec = await FastAIEngine.analyzeVoiceAction(this.aiConfig, clean, mode, {
+              activeUser: this.user,
+              trips: this.tripsList,
+              activeTrip
+            });
+          } catch {
+            aiDec = null;
+          } finally {
+            this.setAIThinkingBanner('');
+          }
+        }
+
+        const aiSpark = aiDec ? '✨' : '';
+
+        // If AI analyzed an expense on home/travel tile -> build compatible pe object directly from AI!
+        if (aiDec && mode === 'tile-shopping' && aiDec.kind === 'shopping' && aiDec.shoppingItems.length) {
+          const beforeIds = new Set(Object.keys(this.shoppingMap));
+          const cnt = this.addShoppingFromText(aiDec.shoppingItems.join(', '));
+          const createdIds = Object.keys(this.shoppingMap).filter(id => !beforeIds.has(id));
+          this.renderMainPreservingFocus();
+          if (cnt > 0) {
+            const preview = aiDec.shoppingItems.slice(0, 3).map(it => `${guessShoppingIcon(it)} ${it}`).join(' • ');
+            this.toast(cnt > 1 ? `🛒✨ נוספו ${cnt} פריטים: ${preview}` : `🛒✨ נוסף לקניות: ${preview}`, 'emerald', {
+              label: '↩️ בטל',
+              onClick: () => {
+                for (const cid of createdIds) { delete this.shoppingMap[cid]; this.cloud.atomicWrite('shopping', cid, null); }
+                this.saveLocal(); this.renderMainPreservingFocus(); this.toast('הוספת הקניות בוטלה', 'dark');
+              }
+            }, 6500);
+          }
+          return;
+        }
+
+        if (aiDec && (mode === 'tile-task' || mode === 'tile-trip-task') && aiDec.kind === 'task') {
+          const isTrip = mode === 'tile-trip-task';
+          const tData = aiDec.task;
+          const task = normTask({
+            title: tData.title || clean,
+            assignee: tData.assignee || 'both',
+            category: isTrip ? 'trip' : (tData.category || 'home'),
+            priority: tData.priority || 'medium',
+            dueDate: tData.dueDate,
+            dueTime: tData.dueTime,
+            remindLead: this.settings.alertLeadDays,
+            estimatedBudget: tData.estimatedBudget || 0,
+            tripId: isTrip ? (meta.tripId || this.selectedTrip?.id || '') : ''
+          }, this.user);
+          this.saveTask(task, 'הוסיף/ה משימה (AI)');
+          FeedbackEngine.play('pop', this.settings.soundEnabled);
+          if (this.settings.ntfyTopic && this.settings.ntfyOnAssign && task.assignee !== this.user) {
+            AlertEngine.sendNtfyPush(this.settings.ntfyTopic, `⚡ ${USERS[this.user].name} הוסיף/ה: ${task.title}${task.dueDate ? ' (' + formatShortHebDate(task.dueDate) + (task.dueTime ? ' ' + task.dueTime : '') + ')' : ''}`);
+          }
+          const dtTag = task.dueDate ? ` (${formatShortHebDate(task.dueDate)}${task.dueTime ? ' ' + task.dueTime : ''})` : '';
+          const acts = [];
+          if (task.dueDate) {
+            acts.push({
+              label: '📅 ליומן',
+              onClick: async () => {
+                const r = await AlertEngine.exportICS([task], `task-${task.id}.ics`);
+                if (r.ok && r.mode === 'download') this.toast('קובץ ליומן ירד 📅', 'emerald');
+              }
+            });
+          }
+          acts.push({
+            label: '✏️ ערוך',
+            onClick: () => { this.editingTask = JSON.parse(JSON.stringify(this.tasksMap[task.id] || task)); this.sheet = 'edit-task'; this.renderSheet(); }
+          });
+          acts.push({
+            label: '↩️ בטל',
+            onClick: () => { delete this.tasksMap[task.id]; this.cloud.atomicWrite('tasks', task.id, null); this.saveLocal(); this.renderMainPreservingFocus(); this.toast('המשימה בוטלה', 'dark'); }
+          });
+          this.toast(`⚡✨ נוספה משימה: "${task.title}"${dtTag}`, 'indigo', acts, 7000);
+          return;
+        }
+
+        if (aiDec && mode === 'tile-expense' && aiDec.kind === 'expense' && aiDec.expense.amount > 0) {
+          const ae = aiDec.expense;
+          let amt = ae.amount;
+          let curr = ae.currency || 'ILS';
+          let convNote = '';
+          if (!['ILS', 'EUR', 'USD'].includes(curr)) {
+            const r = FxEngine.getRate(this.fxCache, curr).rate;
+            const orig = amt;
+            amt = Math.round((amt * r + Number.EPSILON) * 100) / 100;
+            convNote = `${getCurrSym(curr)}${orig} → ₪${amt}`;
+            curr = 'ILS';
+          }
+          if (ae.isSettlement) {
+            const set = normExpense({
+              title: `העברת התחשבנות (${USERS[ae.paidBy].name} ← ${ae.paidBy === 'adi' ? 'רונן' : 'עדי'})`,
+              amountAgorot: Math.round(amt * 100),
+              paymentMethod: 'personal',
+              paidBy: ae.paidBy,
+              splitType: 'settlement',
+              category: 'bills',
+              date: todayISO(0),
+              createdBy: this.user
+            });
+            this.saveExpense(set, 'סגר/ה התחשבנות (AI)');
+            FeedbackEngine.play('complete', this.settings.soundEnabled);
+            this.toast(`🤝✨ נרשמה העברה: ${formatILS(set.amountAgorot)} (${USERS[ae.paidBy].name} ← ${ae.paidBy === 'adi' ? 'רונן' : 'עדי'})`, 'emerald', [
+              { label: '✏️ תקן', onClick: () => { this.editingExpense = JSON.parse(JSON.stringify(this.expensesMap[set.id] || set)); this.sheet = 'edit-expense'; this.renderSheet(); } },
+              { label: '↩️ בטל', onClick: () => { delete this.expensesMap[set.id]; this.cloud.atomicWrite('expenses', set.id, null); this.saveLocal(); this.renderMainPreservingFocus(); this.toast('ההעברה בוטלה', 'dark'); } }
+            ], 7000);
+            return;
+          }
+          const rate = curr === 'ILS' ? 1 : FxEngine.getRate(this.fxCache, curr).rate;
+          const agorot = Math.round(amt * rate * 100);
+          const isJoint = ae.paymentMethod === 'joint_card';
+          const isSelfOnly = ae.splitType === 'for_self';
+          const splitType = isSelfOnly ? 'custom' : ae.splitType;
+          const ronenCustom = isSelfOnly ? (ae.paidBy === 'ronen' ? agorot : 0) : 0;
+          const exp = normExpense({
+            title: ae.title,
+            amountAgorot: agorot,
+            originalAmount: amt,
+            currency: curr,
+            rateUsed: rate,
+            paymentMethod: isJoint ? 'joint_card' : 'personal',
+            paidBy: ae.paidBy,
+            splitType,
+            ronenShareAgorot: ronenCustom,
+            category: CATEGORIES[ae.category] ? ae.category : 'other',
+            date: todayISO(0),
+            notes: convNote,
+            createdBy: this.user
+          });
+          this.saveExpense(exp, 'רשם/ה הוצאה (AI)');
+          FeedbackEngine.play('coin', this.settings.soundEnabled);
+          if (this.settings.ntfyTopic && this.settings.ntfyOnExpense && exp.paymentMethod === 'personal') {
+            const fin = FinanceEngine.computeSummary(this.expensesList);
+            AlertEngine.sendNtfyPush(this.settings.ntfyTopic, `💸 ${USERS[this.user].name} רשם/ה: ${exp.title} (${formatILS(exp.amountAgorot)}). מאזן: ${fin.direction.shortText}`);
+          }
+          const delta = FinanceEngine.expenseDelta(exp);
+          let impactTxt = '';
+          if (exp.paymentMethod === 'joint_card') impactTxt = 'באשראי משותף';
+          else if (delta > 0) impactTxt = this.user === 'ronen' ? `עדי מחזירה לך ${formatILS(delta)}` : `את מחזירה לרונן ${formatILS(delta)}`;
+          else if (delta < 0) impactTxt = this.user === 'ronen' ? `אתה מחזיר לעדי ${formatILS(Math.abs(delta))}` : `רונן מחזיר לך ${formatILS(Math.abs(delta))}`;
+          else impactTxt = 'ללא החזר';
+          const fxTag = convNote ? ` (${convNote})` : '';
+          this.toast(`💸✨ נשמר: ${exp.title} ${formatILS(exp.amountAgorot)}${fxTag} • ${impactTxt}`, 'emerald', [
+            { label: '✏️ תקן', onClick: () => { this.editingExpense = JSON.parse(JSON.stringify(this.expensesMap[exp.id] || exp)); this.sheet = 'edit-expense'; this.renderSheet(); } },
+            { label: '↩️ בטל', onClick: () => { delete this.expensesMap[exp.id]; this.cloud.atomicWrite('expenses', exp.id, null); this.saveLocal(); this.renderMainPreservingFocus(); this.toast(`ההוצאה "${exp.title}" בוטלה`, 'dark'); } }
+          ], 7500);
+          return;
+        }
+
+        if (aiDec && (mode === 'tile-trip-expense' || mode === 'tile-trip-pool' || mode === 'tile-trip-pcash') && aiDec.kind === 'expense' && aiDec.expense.amount > 0) {
+          const trip = this.tripsMap[meta.tripId] || this.selectedTrip;
+          if (trip) {
+            const ae = aiDec.expense;
+            let method = 'personal_card';
+            if (mode === 'tile-trip-pool') method = 'shared_pool';
+            else if (mode === 'tile-trip-pcash') method = 'personal_cash';
+            else if (ae.paymentMethod === 'joint_card') method = 'joint_card';
+            else if (ae.isPoolHint && trip.cashMode === 'shared_pool') method = 'shared_pool';
+            else if (ae.isCashHint) method = trip.cashMode === 'shared_pool' ? 'shared_pool' : 'personal_cash';
+            const splitType = ae.isSettlement ? 'equal' : ae.splitType;
+            const paidBy = method === 'joint_card' ? 'joint' : ae.paidBy;
+            const draftForRate = { currency: ae.currency, customRateStr: '', paymentMethod: method, date: todayISO(0) };
+            const rInfo = this.getEffectiveTripExpenseRate(trip, draftForRate);
+            const foreignCents = Math.round(ae.amount * 100);
+            const agorot = Math.round(foreignCents * rInfo.rate);
+            const exp = normTripExpense({
+              tripId: trip.id,
+              entryType: 'expense',
+              title: ae.title,
+              category: TRIP_CATEGORIES[ae.category] ? ae.category : 'other',
+              currency: ae.currency,
+              foreignCents,
+              rateUsed: rInfo.rate,
+              rateDate: rInfo.date,
+              amountAgorot: agorot,
+              paymentMethod: method,
+              paidBy,
+              splitType: method === 'joint_card' ? 'equal' : splitType,
+              date: todayISO(0),
+              createdBy: this.user
+            }, this.user);
+            this.saveTripExpense(exp, 'רשם/ה הוצאת טיול (AI)');
+            FeedbackEngine.play('coin', this.settings.soundEnabled);
+            const delta = TravelFinanceEngine.entryDelta(exp);
+            const amtLabel = exp.currency !== 'ILS' ? `${formatForeign(exp.foreignCents, exp.currency)} (${formatILS(exp.amountAgorot)})` : formatILS(exp.amountAgorot);
+            let impactTxt = '';
+            if (method === 'shared_pool' && delta === 0) impactTxt = 'מהקופה';
+            else if (method === 'joint_card') impactTxt = 'במשותף';
+            else if (delta > 0) impactTxt = this.user === 'ronen' ? `עדי ← ${formatILS(delta)}` : `את ← ${formatILS(delta)}`;
+            else if (delta < 0) impactTxt = this.user === 'ronen' ? `אתה ← ${formatILS(Math.abs(delta))}` : `רונן ← ${formatILS(Math.abs(delta))}`;
+            else impactTxt = 'אישי';
+            this.toast(`✈️✨ נשמר ב-${trip.name}: ${exp.title} ${amtLabel} • ${impactTxt}`, 'emerald', [
+              { label: '✏️ תקן', onClick: () => { this.editingTripExpense = JSON.parse(JSON.stringify(this.tripExpensesMap[exp.id] || exp)); this.sheet = 'edit-trip-expense'; this.renderSheet(); } },
+              { label: '↩️ בטל', onClick: () => { delete this.tripExpensesMap[exp.id]; this.cloud.atomicWrite('trip_expenses', exp.id, null); this.saveLocal(); this.renderMainPreservingFocus(); this.toast(`ההוצאה "${exp.title}" בוטלה`, 'dark'); } }
+            ], 7500);
+            return;
+          }
+        }
+
+        // Local 0ms Engine (runs immediately when AI is off/offline, or if AI suggested a cross-tile kind / amount==0)
 
         // 1. Shopping Tile Mic
         if (mode === 'tile-shopping') {
@@ -12297,7 +13782,7 @@ ${JSON.stringify(payload)}
                 onClick: () => {
                   for (const cid of createdIds) { delete this.shoppingMap[cid]; this.cloud.atomicWrite('shopping', cid, null); }
                   this.saveLocal();
-                  this.handleTileVoiceResult('tile-expense', clean, meta);
+                  this.handleTileVoiceResult('tile-expense', clean, { ...meta, skipAI: true });
                 }
               });
             } else if (autoCheck?.kind === 'task' && (autoCheck.dueDate || autoCheck.dueTime)) {
@@ -12306,7 +13791,7 @@ ${JSON.stringify(payload)}
                 onClick: () => {
                   for (const cid of createdIds) { delete this.shoppingMap[cid]; this.cloud.atomicWrite('shopping', cid, null); }
                   this.saveLocal();
-                  this.handleTileVoiceResult('tile-task', clean, meta);
+                  this.handleTileVoiceResult('tile-task', clean, { ...meta, skipAI: true });
                 }
               });
             }
@@ -12362,7 +13847,7 @@ ${JSON.stringify(payload)}
                 label: '🛒 לקניות',
                 onClick: () => {
                   delete this.tasksMap[task.id]; this.cloud.atomicWrite('tasks', task.id, null); this.saveLocal();
-                  this.handleTileVoiceResult('tile-shopping', clean, meta);
+                  this.handleTileVoiceResult('tile-shopping', clean, { ...meta, skipAI: true });
                 }
               });
             } else if (autoCheck?.kind === 'expense' && autoCheck.amount > 0) {
@@ -12370,7 +13855,7 @@ ${JSON.stringify(payload)}
                 label: '💸 להוצאה',
                 onClick: () => {
                   delete this.tasksMap[task.id]; this.cloud.atomicWrite('tasks', task.id, null); this.saveLocal();
-                  this.handleTileVoiceResult('tile-expense', clean, meta);
+                  this.handleTileVoiceResult('tile-expense', clean, { ...meta, skipAI: true });
                 }
               });
             }
@@ -12385,7 +13870,7 @@ ${JSON.stringify(payload)}
           });
           this.toast(`⚡ נוספה משימה: "${task.title}"${dtTag}`, 'indigo', acts, 7000);
 
-          if (this.geminiKey && this.settings.aiAutoRefine !== false && clean.length >= 6) {
+          if (this.hasAnyAIKey && this.settings.aiAutoRefine !== false && clean.length >= 6) {
             this.runBackgroundTaskRefine(task.id, clean, isTrip ? { category: true } : {});
           }
           return;
@@ -12478,9 +13963,9 @@ ${JSON.stringify(payload)}
           this.renderNav();
           const autoCheck = NLPEngine.classifyOmniInput(clean, { activeUser: this.user, shopHistory: this.shopHistory, shopStatsMap: this.shopStatsMap, fxCache: this.fxCache });
           const rescue = autoCheck?.kind === 'shopping'
-            ? { label: '🛒 העבר לקניות', onClick: () => { this.sheet = null; this.renderSheet(); this.handleTileVoiceResult('tile-shopping', clean, meta); } }
+            ? { label: '🛒 העבר לקניות', onClick: () => { this.sheet = null; this.renderSheet(); this.handleTileVoiceResult('tile-shopping', clean, { ...meta, skipAI: true }); } }
             : (autoCheck?.kind === 'task' && (autoCheck.dueDate || autoCheck.dueTime))
-            ? { label: '⚡ העבר למשימה', onClick: () => { this.sheet = null; this.renderSheet(); this.handleTileVoiceResult('tile-task', clean, meta); } }
+            ? { label: '⚡ העבר למשימה', onClick: () => { this.sheet = null; this.renderSheet(); this.handleTileVoiceResult('tile-task', clean, { ...meta, skipAI: true }); } }
             : null;
           this.toast(`🎤 לא נקלט סכום ב-"${clean}" — הזן סכום ושמור`, 'amber', rescue, 6500);
           return;
@@ -12726,45 +14211,64 @@ ${JSON.stringify(payload)}
       }
 
       async refreshGeminiModelsList() {
-        if (!this.geminiKey) return;
-        this.toast('טוען רשימת מודלים זמינים מהחשבון... 🔄', 'indigo');
-        const list = await GeminiAIEngine.fetchAvailableModels(this.geminiKey, true);
-        if (list.length) {
-          this.geminiModels = list;
-          this.renderSheet();
-          this.toast(`נמצאו ${list.length} מודלים זמינים ✨`, 'emerald');
-        } else {
-          this.toast('לא ניתן לטעון רשימת מודלים — מצב אוטומטי יבחר עבורך', 'amber');
+        const prov = this.aiProvider || 'groq';
+        const key = this.aiKeys[prov];
+        if (!key) return;
+        this.toast(`טוען מודלים זמינים מ-${AI_PROVIDERS[prov]?.name || prov}... 🔄`, 'indigo');
+        try {
+          const list = await FastAIEngine.fetchModels(prov, key, true);
+          if (list.length) {
+            this.geminiModels = list;
+            this.renderSheet();
+            this.toast(`נמצאו ${list.length} מודלים זמינים ✨`, 'emerald');
+          } else {
+            this.toast('לא ניתן לטעון מודלים — מצב אוטומטי יבחר עבורך', 'amber');
+          }
+        } catch (err) {
+          this.toast(FastAIEngine.humanError(err), 'rose');
         }
       }
 
       async saveAndTestGeminiKey() {
         const key = (document.getElementById('gemini-key-in')?.value || '').trim();
         if (!key) {
-          this.toast('הדבק מפתח Gemini API (מתחיל ב-AQ או AIza)', 'amber');
+          this.toast('הדבק מפתח API (Groq: gsk_... / Gemini: AIza... / OpenRouter: sk-or-...)', 'amber');
           return;
         }
+        const detected = FastAIEngine.detectProviderFromKey(key);
+        const prov = detected || this.aiProvider || 'groq';
+        if (detected && detected !== this.aiProvider) {
+          this.aiProvider = detected;
+          localStorage.setItem(KEYS.AI_PROVIDER, detected);
+          this.settings.aiModel = 'auto';
+        }
+        const provName = AI_PROVIDERS[prov]?.name || prov;
         this.aiTestDiag = null;
         const btn = document.getElementById('save-gemini-key-btn');
-        if (btn) { btn.disabled = true; btn.textContent = '⏳ בודק מודלים זמינים בחשבון...'; }
-        const model = !this.geminiKey ? 'auto' : (this.settings.aiModel || 'auto');
-        const res = await GeminiAIEngine.testConnection(key, model);
+        if (btn) { btn.disabled = true; btn.textContent = `⏳ בודק חיבור מול ${provName}...`; }
+        const model = !this.aiKeys[prov] ? 'auto' : (this.settings.aiModel || 'auto');
+        const res = await FastAIEngine.testConnection(prov, key, model);
         if (Array.isArray(res.models) && res.models.length) {
           this.geminiModels = res.models;
         }
         if (res.ok) {
-          this.geminiKey = key;
-          localStorage.setItem(KEYS.GEMINI_KEY, key);
+          this.aiKeys[prov] = key;
+          localStorage.setItem(KEYS.AI_KEYS, JSON.stringify(this.aiKeys));
+          localStorage.setItem(KEYS.AI_PROVIDER, prov);
+          if (prov === 'gemini') {
+            this.geminiKey = key;
+            localStorage.setItem(KEYS.GEMINI_KEY, key);
+          }
           if (res.modelUsed) {
             this.settings.aiModel = res.modelUsed;
             if (!this.geminiModels.some(m => m.id === res.modelUsed)) {
               this.geminiModels = [{ id: res.modelUsed, label: `${res.modelUsed} (פעיל)` }, ...this.geminiModels];
-              GeminiAIEngine.saveStoredModels(this.geminiModels);
+              FastAIEngine.saveStoredModelsFor(prov, this.geminiModels);
             }
           }
           this.saveLocalImmediate();
           FeedbackEngine.play('complete', this.settings.soundEnabled);
-          this.toast(`Gemini AI מחובר ופעיל! ✨ (${res.modelUsed})`, 'emerald');
+          this.toast(`${provName} AI מחובר ופעיל! ✨ (${res.modelUsed})`, 'emerald');
           this.renderSheet();
         } else {
           this.aiTestDiag = {
@@ -12776,15 +14280,15 @@ ${JSON.stringify(payload)}
           this.renderSheet();
           const keyIn = document.getElementById('gemini-key-in');
           if (keyIn) keyIn.value = key;
-          this.toast(`לא נמצא מודל פנוי: ${res.error}`, 'rose');
+          this.toast(`${provName}: ${res.error}`, 'rose');
         }
       }
 
       async runQuickAddAIParse() {
-        if (!this.geminiKey) {
+        if (!this.hasAnyAIKey) {
           this.sheet = 'gemini-ai';
           this.renderSheet();
-          this.toast('חבר קודם מפתח Gemini API חינמי ✨', 'indigo');
+          this.toast('חבר קודם מפתח AI חינמי (Groq / Gemini) ✨', 'indigo');
           return;
         }
         const inp = document.getElementById('qa-task-input');
@@ -12798,13 +14302,13 @@ ${JSON.stringify(payload)}
         const btn = document.getElementById('qa-ai-btn');
         if (btn) btn.classList.add('is-loading');
         try {
-          const items = await GeminiAIEngine.smartParseText(this.geminiKey, this.settings.aiModel, raw, {
+          const items = await FastAIEngine.smartParseText(this.aiConfig, raw, {
             tasks: this.tasksList,
             trips: this.tripsList,
             activeUser: this.user
           });
           if (!items.length) {
-            this.toast('Gemini לא זיהה פריטים בטקסט', 'amber');
+            this.toast('ה-AI לא זיהה פריטים בטקסט', 'amber');
             return;
           }
           if (items.length === 1 && items[0].type === 'task') {
@@ -12822,10 +14326,10 @@ ${JSON.stringify(payload)}
             this.syncQuickSheetUI();
             const box = document.getElementById('qa-nlp-preview');
             if (box) {
-              box.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:5px"><span class="badge badge-indigo">✨ פוענח ע״י Gemini${it.reason ? ': ' + esc(it.reason) : ''}</span></div>`;
+              box.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:5px"><span class="badge badge-indigo">✨ פוענח ע״י AI${it.reason ? ': ' + esc(it.reason) : ''}</span></div>`;
             }
             FeedbackEngine.play('complete', this.settings.soundEnabled);
-            this.toast('פוענח עם Gemini ✨ בדוק ולחץ הוסף', 'indigo');
+            this.toast('פוענח עם AI ✨ בדוק ולחץ הוסף', 'indigo');
             return;
           }
           this.waRawInput = raw;
@@ -12841,14 +14345,14 @@ ${JSON.stringify(payload)}
             paidBy: it.paidBy,
             targetType: it.type === 'expense' ? 'expense' : it.type === 'shopping' ? 'shopping' : it.type === 'subtask' ? 'subtask' : 'new_task',
             parentTaskId: it.parentTaskId || (this.tasksList.find(t => !t.done)?.id || ''),
-            matchReason: it.reason || '✨ Gemini'
+            matchReason: it.reason || '✨ AI'
           }));
           this.sheet = 'wa-import';
           this.renderSheet();
           FeedbackEngine.play('complete', this.settings.soundEnabled);
-          this.toast(`Gemini פירק ל-${this.waDrafts.length} פריטים ✨`, 'emerald');
+          this.toast(`AI פירק ל-${this.waDrafts.length} פריטים ✨`, 'emerald');
         } catch (err) {
-          this.toast(`Gemini: ${GeminiAIEngine.humanError(err)}`, 'rose');
+          this.toast(`AI: ${FastAIEngine.humanError(err)}`, 'rose');
         } finally {
           this.aiBusy = false;
           const b = document.getElementById('qa-ai-btn');
@@ -12857,10 +14361,10 @@ ${JSON.stringify(payload)}
       }
 
       async runWaAIParse() {
-        if (!this.geminiKey) {
+        if (!this.hasAnyAIKey) {
           this.sheet = 'gemini-ai';
           this.renderSheet();
-          this.toast('חבר קודם מפתח Gemini API חינמי ✨', 'indigo');
+          this.toast('חבר קודם מפתח AI חינמי (Groq / Gemini) ✨', 'indigo');
           return;
         }
         this.waRawInput = (document.getElementById('wa-import-box')?.value || '').trim();
@@ -12871,9 +14375,9 @@ ${JSON.stringify(payload)}
         if (this.aiBusy) return;
         this.aiBusy = true;
         const btn = document.getElementById('wa-ai-btn');
-        if (btn) { btn.disabled = true; btn.textContent = '⏳ Gemini מנתח...'; }
+        if (btn) { btn.disabled = true; btn.textContent = '⏳ AI מנתח...'; }
         try {
-          const items = await GeminiAIEngine.smartParseText(this.geminiKey, this.settings.aiModel, this.waRawInput, {
+          const items = await FastAIEngine.smartParseText(this.aiConfig, this.waRawInput, {
             tasks: this.tasksList,
             trips: this.tripsList,
             activeUser: this.user
@@ -12890,30 +14394,31 @@ ${JSON.stringify(payload)}
             paidBy: it.paidBy,
             targetType: it.type === 'expense' ? 'expense' : it.type === 'shopping' ? 'shopping' : it.type === 'subtask' ? 'subtask' : 'new_task',
             parentTaskId: it.parentTaskId || (this.tasksList.find(t => !t.done)?.id || ''),
-            matchReason: it.reason || '✨ Gemini'
+            matchReason: it.reason || '✨ AI'
           }));
           const wrap = document.getElementById('wa-drafts-wrap');
           if (wrap) wrap.innerHTML = this.buildWaDraftsHTML();
           if (this.waDrafts.length) {
             FeedbackEngine.play('complete', this.settings.soundEnabled);
-            this.toast(`Gemini זיהה ${this.waDrafts.length} פריטים ✨`, 'emerald');
+            this.toast(`AI זיהה ${this.waDrafts.length} פריטים ✨`, 'emerald');
           } else {
             this.toast('לא נמצאו משימות או הוצאות בטקסט', 'amber');
           }
         } catch (err) {
-          this.toast(`Gemini: ${GeminiAIEngine.humanError(err)}`, 'rose');
+          this.toast(`AI: ${FastAIEngine.humanError(err)}`, 'rose');
         } finally {
           this.aiBusy = false;
           const b = document.getElementById('wa-ai-btn');
-          if (b) { b.disabled = false; b.textContent = '✨ נתח חכם (Gemini)'; }
+          if (b) { b.disabled = false; b.textContent = '✨ נתח חכם (AI)'; }
         }
       }
 
       async runBackgroundTaskRefine(taskId, rawText, touched = {}) {
         try {
+          if (!this.hasAnyAIKey) return;
           const current = this.tasksMap[taskId];
           if (!current || current.done) return;
-          const sug = await GeminiAIEngine.refineSingleTask(this.geminiKey, this.settings.aiModel, rawText, current, {
+          const sug = await FastAIEngine.refineSingleTask(this.aiConfig, rawText, current, {
             tasks: this.tasksList,
             trips: this.tripsList,
             touched
@@ -12949,20 +14454,18 @@ ${JSON.stringify(payload)}
           }
 
           if (!changed) return;
-          this.saveTask(next, 'טיוב חכם (Gemini)');
+          this.saveTask(next, 'טיוב חכם (AI)');
           const tag = sug.summary ? String(sug.summary).trim() : (next.dueDate ? formatShortHebDate(next.dueDate) : 'עודכן');
-          this.toast(`✨ Gemini שדרג: ${tag}`, 'indigo', {
+          this.toast(`✨ AI שדרג: ${tag}`, 'indigo', {
             label: '↩️ בטל',
-            onClick: () => this.saveTask(backup, 'ביטל טיוב Gemini')
+            onClick: () => this.saveTask(backup, 'ביטל טיוב AI')
           });
-        } catch {
-          // Silent failure in background — task is already safely saved locally & in Firebase
-        }
+        } catch {}
       }
 
       async runWeeklyAIBrief() {
         this.sheet = 'ai-brief';
-        if (!this.geminiKey) {
+        if (!this.hasAnyAIKey) {
           this.renderSheet();
           return;
         }
@@ -12970,7 +14473,7 @@ ${JSON.stringify(payload)}
         this.aiBriefError = '';
         this.renderSheet();
         try {
-          this.aiBrief = await GeminiAIEngine.generateWeeklyBrief(this.geminiKey, this.settings.aiModel, {
+          this.aiBrief = await FastAIEngine.generateWeeklyBrief(this.aiConfig, {
             tasks: this.tasksList,
             expenses: this.expensesList,
             shopping: this.shoppingList,
@@ -12981,16 +14484,58 @@ ${JSON.stringify(payload)}
           });
           FeedbackEngine.play('complete', this.settings.soundEnabled);
         } catch (err) {
-          this.aiBriefError = GeminiAIEngine.humanError(err);
+          this.aiBriefError = FastAIEngine.humanError(err);
         } finally {
           this.aiBriefLoading = false;
           if (this.sheet === 'ai-brief') this.renderSheet();
         }
       }
 
-      submitOmniInput(rawText, mode = 'auto') {
+      async submitOmniInput(rawText, mode = 'auto') {
         const raw = String(rawText || '').trim();
         if (!raw) return;
+        if (mode === 'auto' && this.hasAnyAIKey && this.settings.aiSmartDecide !== false && navigator.onLine !== false) {
+          this.setAIThinkingBanner(raw);
+          try {
+            const dec = await FastAIEngine.analyzeVoiceAction(this.aiConfig, raw, 'omni', { activeUser: this.user, trips: this.tripsList, activeTrip: this.activeTrip });
+            this.setAIThinkingBanner('');
+            if (dec) {
+              if (dec.kind === 'shopping' && dec.shoppingItems.length) {
+                await this.handleTileVoiceResult('tile-shopping', dec.shoppingItems.join(', '), { skipAI: true });
+                return;
+              }
+              if (dec.kind === 'expense' && dec.expense.amount > 0) {
+                const ae = dec.expense;
+                const exp = normExpense({
+                  title: ae.title,
+                  amountAgorot: Math.round(ae.amount * (ae.currency === 'ILS' ? 1 : FxEngine.getRate(this.fxCache, ae.currency).rate) * 100),
+                  originalAmount: ae.amount,
+                  currency: ['ILS', 'EUR', 'USD'].includes(ae.currency) ? ae.currency : 'ILS',
+                  paymentMethod: ae.paymentMethod === 'joint_card' ? 'joint_card' : 'personal',
+                  paidBy: ae.paidBy,
+                  splitType: ae.splitType === 'for_self' ? 'custom' : ae.splitType,
+                  ronenShareAgorot: ae.splitType === 'for_self' && ae.paidBy === 'ronen' ? Math.round(ae.amount * 100) : 0,
+                  category: CATEGORIES[ae.category] ? ae.category : 'other',
+                  date: todayISO(0),
+                  createdBy: this.user
+                });
+                this.saveExpense(exp, 'רשם/ה הוצאה (AI)');
+                FeedbackEngine.play('coin', this.settings.soundEnabled);
+                this.toast(`💸✨ נשמר: ${exp.title} (${formatILS(exp.amountAgorot)})`, 'emerald');
+                return;
+              }
+              if (dec.kind === 'task') {
+                const task = normTask({ ...dec.task, remindLead: this.settings.alertLeadDays }, this.user);
+                this.saveTask(task, 'הוסיף/ה משימה (AI)');
+                FeedbackEngine.play('pop', this.settings.soundEnabled);
+                this.toast(`⚡✨ נוספה משימה: "${task.title}"`, 'indigo');
+                return;
+              }
+            }
+          } catch {
+            this.setAIThinkingBanner('');
+          }
+        }
         const parsed = NLPEngine.classifyOmniInput(raw, {
           activeUser: this.user,
           shopHistory: this.shopHistory,
@@ -13074,7 +14619,7 @@ ${JSON.stringify(payload)}
             }
           }, 6500);
         }
-        if (this.geminiKey && this.settings.aiAutoRefine !== false && raw.length >= 6) {
+        if (this.hasAnyAIKey && this.settings.aiAutoRefine !== false && raw.length >= 6) {
           this.runBackgroundTaskRefine(task.id, raw, {});
         }
       }

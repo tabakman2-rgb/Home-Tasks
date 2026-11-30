@@ -1,5 +1,5 @@
-// Pulse Duo v5.10 Service Worker — Network-First (no-cache navigation) + Offline Fallback
-const CACHE_NAME = 'pulse-duo-v5.10';
+// Pulse Duo v5.11 Service Worker — Network-First (no-cache navigation) + Offline Fallback
+const CACHE_NAME = 'pulse-duo-v5.11';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -30,13 +30,15 @@ self.addEventListener('fetch', event => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-  // Never cache live sync, FX APIs, push, or Gemini AI endpoints
+  // Never cache live sync, FX APIs, push, or AI endpoints (Groq, Gemini, OpenRouter)
   if (
     url.hostname.includes('firebaseio.com') ||
     url.hostname.includes('frankfurter.dev') ||
     url.hostname.includes('er-api.com') ||
     url.hostname.includes('ntfy.sh') ||
-    url.hostname.includes('generativelanguage.googleapis.com')
+    url.hostname.includes('generativelanguage.googleapis.com') ||
+    url.hostname.includes('api.groq.com') ||
+    url.hostname.includes('openrouter.ai')
   ) {
     return;
   }
