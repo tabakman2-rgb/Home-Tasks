@@ -8,7 +8,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="רונן & עדי" />
-  <title>Pulse Duo ⚡ רונן ועדי v5.11</title>
+  <title>Pulse Duo ⚡ רונן ועדי v5.12</title>
 
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
@@ -87,7 +87,7 @@
       color: var(--text-1);
       touch-action: manipulation;
       -webkit-tap-highlight-color: transparent;
-      overflow-x: hidden;
+      overflow-x: clip;
     }
 
     body {
@@ -361,12 +361,16 @@
 
     .hub-grid {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 12px;
+      width: 100%;
     }
 
     .hub-tile {
       position: relative;
+      min-width: 0;
+      max-width: 100%;
+      overflow: hidden;
       border-radius: 22px;
       padding: 14px;
       min-height: 152px;
@@ -383,6 +387,10 @@
       -webkit-touch-callout: none;
       -webkit-user-select: none;
       user-select: none;
+    }
+    .hub-tile > * {
+      min-width: 0;
+      max-width: 100%;
     }
     .hub-tile:active { transform: scale(0.985); }
     .hub-tile.span-2 { grid-column: span 2; min-height: 128px; }
@@ -450,12 +458,17 @@
       box-shadow: 0 10px 24px rgba(217, 119, 6, 0.24);
     }
     .hub-plus-btn {
-      padding: 5px 10px;
+      padding: 5px 8px;
       border-radius: 10px;
-      background: rgba(255, 255, 255, 0.2);
+      background: rgba(255, 255, 255, 0.22);
       color: #fff;
       font-size: 11px;
-      font-weight: 800;
+      font-weight: 900;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+      flex-shrink: 1;
       backdrop-filter: blur(4px);
     }
     .hub-tile:not(.tile-tasks):not(.tile-wallet):not(.tile-shopping):not(.tile-travel):not(.tile-pool) .hub-plus-btn {
@@ -555,7 +568,7 @@
     /* Stage 2: Travel Utility Bar, Bidirectional FX Converter, Finish Wizard & Checklist */
     .travel-util-bar {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 8px;
     }
     .travel-util-btn {
@@ -1223,7 +1236,7 @@
 
     .bento-grid {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 10px;
     }
 
@@ -1610,7 +1623,7 @@
 
     .hero-stats {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 8px;
       padding-top: 10px;
       border-top: 1px solid rgba(255, 255, 255, 0.22);
@@ -1777,8 +1790,8 @@
       justify-content: center;
     }
 
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
     .lbl { display: block; font-size: 11px; font-weight: 800; color: var(--text-2); margin-bottom: 4px; }
 
     .impact-box {
@@ -1801,7 +1814,7 @@
 
     .tool-grid {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 8px;
     }
     .tool-tile {
@@ -2251,7 +2264,8 @@
       SHOP_GROUP_BY_AISLE: 'ra_v5_shop_aisle',
       AI_PROVIDER: 'ra_v5_ai_provider',
       AI_KEYS: 'ra_v5_ai_keys',
-      AI_MODELS_BY_PROV: 'ra_v5_ai_models_map'
+      AI_MODELS_BY_PROV: 'ra_v5_ai_models_map',
+      SHOP_MODE: 'ra_v5_shop_mode'
     };
 
     const USERS = {
@@ -4398,8 +4412,8 @@
           }
           // G. Normal shared expense (detect who paid — including Israeli slang: שמה, הוציאה, סגרה, גיהצה, פינקה, מהכרטיס של...)
           else {
-            if (/(?:^|\s)(?:ש?עדי\s+(?:שילמה|קנתה|הזמינה|שמה|הוציאה|סגרה|פינקה|גיהצה|הכניסה|שילמה\s+על)|(?:מהכרטיס|בכרטיס|על\s+הכרטיס)\s+של\s+עדי|עדי\s+ב-?\s*\d|@עדי)/.test(original)) paidBy = 'adi';
-            else if (/(?:^|\s)(?:ש?רונן\s+(?:שילם|קנה|הזמין|שם|הוציא|סגר|פינק|גיהץ|הכניס|שילם\s+על)|(?:מהכרטיס|בכרטיס|על\s+הכרטיס)\s+של\s+רונן|רונן\s+ב-?\s*\d|@רונן)/.test(original)) paidBy = 'ronen';
+            if (/(?:^|\s)(?:[וש]?עדי\s+(?:שילמה|קנתה|הזמינה|שמה|הוציאה|סגרה|פינקה|גיהצה|הכניסה|שילמה\s+על|ב-?\s*\d|\d|[₪€$£])|(?:מהכרטיס|בכרטיס|על\s+הכרטיס)\s+של\s+עדי|@עדי)/.test(original)) paidBy = 'adi';
+            else if (/(?:^|\s)(?:[וש]?רונן\s+(?:שילם|קנה|הזמין|שם|הוציא|סגר|פינק|גיהץ|הכניס|שילם\s+על|ב-?\s*\d|\d|[₪€$£])|(?:מהכרטיס|בכרטיס|על\s+הכרטיס)\s+של\s+רונן|@רונן)/.test(original)) paidBy = 'ronen';
             else paidBy = me;
             splitType = 'equal';
           }
@@ -4409,7 +4423,7 @@
         let title = (matchedChunk ? original.replace(matchedChunk, ' ') : original)
           .replace(/(?:^|\s)(?:באשראי\s+ה?משותף|ב?כרטיס\s+ה?משותף|מהכרטיס\s+ה?משותף|מהמשותף|ה?משותף|משותפת|מהקופה|מהמעטפה|בקופה|קופת\s+ה?מזומן|במזומן|ממזומן|מזומן)(?=\s|$|[,.:;!?])/gi, ' ')
           .replace(/(?:^|\s)(?:אישי\s+שלי|רק\s+עליי?|בשבילי|עבורי|לעצמי|בביט|בפייבוקס|בהעברה\s+בנקאית)(?=\s|$|[,.:;!?])/gi, ' ')
-          .replace(/(?:^|\s)(?:אני|אנחנו|רונן|עדי|שעדי|שרונן|לעדי|לרונן|מעדי|מרונן|לי|לנו|לה|לו|@עדי|@רונן)(?=\s|$|[,.:;!?])/gi, ' ')
+          .replace(/(?:^|\s)(?:אני|ואני|אנחנו|רונן|עדי|שעדי|שרונן|ועדי|ורונן|ושעדי|ושרונן|לעדי|לרונן|מעדי|מרונן|לי|לנו|לה|לו|@עדי|@רונן)(?=\s|$|[,.:;!?])/gi, ' ')
           .replace(/(?:^|\s)(?:צריך|צריכה|חייב|חייבת|להחזיר|תחזיר|יחזיר|להעביר|לשלם|שילמתי|שילמה|שילם|שולם|עלה|עלתה|הוצאתי|הוציאה|הוציא|קניתי|קנתה|קנה|שמתי|שמה|שם|שמנו|סגרתי|סגרה|סגר|פינקתי|פינקה|פינק|גיהצתי|גיהצה|גיהץ|החזרתי|החזירה|החזיר|העברתי|העבירה|העביר|העברה|נתתי|נתנה|קיבלתי|קיבלה|כבר|מהכרטיס\s+של|בכרטיס\s+של|הכל\s+על|100%\s+על|בשביל|עבור)(?=\s|$|[,.:;!?])/gi, ' ')
           .replace(/(?:^|\s)(?:על|ב-?|ל-?)(?=\s|$)/gi, ' ')
           .replace(/[.,:;!?]+/g, ' ')
@@ -4439,6 +4453,67 @@
           paymentMethod,
           splitType
         };
+      }
+
+      static parseMultipleExpensesSpeech(rawText = '', activeUser = 'ronen', mode = 'home', defaultCurrency = 'ILS', fxCache = null) {
+        const originalRaw = this.sanitizeText(rawText).trim();
+        if (!originalRaw) return [];
+        const converted = this.convertHebrewNumberWords(originalRaw, { allowBareOne: false, allowHalf: true });
+
+        const hasDigit = (s) => /\d/.test(s);
+        let rawClauses = [];
+
+        const commaParts = converted.split(/[;\n]+|(?:\s*,\s*)/).map(s => s.trim()).filter(Boolean);
+        if (commaParts.length >= 2 && commaParts.filter(hasDigit).length >= 2) {
+          rawClauses = commaParts;
+        } else {
+          rawClauses = [converted];
+        }
+
+        const splitRegexes = [
+          /\s+(?=ו-?(?:ש?עדי|ש?רונן|אני)(?=\s|$))/g,
+          /\s+(?=(?:עדי|רונן)\s+(?:שילמה|שילם|שמה|שם|הוציאה|הוציא|קנתה|קנה|סגרה|סגר|פינקה|פינק|גיהצה|גיהץ|\d|[₪€$£]))/g,
+          /\s+(?=ו-?(?:שילמתי|שילמה|שילם|שמתי|שמה|שם|הוצאתי|הוציאה|הוציא|קניתי|קנתה|קנה|עלה|עלתה)(?=\s|$))/g
+        ];
+
+        let clauses = rawClauses;
+        for (const rx of splitRegexes) {
+          const nextClauses = [];
+          for (const cl of clauses) {
+            const parts = cl.split(rx).map(x => x.trim()).filter(Boolean);
+            if (parts.length >= 2 && parts.every(hasDigit)) {
+              nextClauses.push(...parts);
+            } else {
+              nextClauses.push(cl);
+            }
+          }
+          clauses = nextClauses;
+        }
+
+        const results = clauses
+          .map(cl => {
+            const cleanCl = cl.replace(/^ו-?(?=(?:ש?עדי|ש?רונן|אני|שילמתי|שילמה|שילם|שמתי|שמה|שם|הוצאתי|הוציאה|הוציא|קניתי|קנתה|קנה))/, '').trim();
+            return this.parseExpenseSpeech(cleanCl, activeUser, mode, defaultCurrency, fxCache);
+          })
+          .filter(r => r && r.amount > 0);
+
+        if (!results.length) {
+          return [this.parseExpenseSpeech(originalRaw, activeUser, mode, defaultCurrency, fxCache)];
+        }
+
+        if (results.length >= 2) {
+          const genericTitles = new Set(['הוצאה', 'כללי', 'אחר', 'הוצאת טיול']);
+          const named = results.find(r => r.title && !genericTitles.has(r.title));
+          if (named) {
+            for (const r of results) {
+              if (!r.title || genericTitles.has(r.title)) {
+                r.title = named.title;
+                if (r.category === 'other' && named.category !== 'other') r.category = named.category;
+              }
+            }
+          }
+        }
+        return results;
       }
 
       static classifyOmniInput(rawText = '', { activeUser = 'ronen', shopHistory = [], shopStatsMap = {}, forcedMode = 'auto', fxCache = null } = {}) {
@@ -5665,85 +5740,78 @@ ${activeTrip ? `טיול פעיל: "${activeTrip.name}", מטבע ברירת מ�
 החזר JSON תקני בלבד:
 {
   "kind": "expense" | "task" | "shopping",
-  "expense": {
-    "amount": 0,
-    "currency": "ILS" | "EUR" | "USD" | "GBP" | "CHF" | "HUF" | "CZK" | "PLN" | "THB" | "JPY" | "AED" | "GEL" | "TRY" | "CAD" | "AUD",
-    "title": "תיאור קצר ונקי בעברית בלי מילות תשלום/שמות",
-    "paidBy": "ronen" | "adi",
-    "paymentMethod": "personal" | "joint_card" | "shared_pool" | "personal_cash",
-    "splitType": "equal" | "for_other" | "for_self" | "settlement",
-    "category": "shopping" | "home" | "bills" | "wedding" | "trip" | "other" | "food" | "coffee" | "transport" | "attractions" | "stay"
-  },
-  "task": {
-    "title": "כותרת משימה נקייה בעברית",
-    "dueDate": "YYYY-MM-DD או ריק",
-    "dueTime": "HH:MM או ריק",
-    "assignee": "ronen" | "adi" | "both",
-    "category": "home" | "shopping" | "wedding" | "trip" | "bills" | "other",
-    "priority": "low" | "medium" | "high" | "urgent",
-    "estimatedBudget": 0
-  },
+  "expenses": [
+    {
+      "amount": 0,
+      "currency": "ILS" | "EUR" | "USD" | "GBP" | "CHF" | "HUF" | "CZK" | "PLN" | "THB" | "JPY" | "AED" | "GEL" | "TRY" | "CAD" | "AUD",
+      "title": "תיאור קצר ונקי בעברית בלי מילות תשלום/שמות",
+      "paidBy": "ronen" | "adi",
+      "paymentMethod": "personal" | "joint_card" | "shared_pool" | "personal_cash",
+      "splitType": "equal" | "for_other" | "for_self" | "settlement",
+      "category": "shopping" | "home" | "bills" | "wedding" | "trip" | "other" | "food" | "coffee" | "transport" | "attractions" | "stay"
+    }
+  ],
+  "tasks": [
+    {
+      "title": "כותרת משימה נקייה בעברית",
+      "dueDate": "YYYY-MM-DD או ריק",
+      "dueTime": "HH:MM או ריק",
+      "assignee": "ronen" | "adi" | "both",
+      "category": "home" | "shopping" | "wedding" | "trip" | "bills" | "other",
+      "priority": "low" | "medium" | "high" | "urgent",
+      "estimatedBudget": 0
+    }
+  ],
   "shoppingItems": ["פריט 1", "פריט 2"]
 }
 
 כללי ברזל להוצאות (קריטי!):
-1. שים לב מי שילם בפועל ("שמה", "שילמה", "קנתה", "הוציאה", "סגרה", "פינקה", "גיהצה", "מהכרטיס של"):
-   - "עדי שמה 100 שקל" / "עדי שילמה 100" / "עדי הוציאה 100 על סופר" -> paidBy="adi", splitType="equal" (מתחלקים חצי-חצי, ולכן רונן מחזיר לעדי 50!).
-   - "רונן שם 100 שקל" / "שילמתי 100" (כשרונן מדבר) -> paidBy="ronen", splitType="equal".
-2. חובות עתידיים ("צריך להחזיר" / "חייב"):
-   - "אני צריך להחזיר 100 לעדי" (רונן מדבר) -> עדי שילמה את כל ה-100 עבור רונן => paidBy="adi", splitType="for_other".
-   - "עדי צריכה להחזיר לי 100" (רונן מדבר) -> רונן שילם 100 עבור עדי => paidBy="ronen", splitType="for_other".
+1. ריבוי הוצאות במשפט אחד — לעולם אל תחבר/תאחד 2 תשלומים לאובייקט אחד! פצל אותם לשני אובייקטים נפרדים בתוך המערך "expenses":
+   - דוגמה קריטית: "שמתי 50 ועדי 100" או "אני שמתי 50 ועדי שמה 100" (כשרונן מדבר) ->
+     "expenses": [
+       {"amount": 50, "currency": "${defCurr}", "title": "הוצאה", "paidBy": "ronen", "paymentMethod": "personal", "splitType": "equal", "category": "other"},
+       {"amount": 100, "currency": "${defCurr}", "title": "הוצאה", "paidBy": "adi", "paymentMethod": "personal", "splitType": "equal", "category": "other"}
+     ]
+     (האפליקציה מחשבת אוטומטית את המאזן: רונן שילם 50 + עדי שילמה 100 = 150 -> 75 כל אחד -> רונן מחזיר לעדי 25!).
+   - דוגמה נוספת: "שמתי 50 ועדי 100 על סופר" -> שני אובייקטים נפרדים, שניהם עם title="סופר", category="shopping", הראשון paidBy="ronen" amount=50, השני paidBy="adi" amount=100.
+   - דוגמה נוספת: "שילמתי 80 על פיצה ועדי שילמה 40 על גלידה" -> שני אובייקטים נפרדים עם הכותרות והסכומים שלהם.
+2. שים לב מי שילם בפועל ("שמה", "שילמה", "קנתה", "הוציאה", "סגרה", "פינקה", "גיהצה", "מהכרטיס של", או שם+סכום כמו "עדי 100"):
+   - "עדי שמה 100 שקל" / "עדי 100" -> paidBy="adi", splitType="equal".
+   - "רונן שם 100 שקל" / "שמתי 100" (כשרונן מדבר) -> paidBy="ronen", splitType="equal".
+3. חובות עתידיים ("צריך להחזיר" / "חייב"):
+   - "אני צריך להחזיר 100 לעדי" (רונן מדבר) -> paidBy="adi", splitType="for_other".
+   - "עדי צריכה להחזיר לי 100" (רונן מדבר) -> paidBy="ronen", splitType="for_other".
    - "שילמתי על עדי 100" / "הכל על עדי 100" -> paidBy="ronen", splitType="for_other".
-3. העברת התחשבנות שבוצעה בעבר ("החזרתי", "העברתי", "שילמתי לעדי", "קיבלתי מעדי"):
-   - "החזרתי 100 לעדי" / "העברתי לעדי 100" -> splitType="settlement", paidBy="ronen".
+4. העברת התחשבנות שבוצעה בעבר ("החזרתי", "העברתי", "שילמתי לעדי", "קיבלתי מעדי"):
+   - "החזרתי 100 לעדי" -> splitType="settlement", paidBy="ronen".
    - "עדי העבירה לי 100" / "קיבלתי מעדי 100" -> splitType="settlement", paidBy="adi".
-4. אשראי משותף ("מהמשותף", "באשראי המשותף", "בכרטיס המשותף") -> paymentMethod="joint_card".
-5. אישי בלבד ("אישי שלי", "בשבילי", "לעצמי") -> splitType="for_self".
-6. אם לא נאמר סכום -> amount=0. אם לא צוין מטבע -> ${defCurr}.
-7. בקטגוריית הוצאות בית השתמש רק ב: shopping, home, bills, wedding, trip, other. בהוצאות טיול השתמש רק ב: food, coffee, transport, attractions, shopping, stay, other.
-8. בחירת kind:
-   - אם tileMode הוא tile-expense / tile-trip-* והמשפט אכן מתאר הוצאה/חוב/העברה -> kind="expense". רק אם המשפט הוא בבירור רשימת קניות (כמו "חלב לחם ביצים" בלי סכום) -> kind="shopping", או משימה עתידית בלי סכום -> kind="task".
-   - אם tileMode הוא tile-shopping -> kind="shopping" ופצל פריטים נפרדים ב-shoppingItems (שמור כמויות כמו "3 ביצים", "חלב 3%", ואל תפצל "גלידה וניל" או "פסטה ורודה"). רק אם המשפט בבירור הוצאה עם סכום ("שילמתי 100") -> kind="expense".
-   - אם tileMode הוא tile-task / tile-trip-task -> kind="task" (רק אם בבירור הוצאה עם סכום -> kind="expense", או רשימת קניות מובהקת בלי תאריך -> kind="shopping").`;
+5. אשראי משותף ("מהמשותף", "באשראי המשותף") -> paymentMethod="joint_card".
+6. אישי בלבד ("אישי שלי", "בשבילי", "לעצמי") -> splitType="for_self".
+7. אם לא נאמר סכום -> החזר expenses ריק או amount=0. אם לא צוין מטבע -> ${defCurr}.
+8. בקטגוריית הוצאות בית השתמש רק ב: shopping, home, bills, wedding, trip, other. בהוצאות טיול השתמש רק ב: food, coffee, transport, attractions, shopping, stay, other.
+9. בחירת kind:
+   - אם tileMode הוא tile-expense / tile-trip-* והמשפט מתאר הוצאה אחת או יותר -> kind="expense". רק אם זו בבירור רשימת קניות בלי סכום -> kind="shopping", או משימה עתידית בלי סכום -> kind="task".
+   - אם tileMode הוא tile-shopping -> kind="shopping" ופצל פריטים ב-shoppingItems (שמור כמויות כמו "3 ביצים", "חלב 3%", ואל תפצל "גלידה וניל"). רק אם זו בבירור הוצאה עם סכום -> kind="expense".
+   - אם tileMode הוא tile-task / tile-trip-task -> kind="task" (ואם נאמרו 2 משימות, פצל ב-tasks).`;
 
-        const { parsed, modelUsed, providerUsed } = await this.generateJSON(config, prompt, 4200);
+        const { parsed, modelUsed, providerUsed } = await this.generateJSON(config, prompt, 4500);
         if (!parsed || typeof parsed !== 'object') return null;
 
         const kind = ['expense', 'task', 'shopping'].includes(parsed.kind) ? parsed.kind : null;
         if (!kind) return null;
 
         const validExpCats = isTripTile ? TRIP_CATEGORIES : CATEGORIES;
-        const rawE = parsed.expense || {};
-        const rawAmt = Number(rawE.amount);
-        const amount = Number.isFinite(rawAmt) && rawAmt > 0 ? Math.round((rawAmt + Number.EPSILON) * 100) / 100 : 0;
-        const curr = TRIP_CURRENCIES[String(rawE.currency || '').toUpperCase()] ? String(rawE.currency).toUpperCase() : defCurr;
-        const paidBy = rawE.paidBy === 'adi' ? 'adi' : rawE.paidBy === 'ronen' ? 'ronen' : activeUser;
-        const pmRaw = String(rawE.paymentMethod || 'personal');
-        const paymentMethod = ['personal', 'joint_card', 'shared_pool', 'personal_cash'].includes(pmRaw) ? pmRaw : 'personal';
-        const spRaw = String(rawE.splitType || 'equal');
-        const splitType = ['equal', 'for_other', 'for_self', 'settlement'].includes(spRaw) ? spRaw : 'equal';
-        const expCat = validExpCats[rawE.category] ? rawE.category : (classifyMerchantCategory(rawE.title || rawText, isTripTile ? 'trip' : 'home') || 'other');
-
-        const rawT = parsed.task || {};
-        const task = {
-          title: String(rawT.title || rawText).trim(),
-          dueDate: /^\d{4}-\d{2}-\d{2}$/.test(String(rawT.dueDate || '')) ? String(rawT.dueDate) : '',
-          dueTime: /^\d{2}:\d{2}$/.test(String(rawT.dueTime || '')) ? String(rawT.dueTime) : '',
-          assignee: USERS[rawT.assignee] ? rawT.assignee : 'both',
-          category: isTripTile ? 'trip' : (CATEGORIES[rawT.category] ? rawT.category : 'home'),
-          priority: PRIORITIES[rawT.priority] ? rawT.priority : 'medium',
-          estimatedBudget: Math.max(0, Math.round(Number(rawT.estimatedBudget) || 0))
-        };
-
-        const shoppingItems = Array.isArray(parsed.shoppingItems)
-          ? parsed.shoppingItems.map(x => String(x || '').trim()).filter(Boolean)
-          : [];
-
-        return {
-          kind,
-          modelUsed,
-          providerUsed,
-          expense: {
+        const normOneExp = (rawE = {}) => {
+          const rawAmt = Number(rawE.amount);
+          const amount = Number.isFinite(rawAmt) && rawAmt > 0 ? Math.round((rawAmt + Number.EPSILON) * 100) / 100 : 0;
+          const curr = TRIP_CURRENCIES[String(rawE.currency || '').toUpperCase()] ? String(rawE.currency).toUpperCase() : defCurr;
+          const paidBy = rawE.paidBy === 'adi' ? 'adi' : rawE.paidBy === 'ronen' ? 'ronen' : activeUser;
+          const pmRaw = String(rawE.paymentMethod || 'personal');
+          const paymentMethod = ['personal', 'joint_card', 'shared_pool', 'personal_cash'].includes(pmRaw) ? pmRaw : 'personal';
+          const spRaw = String(rawE.splitType || 'equal');
+          const splitType = ['equal', 'for_other', 'for_self', 'settlement'].includes(spRaw) ? spRaw : 'equal';
+          const expCat = validExpCats[rawE.category] ? rawE.category : (classifyMerchantCategory(rawE.title || rawText, isTripTile ? 'trip' : 'home') || 'other');
+          return {
             amount,
             currency: curr,
             title: String(rawE.title || '').trim() || (splitType === 'settlement' ? 'העברת התחשבנות' : (validExpCats[expCat]?.label || 'הוצאה')),
@@ -5754,8 +5822,40 @@ ${activeTrip ? `טיול פעיל: "${activeTrip.name}", מטבע ברירת מ�
             isPoolHint: paymentMethod === 'shared_pool',
             isCashHint: paymentMethod === 'personal_cash',
             category: expCat
-          },
-          task,
+          };
+        };
+
+        const rawExpList = Array.isArray(parsed.expenses) && parsed.expenses.length
+          ? parsed.expenses
+          : (parsed.expense ? [parsed.expense] : []);
+        const expenses = rawExpList.map(normOneExp).filter(e => e.amount > 0);
+
+        const normOneTask = (rawT = {}) => ({
+          title: String(rawT.title || '').trim(),
+          dueDate: /^\d{4}-\d{2}-\d{2}$/.test(String(rawT.dueDate || '')) ? String(rawT.dueDate) : '',
+          dueTime: /^\d{2}:\d{2}$/.test(String(rawT.dueTime || '')) ? String(rawT.dueTime) : '',
+          assignee: USERS[rawT.assignee] ? rawT.assignee : 'both',
+          category: isTripTile ? 'trip' : (CATEGORIES[rawT.category] ? rawT.category : 'home'),
+          priority: PRIORITIES[rawT.priority] ? rawT.priority : 'medium',
+          estimatedBudget: Math.max(0, Math.round(Number(rawT.estimatedBudget) || 0))
+        });
+        const rawTaskList = Array.isArray(parsed.tasks) && parsed.tasks.length
+          ? parsed.tasks
+          : (parsed.task ? [parsed.task] : []);
+        const tasks = rawTaskList.map(normOneTask).filter(t => t.title);
+
+        const shoppingItems = Array.isArray(parsed.shoppingItems)
+          ? parsed.shoppingItems.map(x => String(x || '').trim()).filter(Boolean)
+          : [];
+
+        return {
+          kind,
+          modelUsed,
+          providerUsed,
+          expenses,
+          expense: expenses[0] || normOneExp({}),
+          tasks,
+          task: tasks[0] || normOneTask({ title: rawText }),
           shoppingItems
         };
       }
@@ -6052,7 +6152,7 @@ ${JSON.stringify(payload)}
         this.shopHistory = JSON.parse(localStorage.getItem(KEYS.SHOP_HISTORY) || '[]');
         this.shopStatsMap = {};
         this.editShopRegulars = false;
-        this.shopMode = false;
+        this.shopMode = localStorage.getItem(KEYS.SHOP_MODE) === '1';
         this.shopGroupByAisle = localStorage.getItem(KEYS.SHOP_GROUP_BY_AISLE) !== '0';
         this.shopModeShowCart = false;
         this.shopModeAddOpen = false;
@@ -6123,16 +6223,26 @@ ${JSON.stringify(payload)}
         this.loadLocalState();
         this.applyTheme();
         this.checkUrlParams();
-        if (!this.explicitTabFromUrl && this.activeTrip) {
-          this.tab = 'travel';
-          this.travelView = 'hub';
-          this.currentTripId = this.activeTrip.id;
+        if (!this.explicitTabFromUrl && !this.pendingDeepLink && this.shopMode) {
+          this.tab = 'shopping';
+          document.body.classList.add('is-shop-mode');
+        } else {
+          if (this.explicitTabFromUrl && this.tab !== 'shopping') {
+            this.shopMode = false;
+            localStorage.removeItem(KEYS.SHOP_MODE);
+          }
+          if (!this.explicitTabFromUrl && this.activeTrip) {
+            this.tab = 'travel';
+            this.travelView = 'hub';
+            this.currentTripId = this.activeTrip.id;
+          }
         }
 
         this.cloud = new CloudSyncEngine(this);
         this.bindEvents();
         this.renderAll();
 
+        if (this.shopMode && this.tab === 'shopping') this.acquireWakeLock();
         if (this.pendingDeepLink) this.executeDeepLink(this.pendingDeepLink);
         if (this.cloudUrl) this.cloud.connect();
         this.startNotificationLoop();
@@ -6543,7 +6653,7 @@ ${JSON.stringify(payload)}
           Object.entries(root.audit).forEach(([k, v]) => { if (v) nextAudit[k] = v; });
           this.auditMap = nextAudit;
         }
-        if (!this.userNavigated && !this.explicitTabFromUrl && this.tab !== 'travel' && this.activeTrip) {
+        if (!this.userNavigated && !this.explicitTabFromUrl && !this.shopMode && this.tab !== 'travel' && this.activeTrip) {
           this.tab = 'travel';
           this.travelView = 'hub';
           this.currentTripId = this.activeTrip.id;
@@ -7092,6 +7202,7 @@ ${JSON.stringify(payload)}
         this.userNavigated = true;
         this.tab = 'shopping';
         this.shopMode = true;
+        try { localStorage.setItem(KEYS.SHOP_MODE, '1'); } catch {}
         this.shopModeAddOpen = false;
         this.shopModeShowCart = false;
         this.shopIconPickerId = null;
@@ -7109,6 +7220,7 @@ ${JSON.stringify(payload)}
         if (!this.shopMode) return;
         this.stopVoiceRecognition(true);
         this.shopMode = false;
+        try { localStorage.removeItem(KEYS.SHOP_MODE); } catch {}
         this.shopModeAddOpen = false;
         this.shopModeShowCart = false;
         document.body.classList.remove('is-shop-mode');
@@ -7173,6 +7285,7 @@ ${JSON.stringify(payload)}
         const wasShopMode = this.shopMode;
         if (wasShopMode) {
           this.shopMode = false;
+          try { localStorage.removeItem(KEYS.SHOP_MODE); } catch {}
           this.shopModeAddOpen = false;
           this.shopModeShowCart = false;
           document.body.classList.remove('is-shop-mode');
@@ -7648,7 +7761,7 @@ ${JSON.stringify(payload)}
             <div class="hub-tile tile-shopping" data-act="tab" data-tab="shopping" data-peek="shopping" role="button" tabindex="0">
               <div class="hub-tile-top">
                 <div class="hub-ico">🛒</div>
-                ${toBuy.length ? `<button type="button" data-act="start-shop-mode" class="hub-plus-btn">🛍️ יצאתי לקניות</button>` : `<span class="hub-tile-arrow">לרשימה ←</span>`}
+                ${toBuy.length ? `<button type="button" data-act="start-shop-mode" class="hub-plus-btn">🛍️ לסופר</button>` : `<span class="hub-tile-arrow">לרשימה ←</span>`}
               </div>
               <div>
                 <div class="hub-label">רשימת קניות</div>
@@ -9429,7 +9542,7 @@ ${JSON.stringify(payload)}
               </div>
             </div>
           </details>
-          <div style="text-align:center;font-size:10px;color:var(--text-3)" class="mono">Pulse Duo v5.11</div>
+          <div style="text-align:center;font-size:10px;color:var(--text-3)" class="mono">Pulse Duo v5.12</div>
         `;
       }
 
@@ -12455,6 +12568,7 @@ ${JSON.stringify(payload)}
             this.userNavigated = true;
             if (this.shopMode && btn.dataset.tab !== 'shopping') {
               this.shopMode = false;
+              try { localStorage.removeItem(KEYS.SHOP_MODE); } catch {}
               this.shopModeAddOpen = false;
               this.shopModeShowCart = false;
               this.releaseWakeLock();
@@ -13308,7 +13422,7 @@ ${JSON.stringify(payload)}
           }
 
           if (act === 'export-json') {
-            const blob = new Blob([JSON.stringify({ version: '5.10', exportedAt: new Date().toISOString(), tasks: this.tasksList, shopping: this.shoppingList, shop_stats: Object.values(this.shopStatsMap), expenses: this.expensesList, trips: this.tripsList, trip_expenses: this.tripExpensesList }, null, 2)], { type: 'application/json' });
+            const blob = new Blob([JSON.stringify({ version: '5.12', exportedAt: new Date().toISOString(), tasks: this.tasksList, shopping: this.shoppingList, shop_stats: Object.values(this.shopStatsMap), expenses: this.expensesList, trips: this.tripsList, trip_expenses: this.tripExpensesList }, null, 2)], { type: 'application/json' });
             const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `pulse-duo-backup-${todayISO(0)}.json`; a.click();
             this.toast('קובץ גיבוי ירד 💾', 'emerald'); return;
           }
@@ -13381,11 +13495,7 @@ ${JSON.stringify(payload)}
             }
             return;
           }
-          if (act === 'copy-ai-diag' && this.aiTestDiag) {
-            const txt = `Provider: ${this.aiProvider}\nError: ${this.aiTestDiag.error}\nTried: ${(this.aiTestDiag.triedLog || []).join(', ')}\nDetail: ${this.aiTestDiag.detail || ''}`;
-            this.copyToClipboard(txt);
-            return;
-          }
+
           if (act === 'save-gemini-key') {
             this.saveAndTestGeminiKey();
             return;
@@ -13549,11 +13659,200 @@ ${JSON.stringify(payload)}
         }
       }
 
+      saveVoiceHomeExpenses(items = [], fromAI = false) {
+        const valid = (items || []).filter(pe => pe && pe.amount > 0);
+        if (!valid.length) return false;
+        const spark = fromAI ? '✨' : '';
+        const auditSuffix = fromAI ? ' (AI)' : '';
+
+        const created = [];
+        let totalAgorot = 0;
+        let netDelta = 0;
+
+        for (const pe of valid) {
+          let amt = pe.amount;
+          let curr = pe.currency || 'ILS';
+          let convNote = pe.convertedNote || '';
+          if (!['ILS', 'EUR', 'USD'].includes(curr)) {
+            const r = FxEngine.getRate(this.fxCache, curr).rate;
+            const orig = amt;
+            amt = Math.round((amt * r + Number.EPSILON) * 100) / 100;
+            convNote = `${getCurrSym(curr)}${orig} → ₪${amt}`;
+            curr = 'ILS';
+          }
+
+          if (pe.isSettlement || pe.splitType === 'settlement') {
+            const set = normExpense({
+              title: `העברת התחשבנות (${USERS[pe.paidBy].name} ← ${pe.paidBy === 'adi' ? 'רונן' : 'עדי'})`,
+              amountAgorot: Math.round(amt * 100),
+              paymentMethod: 'personal',
+              paidBy: pe.paidBy,
+              splitType: 'settlement',
+              category: 'bills',
+              date: todayISO(0),
+              createdBy: this.user
+            });
+            this.saveExpense(set, 'סגר/ה התחשבנות' + auditSuffix);
+            created.push(set);
+            totalAgorot += set.amountAgorot;
+            netDelta += FinanceEngine.expenseDelta(set);
+            continue;
+          }
+
+          const rate = curr === 'ILS' ? 1 : FxEngine.getRate(this.fxCache, curr).rate;
+          const agorot = Math.round(amt * rate * 100);
+          const isJoint = pe.paymentMethod === 'joint_card';
+          const isSelfOnly = pe.splitType === 'custom_self' || pe.splitType === 'for_self';
+          const splitType = isSelfOnly ? 'custom' : pe.splitType;
+          const ronenCustom = isSelfOnly ? (pe.paidBy === 'ronen' ? agorot : 0) : 0;
+
+          const exp = normExpense({
+            title: pe.title,
+            amountAgorot: agorot,
+            originalAmount: amt,
+            currency: curr,
+            rateUsed: rate,
+            paymentMethod: isJoint ? 'joint_card' : 'personal',
+            paidBy: pe.paidBy,
+            splitType,
+            ronenShareAgorot: ronenCustom,
+            category: CATEGORIES[pe.category] ? pe.category : 'other',
+            date: todayISO(0),
+            notes: convNote,
+            createdBy: this.user
+          });
+          this.saveExpense(exp, 'רשם/ה הוצאה' + auditSuffix);
+          created.push(exp);
+          totalAgorot += exp.amountAgorot;
+          netDelta += FinanceEngine.expenseDelta(exp);
+        }
+
+        const allSettlement = created.every(x => x.splitType === 'settlement');
+        FeedbackEngine.play(allSettlement ? 'complete' : 'coin', this.settings.soundEnabled);
+
+        if (this.settings.ntfyTopic && this.settings.ntfyOnExpense && created.some(e => e.paymentMethod === 'personal')) {
+          const fin = FinanceEngine.computeSummary(this.expensesList);
+          const lbl = created.length === 1 ? `${created[0].title} (${formatILS(created[0].amountAgorot)})` : `${created.length} הוצאות (${formatILS(totalAgorot)})`;
+          AlertEngine.sendNtfyPush(this.settings.ntfyTopic, `💸 ${USERS[this.user].name} רשם/ה: ${lbl}. מאזן: ${fin.direction.shortText}`);
+        }
+
+        const formatDeltaTxt = (d, allJoint) => {
+          if (allJoint) return 'באשראי משותף';
+          if (d > 0) return this.user === 'ronen' ? `עדי מחזירה לך ${formatILS(d)}` : `את מחזירה לרונן ${formatILS(d)}`;
+          if (d < 0) return this.user === 'ronen' ? `אתה מחזיר לעדי ${formatILS(Math.abs(d))}` : `רונן מחזיר לך ${formatILS(Math.abs(d))}`;
+          return 'מאוזן (ללא החזר)';
+        };
+
+        if (created.length === 1) {
+          const one = created[0];
+          if (one.splitType === 'settlement') {
+            this.toast(`🤝${spark} נרשמה העברה: ${formatILS(one.amountAgorot)} (${USERS[one.paidBy].name} ← ${one.paidBy === 'adi' ? 'רונן' : 'עדי'})`, 'emerald', [
+              { label: '✏️ תקן', onClick: () => { this.editingExpense = JSON.parse(JSON.stringify(this.expensesMap[one.id] || one)); this.sheet = 'edit-expense'; this.renderSheet(); } },
+              { label: '↩️ בטל', onClick: () => { delete this.expensesMap[one.id]; this.cloud.atomicWrite('expenses', one.id, null); this.saveLocal(); this.renderMainPreservingFocus(); this.toast('ההעברה בוטלה', 'dark'); } }
+            ], 7000);
+          } else {
+            const impactTxt = formatDeltaTxt(netDelta, one.paymentMethod === 'joint_card');
+            const fxTag = one.notes ? ` (${one.notes})` : '';
+            this.toast(`💸${spark} נשמר: ${one.title} ${formatILS(one.amountAgorot)}${fxTag} • ${impactTxt}`, 'emerald', [
+              { label: '✏️ תקן', onClick: () => { this.editingExpense = JSON.parse(JSON.stringify(this.expensesMap[one.id] || one)); this.sheet = 'edit-expense'; this.renderSheet(); } },
+              { label: '↩️ בטל', onClick: () => { delete this.expensesMap[one.id]; this.cloud.atomicWrite('expenses', one.id, null); this.saveLocal(); this.renderMainPreservingFocus(); this.toast(`ההוצאה "${one.title}" בוטלה`, 'dark'); } }
+            ], 7500);
+          }
+        } else {
+          const impactTxt = formatDeltaTxt(netDelta, created.every(x => x.paymentMethod === 'joint_card'));
+          const breakdown = created.map(x => `${USERS[x.paidBy].name} ${formatILS(x.amountAgorot)}`).join(' + ');
+          this.toast(`💸${spark} פוצל ל-${created.length} הוצאות (${breakdown}) • ${impactTxt}`, 'emerald', [
+            { label: '↩️ בטל הכל', onClick: () => {
+              for (const x of created) { delete this.expensesMap[x.id]; this.cloud.atomicWrite('expenses', x.id, null); }
+              this.saveLocal(); this.renderMainPreservingFocus(); this.toast(`בוטלו ${created.length} הוצאות`, 'dark');
+            } }
+          ], 8500);
+        }
+        return true;
+      }
+
+      saveVoiceTripExpenses(trip, mode, items = [], fromAI = false) {
+        const valid = (items || []).filter(pe => pe && pe.amount > 0);
+        if (!trip || !valid.length) return false;
+        const spark = fromAI ? '✨' : '';
+        const auditSuffix = fromAI ? ' (AI)' : '';
+
+        const created = [];
+        let totalAgorot = 0;
+        let netDelta = 0;
+
+        for (const pe of valid) {
+          let method = 'personal_card';
+          if (mode === 'tile-trip-pool') method = 'shared_pool';
+          else if (mode === 'tile-trip-pcash') method = 'personal_cash';
+          else if (pe.paymentMethod === 'joint_card') method = 'joint_card';
+          else if (pe.isPoolHint && trip.cashMode === 'shared_pool') method = 'shared_pool';
+          else if (pe.isCashHint) method = trip.cashMode === 'shared_pool' ? 'shared_pool' : 'personal_cash';
+
+          const splitType = pe.isSettlement ? 'equal' : (pe.splitType === 'custom_self' ? 'for_self' : pe.splitType);
+          const paidBy = method === 'joint_card' ? 'joint' : pe.paidBy;
+          const draftForRate = { currency: pe.currency, customRateStr: '', paymentMethod: method, date: todayISO(0) };
+          const rInfo = this.getEffectiveTripExpenseRate(trip, draftForRate);
+          const foreignCents = Math.round(pe.amount * 100);
+          const agorot = Math.round(foreignCents * rInfo.rate);
+
+          const exp = normTripExpense({
+            tripId: trip.id,
+            entryType: 'expense',
+            title: pe.title,
+            category: TRIP_CATEGORIES[pe.category] ? pe.category : 'other',
+            currency: pe.currency,
+            foreignCents,
+            rateUsed: rInfo.rate,
+            rateDate: rInfo.date,
+            amountAgorot: agorot,
+            paymentMethod: method,
+            paidBy,
+            splitType: method === 'joint_card' ? 'equal' : splitType,
+            date: todayISO(0),
+            createdBy: this.user
+          }, this.user);
+          this.saveTripExpense(exp, 'רשם/ה הוצאת טיול' + auditSuffix);
+          created.push(exp);
+          totalAgorot += exp.amountAgorot;
+          netDelta += TravelFinanceEngine.entryDelta(exp);
+        }
+
+        FeedbackEngine.play('coin', this.settings.soundEnabled);
+
+        if (created.length === 1) {
+          const exp = created[0];
+          const delta = netDelta;
+          const amtLabel = exp.currency !== 'ILS' ? `${formatForeign(exp.foreignCents, exp.currency)} (${formatILS(exp.amountAgorot)})` : formatILS(exp.amountAgorot);
+          let impactTxt = '';
+          if (exp.paymentMethod === 'shared_pool' && delta === 0) impactTxt = 'מהקופה';
+          else if (exp.paymentMethod === 'joint_card') impactTxt = 'במשותף';
+          else if (delta > 0) impactTxt = this.user === 'ronen' ? `עדי ← ${formatILS(delta)}` : `את ← ${formatILS(delta)}`;
+          else if (delta < 0) impactTxt = this.user === 'ronen' ? `אתה ← ${formatILS(Math.abs(delta))}` : `רונן ← ${formatILS(Math.abs(delta))}`;
+          else impactTxt = 'אישי';
+
+          this.toast(`✈️${spark} נשמר ב-${trip.name}: ${exp.title} ${amtLabel} • ${impactTxt}`, 'emerald', [
+            { label: '✏️ תקן', onClick: () => { this.editingTripExpense = JSON.parse(JSON.stringify(this.tripExpensesMap[exp.id] || exp)); this.sheet = 'edit-trip-expense'; this.renderSheet(); } },
+            { label: '↩️ בטל', onClick: () => { delete this.tripExpensesMap[exp.id]; this.cloud.atomicWrite('trip_expenses', exp.id, null); this.saveLocal(); this.renderMainPreservingFocus(); this.toast(`"${exp.title}" בוטל מהטיול`, 'dark'); } }
+          ], 7500);
+        } else {
+          let impactTxt = 'מאוזן';
+          if (netDelta > 0) impactTxt = this.user === 'ronen' ? `עדי מחזירה לך ${formatILS(netDelta)}` : `את מחזירה לרונן ${formatILS(netDelta)}`;
+          else if (netDelta < 0) impactTxt = this.user === 'ronen' ? `אתה מחזיר לעדי ${formatILS(Math.abs(netDelta))}` : `רונן מחזיר לך ${formatILS(Math.abs(netDelta))}`;
+          this.toast(`✈️${spark} פוצל ל-${created.length} הוצאות ב-${trip.name} (${formatILS(totalAgorot)}) • ${impactTxt}`, 'emerald', [
+            { label: '↩️ בטל הכל', onClick: () => {
+              for (const x of created) { delete this.tripExpensesMap[x.id]; this.cloud.atomicWrite('trip_expenses', x.id, null); }
+              this.saveLocal(); this.renderMainPreservingFocus(); this.toast(`בוטלו ${created.length} הוצאות`, 'dark');
+            } }
+          ], 8500);
+        }
+        return true;
+      }
+
       async handleTileVoiceResult(mode, rawText, meta = {}) {
         const clean = String(rawText || '').trim();
         if (!clean) return;
 
-        // Pre-Save Fast AI Decision (~0.4s on Groq) when enabled & key configured — with 100% seamless local fallback!
         let aiDec = null;
         if (!meta?.skipAI && this.hasAnyAIKey && this.settings.aiSmartDecide !== false && navigator.onLine !== false) {
           this.setAIThinkingBanner(clean);
@@ -13571,9 +13870,6 @@ ${JSON.stringify(payload)}
           }
         }
 
-        const aiSpark = aiDec ? '✨' : '';
-
-        // If AI analyzed an expense on home/travel tile -> build compatible pe object directly from AI!
         if (aiDec && mode === 'tile-shopping' && aiDec.kind === 'shopping' && aiDec.shoppingItems.length) {
           const beforeIds = new Set(Object.keys(this.shoppingMap));
           const cnt = this.addShoppingFromText(aiDec.shoppingItems.join(', '));
@@ -13592,173 +13888,70 @@ ${JSON.stringify(payload)}
           return;
         }
 
-        if (aiDec && (mode === 'tile-task' || mode === 'tile-trip-task') && aiDec.kind === 'task') {
+        if (aiDec && (mode === 'tile-task' || mode === 'tile-trip-task') && aiDec.kind === 'task' && aiDec.tasks.length) {
           const isTrip = mode === 'tile-trip-task';
-          const tData = aiDec.task;
-          const task = normTask({
-            title: tData.title || clean,
-            assignee: tData.assignee || 'both',
-            category: isTrip ? 'trip' : (tData.category || 'home'),
-            priority: tData.priority || 'medium',
-            dueDate: tData.dueDate,
-            dueTime: tData.dueTime,
-            remindLead: this.settings.alertLeadDays,
-            estimatedBudget: tData.estimatedBudget || 0,
-            tripId: isTrip ? (meta.tripId || this.selectedTrip?.id || '') : ''
-          }, this.user);
-          this.saveTask(task, 'הוסיף/ה משימה (AI)');
+          const createdTasks = [];
+          for (const tData of aiDec.tasks) {
+            const task = normTask({
+              title: tData.title || clean,
+              assignee: tData.assignee || 'both',
+              category: isTrip ? 'trip' : (tData.category || 'home'),
+              priority: tData.priority || 'medium',
+              dueDate: tData.dueDate,
+              dueTime: tData.dueTime,
+              remindLead: this.settings.alertLeadDays,
+              estimatedBudget: tData.estimatedBudget || 0,
+              tripId: isTrip ? (meta.tripId || this.selectedTrip?.id || '') : ''
+            }, this.user);
+            this.saveTask(task, 'הוסיף/ה משימה (AI)');
+            createdTasks.push(task);
+            if (this.settings.ntfyTopic && this.settings.ntfyOnAssign && task.assignee !== this.user) {
+              AlertEngine.sendNtfyPush(this.settings.ntfyTopic, `⚡ ${USERS[this.user].name} הוסיף/ה: ${task.title}${task.dueDate ? ' (' + formatShortHebDate(task.dueDate) + (task.dueTime ? ' ' + task.dueTime : '') + ')' : ''}`);
+            }
+          }
           FeedbackEngine.play('pop', this.settings.soundEnabled);
-          if (this.settings.ntfyTopic && this.settings.ntfyOnAssign && task.assignee !== this.user) {
-            AlertEngine.sendNtfyPush(this.settings.ntfyTopic, `⚡ ${USERS[this.user].name} הוסיף/ה: ${task.title}${task.dueDate ? ' (' + formatShortHebDate(task.dueDate) + (task.dueTime ? ' ' + task.dueTime : '') + ')' : ''}`);
-          }
-          const dtTag = task.dueDate ? ` (${formatShortHebDate(task.dueDate)}${task.dueTime ? ' ' + task.dueTime : ''})` : '';
-          const acts = [];
-          if (task.dueDate) {
-            acts.push({
-              label: '📅 ליומן',
-              onClick: async () => {
-                const r = await AlertEngine.exportICS([task], `task-${task.id}.ics`);
-                if (r.ok && r.mode === 'download') this.toast('קובץ ליומן ירד 📅', 'emerald');
+          if (createdTasks.length === 1) {
+            const task = createdTasks[0];
+            const dtTag = task.dueDate ? ` (${formatShortHebDate(task.dueDate)}${task.dueTime ? ' ' + task.dueTime : ''})` : '';
+            const acts = [];
+            if (task.dueDate) {
+              acts.push({
+                label: '📅 ליומן',
+                onClick: async () => {
+                  const r = await AlertEngine.exportICS([task], `task-${task.id}.ics`);
+                  if (r.ok && r.mode === 'download') this.toast('קובץ ליומן ירד 📅', 'emerald');
+                }
+              });
+            }
+            acts.push({ label: '✏️ ערוך', onClick: () => { this.editingTask = JSON.parse(JSON.stringify(this.tasksMap[task.id] || task)); this.sheet = 'edit-task'; this.renderSheet(); } });
+            acts.push({ label: '↩️ בטל', onClick: () => { delete this.tasksMap[task.id]; this.cloud.atomicWrite('tasks', task.id, null); this.saveLocal(); this.renderMainPreservingFocus(); this.toast('המשימה בוטלה', 'dark'); } });
+            this.toast(`⚡✨ נוספה משימה: "${task.title}"${dtTag}`, 'indigo', acts, 7000);
+          } else {
+            this.toast(`⚡✨ פוצל ל-${createdTasks.length} משימות`, 'indigo', {
+              label: '↩️ בטל הכל',
+              onClick: () => {
+                for (const t of createdTasks) { delete this.tasksMap[t.id]; this.cloud.atomicWrite('tasks', t.id, null); }
+                this.saveLocal(); this.renderMainPreservingFocus(); this.toast('המשימות בוטלו', 'dark');
               }
-            });
+            }, 7500);
           }
-          acts.push({
-            label: '✏️ ערוך',
-            onClick: () => { this.editingTask = JSON.parse(JSON.stringify(this.tasksMap[task.id] || task)); this.sheet = 'edit-task'; this.renderSheet(); }
-          });
-          acts.push({
-            label: '↩️ בטל',
-            onClick: () => { delete this.tasksMap[task.id]; this.cloud.atomicWrite('tasks', task.id, null); this.saveLocal(); this.renderMainPreservingFocus(); this.toast('המשימה בוטלה', 'dark'); }
-          });
-          this.toast(`⚡✨ נוספה משימה: "${task.title}"${dtTag}`, 'indigo', acts, 7000);
           return;
         }
 
-        if (aiDec && mode === 'tile-expense' && aiDec.kind === 'expense' && aiDec.expense.amount > 0) {
-          const ae = aiDec.expense;
-          let amt = ae.amount;
-          let curr = ae.currency || 'ILS';
-          let convNote = '';
-          if (!['ILS', 'EUR', 'USD'].includes(curr)) {
-            const r = FxEngine.getRate(this.fxCache, curr).rate;
-            const orig = amt;
-            amt = Math.round((amt * r + Number.EPSILON) * 100) / 100;
-            convNote = `${getCurrSym(curr)}${orig} → ₪${amt}`;
-            curr = 'ILS';
-          }
-          if (ae.isSettlement) {
-            const set = normExpense({
-              title: `העברת התחשבנות (${USERS[ae.paidBy].name} ← ${ae.paidBy === 'adi' ? 'רונן' : 'עדי'})`,
-              amountAgorot: Math.round(amt * 100),
-              paymentMethod: 'personal',
-              paidBy: ae.paidBy,
-              splitType: 'settlement',
-              category: 'bills',
-              date: todayISO(0),
-              createdBy: this.user
-            });
-            this.saveExpense(set, 'סגר/ה התחשבנות (AI)');
-            FeedbackEngine.play('complete', this.settings.soundEnabled);
-            this.toast(`🤝✨ נרשמה העברה: ${formatILS(set.amountAgorot)} (${USERS[ae.paidBy].name} ← ${ae.paidBy === 'adi' ? 'רונן' : 'עדי'})`, 'emerald', [
-              { label: '✏️ תקן', onClick: () => { this.editingExpense = JSON.parse(JSON.stringify(this.expensesMap[set.id] || set)); this.sheet = 'edit-expense'; this.renderSheet(); } },
-              { label: '↩️ בטל', onClick: () => { delete this.expensesMap[set.id]; this.cloud.atomicWrite('expenses', set.id, null); this.saveLocal(); this.renderMainPreservingFocus(); this.toast('ההעברה בוטלה', 'dark'); } }
-            ], 7000);
-            return;
-          }
-          const rate = curr === 'ILS' ? 1 : FxEngine.getRate(this.fxCache, curr).rate;
-          const agorot = Math.round(amt * rate * 100);
-          const isJoint = ae.paymentMethod === 'joint_card';
-          const isSelfOnly = ae.splitType === 'for_self';
-          const splitType = isSelfOnly ? 'custom' : ae.splitType;
-          const ronenCustom = isSelfOnly ? (ae.paidBy === 'ronen' ? agorot : 0) : 0;
-          const exp = normExpense({
-            title: ae.title,
-            amountAgorot: agorot,
-            originalAmount: amt,
-            currency: curr,
-            rateUsed: rate,
-            paymentMethod: isJoint ? 'joint_card' : 'personal',
-            paidBy: ae.paidBy,
-            splitType,
-            ronenShareAgorot: ronenCustom,
-            category: CATEGORIES[ae.category] ? ae.category : 'other',
-            date: todayISO(0),
-            notes: convNote,
-            createdBy: this.user
-          });
-          this.saveExpense(exp, 'רשם/ה הוצאה (AI)');
-          FeedbackEngine.play('coin', this.settings.soundEnabled);
-          if (this.settings.ntfyTopic && this.settings.ntfyOnExpense && exp.paymentMethod === 'personal') {
-            const fin = FinanceEngine.computeSummary(this.expensesList);
-            AlertEngine.sendNtfyPush(this.settings.ntfyTopic, `💸 ${USERS[this.user].name} רשם/ה: ${exp.title} (${formatILS(exp.amountAgorot)}). מאזן: ${fin.direction.shortText}`);
-          }
-          const delta = FinanceEngine.expenseDelta(exp);
-          let impactTxt = '';
-          if (exp.paymentMethod === 'joint_card') impactTxt = 'באשראי משותף';
-          else if (delta > 0) impactTxt = this.user === 'ronen' ? `עדי מחזירה לך ${formatILS(delta)}` : `את מחזירה לרונן ${formatILS(delta)}`;
-          else if (delta < 0) impactTxt = this.user === 'ronen' ? `אתה מחזיר לעדי ${formatILS(Math.abs(delta))}` : `רונן מחזיר לך ${formatILS(Math.abs(delta))}`;
-          else impactTxt = 'ללא החזר';
-          const fxTag = convNote ? ` (${convNote})` : '';
-          this.toast(`💸✨ נשמר: ${exp.title} ${formatILS(exp.amountAgorot)}${fxTag} • ${impactTxt}`, 'emerald', [
-            { label: '✏️ תקן', onClick: () => { this.editingExpense = JSON.parse(JSON.stringify(this.expensesMap[exp.id] || exp)); this.sheet = 'edit-expense'; this.renderSheet(); } },
-            { label: '↩️ בטל', onClick: () => { delete this.expensesMap[exp.id]; this.cloud.atomicWrite('expenses', exp.id, null); this.saveLocal(); this.renderMainPreservingFocus(); this.toast(`ההוצאה "${exp.title}" בוטלה`, 'dark'); } }
-          ], 7500);
+        if (aiDec && mode === 'tile-expense' && aiDec.kind === 'expense' && aiDec.expenses.length) {
+          this.saveVoiceHomeExpenses(aiDec.expenses, true);
           return;
         }
 
-        if (aiDec && (mode === 'tile-trip-expense' || mode === 'tile-trip-pool' || mode === 'tile-trip-pcash') && aiDec.kind === 'expense' && aiDec.expense.amount > 0) {
+        if (aiDec && (mode === 'tile-trip-expense' || mode === 'tile-trip-pool' || mode === 'tile-trip-pcash') && aiDec.kind === 'expense' && aiDec.expenses.length) {
           const trip = this.tripsMap[meta.tripId] || this.selectedTrip;
           if (trip) {
-            const ae = aiDec.expense;
-            let method = 'personal_card';
-            if (mode === 'tile-trip-pool') method = 'shared_pool';
-            else if (mode === 'tile-trip-pcash') method = 'personal_cash';
-            else if (ae.paymentMethod === 'joint_card') method = 'joint_card';
-            else if (ae.isPoolHint && trip.cashMode === 'shared_pool') method = 'shared_pool';
-            else if (ae.isCashHint) method = trip.cashMode === 'shared_pool' ? 'shared_pool' : 'personal_cash';
-            const splitType = ae.isSettlement ? 'equal' : ae.splitType;
-            const paidBy = method === 'joint_card' ? 'joint' : ae.paidBy;
-            const draftForRate = { currency: ae.currency, customRateStr: '', paymentMethod: method, date: todayISO(0) };
-            const rInfo = this.getEffectiveTripExpenseRate(trip, draftForRate);
-            const foreignCents = Math.round(ae.amount * 100);
-            const agorot = Math.round(foreignCents * rInfo.rate);
-            const exp = normTripExpense({
-              tripId: trip.id,
-              entryType: 'expense',
-              title: ae.title,
-              category: TRIP_CATEGORIES[ae.category] ? ae.category : 'other',
-              currency: ae.currency,
-              foreignCents,
-              rateUsed: rInfo.rate,
-              rateDate: rInfo.date,
-              amountAgorot: agorot,
-              paymentMethod: method,
-              paidBy,
-              splitType: method === 'joint_card' ? 'equal' : splitType,
-              date: todayISO(0),
-              createdBy: this.user
-            }, this.user);
-            this.saveTripExpense(exp, 'רשם/ה הוצאת טיול (AI)');
-            FeedbackEngine.play('coin', this.settings.soundEnabled);
-            const delta = TravelFinanceEngine.entryDelta(exp);
-            const amtLabel = exp.currency !== 'ILS' ? `${formatForeign(exp.foreignCents, exp.currency)} (${formatILS(exp.amountAgorot)})` : formatILS(exp.amountAgorot);
-            let impactTxt = '';
-            if (method === 'shared_pool' && delta === 0) impactTxt = 'מהקופה';
-            else if (method === 'joint_card') impactTxt = 'במשותף';
-            else if (delta > 0) impactTxt = this.user === 'ronen' ? `עדי ← ${formatILS(delta)}` : `את ← ${formatILS(delta)}`;
-            else if (delta < 0) impactTxt = this.user === 'ronen' ? `אתה ← ${formatILS(Math.abs(delta))}` : `רונן ← ${formatILS(Math.abs(delta))}`;
-            else impactTxt = 'אישי';
-            this.toast(`✈️✨ נשמר ב-${trip.name}: ${exp.title} ${amtLabel} • ${impactTxt}`, 'emerald', [
-              { label: '✏️ תקן', onClick: () => { this.editingTripExpense = JSON.parse(JSON.stringify(this.tripExpensesMap[exp.id] || exp)); this.sheet = 'edit-trip-expense'; this.renderSheet(); } },
-              { label: '↩️ בטל', onClick: () => { delete this.tripExpensesMap[exp.id]; this.cloud.atomicWrite('trip_expenses', exp.id, null); this.saveLocal(); this.renderMainPreservingFocus(); this.toast(`ההוצאה "${exp.title}" בוטלה`, 'dark'); } }
-            ], 7500);
+            this.saveVoiceTripExpenses(trip, mode, aiDec.expenses, true);
             return;
           }
         }
 
-        // Local 0ms Engine (runs immediately when AI is off/offline, or if AI suggested a cross-tile kind / amount==0)
-
-        // 1. Shopping Tile Mic
+        // Local 0ms Engine
         if (mode === 'tile-shopping') {
           const beforeIds = new Set(Object.keys(this.shoppingMap));
           const knownSet = new Set();
@@ -13809,7 +14002,6 @@ ${JSON.stringify(payload)}
           return;
         }
 
-        // 2. Task / Trip-Task Tile Mic
         if (mode === 'tile-task' || mode === 'tile-trip-task') {
           const parsed = NLPEngine.classifyOmniInput(clean, { activeUser: this.user, forcedMode: 'task', fxCache: this.fxCache });
           const isTrip = mode === 'tile-trip-task';
@@ -13876,77 +14068,14 @@ ${JSON.stringify(payload)}
           return;
         }
 
-        // 3. Home Expense Tile Mic — Instant Save ("לדבר ולשכוח") when amount > 0!
         if (mode === 'tile-expense') {
-          const pe = NLPEngine.parseExpenseSpeech(clean, this.user, 'home', 'ILS', this.fxCache);
-
-          if (pe.amount > 0) {
-            // A. Instant Settlement Save
-            if (pe.isSettlement) {
-              const set = normExpense({
-                title: `העברת התחשבנות (${USERS[pe.paidBy].name} ← ${pe.paidBy === 'adi' ? 'רונן' : 'עדי'})`,
-                amountAgorot: Math.round(pe.amount * 100),
-                paymentMethod: 'personal',
-                paidBy: pe.paidBy,
-                splitType: 'settlement',
-                category: 'bills',
-                date: todayISO(0),
-                createdBy: this.user
-              });
-              this.saveExpense(set, 'סגר/ה התחשבנות');
-              FeedbackEngine.play('complete', this.settings.soundEnabled);
-              this.toast(`🤝 נרשמה העברה: ${formatILS(set.amountAgorot)} (${USERS[pe.paidBy].name} ← ${pe.paidBy === 'adi' ? 'רונן' : 'עדי'})`, 'emerald', [
-                { label: '✏️ תקן', onClick: () => { this.editingExpense = JSON.parse(JSON.stringify(this.expensesMap[set.id] || set)); this.sheet = 'edit-expense'; this.renderSheet(); } },
-                { label: '↩️ בטל', onClick: () => { delete this.expensesMap[set.id]; this.cloud.atomicWrite('expenses', set.id, null); this.saveLocal(); this.renderMainPreservingFocus(); this.toast('ההעברה בוטלה', 'dark'); } }
-              ], 7000);
-              return;
-            }
-
-            // B. Instant Expense / Debt Save
-            const rate = pe.currency === 'ILS' ? 1 : FxEngine.getRate(this.fxCache, pe.currency).rate;
-            const agorot = Math.round(pe.amount * rate * 100);
-            const isSelfOnly = pe.splitType === 'custom_self';
-            const splitType = isSelfOnly ? 'custom' : pe.splitType;
-            const ronenCustom = isSelfOnly ? (pe.paidBy === 'ronen' ? agorot : 0) : 0;
-
-            const exp = normExpense({
-              title: pe.title,
-              amountAgorot: agorot,
-              originalAmount: pe.amount,
-              currency: ['ILS', 'EUR', 'USD'].includes(pe.currency) ? pe.currency : 'ILS',
-              rateUsed: rate,
-              paymentMethod: pe.paymentMethod,
-              paidBy: pe.paidBy,
-              splitType,
-              ronenShareAgorot: ronenCustom,
-              category: pe.category,
-              date: todayISO(0),
-              notes: pe.convertedNote || '',
-              createdBy: this.user
-            });
-            this.saveExpense(exp, 'רשם/ה הוצאה');
-            FeedbackEngine.play('coin', this.settings.soundEnabled);
-            if (this.settings.ntfyTopic && this.settings.ntfyOnExpense && exp.paymentMethod === 'personal') {
-              const fin = FinanceEngine.computeSummary(this.expensesList);
-              AlertEngine.sendNtfyPush(this.settings.ntfyTopic, `💸 ${USERS[this.user].name} רשם/ה: ${exp.title} (${formatILS(exp.amountAgorot)}). מאזן: ${fin.direction.shortText}`);
-            }
-
-            const delta = FinanceEngine.expenseDelta(exp);
-            let impactTxt = '';
-            if (exp.paymentMethod === 'joint_card') impactTxt = 'באשראי משותף';
-            else if (delta > 0) impactTxt = this.user === 'ronen' ? `עדי מחזירה לך ${formatILS(delta)}` : `את מחזירה לרונן ${formatILS(delta)}`;
-            else if (delta < 0) impactTxt = this.user === 'ronen' ? `אתה מחזיר לעדי ${formatILS(Math.abs(delta))}` : `רונן מחזיר לך ${formatILS(Math.abs(delta))}`;
-            else impactTxt = 'ללא החזר';
-
-            const fxTag = pe.convertedNote ? ` (${pe.convertedNote})` : '';
-            this.toast(`💸 נשמר: ${exp.title} ${formatILS(exp.amountAgorot)}${fxTag} • ${impactTxt}`, 'emerald', [
-              { label: '✏️ תקן', onClick: () => { this.editingExpense = JSON.parse(JSON.stringify(this.expensesMap[exp.id] || exp)); this.sheet = 'edit-expense'; this.renderSheet(); } },
-              { label: '↩️ בטל', onClick: () => { delete this.expensesMap[exp.id]; this.cloud.atomicWrite('expenses', exp.id, null); this.saveLocal(); this.renderMainPreservingFocus(); this.toast(`ההוצאה "${exp.title}" בוטלה`, 'dark'); } }
-            ], 7500);
+          const parsedList = NLPEngine.parseMultipleExpensesSpeech(clean, this.user, 'home', 'ILS', this.fxCache);
+          if (parsedList.some(x => x.amount > 0)) {
+            this.saveVoiceHomeExpenses(parsedList, false);
             return;
           }
 
-          // C. No amount detected -> Open form ready for typing amount + offer cross-tile rescue if it looks like shopping/task
+          const pe = parsedList[0] || NLPEngine.parseExpenseSpeech(clean, this.user, 'home', 'ILS', this.fxCache);
           this.quickMode = 'expense';
           this.showExpMore = (pe.splitType !== 'equal' || pe.paymentMethod === 'joint_card');
           this.quickExpenseDraft = this.freshExpenseDraft({
@@ -13971,64 +14100,27 @@ ${JSON.stringify(payload)}
           return;
         }
 
-        // 4. Travel Expense / Pool / Cash Tile Mic — Instant Save ("לדבר ולשכוח") when amount > 0!
         if (mode === 'tile-trip-expense' || mode === 'tile-trip-pool' || mode === 'tile-trip-pcash') {
           const trip = this.tripsMap[meta.tripId] || this.selectedTrip;
           if (!trip) return;
           const defCurr = mode === 'tile-trip-pool' ? trip.currency : (trip.lastCurrency || trip.currency || 'EUR');
-          const pe = NLPEngine.parseExpenseSpeech(clean, this.user, 'trip', defCurr, this.fxCache);
+          const parsedList = NLPEngine.parseMultipleExpensesSpeech(clean, this.user, 'trip', defCurr, this.fxCache);
 
+          if (parsedList.some(x => x.amount > 0)) {
+            this.saveVoiceTripExpenses(trip, mode, parsedList, false);
+            return;
+          }
+
+          const pe = parsedList[0] || NLPEngine.parseExpenseSpeech(clean, this.user, 'trip', defCurr, this.fxCache);
           let method = 'personal_card';
           if (mode === 'tile-trip-pool') method = 'shared_pool';
           else if (mode === 'tile-trip-pcash') method = 'personal_cash';
           else if (pe.paymentMethod === 'joint_card') method = 'joint_card';
           else if (pe.isPoolHint && trip.cashMode === 'shared_pool') method = 'shared_pool';
           else if (pe.isCashHint) method = trip.cashMode === 'shared_pool' ? 'shared_pool' : 'personal_cash';
-
           const splitType = pe.isSettlement ? 'equal' : (pe.splitType === 'custom_self' ? 'for_self' : pe.splitType);
           const paidBy = method === 'joint_card' ? 'joint' : pe.paidBy;
 
-          if (pe.amount > 0) {
-            const draftForRate = { currency: pe.currency, customRateStr: '', paymentMethod: method, date: todayISO(0) };
-            const rInfo = this.getEffectiveTripExpenseRate(trip, draftForRate);
-            const foreignCents = Math.round(pe.amount * 100);
-            const agorot = Math.round(foreignCents * rInfo.rate);
-            const exp = normTripExpense({
-              tripId: trip.id,
-              entryType: 'expense',
-              title: pe.title,
-              category: pe.category,
-              currency: pe.currency,
-              foreignCents,
-              rateUsed: rInfo.rate,
-              rateDate: rInfo.date,
-              amountAgorot: agorot,
-              paymentMethod: method,
-              paidBy,
-              splitType: method === 'joint_card' ? 'equal' : splitType,
-              date: todayISO(0),
-              createdBy: this.user
-            }, this.user);
-            this.saveTripExpense(exp, 'רשם/ה הוצאת טיול');
-            FeedbackEngine.play('coin', this.settings.soundEnabled);
-
-            const delta = TravelFinanceEngine.entryDelta(exp);
-            const amtLabel = exp.currency !== 'ILS' ? `${formatForeign(exp.foreignCents, exp.currency)} (${formatILS(exp.amountAgorot)})` : formatILS(exp.amountAgorot);
-            let impactTxt = '';
-            if (method === 'shared_pool' && delta === 0) impactTxt = 'מהקופה';
-            else if (method === 'joint_card') impactTxt = 'במשותף';
-            else if (delta > 0) impactTxt = this.user === 'ronen' ? `עדי ← ${formatILS(delta)}` : `את ← ${formatILS(delta)}`;
-            else if (delta < 0) impactTxt = this.user === 'ronen' ? `אתה ← ${formatILS(Math.abs(delta))}` : `רונן ← ${formatILS(Math.abs(delta))}`;
-            else impactTxt = 'אישי';
-
-            this.toast(`✈️ נשמר ב-${trip.name}: ${exp.title} ${amtLabel} • ${impactTxt}`, 'emerald', [
-              { label: '✏️ תקן', onClick: () => { this.editingTripExpense = JSON.parse(JSON.stringify(this.tripExpensesMap[exp.id] || exp)); this.sheet = 'edit-trip-expense'; this.renderSheet(); } },
-              { label: '↩️ בטל', onClick: () => { delete this.tripExpensesMap[exp.id]; this.cloud.atomicWrite('trip_expenses', exp.id, null); this.saveLocal(); this.renderMainPreservingFocus(); this.toast(`"${exp.title}" בוטל מהטיול`, 'dark'); } }
-            ], 7500);
-            return;
-          }
-
-          // No amount detected -> Open pre-filled trip expense sheet
           this.openTripExpenseSheet(trip.id, {
             title: pe.title,
             amountStr: '',
@@ -14504,24 +14596,8 @@ ${JSON.stringify(payload)}
                 await this.handleTileVoiceResult('tile-shopping', dec.shoppingItems.join(', '), { skipAI: true });
                 return;
               }
-              if (dec.kind === 'expense' && dec.expense.amount > 0) {
-                const ae = dec.expense;
-                const exp = normExpense({
-                  title: ae.title,
-                  amountAgorot: Math.round(ae.amount * (ae.currency === 'ILS' ? 1 : FxEngine.getRate(this.fxCache, ae.currency).rate) * 100),
-                  originalAmount: ae.amount,
-                  currency: ['ILS', 'EUR', 'USD'].includes(ae.currency) ? ae.currency : 'ILS',
-                  paymentMethod: ae.paymentMethod === 'joint_card' ? 'joint_card' : 'personal',
-                  paidBy: ae.paidBy,
-                  splitType: ae.splitType === 'for_self' ? 'custom' : ae.splitType,
-                  ronenShareAgorot: ae.splitType === 'for_self' && ae.paidBy === 'ronen' ? Math.round(ae.amount * 100) : 0,
-                  category: CATEGORIES[ae.category] ? ae.category : 'other',
-                  date: todayISO(0),
-                  createdBy: this.user
-                });
-                this.saveExpense(exp, 'רשם/ה הוצאה (AI)');
-                FeedbackEngine.play('coin', this.settings.soundEnabled);
-                this.toast(`💸✨ נשמר: ${exp.title} (${formatILS(exp.amountAgorot)})`, 'emerald');
+              if (dec.kind === 'expense' && dec.expenses.length) {
+                this.saveVoiceHomeExpenses(dec.expenses, true);
                 return;
               }
               if (dec.kind === 'task') {
