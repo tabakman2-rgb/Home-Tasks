@@ -1,12 +1,20 @@
-// Pulse Duo v6.0 Service Worker — Network-First (no-cache navigation) + Offline Fallback
-const CACHE_NAME = 'pulse-duo-v6.0';
+// Pulse Duo v6.2 Modular Service Worker — Network-First (no-cache navigation) + Full Modular Offline Fallback
+const CACHE_NAME = 'pulse-duo-v6.2';
 const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.json',
   './apple-touch-icon.png',
   './icon-192.png',
-  './icon-512.png'
+  './icon-512.png',
+  './css/styles.css',
+  './js/constants.js',
+  './js/calendar.js',
+  './js/engines.js',
+  './js/nlp-ai.js',
+  './js/views.js',
+  './js/sheets.js',
+  './js/app.js'
 ];
 
 self.addEventListener('install', event => {
@@ -43,7 +51,6 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // Only cache same-origin app shell & Google Fonts
   const isSameOrigin = url.origin === self.location.origin;
   const isFont = url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
   if (!isSameOrigin && !isFont) return;
