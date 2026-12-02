@@ -1,4 +1,4 @@
-// Pulse Duo v6.7.3 — Data Integrity Hardening (P0/P1/P2) & Visual Polish Runtime
+// Pulse Duo v6.7.4 — Data Integrity Hardening (P0/P1/P2) & Visual Polish Runtime
 import {
   KEYS, USERS, DEFAULT_WORK_SCHEDULES, HEB_MONTHS, HEB_DOW_FULL, HEB_DOW_SHORT, CAL_CATEGORIES,
   isoFromDate, todayISO, addDaysISO, parseLocalDate, formatShortHebDate, timeToMin, minToTime,
@@ -9,7 +9,7 @@ import {
 import { CalendarEngine } from './calendar.js';
 import { CloudSyncEngine, FxEngine, FeedbackEngine } from './engines.js';
 
-const V65_VERSION = '6.7.3';
+const V65_VERSION = '6.7.4';
 const SNAPSHOT_TS_KEY = 'ra_v65_last_snapshot_day';
 const HEB_MONTHS_SHORT = ['ינו׳', 'פבר׳', 'מרץ', 'אפר׳', 'מאי', 'יוני', 'יולי', 'אוג׳', 'ספט׳', 'אוק׳', 'נוב׳', 'דצמ׳'];
 const SEED_IDS = new Set(['welcome_rabbi', 'welcome_tami4']);
@@ -1706,7 +1706,7 @@ export function applyV65Hardening(app) {
 
 
   // =========================================================================
-  // 2.10 Pulse Duo v6.7.3 — Calendar 2.0: Day Studio (44px/hr, Live Events,
+  // 2.10 Pulse Duo v6.7.4 — Calendar 2.0: Day Studio (44px/hr, Live Events,
   //      Mutual Free Time, Double-Tap Bite, Copy-to-Days, Undo, Friday Work & Hub Heat-Map)
   // =========================================================================
   const V67_START_MIN = 420;  // 07:00
@@ -2085,7 +2085,7 @@ export function applyV65Hardening(app) {
     // Build shift tiles for each lane
     const renderLaneShifts = (p, shifts) => {
       if (!shifts.length) {
-        return `<div class="v67-lane-empty"><span>🏖️ חופש</span><span style="font-size:10px;opacity:.85">גע לשעת עבודה • לחץ ארוך לאירוע</span></div>`;
+        return `<div class="v67-lane-empty"><span>🏖️ חופש</span><span style="font-size:10px;opacity:.85">גע למשמרת • החזק וגרור לאירוע</span></div>`;
       }
       return shifts.map((sh, idx) => {
         const sm = timeToMin(sh.start), em = timeToMin(sh.end);
@@ -2268,7 +2268,7 @@ export function applyV65Hardening(app) {
         <div id="v66-drag-hud" class="exp-drag-hud hidden mono"></div>
 
         <div style="font-size:10px;font-weight:700;color:var(--cal-text-3,var(--text-3))">
-          ↕️ גלילה חופשית • לחיצה ארוכה בצד עדי/רונן לאירוע • גרור ↔️ להרחבה לזוגי • אחיזה קצרה להזזה
+          ↕️ גלילה חופשית • החזק וגרור בצד עדי/רונן לבחירת זמן ורוחב (זוגי) • שחרר למילוי
         </div>
 
         <div class="v67-lanes-head">
@@ -2549,13 +2549,15 @@ export function applyV65Hardening(app) {
   let v67LaneTap = null;
   let v67LaneGhostTimer = null;
   let v67LaneHoldTimer = null;
+  let v67LaneSlotEl = null;
   let v67LaneGhostEl = null;
+  let v67DrawAutoScroll = null;
   let v67LastShiftTap = null;
   app._v67SheetGuardUntil = 0;
 
   const snap30 = (mins) => Math.round(mins / 30) * 30;
   const V67_HOLD_MS = 230;
-  const V67_LANE_LONG_MS = 500;
+  const V67_LANE_LONG_MS = 340;
 
   const setV67ScrollLock = (locked) => {
     const box = document.getElementById('v67-scroll-box');
@@ -2569,12 +2571,125 @@ export function applyV65Hardening(app) {
     }
   };
 
+  const stopV67DrawAutoScroll = () => {
+    if (v67DrawAutoScroll) {
+      clearInterval(v67DrawAutoScroll);
+      v67DrawAutoScroll = null;
+    }
+  };
+
   const clearV67LaneHold = () => {
+    stopV67DrawAutoScroll();
     if (v67LaneGhostTimer) { clearTimeout(v67LaneGhostTimer); v67LaneGhostTimer = null; }
     if (v67LaneHoldTimer) { clearTimeout(v67LaneHoldTimer); v67LaneHoldTimer = null; }
+    if (v67LaneSlotEl) {
+      try { v67LaneSlotEl.remove(); } catch {}
+      v67LaneSlotEl = null;
+    }
     if (v67LaneGhostEl) {
       try { v67LaneGhostEl.remove(); } catch {}
       v67LaneGhostEl = null;
+    }
+  };
+
+  const ensureV67DrawGhost = (partnerId, startMin, endMin, armed = false) => {
+    const overlay = document.querySelector('#v67-canvas .v67-events-overlay');
+    if (!overlay) return null;
+    if (!v67LaneSlotEl || !v67LaneSlotEl.isConnected) {
+      const slot = document.createElement('div');
+      slot.className = `v67-ev-slot lane-${partnerId} v67-draw-slot`;
+      const ghost = document.createElement('div');
+      ghost.className = `v67-lane-ghost p-${partnerId}${armed ? ' is-armed' : ''}`;
+      slot.appendChild(ghost);
+      overlay.appendChild(slot);
+      v67LaneSlotEl = slot;
+      v67LaneGhostEl = ghost;
+    }
+    const top = v67MinToPct(startMin);
+    const bot = v67MinToPct(endMin);
+    const h = Math.max(4.8, +(bot - top).toFixed(3));
+    v67LaneGhostEl.style.top = `${top}%`;
+    v67LaneGhostEl.style.height = `${h}%`;
+    return v67LaneGhostEl;
+  };
+
+  const renderV67DrawState = (st) => {
+    if (!st || !st.armed) return;
+    const who = st.isBoth ? 'both' : st.partnerId;
+    const ghost = ensureV67DrawGhost(st.partnerId, st.startMin, st.endMin, true);
+    if (!ghost || !v67LaneSlotEl) return;
+
+    v67LaneSlotEl.className = `v67-ev-slot ${st.isBoth ? 'span-both' : `lane-${st.partnerId}`} v67-draw-slot`;
+    const durMin = st.endMin - st.startMin;
+    const conf = findLiveDragConflict({ kind: 'event', evId: '', evWho: who, dateIso: st.dateIso }, st.startMin, st.endMin);
+
+    ghost.className = `v67-lane-ghost is-armed p-${who}${durMin <= 45 ? ' is-compact' : ''}${conf ? ' is-conflict' : ''}`;
+    const pLbl = who === 'both' ? '🟣 שנינו (זוגי)' : who === 'adi' ? '🩷 עדי' : '🔵 רונן';
+    const tmStr = `${minToTime(st.startMin)}–${minToTime(st.endMin)}`;
+    const durStr = formatTileDuration(st.startMin, st.endMin);
+    ghost.innerHTML = `
+      <div class="v67-lane-ghost-lbl">${pLbl}</div>
+      <div class="v67-lane-ghost-time" dir="ltr">${tmStr}</div>
+      <div class="v67-lane-ghost-sub">${durStr} • ${st.isBoth ? 'זוגי ✓' : '↔️ משוך לצד לזוגי'}</div>
+    `;
+    showV67Hud(`✨ ${pLbl} ${tmStr} (${durStr}) • שחרר למילוי`, conf);
+  };
+
+  const updateV67DrawFromPointer = (st) => {
+    if (!st || !st.armed) return;
+    const canvas = document.getElementById('v67-canvas');
+    if (!canvas) return;
+    const cRect = canvas.getBoundingClientRect();
+    if (cRect.height <= 0) return;
+
+    // 1. Vertical time range (30-min snaps, drag down OR up from anchor!)
+    const dy = st.curClientY - st.y;
+    if (!st.vertMoved && Math.abs(dy) >= 12) st.vertMoved = true;
+
+    let ns = st.startMin, ne = st.endMin;
+    if (st.vertMoved) {
+      const ratio = Math.max(0, Math.min(1, (st.curClientY - cRect.top) / cRect.height));
+      const rawMin = V67_START_MIN + ratio * V67_SPAN_MIN;
+      const snapped = snap30(rawMin);
+      if (rawMin >= st.anchorMin) {
+        ns = st.anchorMin;
+        ne = Math.max(st.anchorMin + 30, Math.min(V67_END_MIN, snapped));
+      } else {
+        ns = Math.max(V67_START_MIN, Math.min(st.anchorMin - 30, snapped));
+        ne = Math.min(V67_END_MIN, Math.max(st.anchorMin, ns + 30));
+      }
+    }
+
+    // 2. Horizontal width: single partner (Adi / Ronen) vs Couple (span-both)
+    const startLaneEl = canvas.querySelector(`[data-v67-lane="${st.partnerId}"]`);
+    const otherId = st.partnerId === 'adi' ? 'ronen' : 'adi';
+    const otherLaneEl = canvas.querySelector(`[data-v67-lane="${otherId}"]`);
+    let nextBoth = st.isBoth;
+    if (startLaneEl && otherLaneEl) {
+      const sRect = startLaneEl.getBoundingClientRect();
+      const oRect = otherLaneEl.getBoundingClientRect();
+      const otherIsLeft = oRect.left < sRect.left;
+      const dxTowardOther = otherIsLeft ? (st.x - st.curClientX) : (st.curClientX - st.x);
+      if (!st.isBoth) {
+        const crossed = otherIsLeft ? (st.curClientX <= oRect.right + 4) : (st.curClientX >= oRect.left - 4);
+        if (crossed || dxTowardOther >= 48) nextBoth = true;
+      } else {
+        const backInside = otherIsLeft ? (st.curClientX >= sRect.left + 16) : (st.curClientX <= sRect.right - 16);
+        if (backInside && dxTowardOther < 24) nextBoth = false;
+      }
+    }
+
+    const timeChanged = ns !== st.startMin || ne !== st.endMin;
+    const widthChanged = nextBoth !== st.isBoth;
+    st.startMin = ns;
+    st.endMin = ne;
+    st.isBoth = nextBoth;
+
+    renderV67DrawState(st);
+    if (widthChanged) {
+      if (navigator.vibrate) try { navigator.vibrate(12); } catch {}
+    } else if (timeChanged) {
+      if (navigator.vibrate) try { navigator.vibrate(4); } catch {}
     }
   };
 
@@ -2634,7 +2749,7 @@ export function applyV65Hardening(app) {
     if (e.target?.closest?.('.v67-day-studio')) e.stopPropagation();
   }, true);
   document.addEventListener('touchmove', (e) => {
-    if (v67Drag && v67Drag.armed) {
+    if ((v67Drag && v67Drag.armed) || (v67LaneTap && v67LaneTap.armed)) {
       e.preventDefault();
     }
   }, { passive: false });
@@ -2779,8 +2894,8 @@ export function applyV65Hardening(app) {
     }
 
     // Case C: Empty lane (Adi side vs Ronen side)
-    // - Short tap (< 320ms, no scroll): drops a 1-hour work shift
-    // - Long-press (500ms, no scroll): opens Event Window pre-assigned to Adi or Ronen at that exact hour!
+    // - Short tap (< 270ms, no scroll): drops a 1-hour work shift
+    // - Hold (340ms, no scroll): enters LIVE DRAW-TO-CREATE mode — drag vertically for time & horizontally for Couple width, then release to fill event title!
     const lane = e.target?.closest?.('[data-v67-lane]');
     if (lane) {
       clearV67LaneHold();
@@ -2790,45 +2905,48 @@ export function applyV65Hardening(app) {
       const rect = lane.getBoundingClientRect();
       const ratio = rect.height > 0 ? Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)) : 0.3;
       const rawMin = V67_START_MIN + ratio * V67_SPAN_MIN;
-      const snappedStart = Math.max(V67_START_MIN, Math.min(V67_END_MIN - 60, Math.floor(rawMin / 30) * 30));
+      const snappedStart = Math.max(V67_START_MIN, Math.min(V67_END_MIN - 30, Math.floor(rawMin / 30) * 30));
       const snappedEnd = Math.min(V67_END_MIN, snappedStart + 60);
 
       const tapRef = {
         lane,
+        pointerId: e.pointerId,
         partnerId,
         dateIso,
         x: e.clientX,
         y: e.clientY,
-        snappedStart,
-        snappedEnd,
+        curClientX: e.clientX,
+        curClientY: e.clientY,
+        anchorMin: snappedStart,
+        startMin: snappedStart,
+        endMin: snappedEnd,
+        isBoth: false,
+        vertMoved: false,
+        armed: false,
         scrollTop: box ? box.scrollTop : 0,
         winY: window.scrollY || 0,
-        ts: Date.now(),
-        longPressTriggered: false
+        ts: Date.now()
       };
       v67LaneTap = tapRef;
 
-      // 120ms: show smooth ghost preview in that partner's lane
+      // 110ms: show charging ghost preview inside .v67-events-overlay
       v67LaneGhostTimer = setTimeout(() => {
         v67LaneGhostTimer = null;
-        if (v67LaneTap !== tapRef) return;
+        if (v67LaneTap !== tapRef || tapRef.armed) return;
         const b = document.getElementById('v67-scroll-box');
         if ((b && Math.abs(b.scrollTop - tapRef.scrollTop) > 3) || Math.abs((window.scrollY || 0) - tapRef.winY) > 3) {
           clearV67LaneHold();
           v67LaneTap = null;
           return;
         }
-        const ghost = document.createElement('div');
-        ghost.className = `v67-lane-ghost p-${partnerId}`;
-        ghost.style.top = `${v67MinToPct(snappedStart)}%`;
-        ghost.style.height = `${Math.max(5.6, +(v67MinToPct(snappedEnd) - v67MinToPct(snappedStart)).toFixed(3))}%`;
-        const pLbl = partnerId === 'adi' ? '🩷 עדי' : '🔵 רונן';
-        ghost.innerHTML = `<div class="v67-lane-ghost-lbl">${pLbl} • ${minToTime(snappedStart)}–${minToTime(snappedEnd)}</div><div class="v67-lane-ghost-bar"></div>`;
-        lane.appendChild(ghost);
-        v67LaneGhostEl = ghost;
-      }, 120);
+        const ghost = ensureV67DrawGhost(partnerId, snappedStart, snappedEnd, false);
+        if (ghost) {
+          const pLbl = partnerId === 'adi' ? '🩷 עדי' : '🔵 רונן';
+          ghost.innerHTML = `<div class="v67-lane-ghost-lbl">${pLbl} • ${minToTime(snappedStart)}–${minToTime(snappedEnd)}</div><div class="v67-lane-ghost-bar"></div>`;
+        }
+      }, 110);
 
-      // 500ms: open Event Sheet specifically for Adi or Ronen at that exact time!
+      // 340ms: ARM live Draw-to-Create (user keeps finger down to drag time & width, then releases to fill!)
       v67LaneHoldTimer = setTimeout(() => {
         v67LaneHoldTimer = null;
         if (v67LaneTap !== tapRef) return;
@@ -2838,30 +2956,56 @@ export function applyV65Hardening(app) {
           v67LaneTap = null;
           return;
         }
-        tapRef.longPressTriggered = true;
-        clearV67LaneHold();
-        v67LaneTap = null;
-        app._v67SheetGuardUntil = Date.now() + 480;
-        if (navigator.vibrate) try { navigator.vibrate(18); } catch {}
-        app.openCalEventSheet({
-          date: dateIso,
-          endDate: dateIso,
-          who: partnerId,
-          allDay: false,
-          startTime: minToTime(snappedStart),
-          endTime: minToTime(snappedEnd)
-        });
-        const bd = document.getElementById('sheet-backdrop');
-        if (bd) bd.classList.add('is-finger-down');
+        tapRef.armed = true;
+        setV67ScrollLock(true);
+        try { lane.setPointerCapture(tapRef.pointerId); } catch {}
+        if (navigator.vibrate) try { navigator.vibrate(16); } catch {}
+        renderV67DrawState(tapRef);
       }, V67_LANE_LONG_MS);
     }
   });
 
   document.addEventListener('pointermove', (e) => {
     if (v67LaneTap) {
-      if (Math.abs(e.clientX - v67LaneTap.x) > 7 || Math.abs(e.clientY - v67LaneTap.y) > 7) {
-        clearV67LaneHold();
-        v67LaneTap = null;
+      if (!v67LaneTap.armed) {
+        if (Math.abs(e.clientX - v67LaneTap.x) > 7 || Math.abs(e.clientY - v67LaneTap.y) > 7) {
+          clearV67LaneHold();
+          v67LaneTap = null;
+        }
+      } else {
+        e.preventDefault();
+        v67LaneTap.curClientX = e.clientX;
+        v67LaneTap.curClientY = e.clientY;
+        updateV67DrawFromPointer(v67LaneTap);
+
+        // Smooth edge auto-scroll if dragging near top/bottom of timeline viewport
+        const box = document.getElementById('v67-scroll-box');
+        if (box) {
+          const bRect = box.getBoundingClientRect();
+          let dir = 0;
+          if (e.clientY > bRect.bottom - 36 && box.scrollTop < box.scrollHeight - box.clientHeight - 1) dir = 1;
+          else if (e.clientY < bRect.top + 36 && box.scrollTop > 1) dir = -1;
+          if (dir !== 0) {
+            if (!v67DrawAutoScroll) {
+              v67DrawAutoScroll = setInterval(() => {
+                if (!v67LaneTap || !v67LaneTap.armed) { stopV67DrawAutoScroll(); return; }
+                const bx = document.getElementById('v67-scroll-box');
+                if (!bx) { stopV67DrawAutoScroll(); return; }
+                const br = bx.getBoundingClientRect();
+                let d = 0;
+                if (v67LaneTap.curClientY > br.bottom - 36) d = 1;
+                else if (v67LaneTap.curClientY < br.top + 36) d = -1;
+                if (d === 0) { stopV67DrawAutoScroll(); return; }
+                const prevTop = bx.scrollTop;
+                bx.scrollTop = prevTop + d * 7;
+                if (bx.scrollTop !== prevTop) updateV67DrawFromPointer(v67LaneTap);
+              }, 24);
+            }
+          } else {
+            stopV67DrawAutoScroll();
+          }
+        }
+        return;
       }
     }
     if (!v67Drag) return;
@@ -3092,8 +3236,36 @@ export function applyV65Hardening(app) {
       }
     }
 
-    // Case C: Scroll-safe short tap (< 320ms) on empty lane -> drop a 1-hour work shift
-    if (!cancelled && v67LaneTap && !v67LaneTap.longPressTriggered && (Date.now() - v67LaneTap.ts < 320)) {
+    // Case C1: Live Draw-to-Create finished -> open Event Sheet with exact drawn time & width (Single / Couple)!
+    if (v67LaneTap && v67LaneTap.armed) {
+      const lt = v67LaneTap;
+      v67LaneTap = null;
+      showV67Hud('');
+      if (!cancelled) {
+        const who = lt.isBoth ? 'both' : lt.partnerId;
+        app._v67SheetGuardUntil = Date.now() + 420;
+        app.openCalEventSheet({
+          date: lt.dateIso,
+          endDate: lt.dateIso,
+          who,
+          allDay: false,
+          startTime: minToTime(lt.startMin),
+          endTime: minToTime(lt.endMin)
+        });
+        FeedbackEngine.play('pop', app.settings.soundEnabled);
+        // Focus title input right away so user can type what the event is immediately!
+        const focusTitle = () => {
+          const inp = document.getElementById('ce-title');
+          if (inp) { try { inp.focus(); } catch {} }
+        };
+        focusTitle();
+        setTimeout(focusTitle, 90);
+      }
+      return;
+    }
+
+    // Case C2: Scroll-safe short tap (< 270ms) on empty lane -> drop a 1-hour work shift
+    if (!cancelled && v67LaneTap && (Date.now() - v67LaneTap.ts < 270)) {
       const lt = v67LaneTap;
       v67LaneTap = null;
       const box = document.getElementById('v67-scroll-box');
@@ -3485,7 +3657,7 @@ export function applyV65Hardening(app) {
 
 
   // =========================================================================
-  // 2.13 Pulse Duo v6.7.3 — לוז משותף (חד-פעמי בנגיעה + לוז משותף קבוע חוזר)
+  // 2.13 Pulse Duo v6.7.4 — לוז משותף (חד-פעמי בנגיעה + לוז משותף קבוע חוזר)
   // =========================================================================
   if (!app.workSchedules.shared) {
     app.workSchedules.shared = decodeSharedSchedule({});

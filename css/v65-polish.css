@@ -1,5 +1,5 @@
 /* =========================================================================
-   Pulse Duo v6.7.3 Visual Polish — Fixed iOS Header (No Pull-Down Gap),
+   Pulse Duo v6.7.4 Visual Polish — Fixed iOS Header (No Pull-Down Gap),
    Frosted-Glass Elevated Deadline Tile & Lively GPU Tile Micro-Motion
    ========================================================================= */
 
@@ -242,7 +242,7 @@ html.amb-anim:not(.amb-paused) .hub-tile.tile-travel .hub-ico {
 
 
 /* =========================================================================
-   4. Fast Flexible Split-Shift Visual Hour Bar (v6.7.3 — Tap & Drag Paint)
+   4. Fast Flexible Split-Shift Visual Hour Bar (v6.7.4 — Tap & Drag Paint)
    ========================================================================= */
 .hub-cal-shifts-btn {
   display: inline-flex;
@@ -404,7 +404,7 @@ html.amb-anim:not(.amb-paused) .hub-tile.tile-travel .hub-ico {
 
 
 /* =========================================================================
-   5. Pulse Duo v6.7.3 — Calendar 2.0 (Day Studio 44px/hr, Live Events,
+   5. Pulse Duo v6.7.4 — Calendar 2.0 (Day Studio 44px/hr, Live Events,
       Mutual Free Time, Double-Tap Bite, Copy-to-Days, Friday Work & Hub Heat-Map)
    ========================================================================= */
 
@@ -1251,7 +1251,7 @@ html.amb-anim:not(.amb-paused) .hub-tile.tile-travel .hub-ico {
 
 
 /* =========================================================================
-   6. Pulse Duo v6.7.3 — Shared Couple Schedule (לוז משותף חד-פעמי + קבוע)
+   6. Pulse Duo v6.7.4 — Shared Couple Schedule (לוז משותף חד-פעמי + קבוע)
    ========================================================================= */
 .v67-btn-shared {
   background: linear-gradient(135deg, #7c3aed, #6366f1);
@@ -1366,7 +1366,7 @@ html.dark .payer-card.active-shared {
 }
 
 /* =========================================================================
-   7. Pulse Duo v6.7.3 — Side-Aware Long-Press Ghost & Horizontal Expand-to-Couple
+   7. Pulse Duo v6.7.4 — Side-Aware Long-Press Ghost & Horizontal Expand-to-Couple
    ========================================================================= */
 
 /* Lane header clickable partner title to add personal event directly */
@@ -1450,7 +1450,53 @@ html.dark .payer-card.active-shared {
   width: 100%;
   background: currentColor;
   transform-origin: right center;
-  animation: v67GhostFill 0.38s linear forwards;
+  animation: v67GhostFill 0.23s linear forwards;
+}
+
+.v67-draw-slot {
+  z-index: 26;
+}
+
+.v67-lane-ghost.is-armed {
+  border-style: solid;
+  border-width: 2px;
+  animation: none;
+  transition: background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+  color: #ffffff !important;
+}
+.v67-lane-ghost.is-armed.p-adi {
+  background: linear-gradient(145deg, rgba(236, 72, 153, 0.94), rgba(190, 24, 93, 0.94)) !important;
+  border-color: #fbcfe8 !important;
+  box-shadow: 0 12px 28px rgba(219, 39, 119, 0.48), 0 0 0 2px rgba(255, 255, 255, 0.55);
+}
+.v67-lane-ghost.is-armed.p-ronen {
+  background: linear-gradient(145deg, rgba(59, 130, 246, 0.94), rgba(29, 78, 216, 0.94)) !important;
+  border-color: #bfdbfe !important;
+  box-shadow: 0 12px 28px rgba(37, 99, 235, 0.48), 0 0 0 2px rgba(255, 255, 255, 0.55);
+}
+.v67-lane-ghost.is-armed.p-both {
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.95), rgba(79, 70, 229, 0.95)) !important;
+  border-color: #e9d5ff !important;
+  box-shadow: 0 14px 32px rgba(109, 40, 217, 0.55), 0 0 0 2.5px rgba(233, 213, 255, 0.85);
+}
+.v67-lane-ghost.is-armed.is-conflict {
+  box-shadow: 0 0 0 2.5px #fbbf24, 0 12px 28px rgba(180, 83, 9, 0.52) !important;
+}
+.v67-lane-ghost-time {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1.15;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+}
+.v67-lane-ghost-sub {
+  font-size: 9.5px;
+  font-weight: 800;
+  opacity: 0.90;
+  line-height: 1.1;
+}
+.v67-lane-ghost.is-compact .v67-lane-ghost-sub {
+  display: none;
 }
 
 @keyframes v67GhostPop {
