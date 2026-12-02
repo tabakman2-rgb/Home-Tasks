@@ -1,4 +1,4 @@
-// Pulse Duo v6.2.3 — Main Application Controller, Live Sky Engine & Living UI, State, Sync, Voice/AI & Events
+// Pulse Duo v6.3.0 — Turbo Startup (Lazy Sheets + SWR), Clean General/Advanced Settings & Hardened Peek
 import {
   BG_THEMES, CAL_END_MIN, CAL_START_MIN, CATEGORIES, DEFAULT_HUB_TILES, DEFAULT_SETTINGS, DEFAULT_VISUALS,
   EXPENSE_PRESETS, FIREBASE_RECOMMENDED_RULES, KEYS, PRIORITIES, SHOPPING_CATALOG,
@@ -23,7 +23,8 @@ import {
   AI_PROVIDERS, FastAIEngine, NLPEngine
 } from './nlp-ai.js';
 import { viewsMethods } from './views.js';
-import { sheetsMethods } from './sheets.js';
+
+const APP_VERSION = '6.3.0';
 
 // =========================================================================
 // 7. בקר האפליקציה (PulseDuoApp v6.2.1 — תיקון אתחול, לוח פתוח, רקעים ו-Peek)
@@ -95,6 +96,15 @@ export class PulseDuoApp {
     this.peekActive = false;
     this.peekKey = null;
     this.peekOpenedAt = 0;
+    this._peekPointerDown = false;
+    this._peekHoldReleaseTimer = null;
+    this._suppressClickTimer = null;
+    this._sheetsLoaded = false;
+    this._sheetsPromise = null;
+    this._origRenderSheet = null;
+    this._swReg = null;
+    this._swUpdateNotified = false;
+    this.toolsTab = 'general';
     this.settleDraft = null;
     this.activeVoice = null;
 
@@ -191,38 +201,116 @@ export class PulseDuoApp {
     this.cloud = new CloudSyncEngine(this);
     this.bindEvents();
     this.renderAll();
+    document.getElementById('boot-inline-css')?.remove();
 
     if (this.shopMode && this.tab === 'shopping') this.acquireWakeLock();
     if (this.pendingDeepLink) this.executeDeepLink(this.pendingDeepLink);
-    if (this.cloudUrl) this.cloud.connect();
-    this.startNotificationLoop();
-    this.refreshFxRates(false);
-    this.registerServiceWorker();
 
-    this.syncLiveSkyAndClock();
+    // Defer network/SW/lazy-module work until right after first paint for instant launch feel
+    const postPaint = () => {
+      if (this.cloudUrl) this.cloud.connect();
+      this.registerServiceWorker();
+      this.refreshFxRates(false);
+      this.preloadSheets();
+      setTimeout(() => AlertEngine.checkBrowserNotifications(this.tasksList, this.settings), 1600);
+    };
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => setTimeout(postPaint, 0));
+    } else {
+      setTimeout(postPaint, 0);
+    }
+
+    // Single consolidated visibility & 1-minute heartbeat (replaces 3 duplicate listeners + 2 intervals)
     document.addEventListener('visibilitychange', () => {
       document.documentElement.classList.toggle('amb-paused', document.hidden);
       if (document.visibilityState === 'visible') {
         if (this.visuals.autoDayNight) this.applyTheme();
         this.syncLiveSkyAndClock();
+        AlertEngine.checkBrowserNotifications(this.tasksList, this.settings);
         if (this.tab === 'shopping' && this.shopMode) this.acquireWakeLock();
+        if (this._swReg && Date.now() - this.lastSwUpdateCheck > 900000) {
+          this.lastSwUpdateCheck = Date.now();
+          this._swReg.update().catch(() => {});
+        }
       }
     });
     setInterval(() => {
       if (document.hidden) return;
       if (this.visuals.autoDayNight) this.applyTheme();
       this.syncLiveSkyAndClock();
+      AlertEngine.checkBrowserNotifications(this.tasksList, this.settings);
     }, 60000);
+  }
+
+  preloadSheets() {
+    if (this._sheetsLoaded || this._sheetsPromise) return this._sheetsPromise;
+    const load = () => this.ensureSheetsLoaded().catch(() => {});
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(load, { timeout: 1200 });
+    else setTimeout(load, 140);
+  }
+
+  ensureSheetsLoaded() {
+    if (this._sheetsLoaded) return Promise.resolve(true);
+    if (this._sheetsPromise) return this._sheetsPromise;
+    this._sheetsPromise = import(`./sheets.js?v=${APP_VERSION}`).then(mod => {
+      if (mod && mod.sheetsMethods) {
+        const {
+          renderSheet: origRenderSheet,
+          buildToolsSheet: _legacyTools,
+          getEffectiveTripExpenseRate: _legacyRate,
+          ...rest
+        } = mod.sheetsMethods;
+        Object.assign(PulseDuoApp.prototype, rest);
+        this._origRenderSheet = origRenderSheet;
+      }
+      this._sheetsLoaded = true;
+      return true;
+    }).catch(err => {
+      this._sheetsPromise = null;
+      throw err;
+    });
+    return this._sheetsPromise;
+  }
+
+  getEffectiveTripExpenseRate(trip, td) {
+    if (!td || td.currency === 'ILS') return { rate: 1, date: todayISO(0), label: 'שקל' };
+    const manual = parseFloat(td.customRateStr);
+    if (manual > 0) return { rate: manual, date: td.date || todayISO(0), label: 'שער ידני' };
+    if (trip && td.paymentMethod === 'shared_pool' && td.currency === trip.currency) {
+      const sum = TravelFinanceEngine.computeTripSummary(trip, this.tripExpensesList, this.fxCache);
+      if (sum.pool.depositedCents > 0 && sum.pool.weightedRate > 0) {
+        return { rate: sum.pool.weightedRate, date: todayISO(0), label: 'שער קופה' };
+      }
+    }
+    const fx = FxEngine.getRate(this.fxCache, td.currency);
+    return { rate: fx.rate, date: fx.date || todayISO(0), label: fx.isFallback ? 'שער משוער' : `שער ${fx.date.slice(5).replace('-', '/')}` };
+  }
+
+  notifyUpdateReady() {
+    if (this._swUpdateNotified) return;
+    this._swUpdateNotified = true;
+    this.toast('✨ גרסה חדשה ירדה ברקע', 'indigo', {
+      label: '🔄 רענן עכשיו',
+      onClick: () => location.reload()
+    }, 10000);
   }
 
   registerServiceWorker() {
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+      navigator.serviceWorker.addEventListener('message', ev => {
+        const d = ev && ev.data;
+        if (d && d.type === 'PD_UPDATE_READY') this.notifyUpdateReady();
+      });
       navigator.serviceWorker.register('./sw.js').then(reg => {
-        document.addEventListener('visibilitychange', () => {
-          if (document.visibilityState === 'visible' && Date.now() - this.lastSwUpdateCheck > 1800000) {
-            this.lastSwUpdateCheck = Date.now();
-            reg.update().catch(() => {});
-          }
+        this._swReg = reg;
+        reg.addEventListener('updatefound', () => {
+          const nw = reg.installing;
+          if (!nw) return;
+          nw.addEventListener('statechange', () => {
+            if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+              this.notifyUpdateReady();
+            }
+          });
         });
       }).catch(() => {});
     }
@@ -309,7 +397,7 @@ export class PulseDuoApp {
       if (sws.adi) this.workSchedules.adi = normWorkSchedule(sws.adi, 'adi');
     }
     if (sa && typeof sa === 'object') this.auditMap = sa;
-    this.saveLocalImmediate();
+    if (!st) this.saveLocal();
   }
 
   seedTasks() {
@@ -534,7 +622,7 @@ export class PulseDuoApp {
     }
     if (dl.mode === 'task') {
       this.openQuickSheet('task');
-      if (dl.title) setTimeout(() => { const inp = document.getElementById('qa-task-input'); if (inp) { inp.value = dl.title; this.updateQuickTaskNLP(dl.title); } }, 60);
+      if (dl.title) this.ensureSheetsLoaded().then(() => setTimeout(() => { const inp = document.getElementById('qa-task-input'); if (inp) { inp.value = dl.title; this.updateQuickTaskNLP?.(dl.title); } }, 60)).catch(() => {});
     } else if (dl.mode === 'expense') {
       this.quickMode = 'expense'; this.showExpMore = false;
       this.quickExpenseDraft = this.freshExpenseDraft({ title: dl.title || '', amountStr: dl.amount || '' });
@@ -907,8 +995,8 @@ export class PulseDuoApp {
           fetch(`${this.cloud.base}/fx_cache.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cache) }).catch(() => {});
         }
         if (this.tab === 'travel' || this.tab === 'hub') this.renderMainPreservingFocus();
-        if (this.sheet === 'trip-expense') this.syncTripExpenseSheetUI();
-        else if (this.sheet === 'fx-converter') this.syncFxConverterUI();
+        if (this.sheet === 'trip-expense') this.syncTripExpenseSheetUI?.();
+        else if (this.sheet === 'fx-converter') this.syncFxConverterUI?.();
         if (force) this.toast(`שערי מט״ח עודכנו (${cache.date}) 💱`, 'emerald');
       } else if (force) this.toast('משתמש בשערי המטמון האחרונים (אין חיבור לשרת השערים)', 'amber');
     } finally { this.fxRefreshing = false; }
@@ -1189,9 +1277,7 @@ export class PulseDuoApp {
   }
 
   startNotificationLoop() {
-    const run = () => AlertEngine.checkBrowserNotifications(this.tasksList, this.settings);
-    setTimeout(run, 1800); setInterval(run, 60000);
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') run(); });
+    AlertEngine.checkBrowserNotifications(this.tasksList, this.settings);
   }
 
   toast(msg, tone = 'dark', action = null, durationMs = null) {
@@ -1265,28 +1351,58 @@ export class PulseDuoApp {
       else if ((e.key === 'e' || e.key === 'E') && !e.metaKey && !e.ctrlKey) { e.preventDefault(); this.openQuickSheet('expense'); }
     });
 
-    // לחיצה ארוכה (Peek Pop-up) על אריחים
+    // לחיצה ארוכה (Peek Pop-up) על אריחים — מוגן מלא מבחירת טקסט ב-iOS Safari (v6.3.0)
     let pkTimer = null, pkX = 0, pkY = 0;
+    const clearDomSelection = () => { try { window.getSelection()?.removeAllRanges(); } catch {} };
     const startPeekTimer = (el, cx, cy) => {
       const key = el?.dataset?.peek;
-      if (!key) return;
+      if (!key || this.sheet || this.peekActive) return;
       clearTimeout(pkTimer);
+      clearTimeout(this._peekHoldReleaseTimer);
       pkX = cx; pkY = cy;
-      pkTimer = setTimeout(() => { this.suppressNextClick = true; this.openPeek(key); }, 350);
+      this._peekPointerDown = true;
+      document.documentElement.classList.add('is-peeking-hold');
+      pkTimer = setTimeout(() => {
+        pkTimer = null;
+        this.suppressNextClick = true;
+        clearTimeout(this._suppressClickTimer);
+        clearDomSelection();
+        this.openPeek(key);
+      }, 350);
+    };
+    const cancelPeekTimerOnly = () => {
+      if (pkTimer) { clearTimeout(pkTimer); pkTimer = null; }
+      if (!this.peekActive) {
+        this._peekPointerDown = false;
+        document.documentElement.classList.remove('is-peeking-hold');
+      }
     };
     const endPeekInteraction = () => {
-      clearTimeout(pkTimer); pkTimer = null;
-      if (this.suppressNextClick) setTimeout(() => { this.suppressNextClick = false; }, 160);
+      if (pkTimer) { clearTimeout(pkTimer); pkTimer = null; }
+      const wasHolding = this._peekPointerDown;
+      this._peekPointerDown = false;
+      if (wasHolding && this.peekActive) clearDomSelection();
+      clearTimeout(this._peekHoldReleaseTimer);
+      this._peekHoldReleaseTimer = setTimeout(() => {
+        document.documentElement.classList.remove('is-peeking-hold');
+        document.getElementById('peek-backdrop')?.classList.remove('is-finger-down');
+        if (this.peekActive) clearDomSelection();
+      }, 75);
+      if (this.suppressNextClick) {
+        clearTimeout(this._suppressClickTimer);
+        this._suppressClickTimer = setTimeout(() => { this.suppressNextClick = false; }, 280);
+      }
     };
 
     document.addEventListener('touchstart', e => {
-      if (e.touches.length !== 1 || e.target.closest('button')) return;
+      if (this.sheet || this.peekActive || e.touches.length !== 1) return;
+      if (e.target.closest('button,input,textarea,select,a,label,#cal-swipe-area,.cal-ev-block,.cal-allday-pill')) return;
       const tile = e.target.closest('.hub-tile[data-peek]');
       if (tile) startPeekTimer(tile, e.touches[0].clientX, e.touches[0].clientY);
     }, { passive: true });
     document.addEventListener('touchmove', e => {
       if (!pkTimer) return;
-      if (Math.abs(e.touches[0].clientX - pkX) > 12 || Math.abs(e.touches[0].clientY - pkY) > 12) { clearTimeout(pkTimer); pkTimer = null; }
+      if (Math.abs(e.touches[0].clientX - pkX) > 10 || Math.abs(e.touches[0].clientY - pkY) > 10) cancelPeekTimerOnly();
     }, { passive: true });
     document.addEventListener('touchend', endPeekInteraction, { passive: true });
     document.addEventListener('touchcancel', endPeekInteraction, { passive: true });
@@ -1300,17 +1416,26 @@ export class PulseDuoApp {
       const calcBtn = e.target.closest('[data-calc-target]');
       if (calcBtn) { e.preventDefault(); if (Date.now() - this.lastCalcTouchTs > 450) this.handleCalcTap(calcBtn); return; }
       if (e.target.closest('[data-act="shop-pick-suggest"]')) { e.preventDefault(); return; }
-      if (e.button !== 0 || e.target.closest('button')) return;
+      if (this.sheet || this.peekActive || e.button !== 0) return;
+      if (e.target.closest('button,input,textarea,select,a,label,#cal-swipe-area,.cal-ev-block,.cal-allday-pill')) return;
       const tile = e.target.closest('.hub-tile[data-peek]');
       if (tile) startPeekTimer(tile, e.clientX, e.clientY);
     });
     document.addEventListener('mouseup', endPeekInteraction);
-    document.addEventListener('contextmenu', e => { if (e.target.closest('.hub-tile[data-peek]')) e.preventDefault(); });
+    document.addEventListener('contextmenu', e => {
+      if (e.target.closest('.hub-tile[data-peek], #peek-root')) e.preventDefault();
+    });
+    document.addEventListener('selectstart', e => {
+      if (e.target?.tagName === 'INPUT' || e.target?.tagName === 'TEXTAREA') return;
+      if (pkTimer || this._peekPointerDown || this.peekActive || e.target?.closest?.('.hub-tile[data-peek], #peek-root')) {
+        e.preventDefault();
+      }
+    });
 
     // Swipe למשימות + Swipe אופקי ללוח השנה (שבוע / חודש)
     let sx = 0, sy = 0, swEl = null, swId = null, swActive = false, calSwX = 0, calSwY = 0, calSwActive = false;
     document.addEventListener('touchstart', e => {
-      if (e.touches.length !== 1) return;
+      if (this.sheet || this.peekActive || e.touches.length !== 1) return;
       if (e.target.closest('#cal-swipe-area')) {
         calSwX = e.touches[0].clientX; calSwY = e.touches[0].clientY; calSwActive = true;
         return;
@@ -1513,7 +1638,7 @@ export class PulseDuoApp {
       else if (el.id === 'ee-split') { this.syncEditExpenseCustomVisibility(); }
       else if (el.id === 'import-json-file') {
         const f = el.files?.[0]; if (!f) return;
-        const r = new FileReader(); r.onload = () => this.mergeExternalJSON(r.result); r.readAsText(f);
+        const r = new FileReader(); r.onload = () => { this.mergeExternalJSON(r.result); el.value = ''; }; r.readAsText(f);
       } else if (el.dataset.waIdx !== undefined) {
         const item = this.waDrafts[Number(el.dataset.waIdx)]; if (!item) return;
         if (el.dataset.waField === 'title') item.title = el.value;
@@ -1792,7 +1917,7 @@ export class PulseDuoApp {
     document.addEventListener('click', e => {
       if (this.suppressNextClick) { this.suppressNextClick = false; e.preventDefault(); e.stopPropagation(); return; }
       if (!e.target.closest('#shop-add-wrap')) this.hideShoppingSuggestions();
-      if (e.target.id === 'peek-backdrop') { if (Date.now() - this.peekOpenedAt > 260) this.closePeek(); return; }
+      if (e.target.id === 'peek-backdrop') { if (!this._peekPointerDown && Date.now() - this.peekOpenedAt > 360) this.closePeek(); return; }
       if (e.target.id === 'sheet-backdrop') { this.stopVoiceRecognition(true); this.confirmDelTripId = null; this.settleDraft = null; this.sheet = null; this.renderSheet(); this.renderNav(); return; }
       const calcBtn = e.target.closest('[data-calc-target]');
       if (calcBtn) { if (e.detail === 0) this.handleCalcTap(calcBtn); return; }
@@ -1811,7 +1936,7 @@ export class PulseDuoApp {
       if (act === 'peek-del-expense') { this.deleteExpense(btn.dataset.id); return; }
       if (act === 'peek-edit-expense') {
         const ex = this.expensesMap[btn.dataset.id]; if (!ex) return;
-        this.closePeek(); this.editingExpense = JSON.parse(JSON.stringify(ex)); this.sheet = 'edit-expense'; this.renderSheet(); return;
+        this.closePeek({ keepScrollLock: true }); this.editingExpense = JSON.parse(JSON.stringify(ex)); this.sheet = 'edit-expense'; this.renderSheet(); return;
       }
       if (act === 'peek-del-trip-exp') { this.deleteTripExpense(btn.dataset.id); return; }
       if (act === 'peek-del-event') { this.deleteEvent(btn.dataset.id); return; }
@@ -2225,11 +2350,40 @@ export class PulseDuoApp {
       if (act === 'toggle-tools-audit') { this.showToolsAudit = !this.showToolsAudit; document.getElementById('tools-audit-list')?.classList.toggle('hidden', !this.showToolsAudit); return; }
       if (act === 'req-notif-perm') { if (!('Notification' in window)) { this.toast('הדפדפן לא תומך — השתמש ב-.ics או ntfy', 'amber'); return; } Notification.requestPermission().then(p => { if (this.sheet === 'tools') this.renderSheet(); if (p === 'granted') { new Notification('⚡ Pulse Duo מוכן!', { body: 'תקבל התראות כשדדליינים מתקרבים.' }); this.toast('התראות הופעלו! 🔔', 'emerald'); } else this.toast('התראות נחסמו', 'amber'); }); return; }
       if (act === 'save-ntfy') { this.settings.ntfyTopic = document.getElementById('hub-ntfy-topic')?.value.trim() || ''; this.saveLocal(); this.toast(this.settings.ntfyTopic ? 'ערוץ ntfy נשמר! 📱' : 'ערוץ ntfy נוקה', 'emerald'); return; }
-      if (act === 'test-ntfy') { const topic = document.getElementById('hub-ntfy-topic')?.value.trim() || this.settings.ntfyTopic; if (!topic) { this.toast('הזן קודם שם ערוץ סודי', 'amber'); return; } AlertEngine.sendNtfyPush(topic, '⚡ בדיקת Push מ-Pulse Duo v6.2.2!').then(ok => this.toast(ok ? 'הודעת בדיקה נשלחה! 📱' : 'שגיאה בשליחה ל-ntfy', ok ? 'emerald' : 'rose')); return; }
+      if (act === 'tools-tab') {
+        this.toolsTab = btn.dataset.val === 'advanced' ? 'advanced' : 'general';
+        this.renderSheet(); return;
+      }
+      if (act === 'check-app-update') {
+        if (!('serviceWorker' in navigator)) { this.toast('מרענן את הדף...', 'indigo'); setTimeout(() => location.reload(), 300); return; }
+        this.toast('בודק עדכונים מול GitHub... 🔄', 'indigo');
+        navigator.serviceWorker.getRegistration().then(reg => {
+          if (!reg) { location.reload(); return; }
+          return reg.update().then(() => {
+            if (reg.waiting || reg.installing) this.notifyUpdateReady();
+            else this.toast(`אתה על הגרסה העדכנית (v${APP_VERSION}) ✅`, 'emerald');
+          });
+        }).catch(() => this.toast('לא ניתן לבדוק עדכון באופליין', 'amber'));
+        return;
+      }
+      if (act === 'hard-reset-cache') {
+        this.toast('מנקה מטמון קוד ומרענן (הנתונים שלך נשמרים)... 🧹', 'indigo');
+        const go = () => location.replace(`${location.pathname}?r=${Date.now()}`);
+        const tasks = [];
+        if ('serviceWorker' in navigator) {
+          tasks.push(navigator.serviceWorker.getRegistrations().then(rs => Promise.all(rs.map(r => r.unregister()))));
+        }
+        if ('caches' in window) {
+          tasks.push(caches.keys().then(ks => Promise.all(ks.map(k => caches.delete(k)))));
+        }
+        Promise.all(tasks).then(go, go);
+        return;
+      }
+      if (act === 'test-ntfy') { const topic = document.getElementById('hub-ntfy-topic')?.value.trim() || this.settings.ntfyTopic; if (!topic) { this.toast('הזן קודם שם ערוץ סודי', 'amber'); return; } AlertEngine.sendNtfyPush(topic, `⚡ בדיקת Push מ-Pulse Duo v${APP_VERSION}!`).then(ok => this.toast(ok ? 'הודעת בדיקה נשלחה! 📱' : 'שגיאה בשליחה ל-ntfy', ok ? 'emerald' : 'rose')); return; }
       if (act === 'export-json') {
-        const blob = new Blob([JSON.stringify({ version: '6.2.2', exportedAt: new Date().toISOString(), tasks: this.tasksList, shopping: this.shoppingList, shop_stats: Object.values(this.shopStatsMap), expenses: this.expensesList, trips: this.tripsList, trip_expenses: this.tripExpensesList, events: this.eventsList, work_schedule: this.workSchedules }, null, 2)], { type: 'application/json' });
+        const blob = new Blob([JSON.stringify({ version: APP_VERSION, exportedAt: new Date().toISOString(), tasks: this.tasksList, shopping: this.shoppingList, shop_stats: Object.values(this.shopStatsMap), expenses: this.expensesList, trips: this.tripsList, trip_expenses: this.tripExpensesList, events: this.eventsList, work_schedule: this.workSchedules }, null, 2)], { type: 'application/json' });
         const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `pulse-duo-backup-${todayISO(0)}.json`; a.click();
-        this.toast('קובץ גיבוי v6.2.2 ירד 💾', 'emerald'); return;
+        this.toast(`קובץ גיבוי v${APP_VERSION} ירד 💾`, 'emerald'); return;
       }
       if (act === 'analyze-wa') { this.waRawInput = document.getElementById('wa-import-box')?.value || ''; this.waDrafts = NLPEngine.parseWhatsApp(this.waRawInput, this.tasksList); if (!this.waDrafts.length) this.toast('לא זוהו שורות טקסט תקינות', 'amber'); const wrap = document.getElementById('wa-drafts-wrap'); if (wrap) wrap.innerHTML = this.buildWaDraftsHTML(); return; }
       if (act === 'del-wa-draft') { this.waDrafts.splice(Number(btn.dataset.idx), 1); const wrap = document.getElementById('wa-drafts-wrap'); if (wrap) wrap.innerHTML = this.buildWaDraftsHTML(); return; }
@@ -2318,8 +2472,8 @@ export class PulseDuoApp {
       });
       const banner = document.getElementById('tile-voice-banner'), lblEl = document.getElementById('tile-voice-label'), txtEl = document.getElementById('tile-voice-text');
       const labels = { 'tile-task': 'מקשיב למשימה חדשה ⚡', 'tile-shopping': 'מקשיב לרשימת קניות 🛒', 'tile-expense': 'מקשיב להוצאה / החזר / למשותף 💸', 'tile-cal': 'מקשיב לאירוע בלוח השנה 🗓️', 'tile-trip-expense': 'מקשיב להוצאת טיול ✈️', 'tile-trip-pool': 'מקשיב להוצאה מהקופה 💵', 'tile-trip-pcash': 'מקשיב להוצאה במזומן 💵', 'tile-trip-task': 'מקשיב למשימת טיול 🧳' };
-      if (banner) banner.classList.toggle('hidden', !listening);
-      if (lblEl && listening) lblEl.textContent = labels[mode] || 'מקשיב...';
+      if (banner) { banner.classList.toggle('hidden', !listening); if (listening) banner.classList.remove('is-ai-thinking'); }
+      if (lblEl && listening) { lblEl.style.color = 'var(--rose)'; lblEl.textContent = labels[mode] || 'מקשיב...'; }
       if (txtEl && listening) txtEl.textContent = liveText || 'דבר עכשיו בעברית...';
       return;
     }
@@ -2800,27 +2954,280 @@ export class PulseDuoApp {
   }
 }
 
-Object.assign(PulseDuoApp.prototype, viewsMethods, sheetsMethods);
-const _origRenderSheet = PulseDuoApp.prototype.renderSheet;
-PulseDuoApp.prototype.renderSheet = function (...args) {
-  const res = _origRenderSheet.apply(this, args);
-  if (this.sheet === 'tools') {
-    const panel = document.querySelector('#sheet-root .sheet-panel');
-    const last = panel?.lastElementChild;
-    if (last && /Pulse Duo v6\./.test(last.textContent || '')) {
-      last.textContent = 'Pulse Duo v6.2.3';
+Object.assign(PulseDuoApp.prototype, viewsMethods);
+
+// 5-Layer iOS Safari Peek Pop-up Wrapper (prevents text selection & tap-through while finger is down)
+const _origOpenPeek = PulseDuoApp.prototype.openPeek;
+PulseDuoApp.prototype.openPeek = function (key, opts = {}) {
+  try { window.getSelection()?.removeAllRanges(); } catch {}
+  const res = _origOpenPeek.call(this, key, opts);
+  if (this.peekActive && !opts.silentVibrate) {
+    if (this._peekPointerDown) {
+      document.documentElement.classList.add('is-peeking-hold');
+      document.getElementById('peek-backdrop')?.classList.add('is-finger-down');
     }
-    const calRow = panel?.querySelector('[data-act="toggle-hub-tile"][data-key="calendar"]');
-    if (calRow) {
-      const divs = calRow.querySelectorAll('div > div');
-      if (divs[0] && divs[0].textContent.includes('14 יום')) {
-        divs[0].textContent = '🗓️ לוח שנה שבועי (פתוח בבית)';
-      }
-      if (divs[1] && divs[1].textContent.includes('דו-שורתי')) {
-        divs[1].textContent = 'לוח שבועי מצומצם + פסי שעות עבודה בתחתית הבית';
-      }
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => { try { window.getSelection()?.removeAllRanges(); } catch {} });
     }
   }
   return res;
 };
+
+const _origClosePeek = PulseDuoApp.prototype.closePeek;
+PulseDuoApp.prototype.closePeek = function (opts = {}) {
+  document.documentElement.classList.remove('is-peeking-hold');
+  this._peekPointerDown = false;
+  if (opts && opts.keepScrollLock) {
+    if (!this.peekActive) return;
+    this.peekActive = false;
+    this.peekKey = null;
+    this.peekOpenedAt = 0;
+    const root = document.getElementById('peek-root');
+    if (root) root.innerHTML = '';
+    return;
+  }
+  return _origClosePeek.call(this);
+};
+
+// Clean 2-Tab Settings Sheet (v6.3.0): ⚙️ כללי (User) vs 🛠️ מתקדם (Developer / Infrastructure)
+PulseDuoApp.prototype.buildToolsSheet = function () {
+  const isAdv = this.toolsTab === 'advanced';
+  const perm = ('Notification' in window) ? Notification.permission : 'unsupported';
+  const permTxt = perm === 'granted' ? '✅ פעיל' : perm === 'denied' ? '🚫 חסום' : perm === 'default' ? '⏳ לא הופעל' : 'לא נתמך';
+  const v = this.visuals;
+  const provName = AI_PROVIDERS[this.aiProvider]?.name || 'Groq';
+  const cloudTxt = this.cloudStatus === 'online' ? '🟢 מחובר' : this.cloudStatus === 'auth_error' ? '🔴 הרשאה פגה' : this.cloudUrl ? '🟡 מתחבר' : '⚪ לא מחובר';
+
+  const tileDefs = [
+    { key: 'tasks', label: '⚡ משימות הבית', desc: 'אריח משימות + דדליינים וכפתור +' },
+    { key: 'shopping', label: '🛒 רשימת קניות', desc: 'רשימה שטוחה מהירה + מצב סופר' },
+    { key: 'wallet', label: '💸 התחשבנות בית', desc: 'מאזן החזרים חי וכפתור + הוצאה' },
+    { key: 'radar', label: '🔔 דדליינים קרובים', desc: 'אריח התמקדות ל-3 הימים הקרובים' },
+    { key: 'calendar', label: '🗓️ לוח שנה שבועי (פתוח בבית)', desc: 'לוח שבועי מצומצם + פסי שעות עבודה בתחתית הבית' },
+    { key: 'wa', label: '📲 וואטסאפ מהיר', desc: 'קיצור לייבוא ושליחת עדכון' },
+    { key: 'travel', label: '✈️ התחשבנות חו״ל', desc: 'אריח טיולים (מוצג אוטומטית כשיש טיול פעיל)' }
+  ];
+
+  const generalBody = `
+    <div class="tool-grid">
+      <button type="button" data-act="open-sheet" data-sheet="trip-create" class="tool-tile" style="background:rgba(2,132,199,0.11);border-color:#0284c7">
+        <span style="font-size:20px">✈️</span><strong style="font-size:13px;color:#0284c7">פתח טיול חדש</strong><span style="font-size:11px;color:var(--text-2)">ארנק חו״ל + מט״ח ומזומן</span>
+      </button>
+      <button type="button" data-act="tab-from-sheet" data-tab="travel" class="tool-tile">
+        <span style="font-size:20px">🗺️</span><strong style="font-size:13px">טיולים וארכיון (${this.tripsList.length})</strong><span style="font-size:11px;color:var(--text-2)">טיול פעיל והיסטוריה</span>
+      </button>
+      <button type="button" data-act="open-work-schedule" class="tool-tile" style="background:var(--purple-soft);border-color:var(--purple)">
+        <span style="font-size:20px">🕒</span><strong style="font-size:13px;color:var(--purple)">משמרות ופסי LED</strong><span style="font-size:11px;color:var(--text-2)">שעות עבודה ופיצול משמרות</span>
+      </button>
+      <button type="button" data-act="open-fx-converter" class="tool-tile" style="background:var(--emerald-soft);border-color:var(--emerald)">
+        <span style="font-size:20px">💱</span><strong style="font-size:13px;color:var(--emerald)">ממיר מט״ח מהיר</strong><span style="font-size:11px;color:var(--text-2)">שער יומי נקי + טיפ</span>
+      </button>
+      <button type="button" data-act="open-sheet" data-sheet="wa-share" class="tool-tile">
+        <span style="font-size:20px">📲</span><strong style="font-size:13px">שלח עדכון בוואטסאפ</strong><span style="font-size:11px;color:var(--text-2)">משימות, קניות, מאזן וטיול</span>
+      </button>
+      <button type="button" data-act="run-ai-brief" class="tool-tile" style="background:rgba(124,58,237,0.09);border-color:rgba(124,58,237,0.34)">
+        <span style="font-size:20px">🧠</span><strong style="font-size:13px;color:#7c3aed">ניתוח ותדריך שבועי</strong><span style="font-size:11px;color:var(--text-2)">עדיפויות, לוח והוצאות</span>
+      </button>
+    </div>
+
+    <div class="grid-2">
+      <button type="button" data-act="toggle-theme" class="btn-soft">${this.resolveActiveVisuals().isDark ? '☀️ מצב בהיר' : '🌙 מצב כהה'}</button>
+      <button type="button" data-act="toggle-sound" class="btn-soft">${this.settings.soundEnabled ? '🔊 צלילים: פועל' : '🔇 צלילים: מושתק'}</button>
+    </div>
+
+    <details class="acc-box">
+      <summary>🎨 עיצוב, רקעים מרגיעים ולוח שנה כהה</summary>
+      <div class="acc-body">
+        <div class="bg-swatch-grid">
+          ${BG_THEMES.map(bt => `
+            <button type="button" data-act="set-bg-theme" data-val="${bt.id}" class="bg-swatch-btn ${!v.autoDayNight && v.bg === bt.id ? 'active' : ''}">
+              <span class="bg-swatch-dot" style="background:${bt.swatch}">${bt.icon}</span>
+              <span>${bt.label}</span>
+            </button>
+          `).join('')}
+        </div>
+        <button type="button" data-act="toggle-vis-auto" class="switch-row">
+          <div style="text-align:right">
+            <div style="font-size:12px;font-weight:800">🌗 מעבר אוטומטי יום / לילה</div>
+            <div style="font-size:10px;color:var(--text-2)">זריחה בבוקר ← רקע יום ← שקיעה בערב ← לילה כהה</div>
+          </div>
+          <span class="toggle-pill ${v.autoDayNight ? 'on' : ''}"></span>
+        </button>
+        <button type="button" data-act="toggle-vis-anim" class="switch-row">
+          <div style="text-align:right">
+            <div style="font-size:12px;font-weight:800">✨ הנפשת רקע קלה מאוד</div>
+            <div style="font-size:10px;color:var(--text-2)">תנועת אור עדינה ב-GPU בלבד (כבה לחיסכון מקסימלי)</div>
+          </div>
+          <span class="toggle-pill ${v.animateBg ? 'on' : ''}"></span>
+        </button>
+        <button type="button" data-act="toggle-vis-dark-cal" class="switch-row">
+          <div style="text-align:right">
+            <div style="font-size:12px;font-weight:800">🗓️ לוח שנה על רקע כהה גם במצב בהיר</div>
+            <div style="font-size:10px;color:var(--text-2)">מדגיש בצורה חדה את פסי ה-LED והאירועים גם ביום</div>
+          </div>
+          <span class="toggle-pill ${v.darkCalendar ? 'on' : ''}"></span>
+        </button>
+      </div>
+    </details>
+
+    <details class="acc-box">
+      <summary>🎛️ התאמת מסך הבית ומסך פתיחה</summary>
+      <div class="acc-body">
+        <div>
+          <span class="lbl">באיזה מסך האפליקציה נפתחת (כשאין טיול פעיל)?</span>
+          <div class="seg-bar grid-cols-4">
+            <button type="button" data-act="set-start-tab" data-val="hub" class="${this.startTab === 'hub' ? 'active-indigo' : ''}">🏠 בית</button>
+            <button type="button" data-act="set-start-tab" data-val="home" class="${this.startTab === 'home' ? 'active-indigo' : ''}">⚡ משימות</button>
+            <button type="button" data-act="set-start-tab" data-val="shopping" class="${this.startTab === 'shopping' ? 'active-indigo' : ''}">🛒 קניות</button>
+            <button type="button" data-act="set-start-tab" data-val="calendar" class="${this.startTab === 'calendar' ? 'active-indigo' : ''}">🗓️ לוח</button>
+          </div>
+        </div>
+        <div class="stack-sm">
+          ${tileDefs.map(td => `
+            <button type="button" data-act="toggle-hub-tile" data-key="${td.key}" class="switch-row">
+              <div style="text-align:right"><div style="font-size:12px;font-weight:800">${td.label}</div><div style="font-size:10px;color:var(--text-2)">${td.desc}</div></div>
+              <span class="toggle-pill ${this.hubTiles[td.key] !== false ? 'on' : ''}"></span>
+            </button>
+          `).join('')}
+        </div>
+      </div>
+    </details>
+
+    <details class="acc-box">
+      <summary>🔔 התראות, יומן <bdi dir="ltr" class="ltr-tok">(.ics)</bdi> והתקנה (${permTxt})</summary>
+      <div class="acc-body">
+        <div class="grid-2">
+          <button type="button" data-act="req-notif-perm" class="btn-primary" style="font-size:12px;padding:8px">🔔 הפעל בדפדפן</button>
+          <button type="button" data-act="ics-all" class="btn-soft" style="background:var(--bg-card)">📅 ייצא ליומן <bdi dir="ltr" class="ltr-tok">(.ics)</bdi></button>
+        </div>
+        <button type="button" data-act="open-sheet" data-sheet="install" class="btn-soft" style="background:var(--indigo-soft);border-color:var(--indigo);color:var(--indigo);width:100%">📱 התקנה למסך הבית (קישור קבוע לרונן ולעדי)</button>
+      </div>
+    </details>
+  `;
+
+  const advancedBody = `
+    <div class="dev-status-strip">
+      <span>⚡ <bdi dir="ltr" class="ltr-tok">v${APP_VERSION}</bdi></span>
+      <span>•</span>
+      <span>ענן: ${cloudTxt}</span>
+      <span>•</span>
+      <span>AI: ${this.hasAnyAIKey ? `✅ ${provName}` : '⚪ כבוי'}</span>
+    </div>
+
+    <div class="tool-grid">
+      <button type="button" data-act="open-sheet" data-sheet="cloud" class="tool-tile" style="background:var(--indigo-soft);border-color:var(--indigo)">
+        <span style="font-size:20px">☁️</span><strong style="font-size:13px;color:var(--indigo)">ענן <bdi dir="ltr" class="ltr-tok">Firebase</bdi></strong><span style="font-size:11px;color:var(--text-2)">כתובת DB, סנכרון ו-Rules</span>
+      </button>
+      <button type="button" data-act="open-sheet" data-sheet="gemini-ai" class="tool-tile" style="background:linear-gradient(135deg,rgba(79,70,229,0.12),rgba(147,51,234,0.12));border-color:rgba(99,102,241,0.45)">
+        <span style="font-size:20px">✨</span><strong style="font-size:13px;color:var(--indigo)">מוח AI ומפתחות</strong><span style="font-size:11px;color:var(--text-2)">${this.hasAnyAIKey ? `✅ ${provName} פעיל` : 'Groq / Gemini / OpenRouter'}</span>
+      </button>
+      <button type="button" data-act="open-sheet" data-sheet="shortcuts" class="tool-tile" style="background:var(--emerald-soft);border-color:var(--emerald)">
+        <span style="font-size:20px">⚡</span><strong style="font-size:13px;color:var(--emerald)">קיצורי דרך ו-NFC</strong><span style="font-size:11px;color:var(--text-2)">Apple Pay, סירי, API ומקרר</span>
+      </button>
+      <button type="button" data-act="open-sheet" data-sheet="wa-import" class="tool-tile">
+        <span style="font-size:20px">📥</span><strong style="font-size:13px">ייבוא מ-<bdi dir="ltr" class="ltr-tok">WhatsApp</bdi></strong><span style="font-size:11px;color:var(--text-2)">פירוק הודעות וטקסט חופשי</span>
+      </button>
+    </div>
+
+    <div class="grid-2">
+      <button type="button" data-act="force-sync" class="btn-soft">🔄 סנכרן ענן עכשיו</button>
+      <button type="button" data-act="open-sheet" data-sheet="gemini" class="btn-soft">✨ גשר <bdi dir="ltr" class="ltr-tok">JSON / Gemini</bdi></button>
+    </div>
+
+    <details class="acc-box">
+      <summary>📱 התראות <bdi dir="ltr" class="ltr-tok">Push (ntfy.sh)</bdi></summary>
+      <div class="acc-body">
+        <span style="font-size:11px;font-weight:700;color:var(--text-2)">שם ערוץ סודי לקבלת Push חי בין הטלפונים</span>
+        <div style="display:flex;gap:6px">
+          <input type="text" id="hub-ntfy-topic" value="${esc(this.settings.ntfyTopic)}" placeholder="שם ערוץ סודי ב-ntfy" class="field field-sm mono" style="flex:1" />
+          <button type="button" data-act="save-ntfy" class="btn-dark" style="padding:7px 11px;font-size:12px">שמור</button>
+          <button type="button" data-act="test-ntfy" class="btn-soft" style="background:var(--bg-card)">בדוק</button>
+        </div>
+      </div>
+    </details>
+
+    <details class="acc-box">
+      <summary>💾 גיבוי, שחזור <bdi dir="ltr" class="ltr-tok">JSON</bdi> ויומן פעילות (${this.auditList.length})</summary>
+      <div class="acc-body">
+        <div class="grid-2">
+          <button type="button" data-act="export-json" class="btn-dark" style="padding:9px;font-size:12px">⬇️ הורד גיבוי <bdi dir="ltr" class="ltr-tok">JSON</bdi></button>
+          <label class="btn-soft" style="cursor:pointer;background:var(--bg-card);width:100%">⬆️ שחזר מגיבוי<input type="file" id="import-json-file" accept=".json" class="hidden" /></label>
+        </div>
+        <div style="border-top:1px solid var(--border);padding-top:8px">
+          <button type="button" data-act="toggle-tools-audit" style="font-size:12px;font-weight:800;color:var(--text-2);display:flex;align-items:center;gap:6px">
+            <span>${this.showToolsAudit ? '▾' : '◂'}</span><span>🕒 יומן פעילות אחרונה (${this.auditList.length})</span>
+          </button>
+          <div id="tools-audit-list" class="${this.showToolsAudit ? '' : 'hidden'}" style="margin-top:8px;max-height:170px;overflow-y:auto;border:1px solid var(--border);border-radius:12px;background:var(--bg-card)">
+            ${this.auditList.map(a => `<div style="padding:7px 10px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;gap:8px;font-size:11px"><div class="truncate">${a.actorAvatar || '⚡'} <strong>${esc(a.actorName || '')}</strong> ${esc(a.action || '')} ${a.detail || a.taskTitle ? `<strong style="color:var(--indigo)">"${esc(a.detail || a.taskTitle)}"</strong>` : ''}</div><span class="mono" style="color:var(--text-3);flex-shrink:0">${esc(a.time || '')}</span></div>`).join('') || '<div style="padding:14px;text-align:center;font-size:11px;color:var(--text-3)">אין פעילות עדיין</div>'}
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <details class="acc-box">
+      <summary>🔧 תחזוקה, מהירות ומטמון (<bdi dir="ltr" class="ltr-tok">SW Cache</bdi>)</summary>
+      <div class="acc-body">
+        <div style="font-size:11px;color:var(--text-2);line-height:1.45">
+          האפליקציה עולה מיידית מהמטמון המקומי ומתעדכנת ברקע. ניקוי המטמון כאן מאלץ הורדה טרייה מ-GitHub <strong>בלי למחוק נתונים או מפתחות</strong>.
+        </div>
+        <div class="grid-2">
+          <button type="button" data-act="check-app-update" class="btn-primary" style="font-size:12px;padding:9px">🔄 בדוק עדכון</button>
+          <button type="button" data-act="hard-reset-cache" class="btn-soft" style="background:var(--rose-soft);color:var(--rose);border-color:rgba(225,29,72,0.3);font-size:12px;padding:9px">🧹 נקה מטמון ורענן</button>
+        </div>
+      </div>
+    </details>
+  `;
+
+  return `
+    <div class="sheet-head">
+      <strong style="font-size:16px">${isAdv ? '🛠️ הגדרות מתקדמות (מתכנת)' : '⚙️ הגדרות וכלים'}</strong>
+      <button type="button" data-act="close-sheet" class="close-btn">✕</button>
+    </div>
+
+    <div class="seg-bar grid-cols-2">
+      <button type="button" data-act="tools-tab" data-val="general" class="${!isAdv ? 'active-indigo' : ''}">⚙️ כללי</button>
+      <button type="button" data-act="tools-tab" data-val="advanced" class="${isAdv ? 'active-indigo' : ''}">🛠️ מתקדם (מתכנת)</button>
+    </div>
+
+    ${isAdv ? advancedBody : generalBody}
+
+    <div style="text-align:center;font-size:10px;color:var(--text-3)" class="mono">Pulse Duo v${APP_VERSION}</div>
+  `;
+};
+
+// Lazy-Aware renderSheet: 0ms when closed, instant when sheets.js is preloaded, smooth loader if tapped immediately
+PulseDuoApp.prototype.renderSheet = function (...args) {
+  const root = document.getElementById('sheet-root');
+  if (!this.sheet) {
+    if (root) root.innerHTML = '';
+    this.syncBodyScrollLock();
+    return;
+  }
+  // Tools sheet works even before sheets.js finishes loading!
+  if (this.sheet === 'tools' && !this._sheetsLoaded) {
+    if (root) root.innerHTML = `<div id="sheet-backdrop" class="sheet-backdrop"><div class="sheet-panel">${this.buildToolsSheet()}</div></div>`;
+    this.syncBodyScrollLock();
+    this.ensureSheetsLoaded().catch(() => {});
+    return;
+  }
+  if (!this._sheetsLoaded || !this._origRenderSheet) {
+    const requested = this.sheet;
+    if (root) {
+      root.innerHTML = `<div id="sheet-backdrop" class="sheet-backdrop"><div class="sheet-panel"><div class="sheet-head"><strong style="font-size:15px">⏳ טוען חלונית...</strong><button type="button" data-act="close-sheet" class="close-btn">✕</button></div><div style="padding:26px 0;text-align:center;font-size:13px;color:var(--text-2)">מכין את הממשק...</div></div></div>`;
+    }
+    this.syncBodyScrollLock();
+    this.ensureSheetsLoaded().then(() => {
+      if (this.sheet === requested) this.renderSheet(...args);
+    }).catch(() => {
+      if (this.sheet === requested) {
+        this.sheet = null;
+        this.renderSheet();
+        this.toast('אין חיבור לטעינת החלונית — נסה שוב', 'amber');
+      }
+    });
+    return;
+  }
+  return this._origRenderSheet.apply(this, args);
+};
+
 window.app = new PulseDuoApp();

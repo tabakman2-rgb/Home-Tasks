@@ -635,14 +635,21 @@ html[data-bg="night"] .amb-scene-front {
   background-image: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%201200%20220%27%20preserveAspectRatio=%27none%27%3E%3Cpath%20fill=%27%23070c1e%27%20fill-opacity=%270.95%27%20d=%27M0,185%20L24,138%20L48,178%20L76,118%20L104,174%20L138,144%20L172,182%20L208,124%20L244,176%20L282,148%20L322,184%20L364,132%20L406,178%20L448,152%20L492,184%20L538,128%20L584,176%20L630,148%20L676,184%20L724,126%20L772,176%20L820,146%20L868,182%20L916,124%20L964,176%20L1012,144%20L1060,182%20L1108,126%20L1156,178%20L1200,148%20L1200,220%20L0,220%20Z%27/%3E%3C/svg%3E");
 }
 
-/* Frosted Glass Readability Over Vivid Scenic Themes */
-html[data-bg]:not([data-bg="classic"]) .card,
+/* Frosted Glass Readability Over Vivid Scenic Themes (GPU-tuned for fast mobile paint) */
 html[data-bg]:not([data-bg="classic"]) .top-header,
 html[data-bg]:not([data-bg="classic"]) .bottom-nav {
   background: var(--card-glass, var(--bg-card));
   border-color: var(--card-glass-border, var(--border));
-  backdrop-filter: blur(14px) saturate(145%);
-  -webkit-backdrop-filter: blur(14px) saturate(145%);
+  backdrop-filter: blur(12px) saturate(135%);
+  -webkit-backdrop-filter: blur(12px) saturate(135%);
+}
+html[data-bg]:not([data-bg="classic"]) .card {
+  background: rgba(255, 255, 255, 0.86);
+  border-color: var(--card-glass-border, var(--border));
+}
+html.dark[data-bg]:not([data-bg="classic"]) .card {
+  background: rgba(15, 23, 42, 0.84);
+  border-color: var(--card-glass-border, var(--border));
 }
 html[data-bg]:not([data-bg="classic"]) .hub-tile.tile-tasks,
 html[data-bg]:not([data-bg="classic"]) .hub-tile.tile-wallet,
@@ -1819,6 +1826,25 @@ html.amb-anim:not(.amb-paused) .hub-tile:nth-child(4)::after { animation-delay: 
   z-index: 95;
   pointer-events: none;
 }
+/* Bulletproof iOS Safari Long-Press Anti-Selection Shield (v6.3.0) */
+.hub-tile, .hub-tile *,
+#peek-root, #peek-root *,
+.peek-card, .peek-card *,
+.peek-item, .peek-item * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+html.is-peeking-hold,
+html.is-peeking-hold * {
+  -webkit-user-select: none !important;
+  user-select: none !important;
+  -webkit-touch-callout: none !important;
+}
+input, textarea, .code-box {
+  -webkit-user-select: text;
+  user-select: text;
+}
 .peek-backdrop {
   position: fixed;
   inset: 0;
@@ -1832,6 +1858,10 @@ html.amb-anim:not(.amb-paused) .hub-tile:nth-child(4)::after { animation-delay: 
   justify-content: center;
   padding: 18px;
   animation: peekFade 0.13s ease-out;
+}
+.peek-backdrop.is-finger-down .peek-card,
+.peek-backdrop.is-finger-down .peek-card * {
+  pointer-events: none !important;
 }
 .peek-card {
   width: 100%;
@@ -1850,6 +1880,18 @@ html.amb-anim:not(.amb-paused) .hub-tile:nth-child(4)::after { animation-delay: 
   flex-direction: column;
   gap: 10px;
   animation: peekPop 0.14s cubic-bezier(0.2, 0.85, 0.3, 1.12);
+}
+.dev-status-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 9px 11px;
+  border-radius: 13px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--text-2);
 }
 .peek-card > * { flex-shrink: 0; }
 .peek-item {
