@@ -1,5 +1,5 @@
-// Pulse Duo v6.5.1 Turbo Service Worker — Stale-While-Revalidate + Atomic Bundle Refresh
-const CACHE_NAME = 'pulse-duo-v6.5.1';
+// Pulse Duo v6.6.0 Turbo Service Worker — Stale-While-Revalidate + Atomic Bundle Refresh
+const CACHE_NAME = 'pulse-duo-v6.6.0';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -57,7 +57,7 @@ async function refreshAllCoreAssets(cache) {
       );
       if (results.some(Boolean) && !notifiedUpdateThisSession) {
         notifiedUpdateThisSession = true;
-        await notifyClients({ type: 'PD_UPDATE_READY', version: '6.5.1' });
+        await notifyClients({ type: 'PD_UPDATE_READY', version: '6.6.0' });
       }
     } finally {
       atomicRefreshPromise = null;
@@ -85,7 +85,7 @@ self.addEventListener('activate', event => {
     caches.keys()
       .then(keys => Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
-      .then(() => notifyClients({ type: 'PD_SW_ACTIVATED', version: '6.5.1' }))
+      .then(() => notifyClients({ type: 'PD_SW_ACTIVATED', version: '6.6.0' }))
   );
 });
 

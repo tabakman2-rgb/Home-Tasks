@@ -1,5 +1,5 @@
 /* =========================================================================
-   Pulse Duo v6.5.1 Visual Polish — Fixed iOS Header (No Pull-Down Gap),
+   Pulse Duo v6.6.0 Visual Polish — Fixed iOS Header (No Pull-Down Gap),
    Frosted-Glass Elevated Deadline Tile & Lively GPU Tile Micro-Motion
    ========================================================================= */
 
@@ -242,7 +242,7 @@ html.amb-anim:not(.amb-paused) .hub-tile.tile-travel .hub-ico {
 
 
 /* =========================================================================
-   4. Fast Flexible Split-Shift Visual Hour Bar (v6.5.1 — Tap & Drag Paint)
+   4. Fast Flexible Split-Shift Visual Hour Bar (v6.6.0 — Tap & Drag Paint)
    ========================================================================= */
 .hub-cal-shifts-btn {
   display: inline-flex;
@@ -401,3 +401,482 @@ html.amb-anim:not(.amb-paused) .hub-tile.tile-travel .hub-ico {
   list-style: none;
 }
 .v65-ws-fine-details > summary::-webkit-details-marker { display: none; }
+
+
+/* =========================================================================
+   5. Interactive Expanded Day Studio & Friday Work Controls (v6.6.0)
+   ========================================================================= */
+.cal-day-col {
+  cursor: pointer;
+}
+
+.exp-day-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 8px 8px;
+  animation: expDayPop 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes expDayPop {
+  from { opacity: 0.35; transform: translate3d(0, 6px, 0) scale(0.985); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+.exp-day-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.exp-day-title-grp {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.exp-day-nav-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: var(--cal-pill-bg, rgba(148, 163, 184, 0.16));
+  border: 1px solid var(--cal-grid-line, rgba(148, 163, 184, 0.24));
+  color: var(--cal-text-1, var(--text-1));
+  font-size: 13px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.exp-day-nav-btn:active {
+  transform: scale(0.92);
+}
+
+.exp-day-close-btn {
+  padding: 4px 10px;
+  border-radius: 9px;
+  background: var(--indigo);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  box-shadow: 0 3px 10px rgba(79, 70, 229, 0.32);
+}
+
+.exp-day-tools {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.exp-chip-btn {
+  padding: 4px 8px;
+  border-radius: 9px;
+  background: rgba(148, 163, 184, 0.15);
+  border: 1px solid rgba(148, 163, 184, 0.26);
+  color: var(--cal-text-1, var(--text-1));
+  font-size: 11px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.exp-chip-btn.is-adi {
+  background: rgba(236, 72, 153, 0.18);
+  border-color: rgba(236, 72, 153, 0.42);
+  color: #f9a8d4;
+}
+.cal-surface-light .exp-chip-btn.is-adi {
+  color: #be185d;
+}
+.exp-chip-btn.is-ronen {
+  background: rgba(59, 130, 246, 0.18);
+  border-color: rgba(59, 130, 246, 0.42);
+  color: #93c5fd;
+}
+.cal-surface-light .exp-chip-btn.is-ronen {
+  color: #1d4ed8;
+}
+.exp-chip-btn.is-active {
+  background: linear-gradient(135deg, #ec4899, #db2777);
+  border-color: #f472b6;
+  color: #ffffff !important;
+}
+.exp-chip-btn.is-active-ronen {
+  background: linear-gradient(135deg, #3b82f6, #2563eb);
+  border-color: #60a5fa;
+  color: #ffffff !important;
+}
+
+.exp-day-hint {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--cal-text-3, var(--text-3));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.exp-drag-hud {
+  position: sticky;
+  top: 4px;
+  z-index: 20;
+  align-self: center;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.94);
+  border: 1.5px solid rgba(129, 140, 248, 0.65);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 900;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.38);
+  pointer-events: none;
+  margin-bottom: -2px;
+}
+.exp-drag-hud.hidden {
+  display: none;
+}
+
+.exp-lanes-head {
+  display: grid;
+  grid-template-columns: 34px repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  align-items: center;
+}
+
+.exp-lane-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 5px 7px;
+  border-radius: 11px;
+  background: rgba(148, 163, 184, 0.12);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+.exp-lane-hdr.p-adi {
+  background: rgba(236, 72, 153, 0.14);
+  border-color: rgba(236, 72, 153, 0.34);
+}
+.exp-lane-hdr.p-ronen {
+  background: rgba(59, 130, 246, 0.14);
+  border-color: rgba(59, 130, 246, 0.34);
+}
+
+.exp-lane-hdr-title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.15;
+}
+.exp-lane-hdr-title strong {
+  font-size: 11.5px;
+  color: var(--cal-text-1, var(--text-1));
+}
+.exp-lane-hdr-title span {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--cal-text-2, var(--text-2));
+}
+
+.exp-lane-mini {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: var(--cal-text-1, var(--text-1));
+  font-size: 11px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.cal-surface-light .exp-lane-mini {
+  background: rgba(255, 255, 255, 0.85);
+  border-color: rgba(148, 163, 184, 0.32);
+}
+
+.exp-day-canvas {
+  position: relative;
+  display: grid;
+  grid-template-columns: 34px repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  height: 408px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.24);
+  border: 1px solid var(--cal-grid-line, rgba(148, 163, 184, 0.22));
+  padding: 0 4px 0 6px;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.hub-cal-compact .exp-day-canvas {
+  height: 357px;
+}
+
+.cal-surface-light .exp-day-canvas {
+  background: rgba(248, 250, 252, 0.78);
+}
+
+.exp-hour-lines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.exp-hline {
+  position: absolute;
+  left: 0;
+  right: 36px;
+  border-top: 1px solid rgba(148, 163, 184, 0.18);
+}
+.exp-hline.is-major {
+  border-top-color: rgba(148, 163, 184, 0.32);
+}
+
+.exp-axis {
+  position: relative;
+  height: 100%;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.exp-axis-lbl {
+  position: absolute;
+  right: 0;
+  left: 0;
+  transform: translateY(-50%);
+  text-align: center;
+  font-size: 9.5px;
+  font-weight: 800;
+  color: var(--cal-text-3, var(--text-3));
+}
+.exp-axis-lbl.is-first {
+  transform: translateY(2px);
+}
+.exp-axis-lbl.is-last {
+  transform: translateY(-100%);
+}
+
+.exp-lane-body {
+  position: relative;
+  height: 100%;
+  z-index: 3;
+  border-radius: 10px;
+  background: rgba(148, 163, 184, 0.05);
+  touch-action: pan-y;
+  cursor: pointer;
+}
+
+.exp-lane-body.p-adi {
+  background: rgba(236, 72, 153, 0.045);
+}
+.exp-lane-body.p-ronen {
+  background: rgba(59, 130, 246, 0.045);
+}
+
+.exp-lane-empty-hint {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 10px;
+  pointer-events: none;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--cal-text-3, var(--text-3));
+  opacity: 0.85;
+  gap: 3px;
+}
+
+/* Reference ghost blocks for calendar events on this day */
+.exp-ev-ghost {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  border-radius: 7px;
+  background: rgba(139, 92, 246, 0.20);
+  border: 1px dashed rgba(167, 139, 250, 0.65);
+  color: var(--cal-text-2, var(--text-2));
+  font-size: 9px;
+  font-weight: 800;
+  padding: 2px 5px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Interactive Draggable & Resizable Shift Tile */
+.exp-shift-tile {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  border-radius: 12px;
+  z-index: 5;
+  touch-action: none;
+  cursor: grab;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 10px 6px;
+  box-sizing: border-box;
+  overflow: hidden;
+  transition: box-shadow 0.16s ease, transform 0.12s ease;
+}
+
+.exp-shift-tile.p-adi {
+  background: linear-gradient(155deg, rgba(236, 72, 153, 0.90), rgba(190, 24, 93, 0.90));
+  border: 1.5px solid rgba(251, 207, 232, 0.72);
+  color: #ffffff;
+  box-shadow: 0 6px 16px rgba(219, 39, 119, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.exp-shift-tile.p-ronen {
+  background: linear-gradient(155deg, rgba(59, 130, 246, 0.90), rgba(29, 78, 216, 0.90));
+  border: 1.5px solid rgba(191, 219, 254, 0.72);
+  color: #ffffff;
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.exp-shift-tile.is-dragging {
+  cursor: grabbing;
+  z-index: 15;
+  transform: scale(1.03);
+  box-shadow: 0 14px 28px rgba(0, 0, 0, 0.45), 0 0 0 2.5px rgba(255, 255, 255, 0.85);
+  transition: none;
+}
+
+.exp-shift-tile.is-tiny {
+  padding: 4px 4px;
+}
+
+.exp-tile-time {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11.5px;
+  font-weight: 900;
+  line-height: 1.15;
+  text-align: center;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+}
+.exp-shift-tile.is-tiny .exp-tile-time {
+  font-size: 10px;
+}
+
+.exp-tile-dur {
+  font-size: 9.5px;
+  font-weight: 800;
+  opacity: 0.9;
+  margin-top: 1px;
+  pointer-events: none;
+}
+.exp-shift-tile.is-tiny .exp-tile-dur {
+  display: none;
+}
+
+.exp-tile-acts {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  display: flex;
+  gap: 3px;
+  z-index: 8;
+}
+.exp-shift-tile.is-tiny .exp-tile-acts {
+  top: 2px;
+  left: 2px;
+}
+
+.exp-tile-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: rgba(15, 23, 42, 0.34);
+  border: 1px solid rgba(255, 255, 255, 0.30);
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+.exp-shift-tile.is-tiny .exp-tile-btn {
+  width: 18px;
+  height: 18px;
+  font-size: 9px;
+}
+.exp-tile-btn:active {
+  transform: scale(0.88);
+  background: rgba(15, 23, 42, 0.65);
+}
+
+/* Resize Handles (top & bottom edges of shift tile) */
+.exp-handle {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: ns-resize;
+  touch-action: none;
+  z-index: 7;
+}
+.exp-handle-top { top: 0; }
+.exp-handle-bot { bottom: 0; }
+.exp-handle::after {
+  content: '';
+  width: 30px;
+  height: 3.5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+.exp-shift-tile.is-tiny .exp-handle {
+  height: 9px;
+}
+.exp-shift-tile.is-tiny .exp-handle::after {
+  width: 20px;
+  height: 2.5px;
+}
+
+/* Friday Work Card inside Weekly Work Schedule Sheet */
+.v66-friday-card {
+  padding: 11px;
+  border-radius: 14px;
+  background: linear-gradient(145deg, rgba(79, 70, 229, 0.10), rgba(236, 72, 153, 0.08));
+  border: 1.5px solid rgba(99, 102, 241, 0.30);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.v66-friday-alt-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  font-size: 11.5px;
+  font-weight: 800;
+}
