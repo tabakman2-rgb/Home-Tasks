@@ -1,5 +1,5 @@
-// Pulse Duo v6.3.0 Turbo Service Worker — Instant Stale-While-Revalidate + Background Update Detection
-const CACHE_NAME = 'pulse-duo-v6.3.0';
+// Pulse Duo v6.4.0 Turbo Service Worker — Stale-While-Revalidate + Atomic Bundle Refresh
+const CACHE_NAME = 'pulse-duo-v6.4.0';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -18,12 +18,48 @@ const CORE_ASSETS = [
 ];
 
 let notifiedUpdateThisSession = false;
+let atomicRefreshPromise = null;
 
 async function notifyClients(payload) {
   try {
     const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const c of clients) c.postMessage(payload);
   } catch {}
+}
+
+function normalizedKeyFor(urlObj) {
+  if (urlObj.pathname.endsWith('/') || urlObj.pathname.endsWith('/index.html')) return './index.html';
+  return urlObj.origin + urlObj.pathname;
+}
+
+async function refreshAllCoreAssets(cache) {
+  if (atomicRefreshPromise) return atomicRefreshPromise;
+  atomicRefreshPromise = (async () => {
+    try {
+      const results = await Promise.all(
+        CORE_ASSETS.map(async asset => {
+          try {
+            const res = await fetch(asset, { cache: 'no-cache' });
+            if (res && res.status === 200) {
+              const u = new URL(asset, self.location.href);
+              const k = asset === './' ? './' : normalizedKeyFor(u);
+              await cache.put(k, res.clone());
+              if (asset === './index.html') await cache.put('./', res.clone());
+              return true;
+            }
+          } catch {}
+          return false;
+        })
+      );
+      if (results.some(Boolean) && !notifiedUpdateThisSession) {
+        notifiedUpdateThisSession = true;
+        await notifyClients({ type: 'PD_UPDATE_READY', version: '6.4.0' });
+      }
+    } finally {
+      atomicRefreshPromise = null;
+    }
+  })();
+  return atomicRefreshPromise;
 }
 
 self.addEventListener('install', event => {
@@ -45,7 +81,7 @@ self.addEventListener('activate', event => {
     caches.keys()
       .then(keys => Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
-      .then(() => notifyClients({ type: 'PD_SW_ACTIVATED', version: '6.3.0' }))
+      .then(() => notifyClients({ type: 'PD_SW_ACTIVATED', version: '6.4.0' }))
   );
 });
 
@@ -98,7 +134,7 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // Instant Stale-While-Revalidate for App Shell, ES Modules, CSS & Fonts
+  // Instant Stale-While-Revalidate + Atomic Bundle Refresh on ETag Change
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
     const cached = (await cache.match(cacheKey)) || (isSameOrigin ? await cache.match(req, { ignoreSearch: true }) : null);
@@ -107,15 +143,12 @@ self.addEventListener('fetch', event => {
       .then(res => {
         if (res && res.status === 200) {
           const copy = res.clone();
-          if (cached && (isNav || isAppAsset) && !notifiedUpdateThisSession) {
-            const oldTag = cached.headers.get('etag') || cached.headers.get('last-modified') || '';
-            const newTag = res.headers.get('etag') || res.headers.get('last-modified') || '';
-            if (oldTag && newTag && oldTag !== newTag) {
-              notifiedUpdateThisSession = true;
-              notifyClients({ type: 'PD_UPDATE_READY', file: url.pathname });
-            }
-          }
+          const oldTag = cached ? (cached.headers.get('etag') || cached.headers.get('last-modified') || '') : '';
+          const newTag = res.headers.get('etag') || res.headers.get('last-modified') || '';
           cache.put(cacheKey, copy).catch(() => {});
+          if (cached && (isNav || isAppAsset) && oldTag && newTag && oldTag !== newTag && !notifiedUpdateThisSession) {
+            return refreshAllCoreAssets(cache).then(() => res);
+          }
         }
         return res;
       })

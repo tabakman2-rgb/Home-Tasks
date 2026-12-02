@@ -1,6 +1,7 @@
-// Pulse Duo v6.3.0 — Turbo Startup (Lazy Sheets + SWR), Clean General/Advanced Settings & Hardened Peek
+// Pulse Duo v6.4.0 — Sync Hardening, Smart Free Slots, Recurring Tasks, Wallet Search & Secret Cloud
 import {
-  BG_THEMES, CAL_END_MIN, CAL_START_MIN, CATEGORIES, DEFAULT_HUB_TILES, DEFAULT_SETTINGS, DEFAULT_VISUALS,
+  BG_THEMES, CAL_CATEGORIES, CAL_END_MIN, CAL_START_MIN, CATEGORIES, DEFAULT_HUB_TILES, DEFAULT_SETTINGS, DEFAULT_VISUALS,
+  HEB_DOW_FULL, HEB_MONTHS,
   EXPENSE_PRESETS, FIREBASE_RECOMMENDED_RULES, KEYS, PRIORITIES, SHOPPING_CATALOG,
   SHOPPING_STAPLES, TRIP_CATEGORIES, TRIP_CHECKLIST_TEMPLATES, TRIP_CURRENCIES,
   TRIP_EXPENSE_PRESETS, USERS, addDaysISO, applyCalcAction,
@@ -24,11 +25,143 @@ import {
 } from './nlp-ai.js';
 import { viewsMethods } from './views.js';
 
-const APP_VERSION = '6.3.0';
+const APP_VERSION = '6.4.0';
 
 // =========================================================================
-// 7. בקר האפליקציה (PulseDuoApp v6.2.1 — תיקון אתחול, לוח פתוח, רקעים ו-Peek)
+// 7. בקר האפליקציה (PulseDuoApp v6.4.0 — הקשחת סנכרון, לוח חכם, משימות חוזרות, ארנק ואבטחה)
 // =========================================================================
+const CLOUD_SECRET_KEY = 'ra_v6_cloud_secret';
+const RECURRENCE_LABELS = { weekly: 'כל שבוע', monthly: 'כל חודש', yearly: 'כל שנה' };
+
+function sanitizeCloudSecret(raw = '') {
+  return String(raw || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
+}
+
+function buildFirebaseRulesForSecret(secret = '') {
+  const clean = sanitizeCloudSecret(secret);
+  const pathKey = clean ? `ronen_adi_v4_${clean}` : 'ronen_adi_v4';
+  return JSON.stringify({
+    rules: {
+      '.read': false,
+      '.write': false,
+      [pathKey]: { '.read': true, '.write': true }
+    }
+  }, null, 2);
+}
+
+function generateRandomSecretToken() {
+  const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+  let out = '';
+  try {
+    const arr = new Uint8Array(12);
+    crypto.getRandomValues(arr);
+    for (let i = 0; i < arr.length; i++) out += chars[arr[i] % chars.length];
+  } catch {
+    for (let i = 0; i < 12; i++) out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return out;
+}
+
+function normTaskWithMeta(raw = {}, actor = 'ronen') {
+  const base = normTask(raw, actor);
+  const rec = ['weekly', 'monthly', 'yearly'].includes(raw?.recurrence) ? raw.recurrence : '';
+  return rec ? { ...base, recurrence: rec } : { ...base, recurrence: '' };
+}
+
+function normWorkScheduleWithOverrides(raw = {}, partnerId = 'ronen') {
+  const base = normWorkSchedule(raw, partnerId);
+  const overrides = {};
+  if (raw && raw.overrides && typeof raw.overrides === 'object') {
+    for (const [dt, arr] of Object.entries(raw.overrides)) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dt)) continue;
+      if (Array.isArray(arr)) {
+        overrides[dt] = arr
+          .map(b => ({
+            start: /^\d{2}:\d{2}$/.test(String(b?.start || '')) ? String(b.start) : '',
+            end: /^\d{2}:\d{2}$/.test(String(b?.end || '')) ? String(b.end) : ''
+          }))
+          .filter(b => {
+            const sm = timeToMin(b.start), em = timeToMin(b.end);
+            return sm !== null && em !== null && em > sm;
+          })
+          .slice(0, 3);
+      }
+    }
+  }
+  return { ...base, overrides };
+}
+
+function computeNextRecurrenceDate(isoDate, recurrence) {
+  const baseIso = /^\d{4}-\d{2}-\d{2}$/.test(String(isoDate || '')) ? String(isoDate) : todayISO(0);
+  if (recurrence === 'weekly') return addDaysISO(baseIso, 7);
+  const d = parseLocalDate(baseIso) || new Date();
+  if (recurrence === 'monthly') {
+    const y = d.getFullYear(), m = d.getMonth() + 1, day = d.getDate();
+    const targetY = y + Math.floor(m / 12), targetM = m % 12;
+    const maxDay = new Date(targetY, targetM + 1, 0).getDate();
+    return isoFromDate(new Date(targetY, targetM, Math.min(day, maxDay), 12, 0, 0, 0));
+  }
+  if (recurrence === 'yearly') {
+    const targetY = d.getFullYear() + 1, targetM = d.getMonth(), day = d.getDate();
+    const maxDay = new Date(targetY, targetM + 1, 0).getDate();
+    return isoFromDate(new Date(targetY, targetM, Math.min(day, maxDay), 12, 0, 0, 0));
+  }
+  return addDaysISO(baseIso, 7);
+}
+
+function adjustShoppingItemQty(title = '', delta = 1) {
+  const clean = String(title || '').trim();
+  if (!clean) return clean;
+  // Leading number + measurement unit (e.g. "2 קילו עוף", "1.5 ליטר חלב") -> adjust number, keep unit
+  const mUnit = clean.match(/^(\d+(?:\.\d+)?)\s+((?:קילו|ק"ג|ק״ג|קג|גרם|ליטר|מ"ל|מ״ל|מל)\b.*)$/);
+  if (mUnit) {
+    const cur = parseFloat(mUnit[1]);
+    const step = Number.isInteger(cur) ? delta : delta * 0.5;
+    const next = Math.max(0.5, +(cur + step).toFixed(2));
+    return `${next} ${mUnit[2].trim()}`;
+  }
+  // Leading plain integer count (e.g. "2 חלב") -> increment/decrement, drop "1"
+  const m = clean.match(/^(\d+)\s+(.+)$/);
+  if (m && !/^(?:%|אחוז)/.test(m[2])) {
+    const cur = parseInt(m[1], 10);
+    const rest = m[2].trim();
+    const next = cur + delta;
+    return next <= 1 ? rest : `${next} ${rest}`;
+  }
+  if (delta > 0) return `${1 + delta} ${clean}`;
+  return clean;
+}
+
+function csvCell(val) {
+  const s = String(val ?? '').replace(/\r?\n/g, ' ');
+  return /[",;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+async function shareOrDownloadTextFile(content, filename, mimeType = 'application/json;charset=utf-8', shareTitle = 'Pulse Duo') {
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (isIOS && typeof File !== 'undefined' && navigator.share && navigator.canShare) {
+    try {
+      const file = new File([content], filename, { type: mimeType });
+      if (navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: shareTitle });
+        return { ok: true, mode: 'share' };
+      }
+    } catch (err) {
+      if (err && err.name === 'AbortError') return { ok: true, mode: 'cancelled' };
+    }
+  }
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 5000);
+  return { ok: true, mode: 'download' };
+}
+
 export class PulseDuoApp {
   constructor() {
     const safeObj = (key, fb = {}) => {
@@ -50,6 +183,8 @@ export class PulseDuoApp {
 
     this.user = localStorage.getItem(KEYS.USER) || 'ronen';
     this.cloudUrl = (localStorage.getItem(KEYS.CLOUD) || '').replace(/\/$/, '');
+    this.cloudSecret = sanitizeCloudSecret(localStorage.getItem(CLOUD_SECRET_KEY) || '');
+    this._dirtyKeys = new Set();
     this.darkMode = localStorage.getItem(KEYS.THEME) === 'dark';
     this.cloudStatus = this.cloudUrl ? 'connecting' : 'offline';
     this.cloudAuthAlerted = false;
@@ -98,6 +233,7 @@ export class PulseDuoApp {
     this.peekOpenedAt = 0;
     this._peekPointerDown = false;
     this._peekHoldReleaseTimer = null;
+    this._sheetOpenedAt = 0;
     this._suppressClickTimer = null;
     this._sheetsLoaded = false;
     this._sheetsPromise = null;
@@ -148,12 +284,19 @@ export class PulseDuoApp {
 
     this.taskFilters = { q: '', who: 'all', category: 'all', radarOnly: false };
     this.walletTab = 'open';
+    this.walletMonth = todayISO(0).slice(0, 7);
+    this.walletSearch = '';
+    this.showWalletSearch = false;
+    this.freeSlotsFilter = 'all';
+    this.editingShopId = null;
+    this.dayShiftOverrideDate = '';
+    this.dayShiftOverrideDraft = null;
 
     // Calendar state (v6.0 / v6.2)
     this.eventsMap = {};
     this.workSchedules = {
-      ronen: normWorkSchedule({}, 'ronen'),
-      adi: normWorkSchedule({}, 'adi')
+      ronen: normWorkScheduleWithOverrides({}, 'ronen'),
+      adi: normWorkScheduleWithOverrides({}, 'adi')
     };
     this.calViewMode = 'week';
     this.calAnchorDate = todayISO(0);
@@ -223,6 +366,9 @@ export class PulseDuoApp {
     // Single consolidated visibility & 1-minute heartbeat (replaces 3 duplicate listeners + 2 intervals)
     document.addEventListener('visibilitychange', () => {
       document.documentElement.classList.toggle('amb-paused', document.hidden);
+      if (document.hidden && (this.saveTimer || this._dirtyKeys.size)) {
+        this.saveLocalImmediate(true);
+      }
       if (document.visibilityState === 'visible') {
         if (this.visuals.autoDayNight) this.applyTheme();
         this.syncLiveSkyAndClock();
@@ -262,6 +408,7 @@ export class PulseDuoApp {
         } = mod.sheetsMethods;
         Object.assign(PulseDuoApp.prototype, rest);
         this._origRenderSheet = origRenderSheet;
+        this._installV64SheetWrappers();
       }
       this._sheetsLoaded = true;
       return true;
@@ -291,8 +438,19 @@ export class PulseDuoApp {
     this._swUpdateNotified = true;
     this.toast('✨ גרסה חדשה ירדה ברקע', 'indigo', {
       label: '🔄 רענן עכשיו',
-      onClick: () => location.reload()
-    }, 10000);
+      onClick: () => {
+        if ('serviceWorker' in navigator && this._swReg?.waiting) {
+          let reloaded = false;
+          navigator.serviceWorker.addEventListener('controllerchange', () => {
+            if (!reloaded) { reloaded = true; location.reload(); }
+          }, { once: true });
+          this._swReg.waiting.postMessage({ type: 'SKIP_WAITING' });
+          setTimeout(() => { if (!reloaded) { reloaded = true; location.reload(); } }, 650);
+        } else {
+          location.reload();
+        }
+      }
+    }, 12000);
   }
 
   registerServiceWorker() {
@@ -335,7 +493,7 @@ export class PulseDuoApp {
     return {
       rawInput: '', assignee: 'both', category: 'home', priority: 'medium',
       dueDate: '', dueTime: '', remindLead: this.settings.alertLeadDays,
-      estimatedBudget: 0, tripId: '',
+      estimatedBudget: 0, tripId: '', recurrence: '',
       touched: { date: false, time: false, assignee: false, category: false, priority: false },
       ...over
     };
@@ -379,10 +537,10 @@ export class PulseDuoApp {
     const sws = safeParse(KEYS.WORK_SCHEDULE);
     const sa = safeParse(KEYS.AUDIT);
 
-    if (st && typeof st === 'object') Object.values(st).forEach(t => { const nt = normTask(t, this.user); this.tasksMap[nt.id] = nt; });
+    if (st && typeof st === 'object') Object.values(st).forEach(t => { const nt = normTaskWithMeta(t, this.user); this.tasksMap[nt.id] = nt; });
     else if (!localStorage.getItem(KEYS.MIGRATED_LOCAL)) {
       const leg = safeParse(KEYS.LEGACY_TASKS);
-      if (Array.isArray(leg) && leg.length) leg.forEach(t => { const nt = normTask(t, this.user); this.tasksMap[nt.id] = nt; });
+      if (Array.isArray(leg) && leg.length) leg.forEach(t => { const nt = normTaskWithMeta(t, this.user); this.tasksMap[nt.id] = nt; });
       else this.seedTasks().forEach(t => { this.tasksMap[t.id] = t; });
       localStorage.setItem(KEYS.MIGRATED_LOCAL, '1');
     }
@@ -393,8 +551,8 @@ export class PulseDuoApp {
     if (ste && typeof ste === 'object') Object.values(ste).forEach(te => { const nte = normTripExpense(te, this.user); this.tripExpensesMap[nte.id] = nte; });
     if (sev && typeof sev === 'object') Object.values(sev).forEach(ev => { if (ev) { const nev = normCalendarEvent(ev, this.user); this.eventsMap[nev.id] = nev; } });
     if (sws && typeof sws === 'object') {
-      if (sws.ronen) this.workSchedules.ronen = normWorkSchedule(sws.ronen, 'ronen');
-      if (sws.adi) this.workSchedules.adi = normWorkSchedule(sws.adi, 'adi');
+      if (sws.ronen) this.workSchedules.ronen = normWorkScheduleWithOverrides(sws.ronen, 'ronen');
+      if (sws.adi) this.workSchedules.adi = normWorkScheduleWithOverrides(sws.adi, 'adi');
     }
     if (sa && typeof sa === 'object') this.auditMap = sa;
     if (!st) this.saveLocal();
@@ -441,29 +599,58 @@ export class PulseDuoApp {
     return (this.visuals.darkCalendar || vis.isDark) ? 'cal-surface-dark' : 'cal-surface-light';
   }
 
-  saveLocal() {
+  saveLocal(...keys) {
+    if (keys.length) {
+      for (const k of keys) this._dirtyKeys.add(k);
+    } else {
+      this._dirtyKeys.add('__all__');
+    }
     if (this.saveTimer) clearTimeout(this.saveTimer);
-    this.saveTimer = setTimeout(() => this.saveLocalImmediate(), 120);
+    this.saveTimer = setTimeout(() => {
+      this.saveTimer = null;
+      this.saveLocalImmediate(true);
+    }, 120);
   }
 
-  saveLocalImmediate() {
+  saveLocalImmediate(onlyDirty = false) {
+    if (this.saveTimer) { clearTimeout(this.saveTimer); this.saveTimer = null; }
+    const writeAll = !onlyDirty || this._dirtyKeys.has('__all__') || this._dirtyKeys.size === 0;
+    const should = (k) => writeAll || this._dirtyKeys.has(k);
+    const writers = [
+      ['tasks', () => localStorage.setItem(KEYS.TASKS, JSON.stringify(this.tasksMap))],
+      ['expenses', () => localStorage.setItem(KEYS.EXPENSES, JSON.stringify(this.expensesMap))],
+      ['shopping', () => localStorage.setItem(KEYS.SHOPPING, JSON.stringify(this.shoppingMap))],
+      ['shop_history', () => localStorage.setItem(KEYS.SHOP_HISTORY, JSON.stringify(this.shopHistory.slice(0, 150)))],
+      ['shop_stats', () => localStorage.setItem(KEYS.SHOP_STATS, JSON.stringify(this.shopStatsMap))],
+      ['trips', () => localStorage.setItem(KEYS.TRIPS, JSON.stringify(this.tripsMap))],
+      ['trip_expenses', () => localStorage.setItem(KEYS.TRIP_EXPENSES, JSON.stringify(this.tripExpensesMap))],
+      ['events', () => localStorage.setItem(KEYS.EVENTS, JSON.stringify(this.eventsMap))],
+      ['work_schedule', () => localStorage.setItem(KEYS.WORK_SCHEDULE, JSON.stringify(this.workSchedules))],
+      ['cal_opts', () => localStorage.setItem(KEYS.CAL_OPTS, JSON.stringify(this.calOpts))],
+      ['visuals', () => localStorage.setItem(KEYS.VISUALS, JSON.stringify(this.visuals))],
+      ['audit', () => localStorage.setItem(KEYS.AUDIT, JSON.stringify(this.auditMap))],
+      ['settings', () => localStorage.setItem(KEYS.SETTINGS, JSON.stringify(this.settings))],
+      ['start_tab', () => localStorage.setItem(KEYS.START_TAB, this.startTab)],
+      ['hub_tiles', () => localStorage.setItem(KEYS.HUB_TILES, JSON.stringify(this.hubTiles))]
+    ];
+    const runWrites = () => {
+      for (const [k, fn] of writers) {
+        if (should(k)) fn();
+      }
+    };
     try {
-      localStorage.setItem(KEYS.TASKS, JSON.stringify(this.tasksMap));
-      localStorage.setItem(KEYS.EXPENSES, JSON.stringify(this.expensesMap));
-      localStorage.setItem(KEYS.SHOPPING, JSON.stringify(this.shoppingMap));
-      localStorage.setItem(KEYS.SHOP_HISTORY, JSON.stringify(this.shopHistory.slice(0, 150)));
-      localStorage.setItem(KEYS.SHOP_STATS, JSON.stringify(this.shopStatsMap));
-      localStorage.setItem(KEYS.TRIPS, JSON.stringify(this.tripsMap));
-      localStorage.setItem(KEYS.TRIP_EXPENSES, JSON.stringify(this.tripExpensesMap));
-      localStorage.setItem(KEYS.EVENTS, JSON.stringify(this.eventsMap));
-      localStorage.setItem(KEYS.WORK_SCHEDULE, JSON.stringify(this.workSchedules));
-      localStorage.setItem(KEYS.CAL_OPTS, JSON.stringify(this.calOpts));
-      localStorage.setItem(KEYS.VISUALS, JSON.stringify(this.visuals));
-      localStorage.setItem(KEYS.AUDIT, JSON.stringify(this.auditMap));
-      localStorage.setItem(KEYS.SETTINGS, JSON.stringify(this.settings));
-      localStorage.setItem(KEYS.START_TAB, this.startTab);
-      localStorage.setItem(KEYS.HUB_TILES, JSON.stringify(this.hubTiles));
-    } catch {}
+      runWrites();
+      this._dirtyKeys.clear();
+    } catch {
+      // QuotaExceededError recovery: prune oldest audit entries & retry once
+      try {
+        const recent = Object.values(this.auditMap).sort((a, b) => (b.ts || 0) - (a.ts || 0)).slice(0, 15);
+        this.auditMap = {};
+        for (const a of recent) this.auditMap[a.id] = a;
+        runWrites();
+        this._dirtyKeys.clear();
+      } catch {}
+    }
   }
 
   resolveActiveVisuals() {
@@ -553,13 +740,14 @@ export class PulseDuoApp {
     const params = new URLSearchParams();
     params.set('setup', '1');
     if (this.cloudUrl) params.set('cloud', this.cloudUrl);
+    if (this.cloudSecret) params.set('secret', this.cloudSecret);
     if (forUser === 'ronen' || forUser === 'adi') params.set('user', forUser);
     return `${this.getBaseAppUrl()}?${params.toString()}`;
   }
 
   checkUrlParams() {
     const sp = new URLSearchParams(window.location.search);
-    const c = sp.get('cloud'), u = sp.get('user'), setup = sp.get('setup') === '1';
+    const c = sp.get('cloud'), sec = sp.get('secret'), u = sp.get('user'), setup = sp.get('setup') === '1';
     const reqTab = sp.get('tab'), reqNew = sp.get('new'), reqShopMode = sp.get('shopmode') === '1', reqOmni = sp.get('omni');
     const reqTitle = sp.get('merchant') || sp.get('title') || sp.get('item') || '';
     const reqAmount = sp.get('amount') || '', reqCurr = sp.get('currency') || sp.get('curr') || '';
@@ -572,6 +760,13 @@ export class PulseDuoApp {
       if (decoded && decoded !== this.cloudUrl) cloudJustSaved = true;
       this.cloudUrl = decoded;
       localStorage.setItem(KEYS.CLOUD, this.cloudUrl);
+    }
+    if (sec !== null) {
+      const cleanSec = sanitizeCloudSecret(decodeURIComponent(sec));
+      if (cleanSec !== this.cloudSecret) cloudJustSaved = true;
+      this.cloudSecret = cleanSec;
+      if (cleanSec) localStorage.setItem(CLOUD_SECRET_KEY, cleanSec);
+      else localStorage.removeItem(CLOUD_SECRET_KEY);
     }
     if (u === 'ronen' || u === 'adi') {
       this.user = u;
@@ -598,6 +793,7 @@ export class PulseDuoApp {
     if (keepPersistent) {
       if (setup) nextParams.set('setup', '1');
       if (this.cloudUrl && sp.has('cloud')) nextParams.set('cloud', this.cloudUrl);
+      if (this.cloudSecret && sp.has('secret')) nextParams.set('secret', this.cloudSecret);
       if (sp.has('user') && (u === 'ronen' || u === 'adi')) nextParams.set('user', u);
     }
     const nextSearch = nextParams.toString();
@@ -690,23 +886,45 @@ export class PulseDuoApp {
   }
 
   setCloudStatus(s) {
-    if (this.cloudStatus === s) return;
+    const changed = this.cloudStatus !== s;
     this.cloudStatus = s;
+    this.syncCloudQueueBadge();
+    if (changed && this.sheet === 'cloud') this.renderSheet();
+  }
+
+  syncCloudQueueBadge() {
+    const s = this.cloudStatus;
+    const qLen = this.cloud?.queue?.length || 0;
     const btn = document.getElementById('hdr-cloud-btn');
     const dot = document.getElementById('hdr-cloud-dot');
     const txt = document.getElementById('hdr-cloud-txt');
     const label = s === 'online' ? 'ענן חי' : s === 'connecting' ? 'מתחבר...' : s === 'auth_error' ? '🔒 הרשאת ענן' : s === 'error' ? 'אופליין' : 'חבר ענן';
     const compact = (s === 'online' || s === 'connecting');
-    if (btn) { btn.classList.toggle('is-compact', compact); btn.title = `סטטוס ענן: ${label}`; }
+    if (btn) {
+      btn.classList.toggle('is-compact', compact);
+      btn.classList.toggle('has-queue', qLen > 0);
+      btn.title = qLen > 0 ? `${label} • ${qLen} שינויים ממתינים לסנכרון` : `סטטוס ענן: ${label}`;
+      let qBadge = document.getElementById('hdr-cloud-queue');
+      if (qLen > 0) {
+        if (!qBadge) {
+          qBadge = document.createElement('span');
+          qBadge.id = 'hdr-cloud-queue';
+          qBadge.className = 'cloud-queue-badge mono';
+          btn.appendChild(qBadge);
+        }
+        qBadge.textContent = `⏳${qLen}`;
+      } else if (qBadge) {
+        qBadge.remove();
+      }
+    }
     if (dot) dot.className = `dot dot-${s}`;
     if (txt) txt.textContent = label;
-    if (this.sheet === 'cloud') this.renderSheet();
   }
 
   hydrateFromCloudRoot(root) {
     if (!root || typeof root !== 'object') return;
     const nextTasks = {}, nextExp = {}, nextShop = {}, nextShopStats = {}, nextTrips = {}, nextTripExp = {}, nextEvents = {};
-    if (root.tasks && typeof root.tasks === 'object') Object.entries(root.tasks).forEach(([k, v]) => { if (v) { const t = normTask({ ...v, id: v.id || k }, this.user); nextTasks[t.id] = t; } });
+    if (root.tasks && typeof root.tasks === 'object') Object.entries(root.tasks).forEach(([k, v]) => { if (v) { const t = normTaskWithMeta({ ...v, id: v.id || k }, this.user); nextTasks[t.id] = t; } });
     if (root.expenses && typeof root.expenses === 'object') Object.entries(root.expenses).forEach(([k, v]) => { if (v) { const e = normExpense({ ...v, id: v.id || k }); nextExp[e.id] = e; } });
     if (root.shopping && typeof root.shopping === 'object') Object.entries(root.shopping).forEach(([k, v]) => { if (v) { const s = normShoppingItem({ ...v, id: v.id || k }, this.user); nextShop[s.id] = s; } });
     if (root.shop_stats && typeof root.shop_stats === 'object') Object.entries(root.shop_stats).forEach(([k, v]) => { if (v) { const ns = normShopStat({ ...v, id: v.id || k }, k); nextShopStats[ns.id] = ns; } });
@@ -714,8 +932,8 @@ export class PulseDuoApp {
     if (root.trip_expenses && typeof root.trip_expenses === 'object') Object.entries(root.trip_expenses).forEach(([k, v]) => { if (v) { const te = normTripExpense({ ...v, id: v.id || k }, this.user); nextTripExp[te.id] = te; } });
     if (root.events && typeof root.events === 'object') Object.entries(root.events).forEach(([k, v]) => { if (v) { const ev = normCalendarEvent({ ...v, id: v.id || k }, this.user); nextEvents[ev.id] = ev; } });
     if (root.work_schedule && typeof root.work_schedule === 'object') {
-      if (root.work_schedule.ronen) this.workSchedules.ronen = normWorkSchedule(root.work_schedule.ronen, 'ronen');
-      if (root.work_schedule.adi) this.workSchedules.adi = normWorkSchedule(root.work_schedule.adi, 'adi');
+      if (root.work_schedule.ronen) this.workSchedules.ronen = normWorkScheduleWithOverrides(root.work_schedule.ronen, 'ronen');
+      if (root.work_schedule.adi) this.workSchedules.adi = normWorkScheduleWithOverrides(root.work_schedule.adi, 'adi');
     }
     if (root.fx_cache && root.fx_cache.rates && (!this.fxCache.date || (root.fx_cache.date || '') > (this.fxCache.date || ''))) {
       this.fxCache = root.fx_cache; FxEngine.saveCache(this.fxCache);
@@ -751,12 +969,12 @@ export class PulseDuoApp {
 
     if (col === 'work_schedule') {
       if (parts.length === 1 && data && typeof data === 'object') {
-        if (data.ronen) this.workSchedules.ronen = normWorkSchedule(data.ronen, 'ronen');
-        if (data.adi) this.workSchedules.adi = normWorkSchedule(data.adi, 'adi');
+        if (data.ronen) this.workSchedules.ronen = normWorkScheduleWithOverrides(data.ronen, 'ronen');
+        if (data.adi) this.workSchedules.adi = normWorkScheduleWithOverrides(data.adi, 'adi');
       } else if (parts.length === 2 && (id === 'ronen' || id === 'adi') && data) {
-        this.workSchedules[id] = normWorkSchedule(data, id);
+        this.workSchedules[id] = normWorkScheduleWithOverrides(data, id);
       }
-      this.saveLocal();
+      this.saveLocal('work_schedule');
       if (this.tab === 'calendar' || this.tab === 'hub') this.renderMainPreservingFocus();
       return;
     }
@@ -766,7 +984,7 @@ export class PulseDuoApp {
       : col === 'events' ? this.eventsMap : col === 'audit' ? this.auditMap : null;
     if (!map) return;
 
-    const normCol = (val, key) => col === 'tasks' ? normTask({ ...val, id: key }, this.user)
+    const normCol = (val, key) => col === 'tasks' ? normTaskWithMeta({ ...val, id: key }, this.user)
       : col === 'expenses' ? normExpense({ ...val, id: key })
       : col === 'shopping' ? normShoppingItem({ ...val, id: key }, this.user)
       : col === 'shop_stats' ? normShopStat({ ...val, id: key }, key)
@@ -793,7 +1011,7 @@ export class PulseDuoApp {
       map[id] = normCol({ ...map[id], [parts[2]]: data }, id);
     }
 
-    this.saveLocal();
+    this.saveLocal(col);
     if (col === 'audit') return;
     if (col === 'trips') { this.renderHeader(); this.renderNav(); }
     this.renderMainPreservingFocus();
@@ -809,12 +1027,12 @@ export class PulseDuoApp {
   }
 
   saveTask(task, verb = 'עדכן/ה משימה') {
-    const clean = normTask({ ...task, updatedAt: new Date().toISOString() }, this.user);
+    const clean = normTaskWithMeta({ ...task, updatedAt: new Date().toISOString() }, this.user);
     this.tasksMap[clean.id] = clean;
     this.renderMainPreservingFocus();
     this.refreshPeekIfOpen();
     this.logAudit(verb, clean.title);
-    this.saveLocal();
+    this.saveLocal('tasks', 'audit');
     this.cloud.atomicWrite('tasks', clean.id, clean);
   }
 
@@ -826,7 +1044,7 @@ export class PulseDuoApp {
     this.renderMainPreservingFocus();
     this.refreshPeekIfOpen();
     this.logAudit('מחק/ה משימה', backup.title);
-    this.saveLocal();
+    this.saveLocal('tasks', 'audit');
     this.cloud.atomicWrite('tasks', id, null);
     this.toast(`המשימה "${backup.title}" נמחקה`, 'dark', {
       label: '↩️ בטל',
@@ -840,7 +1058,7 @@ export class PulseDuoApp {
     this.renderMainPreservingFocus();
     this.refreshPeekIfOpen();
     this.logAudit(verb, `${clean.title} (${formatILS(clean.amountAgorot)})`);
-    this.saveLocal();
+    this.saveLocal('expenses', 'audit');
     this.cloud.atomicWrite('expenses', clean.id, clean);
   }
 
@@ -851,7 +1069,7 @@ export class PulseDuoApp {
     this.renderMainPreservingFocus();
     this.refreshPeekIfOpen();
     this.logAudit('מחק/ה הוצאה', backup.title);
-    this.saveLocal();
+    this.saveLocal('expenses', 'audit');
     this.cloud.atomicWrite('expenses', id, null);
     this.toast(`ההוצאה "${backup.title}" נמחקה`, 'dark', {
       label: '↩️ בטל',
@@ -860,9 +1078,21 @@ export class PulseDuoApp {
   }
 
   saveEvent(ev, verb = 'עדכן/ה אירוע') {
-    const clean = normCalendarEvent({ ...ev, updatedAt: new Date().toISOString() }, this.user);
+    let rawEv = { ...ev, updatedAt: new Date().toISOString() };
+    // Preserve past-midnight endTime (e.g. 21:00 -> 02:00 next day)
+    const rawSMin = !rawEv.allDay ? timeToMin(rawEv.startTime) : null;
+    const rawEMin = !rawEv.allDay ? timeToMin(rawEv.endTime) : null;
+    const isPastMidnight = rawSMin !== null && rawEMin !== null && rawEMin <= rawSMin;
+    if (isPastMidnight && (!rawEv.endDate || rawEv.endDate === rawEv.date)) {
+      rawEv.endDate = addDaysISO(rawEv.date || todayISO(0), 1);
+    }
+    const clean = normCalendarEvent(rawEv, this.user);
+    if (isPastMidnight && rawEv.endTime) {
+      clean.endTime = rawEv.endTime;
+      clean.endDate = rawEv.endDate;
+    }
     this.eventsMap[clean.id] = clean;
-    this.saveLocal();
+    this.saveLocal('events', 'audit');
     this.renderMainPreservingFocus();
     this.refreshPeekIfOpen();
     if (verb) this.logAudit(verb, `${clean.title} (${formatShortHebDate(clean.date)})`);
@@ -878,6 +1108,7 @@ export class PulseDuoApp {
     this.renderMainPreservingFocus();
     this.refreshPeekIfOpen();
     this.logAudit('מחק/ה אירוע', backup.title);
+    this.saveLocal('events', 'audit');
     this.cloud.atomicWrite('events', id, null);
     this.toast(`האירוע "${backup.title}" נמחק`, 'dark', {
       label: '↩️ בטל',
@@ -886,9 +1117,10 @@ export class PulseDuoApp {
   }
 
   saveWorkSchedule(partnerId, sched) {
-    const clean = normWorkSchedule({ ...sched, updatedAt: new Date().toISOString() }, partnerId);
+    const clean = normWorkScheduleWithOverrides({ ...sched, updatedAt: new Date().toISOString() }, partnerId);
     this.workSchedules[partnerId] = clean;
-    this.saveLocalImmediate();
+    this._dirtyKeys.add('work_schedule');
+    this.saveLocalImmediate(true);
     this.renderMainPreservingFocus();
     this.cloud.atomicWrite('work_schedule', partnerId, clean);
   }
@@ -899,7 +1131,7 @@ export class PulseDuoApp {
     this.renderMainPreservingFocus();
     this.refreshPeekIfOpen();
     if (verb) this.logAudit(verb, clean.title);
-    this.saveLocal();
+    this.saveLocal('shopping', 'shop_stats', 'shop_history', 'audit');
     this.cloud.atomicWrite('shopping', clean.id, clean);
   }
 
@@ -1276,10 +1508,6 @@ export class PulseDuoApp {
     this.toast(`✅ ${backups.length} נקנו וירדו${remainMsg}`, 'emerald', undoAct);
   }
 
-  startNotificationLoop() {
-    AlertEngine.checkBrowserNotifications(this.tasksList, this.settings);
-  }
-
   toast(msg, tone = 'dark', action = null, durationMs = null) {
     const root = document.getElementById('toast-root'); if (!root) return;
     const actions = Array.isArray(action) ? action.filter(Boolean) : (action ? [action] : []);
@@ -1312,7 +1540,8 @@ export class PulseDuoApp {
   // 9. ניהול אירועים, גלילת <details>, מחוות Swipe (משימות + לוח שנה) וטפסים
   // =======================================================================
   bindEvents() {
-    window.addEventListener('beforeunload', () => this.saveLocalImmediate());
+    window.addEventListener('beforeunload', () => { if (this.saveTimer || this._dirtyKeys.size) this.saveLocalImmediate(true); });
+    window.addEventListener('pagehide', () => { if (this.saveTimer || this._dirtyKeys.size) this.saveLocalImmediate(true); });
 
     // גלילה אוטומטית חלקה בעת פתיחת אקורדיון <details> בתוך חלונית (iOS Safari fix)
     document.addEventListener('toggle', e => {
@@ -1351,43 +1580,90 @@ export class PulseDuoApp {
       else if ((e.key === 'e' || e.key === 'E') && !e.metaKey && !e.ctrlKey) { e.preventDefault(); this.openQuickSheet('expense'); }
     });
 
-    // לחיצה ארוכה (Peek Pop-up) על אריחים — מוגן מלא מבחירת טקסט ב-iOS Safari (v6.3.0)
+    // Swipe + לחיצה ארוכה (Peek על אריחים ולוח הבית + הוספת אירוע מהירה בלוח המלא — v6.3.1)
+    let sx = 0, sy = 0, swEl = null, swId = null, swActive = false, calSwX = 0, calSwY = 0, calSwActive = false;
     let pkTimer = null, pkX = 0, pkY = 0;
     const clearDomSelection = () => { try { window.getSelection()?.removeAllRanges(); } catch {} };
-    const startPeekTimer = (el, cx, cy) => {
-      const key = el?.dataset?.peek;
-      if (!key || this.sheet || this.peekActive) return;
+
+    const resolveLongPressTarget = (target) => {
+      if (!target || target.closest('input,textarea,select,a,label')) return null;
+      // 1. Home/Travel Hub tiles (including anywhere inside the open compact calendar grid!)
+      const tile = target.closest('.hub-tile[data-peek]');
+      if (tile) {
+        const btn = target.closest('button');
+        // Allow long-press on calendar day header buttons too, but never on action/nav/event buttons
+        if (btn && !btn.classList.contains('cal-day-hd')) return null;
+        return { kind: 'peek', key: tile.dataset.peek };
+      }
+      // 2. Full Calendar screen: long-press a day column (week) or day cell (month) -> New Event on that date & hour!
+      if (this.tab === 'calendar') {
+        const calBtn = target.closest('button');
+        if (calBtn && !calBtn.classList.contains('cal-day-hd') && !calBtn.classList.contains('cal-month-cell')) return null;
+        const dayEl = target.closest('.cal-day-col[data-date], .cal-day-hd[data-date], .cal-month-cell[data-date], .cal-allday-cell[data-date]');
+        if (dayEl && dayEl.dataset.date) {
+          return { kind: 'cal-new-event', date: dayEl.dataset.date, colEl: dayEl.classList.contains('cal-day-col') ? dayEl : null };
+        }
+      }
+      return null;
+    };
+
+    const startLongPressTimer = (spec, cx, cy) => {
+      if (!spec || this.sheet || this.peekActive) return;
       clearTimeout(pkTimer);
       clearTimeout(this._peekHoldReleaseTimer);
       pkX = cx; pkY = cy;
       this._peekPointerDown = true;
       document.documentElement.classList.add('is-peeking-hold');
+      const delay = spec.kind === 'cal-new-event' ? 380 : 350;
       pkTimer = setTimeout(() => {
         pkTimer = null;
+        calSwActive = false; // Prevent accidental week/month swipe after hold triggers
         this.suppressNextClick = true;
         clearTimeout(this._suppressClickTimer);
         clearDomSelection();
-        this.openPeek(key);
-      }, 350);
+        if (spec.kind === 'peek') {
+          this.openPeek(spec.key);
+        } else if (spec.kind === 'cal-new-event') {
+          let startTime = '18:00', endTime = '19:00';
+          if (spec.colEl) {
+            const rect = spec.colEl.getBoundingClientRect();
+            if (rect.height > 0) {
+              const ratio = Math.max(0, Math.min(1, (pkY - rect.top) / rect.height));
+              const rawMin = CAL_START_MIN + ratio * (CAL_END_MIN - CAL_START_MIN);
+              const snapped = Math.max(CAL_START_MIN, Math.min(23 * 60, Math.round(rawMin / 30) * 30));
+              startTime = minToTime(snapped);
+              endTime = minToTime(Math.min(23 * 60 + 59, snapped + 60));
+            }
+          }
+          if (navigator.vibrate) try { navigator.vibrate(14); } catch {}
+          this._sheetOpenedAt = Date.now();
+          this.calSelectedDate = spec.date;
+          this.openCalEventSheet({ date: spec.date, endDate: spec.date, allDay: false, startTime, endTime });
+          if (this._peekPointerDown) document.getElementById('sheet-backdrop')?.classList.add('is-finger-down');
+        }
+      }, delay);
     };
+
     const cancelPeekTimerOnly = () => {
       if (pkTimer) { clearTimeout(pkTimer); pkTimer = null; }
-      if (!this.peekActive) {
+      if (!this.peekActive && !this.sheet) {
         this._peekPointerDown = false;
         document.documentElement.classList.remove('is-peeking-hold');
       }
     };
+
     const endPeekInteraction = () => {
       if (pkTimer) { clearTimeout(pkTimer); pkTimer = null; }
       const wasHolding = this._peekPointerDown;
       this._peekPointerDown = false;
-      if (wasHolding && this.peekActive) clearDomSelection();
+      if (wasHolding && (this.peekActive || this.sheet)) clearDomSelection();
       clearTimeout(this._peekHoldReleaseTimer);
       this._peekHoldReleaseTimer = setTimeout(() => {
         document.documentElement.classList.remove('is-peeking-hold');
         document.getElementById('peek-backdrop')?.classList.remove('is-finger-down');
-        if (this.peekActive) clearDomSelection();
-      }, 75);
+        document.getElementById('sheet-backdrop')?.classList.remove('is-finger-down');
+        if (this.peekActive || this.sheet) clearDomSelection();
+      }, 85);
       if (this.suppressNextClick) {
         clearTimeout(this._suppressClickTimer);
         this._suppressClickTimer = setTimeout(() => { this.suppressNextClick = false; }, 280);
@@ -1396,9 +1672,8 @@ export class PulseDuoApp {
 
     document.addEventListener('touchstart', e => {
       if (this.sheet || this.peekActive || e.touches.length !== 1) return;
-      if (e.target.closest('button,input,textarea,select,a,label,#cal-swipe-area,.cal-ev-block,.cal-allday-pill')) return;
-      const tile = e.target.closest('.hub-tile[data-peek]');
-      if (tile) startPeekTimer(tile, e.touches[0].clientX, e.touches[0].clientY);
+      const spec = resolveLongPressTarget(e.target);
+      if (spec) startLongPressTimer(spec, e.touches[0].clientX, e.touches[0].clientY);
     }, { passive: true });
     document.addEventListener('touchmove', e => {
       if (!pkTimer) return;
@@ -1417,23 +1692,23 @@ export class PulseDuoApp {
       if (calcBtn) { e.preventDefault(); if (Date.now() - this.lastCalcTouchTs > 450) this.handleCalcTap(calcBtn); return; }
       if (e.target.closest('[data-act="shop-pick-suggest"]')) { e.preventDefault(); return; }
       if (this.sheet || this.peekActive || e.button !== 0) return;
-      if (e.target.closest('button,input,textarea,select,a,label,#cal-swipe-area,.cal-ev-block,.cal-allday-pill')) return;
-      const tile = e.target.closest('.hub-tile[data-peek]');
-      if (tile) startPeekTimer(tile, e.clientX, e.clientY);
+      const spec = resolveLongPressTarget(e.target);
+      if (spec) startLongPressTimer(spec, e.clientX, e.clientY);
+    });
+    document.addEventListener('mousemove', e => {
+      if (!pkTimer) return;
+      if (Math.abs(e.clientX - pkX) > 10 || Math.abs(e.clientY - pkY) > 10) cancelPeekTimerOnly();
     });
     document.addEventListener('mouseup', endPeekInteraction);
     document.addEventListener('contextmenu', e => {
-      if (e.target.closest('.hub-tile[data-peek], #peek-root')) e.preventDefault();
+      if (e.target.closest('.hub-tile[data-peek], #peek-root, .cal-shell, .hub-cal-embed')) e.preventDefault();
     });
     document.addEventListener('selectstart', e => {
       if (e.target?.tagName === 'INPUT' || e.target?.tagName === 'TEXTAREA') return;
-      if (pkTimer || this._peekPointerDown || this.peekActive || e.target?.closest?.('.hub-tile[data-peek], #peek-root')) {
+      if (pkTimer || this._peekPointerDown || this.peekActive || e.target?.closest?.('.hub-tile[data-peek], #peek-root, .cal-shell, .hub-cal-embed')) {
         e.preventDefault();
       }
     });
-
-    // Swipe למשימות + Swipe אופקי ללוח השנה (שבוע / חודש)
-    let sx = 0, sy = 0, swEl = null, swId = null, swActive = false, calSwX = 0, calSwY = 0, calSwActive = false;
     document.addEventListener('touchstart', e => {
       if (this.sheet || this.peekActive || e.touches.length !== 1) return;
       if (e.target.closest('#cal-swipe-area')) {
@@ -1549,6 +1824,7 @@ export class PulseDuoApp {
         this.updateTripExpenseLive(); return;
       }
       if (id === 'tr-actual') { this.updateTripReconcilePreview(); return; }
+      if (id === 'wallet-search-input') { this.walletSearch = e.target.value; this.renderMainPreservingFocus(); return; }
       if (id === 'home-search-input') { this.taskFilters.q = e.target.value; this.renderMainPreservingFocus(); }
       else if (id === 'qa-task-input') this.updateQuickTaskNLP(e.target.value);
       else if (id === 'qa-exp-amount') { this.quickExpenseDraft.amountStr = e.target.value; this.updateExpenseImpactLive(); }
@@ -1579,6 +1855,16 @@ export class PulseDuoApp {
         if (this.workScheduleDraft[p]?.days?.[dow]?.[idx]) this.workScheduleDraft[p].days[dow][idx][field] = el.value;
         return;
       }
+      if (el.dataset.dsoPartner && this.dayShiftOverrideDraft) {
+        const p = el.dataset.dsoPartner === 'ronen' ? 'ronen' : 'adi';
+        const idx = Number(el.dataset.dsoIdx), field = el.dataset.dsoField;
+        if (this.dayShiftOverrideDraft[p]?.shifts?.[idx]) {
+          this.dayShiftOverrideDraft[p].shifts[idx][field] = el.value;
+          this.dayShiftOverrideDraft[p].isCustom = true;
+        }
+        return;
+      }
+      if (el.id === 'qa-recurrence') { this.quickTaskDraft.recurrence = el.value || ''; return; }
       if (el.id === 'ce-date' && this.calEventDraft) {
         this.calEventDraft.date = el.value || todayISO(0);
         if (!this.calEventDraft.endDate || this.calEventDraft.endDate < this.calEventDraft.date) {
@@ -1654,6 +1940,20 @@ export class PulseDuoApp {
     // Submit events
     document.addEventListener('submit', e => {
       const form = e.target;
+      if (form.dataset.shopEditForm) {
+        e.preventDefault();
+        const sid = form.dataset.shopEditForm;
+        const it = this.shoppingMap[sid];
+        const nextTitle = (document.getElementById(`shop-edit-in-${sid}`)?.value || '').trim();
+        this.editingShopId = null;
+        if (it && nextTitle) {
+          this.saveShoppingItem({ ...it, title: nextTitle, icon: guessShoppingIcon(nextTitle) }, 'עדכן/ה פריט קניות');
+          this.rememberShoppingTitle(nextTitle);
+        } else {
+          this.renderMain();
+        }
+        return;
+      }
       if (form.id === 'cal-event-form' && this.calEventDraft) {
         e.preventDefault();
         const d = this.calEventDraft;
@@ -1661,10 +1961,11 @@ export class PulseDuoApp {
         if (!title) return;
         const date = document.getElementById('ce-date')?.value || todayISO(0);
         const rawEnd = document.getElementById('ce-endDate')?.value || date;
-        const endDate = rawEnd >= date ? rawEnd : date;
         const allDay = Boolean(document.getElementById('ce-allDay')?.checked);
         const startTime = allDay ? '' : (document.getElementById('ce-startTime')?.value || '18:00');
         const endTime = allDay ? '' : (document.getElementById('ce-endTime')?.value || '');
+        const sM = !allDay ? timeToMin(startTime) : null, eM = !allDay ? timeToMin(endTime) : null;
+        const endDate = (rawEnd > date) ? rawEnd : (sM !== null && eM !== null && eM <= sM ? addDaysISO(date, 1) : date);
         const location = (document.getElementById('ce-location')?.value || '').trim();
         const notes = (document.getElementById('ce-notes')?.value || '').trim();
 
@@ -1860,7 +2161,8 @@ export class PulseDuoApp {
         const dueTime = document.getElementById('qa-time-manual')?.value || td.dueTime || p.dueTime;
         let dueDate = document.getElementById('qa-date-manual')?.value || (td.touched.date ? td.dueDate : (td.dueDate || p.dueDate));
         if (dueTime && !dueDate) dueDate = todayISO(0);
-        const task = normTask({ title: p.cleanTitle || raw, assignee: td.touched.assignee ? td.assignee : (p.assignee || td.assignee), category: td.touched.category ? td.category : (p.category || td.category), priority: td.touched.priority ? td.priority : (p.priority || td.priority), dueDate, dueTime, remindLead: Number(document.getElementById('qa-remind-lead')?.value ?? td.remindLead), estimatedBudget: p.estimatedBudget || td.estimatedBudget, tripId: (td.touched.category ? td.category : (p.category || td.category)) === 'trip' ? (td.tripId || '') : '' }, this.user);
+        const recurrence = document.getElementById('qa-recurrence')?.value || td.recurrence || '';
+        const task = normTaskWithMeta({ title: p.cleanTitle || raw, assignee: td.touched.assignee ? td.assignee : (p.assignee || td.assignee), category: td.touched.category ? td.category : (p.category || td.category), priority: td.touched.priority ? td.priority : (p.priority || td.priority), dueDate, dueTime, remindLead: Number(document.getElementById('qa-remind-lead')?.value ?? td.remindLead), estimatedBudget: p.estimatedBudget || td.estimatedBudget, tripId: (td.touched.category ? td.category : (p.category || td.category)) === 'trip' ? (td.tripId || '') : '', recurrence }, this.user);
         this.sheet = null; this.renderSheet(); this.renderNav();
         this.saveTask(task, 'הוסיף/ה משימה'); FeedbackEngine.play('pop', this.settings.soundEnabled);
         if (this.settings.ntfyTopic && this.settings.ntfyOnAssign && task.assignee !== this.user) AlertEngine.sendNtfyPush(this.settings.ntfyTopic, `⚡ ${USERS[this.user].name} הוסיף/ה: ${task.title}`);
@@ -1892,14 +2194,19 @@ export class PulseDuoApp {
         e.preventDefault();
         const dueTime = document.getElementById('ed-dueTime').value; let dueDate = document.getElementById('ed-dueDate').value;
         if (dueTime && !dueDate) dueDate = todayISO(0);
-        const updated = { ...this.editingTask, title: document.getElementById('ed-title').value.trim(), assignee: document.getElementById('ed-assignee').value, category: document.getElementById('ed-category').value, priority: document.getElementById('ed-priority').value, dueDate, dueTime, remindLead: Number(document.getElementById('ed-remindLead').value), estimatedBudget: Number(document.getElementById('ed-budget').value) || 0, link: document.getElementById('ed-link').value.trim(), notes: document.getElementById('ed-notes').value.trim(), subtasks: this.readEditSubtasksFromDOM() };
+        const recurrence = document.getElementById('ed-recurrence')?.value ?? this.editingTask.recurrence ?? '';
+        const updated = { ...this.editingTask, title: document.getElementById('ed-title').value.trim(), assignee: document.getElementById('ed-assignee').value, category: document.getElementById('ed-category').value, priority: document.getElementById('ed-priority').value, dueDate, dueTime, remindLead: Number(document.getElementById('ed-remindLead').value), estimatedBudget: Number(document.getElementById('ed-budget').value) || 0, link: document.getElementById('ed-link').value.trim(), notes: document.getElementById('ed-notes').value.trim(), recurrence, subtasks: this.readEditSubtasksFromDOM() };
         this.sheet = null; this.editingTask = null; this.renderSheet(); this.saveTask(updated, 'ערך/ה משימה'); this.toast('המשימה עודכנה! ✏️', 'emerald'); return;
       }
       if (form.id === 'edit-expense-form' && this.editingExpense) {
         e.preventDefault();
         const amt = parseFloat(document.getElementById('ee-amount').value || '0'); if (!(amt > 0)) return;
+        const prev = this.editingExpense;
         const splitType = document.getElementById('ee-split').value;
-        const updated = { ...this.editingExpense, title: document.getElementById('ee-title').value.trim(), amountAgorot: Math.round(amt * 100), originalAmount: amt, currency: 'ILS', date: document.getElementById('ee-date').value || todayISO(0), paymentMethod: document.getElementById('ee-method').value, paidBy: document.getElementById('ee-payer').value, splitType, ronenShareAgorot: splitType === 'custom' ? Math.round((parseFloat(document.getElementById('ee-custom-ronen')?.value || '0')) * 100) : 0, category: document.getElementById('ee-cat').value };
+        const newAgorot = Math.round(amt * 100);
+        const keepFx = prev.currency && prev.currency !== 'ILS' && prev.rateUsed > 0;
+        const origAmt = keepFx ? (newAgorot === prev.amountAgorot ? prev.originalAmount : +(amt / prev.rateUsed).toFixed(2)) : amt;
+        const updated = { ...prev, title: document.getElementById('ee-title').value.trim(), amountAgorot: newAgorot, originalAmount: origAmt, currency: keepFx ? prev.currency : 'ILS', rateUsed: keepFx ? prev.rateUsed : 1, date: document.getElementById('ee-date').value || todayISO(0), paymentMethod: document.getElementById('ee-method').value, paidBy: document.getElementById('ee-payer').value, splitType, ronenShareAgorot: splitType === 'custom' ? Math.round((parseFloat(document.getElementById('ee-custom-ronen')?.value || '0')) * 100) : 0, category: document.getElementById('ee-cat').value };
         this.sheet = null; this.editingExpense = null; this.renderSheet(); this.saveExpense(updated, 'ערך/ה הוצאה'); this.toast('ההוצאה עודכנה!', 'emerald'); return;
       }
       if (form.id === 'settle-form') {
@@ -1918,7 +2225,7 @@ export class PulseDuoApp {
       if (this.suppressNextClick) { this.suppressNextClick = false; e.preventDefault(); e.stopPropagation(); return; }
       if (!e.target.closest('#shop-add-wrap')) this.hideShoppingSuggestions();
       if (e.target.id === 'peek-backdrop') { if (!this._peekPointerDown && Date.now() - this.peekOpenedAt > 360) this.closePeek(); return; }
-      if (e.target.id === 'sheet-backdrop') { this.stopVoiceRecognition(true); this.confirmDelTripId = null; this.settleDraft = null; this.sheet = null; this.renderSheet(); this.renderNav(); return; }
+      if (e.target.id === 'sheet-backdrop') { if (this._peekPointerDown || (this._sheetOpenedAt && Date.now() - this._sheetOpenedAt < 360)) return; this.stopVoiceRecognition(true); this.confirmDelTripId = null; this.settleDraft = null; this.sheet = null; this.renderSheet(); this.renderNav(); return; }
       const calcBtn = e.target.closest('[data-calc-target]');
       if (calcBtn) { if (e.detail === 0) this.handleCalcTap(calcBtn); return; }
       const btn = e.target.closest('[data-act]');
@@ -2023,7 +2330,169 @@ export class PulseDuoApp {
       if (act === 'cal-select-day') {
         const dt = btn.dataset.date; if (!dt) return;
         this.calSelectedDate = dt;
+        if (this.tab === 'hub' && this.updateHubCalendarSelectedDay(dt)) return;
         this.renderMain(); return;
+      }
+      if (act === 'open-free-slots') {
+        this.stopVoiceRecognition(true);
+        this.sheet = 'cal-free-slots';
+        this.renderSheet(); this.renderNav(); return;
+      }
+      if (act === 'free-slot-filter') {
+        this.freeSlotsFilter = btn.dataset.val || 'all';
+        this.renderSheet(); return;
+      }
+      if (act === 'pick-free-slot') {
+        const dt = btn.dataset.date || todayISO(0);
+        const st = btn.dataset.start || '18:00';
+        const en = btn.dataset.end || '20:00';
+        this.calSelectedDate = dt;
+        this.calAnchorDate = dt;
+        this.openCalEventSheet({ date: dt, endDate: dt, allDay: false, startTime: st, endTime: en, who: 'both' });
+        return;
+      }
+      if (act === 'dup-event-next-week') {
+        const src = this.eventsMap[btn.dataset.id];
+        if (!src) return;
+        const nextDate = addDaysISO(src.date, 7);
+        const nextEnd = src.endDate && src.endDate > src.date ? addDaysISO(src.endDate, 7) : nextDate;
+        const copy = this.saveEvent({ ...src, id: '', date: nextDate, endDate: nextEnd, createdAt: new Date().toISOString() }, 'שכפל/ה אירוע לשבוע הבא');
+        this.calAnchorDate = copy.date;
+        this.calSelectedDate = copy.date;
+        this.sheet = null; this.calEventDraft = null; this.editingEventId = null;
+        this.renderSheet(); this.renderMain(); this.renderNav();
+        FeedbackEngine.play('complete', this.settings.soundEnabled);
+        this.toast(`📋 שוכפל ל-${formatShortHebDate(copy.date)}: "${copy.title}"`, 'indigo', {
+          label: '↩️ בטל',
+          onClick: () => this.deleteEvent(copy.id)
+        }, 6500);
+        return;
+      }
+      if (act === 'open-day-shift-override') {
+        this.openDayShiftOverrideSheet(btn.dataset.date || this.calSelectedDate || todayISO(0));
+        return;
+      }
+      if (act === 'dso-set-off' && this.dayShiftOverrideDraft) {
+        const p = btn.dataset.partner === 'ronen' ? 'ronen' : 'adi';
+        this.dayShiftOverrideDraft[p] = { isCustom: true, shifts: [] };
+        this.renderSheet(); return;
+      }
+      if (act === 'dso-reset' && this.dayShiftOverrideDraft) {
+        const p = btn.dataset.partner === 'ronen' ? 'ronen' : 'adi';
+        const dow = (parseLocalDate(this.dayShiftOverrideDate) || new Date()).getDay();
+        const baseShifts = (this.workSchedules[p]?.days?.[dow] || []).map(b => ({ ...b }));
+        this.dayShiftOverrideDraft[p] = { isCustom: false, shifts: baseShifts };
+        this.renderSheet(); return;
+      }
+      if (act === 'dso-add-shift' && this.dayShiftOverrideDraft) {
+        const p = btn.dataset.partner === 'ronen' ? 'ronen' : 'adi';
+        const cur = this.dayShiftOverrideDraft[p];
+        if (cur.shifts.length < 3) {
+          cur.shifts.push(cur.shifts.length === 0 ? { start: '08:00', end: '16:00' } : { start: '17:30', end: '20:30' });
+          cur.isCustom = true;
+          this.renderSheet();
+        }
+        return;
+      }
+      if (act === 'dso-del-shift' && this.dayShiftOverrideDraft) {
+        const p = btn.dataset.partner === 'ronen' ? 'ronen' : 'adi';
+        const idx = Number(btn.dataset.idx);
+        this.dayShiftOverrideDraft[p].shifts.splice(idx, 1);
+        this.dayShiftOverrideDraft[p].isCustom = true;
+        this.renderSheet(); return;
+      }
+      if (act === 'dso-save' && this.dayShiftOverrideDraft && this.dayShiftOverrideDate) {
+        const dt = this.dayShiftOverrideDate;
+        for (const p of ['ronen', 'adi']) {
+          const sched = normWorkScheduleWithOverrides(this.workSchedules[p], p);
+          const nextOvr = { ...(sched.overrides || {}) };
+          if (this.dayShiftOverrideDraft[p].isCustom) {
+            nextOvr[dt] = this.dayShiftOverrideDraft[p].shifts.filter(b => {
+              const sm = timeToMin(b.start), em = timeToMin(b.end);
+              return sm !== null && em !== null && em > sm;
+            });
+          } else {
+            delete nextOvr[dt];
+          }
+          this.saveWorkSchedule(p, { ...sched, overrides: nextOvr });
+        }
+        this.sheet = null; this.dayShiftOverrideDraft = null; this.renderSheet(); this.renderNav();
+        FeedbackEngine.play('complete', this.settings.soundEnabled);
+        this.toast(`🕒 משמרת ${formatShortHebDate(dt)} עודכנה וסונכרנה!`, 'emerald');
+        return;
+      }
+      if (act === 'shop-qty') {
+        const it = this.shoppingMap[btn.dataset.id];
+        const delta = Number(btn.dataset.delta) || 0;
+        if (!it || !delta) return;
+        const nextTitle = adjustShoppingItemQty(it.title, delta);
+        if (nextTitle !== it.title) {
+          this.saveShoppingItem({ ...it, title: nextTitle }, '');
+          FeedbackEngine.play('pop', this.settings.soundEnabled);
+        }
+        return;
+      }
+      if (act === 'shop-start-edit') {
+        const sid = btn.dataset.id;
+        this.editingShopId = this.editingShopId === sid ? null : sid;
+        this.renderMain();
+        if (this.editingShopId) setTimeout(() => { const inp = document.getElementById(`shop-edit-in-${sid}`); if (inp) { inp.focus(); inp.select(); } }, 20);
+        return;
+      }
+      if (act === 'wallet-toggle-search') {
+        this.showWalletSearch = !this.showWalletSearch;
+        if (!this.showWalletSearch) this.walletSearch = '';
+        this.renderMain();
+        if (this.showWalletSearch) setTimeout(() => document.getElementById('wallet-search-input')?.focus(), 20);
+        return;
+      }
+      if (act === 'wallet-month-nav') {
+        const dir = Number(btn.dataset.dir) || 0;
+        if (dir === 0) {
+          this.walletMonth = this.walletMonth === 'all' ? todayISO(0).slice(0, 7) : 'all';
+        } else {
+          const cur = (this.walletMonth && this.walletMonth !== 'all') ? this.walletMonth : todayISO(0).slice(0, 7);
+          const [y, m] = cur.split('-').map(Number);
+          const d = new Date(y, (m - 1) + dir, 1, 12, 0, 0, 0);
+          this.walletMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        }
+        this.renderMain(); return;
+      }
+      if (act === 'export-trip-csv') {
+        const tr = this.tripsMap[btn.dataset.id] || this.selectedTrip;
+        if (tr) this.exportTripCSV(tr);
+        return;
+      }
+      if (act === 'gen-cloud-secret') {
+        const tok = generateRandomSecretToken();
+        const inp = document.getElementById('cloud-secret-in');
+        if (inp) inp.value = tok;
+        this.toast('נוצר מפתח סודי אקראי — לחץ שמור/העבר להפעלה 🔐', 'indigo');
+        return;
+      }
+      if (act === 'save-cloud-secret') {
+        const raw = document.getElementById('cloud-secret-in')?.value || '';
+        const clean = sanitizeCloudSecret(raw);
+        this.cloudSecret = clean;
+        if (clean) localStorage.setItem(CLOUD_SECRET_KEY, clean);
+        else localStorage.removeItem(CLOUD_SECRET_KEY);
+        if (this.cloudUrl) this.cloud.connect({ force: true });
+        this.renderSheet();
+        this.toast(clean ? '🔐 נתיב ענן סודי הופעל — עדכן Rules וקישור אצל עדי' : 'הוחזר לנתיב ברירת המחדל', 'emerald');
+        return;
+      }
+      if (act === 'migrate-cloud-secret') {
+        const raw = document.getElementById('cloud-secret-in')?.value || '';
+        const clean = sanitizeCloudSecret(raw);
+        if (!clean) { this.toast('צור או הזן קודם מפתח סודי', 'amber'); return; }
+        this.migrateCloudToSecret(clean);
+        return;
+      }
+      if (act === 'copy-dynamic-firebase-rules') {
+        const raw = document.getElementById('cloud-secret-in')?.value;
+        const sec = raw !== undefined ? sanitizeCloudSecret(raw) : this.cloudSecret;
+        this.copyText(buildFirebaseRulesForSecret(sec));
+        return;
       }
       if (act === 'cal-toggle-mode') {
         this.calViewMode = this.calViewMode === 'week' ? 'month' : 'week';
@@ -2381,9 +2850,10 @@ export class PulseDuoApp {
       }
       if (act === 'test-ntfy') { const topic = document.getElementById('hub-ntfy-topic')?.value.trim() || this.settings.ntfyTopic; if (!topic) { this.toast('הזן קודם שם ערוץ סודי', 'amber'); return; } AlertEngine.sendNtfyPush(topic, `⚡ בדיקת Push מ-Pulse Duo v${APP_VERSION}!`).then(ok => this.toast(ok ? 'הודעת בדיקה נשלחה! 📱' : 'שגיאה בשליחה ל-ntfy', ok ? 'emerald' : 'rose')); return; }
       if (act === 'export-json') {
-        const blob = new Blob([JSON.stringify({ version: APP_VERSION, exportedAt: new Date().toISOString(), tasks: this.tasksList, shopping: this.shoppingList, shop_stats: Object.values(this.shopStatsMap), expenses: this.expensesList, trips: this.tripsList, trip_expenses: this.tripExpensesList, events: this.eventsList, work_schedule: this.workSchedules }, null, 2)], { type: 'application/json' });
-        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `pulse-duo-backup-${todayISO(0)}.json`; a.click();
-        this.toast(`קובץ גיבוי v${APP_VERSION} ירד 💾`, 'emerald'); return;
+        const payload = JSON.stringify({ version: APP_VERSION, exportedAt: new Date().toISOString(), tasks: this.tasksList, shopping: this.shoppingList, shop_stats: Object.values(this.shopStatsMap), expenses: this.expensesList, trips: this.tripsList, trip_expenses: this.tripExpensesList, events: this.eventsList, work_schedule: this.workSchedules }, null, 2);
+        shareOrDownloadTextFile(payload, `pulse-duo-backup-${todayISO(0)}.json`, 'application/json;charset=utf-8', `גיבוי Pulse Duo v${APP_VERSION}`)
+          .then(r => { if (r.ok && r.mode === 'download') this.toast(`קובץ גיבוי v${APP_VERSION} ירד 💾`, 'emerald'); });
+        return;
       }
       if (act === 'analyze-wa') { this.waRawInput = document.getElementById('wa-import-box')?.value || ''; this.waDrafts = NLPEngine.parseWhatsApp(this.waRawInput, this.tasksList); if (!this.waDrafts.length) this.toast('לא זוהו שורות טקסט תקינות', 'amber'); const wrap = document.getElementById('wa-drafts-wrap'); if (wrap) wrap.innerHTML = this.buildWaDraftsHTML(); return; }
       if (act === 'del-wa-draft') { this.waDrafts.splice(Number(btn.dataset.idx), 1); const wrap = document.getElementById('wa-drafts-wrap'); if (wrap) wrap.innerHTML = this.buildWaDraftsHTML(); return; }
@@ -2405,7 +2875,7 @@ export class PulseDuoApp {
       if (act === 'send-wa-share') { window.open(`https://wa.me/?text=${encodeURIComponent(document.getElementById('wa-share-box')?.value || '')}`, '_blank'); return; }
       if (act === 'copy-gemini') { this.copyText(document.getElementById('gemini-json-box')?.value || ''); return; }
       if (act === 'merge-gemini') { this.mergeExternalJSON(document.getElementById('gemini-json-box')?.value || ''); return; }
-      if (act === 'save-cloud-url') { const val = document.getElementById('cloud-url-in')?.value.trim().replace(/\/$/, '') || ''; this.cloudUrl = val; localStorage.setItem(KEYS.CLOUD, val); this.sheet = null; this.renderSheet(); this.renderNav(); if (val) { this.cloud.connect(); this.toast('מתחבר לענן... ☁️', 'emerald'); } else { this.cloud.disconnect(); this.setCloudStatus('offline'); } return; }
+      if (act === 'save-cloud-url') { const val = document.getElementById('cloud-url-in')?.value.trim().replace(/\/$/, '') || ''; this.cloudUrl = val; localStorage.setItem(KEYS.CLOUD, val); this.sheet = null; this.renderSheet(); this.renderNav(); if (val) { this.cloud.connect({ force: true }); this.toast('מתחבר לענן... ☁️', 'emerald'); } else { this.cloud.disconnect(); this.setCloudStatus('offline'); } return; }
       if (act === 'qa-ai-parse') { this.runQuickAddAIParse(); return; }
       if (act === 'ai-analyze-wa') { this.runWaAIParse(); return; }
       if (act === 'select-ai-provider') { const np = btn.dataset.val; if (AI_PROVIDERS[np]) { this.aiProvider = np; localStorage.setItem(KEYS.AI_PROVIDER, np); this.settings.aiModel = 'auto'; this.geminiModels = FastAIEngine.getStoredModelsFor(np); this.aiTestDiag = null; this.saveLocalImmediate(); this.renderSheet(); } return; }
@@ -2422,7 +2892,7 @@ export class PulseDuoApp {
       if (act === 'toggle-ai-auto-refine') { this.settings.aiAutoRefine = !(this.settings.aiAutoRefine !== false); this.saveLocalImmediate(); this.renderSheet(); this.toast(this.settings.aiAutoRefine ? 'טיוב שקט ברקע הופעל ⚡' : 'טיוב שקט ברקע כובה', 'indigo'); return; }
       if (act === 'run-ai-brief') { this.runWeeklyAIBrief(); return; }
       if (act === 'wa-share-brief' && this.aiBrief) { const b = this.aiBrief; const prios = b.topPriorities.map((p, i) => `${i + 1}. *${p.title}* — ${p.why}`).join('\n'); window.open(`https://wa.me/?text=${encodeURIComponent(`🧠 *תדריך שבועי (Pulse Duo)*\n${b.headline}\n\n🎯 *עדיפויות:*\n${prios || '• הכל רגוע'}${b.financeInsight ? `\n\n💸 *התחשבנות:* ${b.financeInsight}` : ''}${b.coupleTip ? `\n\n💡 *טיפ:* ${b.coupleTip}` : ''}`)}`, '_blank'); return; }
-      if (act === 'force-sync') { if (!this.cloudUrl) { this.toast('לא הוגדרה כתובת ענן', 'amber'); return; } this.cloudAuthAlerted = false; this.cloud.connect(); this.toast('מסנכרן מול הענן... 🔄', 'indigo'); }
+      if (act === 'force-sync') { if (!this.cloudUrl) { this.toast('לא הוגדרה כתובת ענן', 'amber'); return; } this.cloudAuthAlerted = false; this.cloud.connect({ force: true }); this.toast('מסנכרן מול הענן... 🔄', 'indigo'); }
     });
   }
 
@@ -2881,6 +3351,42 @@ export class PulseDuoApp {
     if (next) {
       FeedbackEngine.play('complete', this.settings.soundEnabled);
       if (t.priority === 'urgent' || t.priority === 'high') FeedbackEngine.confetti();
+
+      // Recurring task: spawn next occurrence automatically with unified Undo
+      if (t.recurrence && RECURRENCE_LABELS[t.recurrence]) {
+        const nextDate = computeNextRecurrenceDate(t.dueDate || todayISO(0), t.recurrence);
+        const nextTask = normTaskWithMeta({
+          ...t,
+          id: uid('t'),
+          done: false,
+          dueDate: nextDate,
+          completedAt: null,
+          completedBy: null,
+          reaction: '',
+          subtasks: (t.subtasks || []).map(s => ({ ...s, id: uid('s'), done: false })),
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString()
+        }, this.user);
+        this.saveTask(nextTask, `פתח/ה מופע חוזר (${RECURRENCE_LABELS[t.recurrence]})`);
+        const acts = [{
+          label: '↩️ בטל',
+          onClick: () => {
+            delete this.tasksMap[nextTask.id];
+            this.cloud.atomicWrite('tasks', nextTask.id, null);
+            const cur = this.tasksMap[id];
+            if (cur) this.saveTask({ ...cur, done: false, completedBy: null, completedAt: null }, 'פתח/ה מחדש');
+          }
+        }];
+        if (t.estimatedBudget > 0 || ['shopping', 'wedding', 'trip', 'bills'].includes(t.category)) {
+          acts.unshift({
+            label: '💸 הוצאה?',
+            onClick: () => { this.quickMode = 'expense'; this.quickExpenseDraft = this.freshExpenseDraft({ title: t.title, amountStr: t.estimatedBudget > 0 ? String(t.estimatedBudget) : '', category: t.category, linkedTaskId: t.id }); this.sheet = 'quick-add'; this.renderSheet(); }
+          });
+        }
+        this.toast(`🔁 "${t.title}" בוצע • הבא: ${formatShortHebDate(nextDate)}`, 'emerald', acts, 7500);
+        return;
+      }
+
       if (forceUndoToast) {
         this.toast(`✅ "${t.title}" סומן כבוצע`, 'emerald', {
           label: '↩️ בטל',
@@ -2914,7 +3420,7 @@ export class PulseDuoApp {
       const events = Array.isArray(parsed.events) ? parsed.events : [];
       let added = 0;
 
-      for (const rt of tasks) { const nt = normTask(rt, this.user); this.tasksMap[nt.id] = nt; this.cloud.atomicWrite('tasks', nt.id, nt); added++; }
+      for (const rt of tasks) { const nt = normTaskWithMeta(rt, this.user); this.tasksMap[nt.id] = nt; this.cloud.atomicWrite('tasks', nt.id, nt); added++; }
       for (const re of exps) { const ne = normExpense(re); this.expensesMap[ne.id] = ne; this.cloud.atomicWrite('expenses', ne.id, ne); added++; }
       for (const rs of shops) { const ns = normShoppingItem(rs, this.user); this.shoppingMap[ns.id] = ns; this.cloud.atomicWrite('shopping', ns.id, ns); added++; }
       for (const rst of shopStats) { const nst = normShopStat(rst); this.shopStatsMap[nst.id] = nst; this.cloud.atomicWrite('shop_stats', nst.id, nst); }
@@ -2989,7 +3495,7 @@ PulseDuoApp.prototype.closePeek = function (opts = {}) {
   return _origClosePeek.call(this);
 };
 
-// Clean 2-Tab Settings Sheet (v6.3.0): ⚙️ כללי (User) vs 🛠️ מתקדם (Developer / Infrastructure)
+// Clean 2-Tab Settings Sheet (v6.4.0): ⚙️ כללי (User) vs 🛠️ מתקדם (Developer / Infrastructure)
 PulseDuoApp.prototype.buildToolsSheet = function () {
   const isAdv = this.toolsTab === 'advanced';
   const perm = ('Notification' in window) ? Notification.permission : 'unsupported';
@@ -3109,7 +3615,9 @@ PulseDuoApp.prototype.buildToolsSheet = function () {
     <div class="dev-status-strip">
       <span>⚡ <bdi dir="ltr" class="ltr-tok">v${APP_VERSION}</bdi></span>
       <span>•</span>
-      <span>ענן: ${cloudTxt}</span>
+      <span>ענן: ${cloudTxt}${this.cloudSecret ? ' 🔐' : ''}</span>
+      <span>•</span>
+      <span>תור: ${this.cloud?.queue?.length || 0}</span>
       <span>•</span>
       <span>AI: ${this.hasAnyAIKey ? `✅ ${provName}` : '⚪ כבוי'}</span>
     </div>
@@ -3203,11 +3711,21 @@ PulseDuoApp.prototype.renderSheet = function (...args) {
     this.syncBodyScrollLock();
     return;
   }
-  // Tools sheet works even before sheets.js finishes loading!
+  // Self-contained sheets (Tools, Free Slots, Day Shift Override) work instantly even before sheets.js loads!
   if (this.sheet === 'tools' && !this._sheetsLoaded) {
     if (root) root.innerHTML = `<div id="sheet-backdrop" class="sheet-backdrop"><div class="sheet-panel">${this.buildToolsSheet()}</div></div>`;
     this.syncBodyScrollLock();
     this.ensureSheetsLoaded().catch(() => {});
+    return;
+  }
+  if (this.sheet === 'cal-free-slots') {
+    if (root) root.innerHTML = `<div id="sheet-backdrop" class="sheet-backdrop"><div class="sheet-panel">${this.buildFreeSlotsSheet()}</div></div>`;
+    this.syncBodyScrollLock();
+    return;
+  }
+  if (this.sheet === 'day-shift-override' && this.dayShiftOverrideDraft) {
+    if (root) root.innerHTML = `<div id="sheet-backdrop" class="sheet-backdrop"><div class="sheet-panel">${this.buildDayShiftOverrideSheet()}</div></div>`;
+    this.syncBodyScrollLock();
     return;
   }
   if (!this._sheetsLoaded || !this._origRenderSheet) {
@@ -3227,7 +3745,894 @@ PulseDuoApp.prototype.renderSheet = function (...args) {
     });
     return;
   }
-  return this._origRenderSheet.apply(this, args);
+  const out = this._origRenderSheet.apply(this, args);
+  if (this._peekPointerDown) document.getElementById('sheet-backdrop')?.classList.add('is-finger-down');
+  return out;
+};
+
+
+// =========================================================================
+// 10. שדרוגי v6.4.0 — הקשחת CloudSync, לוח שנה חכם, משמרות חריגות,
+//     משימות חוזרות, חיפוש ודפדוף חודשים בארנק, קניות +/-, ייצוא CSV ואבטחת ענן
+// =========================================================================
+
+// --- 10.1 CloudSyncEngine Hardening (Fixes 1.1, 1.2, 3.1, 3.7) ---
+Object.defineProperty(CloudSyncEngine.prototype, 'base', {
+  configurable: true,
+  get() {
+    if (!this.app.cloudUrl) return '';
+    const sec = sanitizeCloudSecret(this.app.cloudSecret || '');
+    return sec ? `${this.app.cloudUrl}/ronen_adi_v4_${sec}` : `${this.app.cloudUrl}/ronen_adi_v4`;
+  }
+});
+
+CloudSyncEngine.prototype.enqueueWrite = function (col, id, data) {
+  const idx = this.queue.findIndex(it => it.col === col && it.id === id);
+  if (idx !== -1) this.queue[idx] = { col, id, data };
+  else this.queue.push({ col, id, data });
+  if (this.queue.length > 200) this.queue = this.queue.slice(-200);
+  this.saveQueue();
+  this.app.syncCloudQueueBadge();
+};
+
+CloudSyncEngine.prototype.atomicWrite = async function (col, id, data) {
+  if (!this.base) return false;
+  this.markLocalWrite(col, id, data === null ? 'DEL' : (data.updatedAt || data.ts || ''));
+  try {
+    const res = await fetch(`${this.base}/${col}/${encodeURIComponent(id)}.json`, {
+      method: data === null ? 'DELETE' : 'PUT',
+      headers: data === null ? {} : { 'Content-Type': 'application/json' },
+      body: data === null ? undefined : JSON.stringify(data)
+    });
+    if (this.isAuthStatus(res.status)) {
+      this.enqueueWrite(col, id, data);
+      this.handleAuthFailure();
+      return false;
+    }
+    if (!res.ok) throw new Error(res.status);
+    this.lastActivityTs = Date.now();
+    this.app.setCloudStatus('online');
+    return true;
+  } catch {
+    this.enqueueWrite(col, id, data);
+    this.app.setCloudStatus('error');
+    return false;
+  }
+};
+
+CloudSyncEngine.prototype.flushQueue = async function () {
+  if (this._flushingQueue || !this.base || !this.queue.length || this.app.cloudStatus === 'auth_error') return 0;
+  this._flushingQueue = true;
+  let flushed = 0;
+  try {
+    const list = [...this.queue];
+    this.queue = [];
+    this.saveQueue();
+    this.app.syncCloudQueueBadge();
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i];
+      const ok = await this.atomicWrite(it.col, it.id, it.data);
+      if (ok) flushed++;
+      if (this.app.cloudStatus === 'auth_error') {
+        for (let j = i + 1; j < list.length; j++) this.enqueueWrite(list[j].col, list[j].id, list[j].data);
+        break;
+      }
+    }
+  } finally {
+    this._flushingQueue = false;
+    this.app.syncCloudQueueBadge();
+  }
+  return flushed;
+};
+
+CloudSyncEngine.prototype.openEventStream = function () {
+  if (!window.EventSource || !this.base) return;
+  try {
+    this.es = new EventSource(`${this.base}.json`);
+    this.lastActivityTs = Date.now();
+    const onEv = (isPatch) => (ev) => {
+      try {
+        this.lastActivityTs = Date.now();
+        const msg = JSON.parse(ev.data);
+        if (msg && typeof msg.path === 'string') {
+          this.app.applyCloudStreamDelta(msg.path, msg.data, isPatch);
+          this.app.setCloudStatus('online');
+        }
+      } catch {}
+    };
+    this.es.addEventListener('put', onEv(false));
+    this.es.addEventListener('patch', onEv(true));
+    this.es.onerror = () => {
+      this.disconnect();
+      if (this.app.cloudStatus === 'auth_error') return;
+      this.app.setCloudStatus('error');
+      this.scheduleReconnect();
+    };
+  } catch {
+    this.scheduleReconnect();
+  }
+};
+
+CloudSyncEngine.prototype.connect = async function (opts = {}) {
+  const force = Boolean(opts && opts.force);
+  if (!this.base) {
+    this.disconnect();
+    this.app.setCloudStatus('offline');
+    return;
+  }
+  // Keep healthy SSE stream alive on short background switches (e.g. WhatsApp return)
+  if (!force && this.es && this.es.readyState === 1 && !this.queue.length && this.app.cloudStatus === 'online' && (Date.now() - (this.lastActivityTs || 0) < 90000)) {
+    return;
+  }
+  if (this._isConnecting) return;
+  this._isConnecting = true;
+  this.disconnect();
+  this.app.setCloudStatus('connecting');
+  try {
+    // STEP 1: Flush offline writes BEFORE downloading root snapshot (prevents offline data loss!)
+    let flushedCount = 0;
+    if (this.queue.length) {
+      flushedCount = await this.flushQueue();
+      if (this.app.cloudStatus === 'auth_error') return;
+    }
+
+    // STEP 2: Fetch cloud root
+    const res = await fetch(`${this.base}.json`);
+    if (this.isAuthStatus(res.status)) { this.handleAuthFailure(); return; }
+    if (!res.ok) throw new Error(res.status);
+    let data = await res.json();
+
+    if (!data || (!data.tasks && !data.expenses && !data.shopping && !data.trips && !data.events)) {
+      const mig = !this.app.cloudSecret ? await this.tryMigrateFromV3() : null;
+      if (mig) data = mig;
+      else if (Object.keys(this.app.tasksMap).length || Object.keys(this.app.expensesMap).length || Object.keys(this.app.shoppingMap).length || Object.keys(this.app.tripsMap).length || Object.keys(this.app.eventsMap).length) {
+        const seed = {
+          tasks: this.app.tasksMap, expenses: this.app.expensesMap, shopping: this.app.shoppingMap,
+          shop_stats: this.app.shopStatsMap, trips: this.app.tripsMap, trip_expenses: this.app.tripExpensesMap,
+          events: this.app.eventsMap, work_schedule: this.app.workSchedules, audit: this.app.auditMap
+        };
+        const putRes = await fetch(`${this.base}.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(seed) });
+        if (this.isAuthStatus(putRes.status)) { this.handleAuthFailure(); return; }
+        data = seed;
+      }
+    }
+
+    // STEP 3: Overlay any still-queued local edits on top of downloaded snapshot before hydrating UI
+    if (data && this.queue.length) {
+      for (const it of this.queue) {
+        if (!data[it.col] || typeof data[it.col] !== 'object') data[it.col] = {};
+        if (it.data === null) delete data[it.col][it.id];
+        else data[it.col][it.id] = it.data;
+      }
+    }
+
+    if (data) this.app.hydrateFromCloudRoot(data);
+    this.lastActivityTs = Date.now();
+    this.app.cloudAuthAlerted = false;
+    this.app.setCloudStatus('online');
+    this.openEventStream();
+    if (flushedCount > 0) {
+      this.app.toast(`☁️ ${flushedCount} שינויים מאופליין סונכרנו לענן`, 'emerald');
+    }
+  } catch {
+    this.app.setCloudStatus('error');
+    this.scheduleReconnect();
+  } finally {
+    this._isConnecting = false;
+  }
+};
+
+// --- 10.2 CalendarEngine Enhancements (Per-Day Overrides, Multi-Day Conflicts, Free-Slot Finder) ---
+CalendarEngine.getEffectiveDayShifts = function (schedule, dow, dateIso = '') {
+  if (!schedule || !schedule.enabled) return [];
+  if (dateIso && schedule.overrides && Object.prototype.hasOwnProperty.call(schedule.overrides, dateIso)) {
+    return Array.isArray(schedule.overrides[dateIso]) ? schedule.overrides[dateIso] : [];
+  }
+  return Array.isArray(schedule.days?.[dow]) ? schedule.days[dow] : [];
+};
+
+CalendarEngine.findConflicts = function (candidate, allEvents = [], workSchedules = {}) {
+  if (!candidate || !candidate.date) return { eventConflicts: [], shiftConflicts: [] };
+  const candEnd = candidate.endDate && candidate.endDate >= candidate.date ? candidate.endDate : candidate.date;
+  const cStartMin = candidate.allDay ? 0 : (timeToMin(candidate.startTime) ?? 0);
+  const rawCEnd = candidate.allDay ? 1440 : (timeToMin(candidate.endTime) ?? (cStartMin + 60));
+  const isPastMidnight = !candidate.allDay && rawCEnd <= cStartMin;
+  const cEndMin = candidate.allDay ? 1440 : (isPastMidnight ? 1440 : Math.max(cStartMin + 30, rawCEnd));
+
+  const eventConflicts = [];
+  for (const ev of (allEvents || [])) {
+    if (!ev || ev.id === candidate.id) continue;
+    const evEnd = ev.endDate && ev.endDate >= ev.date ? ev.endDate : ev.date;
+    if (ev.date > candEnd || evEnd < candidate.date) continue;
+    if (!this.participantsOverlap(candidate.who, ev.who)) continue;
+    if (candidate.allDay || ev.allDay) { eventConflicts.push(ev); continue; }
+    const eStart = timeToMin(ev.startTime);
+    if (eStart === null) continue;
+    const rawEEnd = timeToMin(ev.endTime) ?? (eStart + 60);
+    const eEnd = rawEEnd <= eStart ? 1440 : Math.max(eStart + 30, rawEEnd);
+    if (cStartMin < eEnd && eStart < cEndMin) eventConflicts.push(ev);
+  }
+
+  // Check shift conflicts across ALL days in candidate range (up to 14 days) + respect per-day overrides
+  const shiftConflicts = [];
+  if (!candidate.allDay && timeToMin(candidate.startTime) !== null) {
+    const partners = candidate.who === 'both' ? ['ronen', 'adi'] : [candidate.who];
+    let curIso = candidate.date;
+    for (let step = 0; step < 14 && curIso <= candEnd; step++) {
+      const dObj = parseLocalDate(curIso);
+      if (!dObj) break;
+      const dow = dObj.getDay();
+      const dayStartM = (step === 0) ? cStartMin : 0;
+      const dayEndM = (curIso === candEnd && !isPastMidnight) ? cEndMin : (isPastMidnight && curIso === candEnd ? rawCEnd : 1440);
+      for (const p of partners) {
+        const ws = workSchedules?.[p];
+        if (!ws || !ws.enabled) continue;
+        for (const b of this.getEffectiveDayShifts(ws, dow, curIso)) {
+          const bs = timeToMin(b.start), be = timeToMin(b.end);
+          if (bs !== null && be !== null && dayStartM < be && bs < dayEndM) {
+            shiftConflicts.push({ partner: p, date: curIso, start: b.start, end: b.end });
+          }
+        }
+      }
+      if (curIso === candEnd) break;
+      curIso = addDaysISO(curIso, 1);
+    }
+  }
+  return { eventConflicts, shiftConflicts };
+};
+
+CalendarEngine.findCoupleFreeSlots = function (eventsList = [], workSchedules = {}, tripsList = [], opts = {}) {
+  const daysCount = opts.daysCount || 7;
+  const minDur = opts.minDurationMin || 60;
+  const eveningsOnly = Boolean(opts.eveningsOnly);
+  const now = new Date();
+  const today = todayISO(0);
+  const nowCeil30 = Math.ceil((now.getHours() * 60 + now.getMinutes()) / 30) * 30;
+  const out = [];
+
+  for (let i = 0; i < daysCount; i++) {
+    const iso = addDaysISO(today, i);
+    const dObj = parseLocalDate(iso);
+    if (!dObj) continue;
+    const dow = dObj.getDay();
+    const isWeekend = (dow === 5 || dow === 6);
+    const winStart = i === 0 ? Math.max(420, nowCeil30) : 420; // 07:00
+    const winEnd = 1380; // 23:00
+    if (winStart >= winEnd - minDur) continue;
+
+    // Skip days with an active/planned trip
+    const dayTrips = this.tripsOnDate(tripsList, iso);
+    if (dayTrips.length) continue;
+
+    const busy = [];
+    for (const p of ['ronen', 'adi']) {
+      for (const b of this.getEffectiveDayShifts(workSchedules?.[p], dow, iso)) {
+        const s = timeToMin(b.start), e = timeToMin(b.end);
+        if (s !== null && e !== null && e > s) busy.push([s, e]);
+      }
+    }
+    let allDayBlocked = false;
+    for (const ev of (eventsList || [])) {
+      if (!this.occursOnDate(ev, iso)) continue;
+      if (ev.allDay || !ev.startTime) { allDayBlocked = true; break; }
+      const s = timeToMin(ev.startTime), rawE = timeToMin(ev.endTime) ?? (s + 60);
+      if (s !== null) {
+        if (ev.date === iso) busy.push([s, rawE <= s ? 1440 : Math.max(s + 30, rawE)]);
+        else if (ev.endDate === iso && rawE <= s) busy.push([0, rawE]);
+        else { allDayBlocked = true; break; }
+      }
+    }
+    if (allDayBlocked) continue;
+
+    // Merge busy intervals
+    busy.sort((a, b) => a[0] - b[0]);
+    const merged = [];
+    for (const [s, e] of busy) {
+      const cs = Math.max(winStart, s), ce = Math.min(winEnd, e);
+      if (ce <= cs) continue;
+      if (!merged.length || cs > merged[merged.length - 1][1]) merged.push([cs, ce]);
+      else merged[merged.length - 1][1] = Math.max(merged[merged.length - 1][1], ce);
+    }
+
+    // Compute complement free intervals
+    const slots = [];
+    let cursor = winStart;
+    for (const [bs, be] of merged) {
+      if (bs - cursor >= minDur) slots.push([cursor, bs]);
+      cursor = Math.max(cursor, be);
+    }
+    if (winEnd - cursor >= minDur) slots.push([cursor, winEnd]);
+
+    const filteredSlots = slots
+      .map(([s, e]) => {
+        const effS = eveningsOnly && !isWeekend ? Math.max(s, 1020) : s; // >= 17:00 on weekdays if eveningsOnly
+        return [effS, e];
+      })
+      .filter(([s, e]) => (e - s) >= minDur)
+      .map(([s, e]) => ({
+        date: iso,
+        startMin: s,
+        endMin: e,
+        durationMin: e - s,
+        startStr: minToTime(s),
+        endStr: minToTime(e),
+        suggestedEndStr: minToTime(Math.min(e, s + 120)),
+        isPrime: isWeekend || s >= 1020 || e >= 1140
+      }));
+
+    if (filteredSlots.length) {
+      out.push({
+        iso,
+        dow,
+        isWeekend,
+        label: `יום ${HEB_DOW_FULL[dow]} ${dObj.getDate()}/${dObj.getMonth() + 1}${i === 0 ? ' (היום)' : i === 1 ? ' (מחר)' : ''}`,
+        slots: filteredSlots
+      });
+    }
+  }
+  return out;
+};
+
+// --- 10.3 NLPEngine Noon / Afternoon / Past-Midnight Calendar Speech Fix (Fix 1.7) ---
+const _origParseCalSpeech = NLPEngine.parseCalendarSpeech.bind(NLPEngine);
+NLPEngine.parseCalendarSpeech = function (rawText = '', activeUser = 'ronen', fallbackDate = todayISO(0)) {
+  const res = _origParseCalSpeech(rawText, activeUser, fallbackDate);
+  const orig = NLPEngine.sanitizeText(rawText).trim();
+  const trH = orig.match(/(?:^|\s)מ-?\s*(\d{1,2})\s+עד\s+(\d{1,2})(?:\s+(בערב|בלילה|בצהריים|בצהרים|אחה["״]?צ|אחר הצהריים|בבוקר))?(?=\s|$|[,.:\!?])/);
+  if (trH) {
+    let sH = Number(trH[1]), eH = Number(trH[2]);
+    const per = trH[3] || '';
+    if (/(בערב|בלילה|אחה|אחר הצהריים)/.test(per)) {
+      if (sH >= 1 && sH <= 11 && !(/בלילה/.test(per) && sH <= 4)) sH += 12;
+      if (eH >= 1 && eH <= 11 && !(/בלילה/.test(per) && eH <= 5)) eH += 12;
+    } else if (/(בצהריים|בצהרים)/.test(per)) {
+      if (sH >= 1 && sH <= 6) sH += 12;
+      if (eH >= 1 && eH <= 6) eH += 12;
+    }
+    if (sH <= 23 && eH <= 23) {
+      res.allDay = false;
+      res.startTime = `${String(sH).padStart(2, '0')}:00`;
+      res.endTime = `${String(eH).padStart(2, '0')}:00`;
+      if (eH <= sH) res.endDate = addDaysISO(res.date, 1);
+    }
+  }
+  return res;
+};
+
+// --- 10.4 PulseDuoApp v6.4 Methods (Targeted Hub Cal Update, Shift Override, Free Slots, CSV, Secret Migration) ---
+PulseDuoApp.prototype.getEffectiveWorkSchedulesForWeek = function (anchorDate) {
+  const days = CalendarEngine.getWeekDays(anchorDate);
+  const out = {};
+  for (const p of ['ronen', 'adi']) {
+    const src = this.workSchedules[p] || normWorkScheduleWithOverrides({}, p);
+    const effDays = {};
+    for (const d of days) {
+      effDays[d.dow] = CalendarEngine.getEffectiveDayShifts(src, d.dow, d.iso);
+    }
+    out[p] = { ...src, days: effDays };
+  }
+  return out;
+};
+
+PulseDuoApp.prototype.updateHubCalendarSelectedDay = function (dateIso) {
+  const tile = document.querySelector('.hub-cal-compact');
+  if (!tile) return false;
+  const days = CalendarEngine.getWeekDays(this.calAnchorDate);
+  if (!days.some(d => d.iso === dateIso)) return false;
+
+  tile.querySelectorAll('.cal-day-hd[data-date], .cal-day-col[data-date]').forEach(el => {
+    el.classList.toggle('is-selected', el.dataset.date === dateIso);
+  });
+
+  const addBtn = tile.querySelector('[data-act="open-cal-event"]');
+  if (addBtn) addBtn.dataset.date = dateIso;
+
+  const daybar = tile.querySelector('.hub-cal-daybar');
+  if (!daybar) return false;
+
+  const selDateObj = parseLocalDate(dateIso) || new Date();
+  const selDow = selDateObj.getDay();
+  const selLabel = `יום ${HEB_DOW_FULL[selDow]} ${selDateObj.getDate()}/${selDateObj.getMonth() + 1}${dateIso === todayISO(0) ? ' (היום)' : ''}`;
+  const rShifts = CalendarEngine.getEffectiveDayShifts(this.workSchedules.ronen, selDow, dateIso);
+  const aShifts = CalendarEngine.getEffectiveDayShifts(this.workSchedules.adi, selDow, dateIso);
+  const trips = this.tripsList.filter(tr => tr.status !== 'archived' && tr.startDate);
+  const visibleTasks = this.calOpts.showTasks ? this.tasksList.filter(t => !t.done && t.dueDate) : [];
+  const dayTrips = CalendarEngine.tripsOnDate(trips, dateIso);
+  const dayEvs = this.eventsList.filter(ev => CalendarEngine.occursOnDate(ev, dateIso));
+  const dayTasks = visibleTasks.filter(t => t.dueDate === dateIso);
+
+  const chips = [];
+  for (const tr of dayTrips) chips.push(`<button type="button" data-act="open-trip-view" data-id="${tr.id}" class="hub-cal-chip who-trip truncate">✈️ ${esc(tr.name)}</button>`);
+  for (const ev of dayEvs.slice(0, 4)) {
+    const tm = ev.allDay ? 'כל היום' : (ev.startTime || '');
+    chips.push(`<button type="button" data-act="open-cal-event" data-id="${ev.id}" class="hub-cal-chip who-${ev.who} truncate">${tm ? `<span class="mono" style="opacity:.9">${esc(tm)}</span>` : ''} ${esc(ev.title)}</button>`);
+  }
+  for (const t of dayTasks.slice(0, 2)) chips.push(`<button type="button" data-act="open-edit-task" data-id="${t.id}" class="hub-cal-chip who-task truncate">📌 ${esc(t.title)}</button>`);
+
+  daybar.innerHTML = `
+    <div class="hub-cal-daybar-top">
+      <strong style="font-size:11.5px">${esc(selLabel)}</strong>
+      <div class="hub-cal-shifts">
+        <span>🔵 ${rShifts.length ? rShifts.map(s => `${s.start}–${s.end}`).join(', ') : 'חופש'}</span>
+        <span style="opacity:.45">|</span>
+        <span>🩷 ${aShifts.length ? aShifts.map(s => `${s.start}–${s.end}`).join(', ') : 'חופש'}</span>
+      </div>
+    </div>
+    ${chips.length ? `<div class="hub-cal-chips">${chips.join('')}</div>` : `<div style="font-size:11px;color:var(--cal-text-3)">✨ פנוי לתיאום — גע ביום אחר למעלה לצפייה</div>`}
+  `;
+  return true;
+};
+
+PulseDuoApp.prototype.buildFreeSlotsSheet = function () {
+  const mode = this.freeSlotsFilter || 'all';
+  const days = CalendarEngine.findCoupleFreeSlots(this.eventsList, this.workSchedules, this.tripsList, {
+    daysCount: 7,
+    minDurationMin: mode === 'long' ? 120 : 60,
+    eveningsOnly: mode === 'evening'
+  });
+  return `
+    <div class="sheet-head">
+      <strong style="font-size:16px">✨ מתי שניכם פנויים? (7 ימים)</strong>
+      <button type="button" data-act="close-sheet" class="close-btn">✕</button>
+    </div>
+    <div style="font-size:12px;color:var(--text-2);line-height:1.45">
+      מחושב אוטומטית מול שעות העבודה (כולל משמרות מפוצלות וחריגות), כל האירועים והטיולים. לחץ על כל חלון לקביעת אירוע משותף.
+    </div>
+    <div class="seg-bar grid-cols-3">
+      <button type="button" data-act="free-slot-filter" data-val="all" class="${mode === 'all' ? 'active-indigo' : ''}">הכל (שעה+)</button>
+      <button type="button" data-act="free-slot-filter" data-val="evening" class="${mode === 'evening' ? 'active-indigo' : ''}">🌙 ערבים וסופ״ש</button>
+      <button type="button" data-act="free-slot-filter" data-val="long" class="${mode === 'long' ? 'active-indigo' : ''}">⏳ שעתיים+</button>
+    </div>
+    <div class="stack-sm">
+      ${days.length ? days.map(d => `
+        <div class="free-slot-day">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <strong style="font-size:13px">${esc(d.label)}</strong>
+            ${d.isWeekend ? '<span class="badge badge-emerald">סופ״ש</span>' : ''}
+          </div>
+          <div class="free-slot-chips">
+            ${d.slots.map(sl => {
+              const hrs = +(sl.durationMin / 60).toFixed(1);
+              return `<button type="button" data-act="pick-free-slot" data-date="${esc(sl.date)}" data-start="${esc(sl.startStr)}" data-end="${esc(sl.suggestedEndStr)}" class="free-slot-chip ${sl.isPrime ? 'is-prime' : ''}">
+                <span class="mono">${esc(sl.startStr)}–${esc(sl.endStr)}</span>
+                <span style="font-size:10px;opacity:.8">(${hrs} שע׳)</span>
+              </button>`;
+            }).join('')}
+          </div>
+        </div>
+      `).join('') : `<div class="empty-box"><div style="font-size:30px">🗓️</div><strong>אין חלונות פנויים תחת הסינון</strong><span style="font-size:12px;color:var(--text-2)">נסה לעבור ל-"הכל (שעה+)" או לבדוק את שעות המשמרות.</span></div>`}
+    </div>
+  `;
+};
+
+PulseDuoApp.prototype.openDayShiftOverrideSheet = function (dateIso) {
+  this.stopVoiceRecognition(true);
+  const dt = /^\d{4}-\d{2}-\d{2}$/.test(String(dateIso || '')) ? dateIso : todayISO(0);
+  const dow = (parseLocalDate(dt) || new Date()).getDay();
+  this.dayShiftOverrideDate = dt;
+  this.dayShiftOverrideDraft = {};
+  for (const p of ['ronen', 'adi']) {
+    const sched = this.workSchedules[p] || normWorkScheduleWithOverrides({}, p);
+    const hasOvr = Boolean(sched.overrides && Object.prototype.hasOwnProperty.call(sched.overrides, dt));
+    const shifts = CalendarEngine.getEffectiveDayShifts(sched, dow, dt).map(b => ({ ...b }));
+    this.dayShiftOverrideDraft[p] = { isCustom: hasOvr, shifts };
+  }
+  this.sheet = 'day-shift-override';
+  this.renderSheet(); this.renderNav();
+};
+
+PulseDuoApp.prototype.buildDayShiftOverrideSheet = function () {
+  const dt = this.dayShiftOverrideDate;
+  const dObj = parseLocalDate(dt) || new Date();
+  const label = `יום ${HEB_DOW_FULL[dObj.getDay()]} • ${dObj.getDate()}/${dObj.getMonth() + 1} (${formatShortHebDate(dt)})`;
+  const renderPartner = (p, title) => {
+    const cur = this.dayShiftOverrideDraft[p];
+    return `
+      <div class="ws-day-card">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
+          <strong style="font-size:13px">${title} ${cur.isCustom ? '<span class="shift-override-badge">חריגה ליום זה</span>' : '<span style="font-size:11px;color:var(--text-3);font-weight:700">(שגרה)</span>'}</strong>
+          <div style="display:flex;gap:4px">
+            <button type="button" data-act="dso-set-off" data-partner="${p}" class="mini-act">🏖️ יום חופש</button>
+            ${cur.shifts.length < 3 ? `<button type="button" data-act="dso-add-shift" data-partner="${p}" class="mini-act indigo">+ משמרת</button>` : ''}
+            ${cur.isCustom ? `<button type="button" data-act="dso-reset" data-partner="${p}" class="mini-act">↺ שגרה</button>` : ''}
+          </div>
+        </div>
+        ${cur.shifts.length ? cur.shifts.map((sh, idx) => `
+          <div class="ws-shift-row">
+            <input type="time" data-dso-partner="${p}" data-dso-idx="${idx}" data-dso-field="start" value="${esc(sh.start)}" class="field field-sm mono" />
+            <span style="font-size:11px;color:var(--text-3);font-weight:800">עד</span>
+            <input type="time" data-dso-partner="${p}" data-dso-idx="${idx}" data-dso-field="end" value="${esc(sh.end)}" class="field field-sm mono" />
+            <button type="button" data-act="dso-del-shift" data-partner="${p}" data-idx="${idx}" class="mini-act rose">✕</button>
+          </div>
+        `).join('') : '<div style="font-size:12px;color:var(--emerald);font-weight:800;padding:4px 2px">🏖️ חופש (אין פס עבודה ביום זה)</div>'}
+      </div>
+    `;
+  };
+  return `
+    <div class="sheet-head">
+      <strong style="font-size:15px">🕒 שינוי משמרת ליום בודד</strong>
+      <button type="button" data-act="close-sheet" class="close-btn">✕</button>
+    </div>
+    <div style="font-size:12px;color:var(--text-2)">
+      <strong>${esc(label)}</strong> — שינוי כאן משפיע רק על התאריך הזה בלי לגעת בשגרה השבועית.
+    </div>
+    <div class="stack-sm">
+      ${renderPartner('ronen', '🔵 רונן')}
+      ${renderPartner('adi', '🩷 עדי')}
+    </div>
+    <button type="button" data-act="dso-save" class="btn-emerald" style="width:100%;padding:13px;font-size:14px">💾 שמור משמרת ליום זה</button>
+  `;
+};
+
+PulseDuoApp.prototype.exportTripCSV = function (trip) {
+  if (!trip) return;
+  const sum = TravelFinanceEngine.computeTripSummary(trip, this.tripExpensesList, this.fxCache);
+  const typeLbl = { expense: 'הוצאה', pool_deposit: 'הפקדה לקופה', pool_refund: 'סגירת עודף', settlement: 'התחשבנות' };
+  const methLbl = { personal_card: 'אשראי אישי', personal_cash: 'מזומן אישי', shared_pool: 'קופת מזומן', joint_card: 'אשראי משותף' };
+  const splitLbl = { equal: '50/50', for_other: 'על השני', for_self: 'אישי', custom: 'מותאם', settlement: 'סגירה' };
+  const rows = [
+    ['תאריך', 'סוג', 'תיאור', 'קטגוריה', 'סכום במט"ח', 'מטבע', 'שער נעול', 'סכום בש"ח', 'אמצעי תשלום', 'משלם', 'חלוקה', 'חלק רונן (₪)', 'חלק עדי (₪)', 'השפעה על המאזן (₪)', 'הערות']
+  ];
+  for (const e of sum.entries) {
+    const cat = TRIP_CATEGORIES[e.category]?.label || e.category || '';
+    const payer = e.paidBy === 'joint' ? 'משותף' : (USERS[e.paidBy]?.name || e.paidBy);
+    const deltaILS = +(TravelFinanceEngine.entryDelta(e) / 100).toFixed(2);
+    rows.push([
+      e.date,
+      typeLbl[e.entryType] || e.entryType,
+      e.title,
+      cat,
+      +(e.foreignCents / 100).toFixed(2),
+      e.currency,
+      e.rateUsed,
+      +(e.amountAgorot / 100).toFixed(2),
+      methLbl[e.paymentMethod] || e.paymentMethod,
+      payer,
+      splitLbl[e.splitType] || e.splitType,
+      +(e.ronenShareAgorot / 100).toFixed(2),
+      +(e.adiShareAgorot / 100).toFixed(2),
+      deltaILS,
+      e.notes || ''
+    ]);
+  }
+  const csv = '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
+  const safeName = String(trip.name || 'trip').replace(/[^\u0590-\u05FFa-zA-Z0-9_-]+/g, '-');
+  shareOrDownloadTextFile(csv, `pulse-duo-${safeName}.csv`, 'text/csv;charset=utf-8', `טבלת הוצאות ${trip.name}`)
+    .then(r => { if (r.ok && r.mode === 'download') this.toast(`טבלת "${trip.name}" ירדה (CSV ל-Google Sheets) 📊`, 'emerald'); });
+};
+
+PulseDuoApp.prototype.migrateCloudToSecret = async function (cleanSecret) {
+  if (!this.cloudUrl) { this.toast('חבר קודם כתובת Firebase', 'amber'); return; }
+  const targetBase = `${this.cloudUrl}/ronen_adi_v4_${cleanSecret}`;
+  const payload = {
+    tasks: this.tasksMap, expenses: this.expensesMap, shopping: this.shoppingMap,
+    shop_stats: this.shopStatsMap, trips: this.tripsMap, trip_expenses: this.tripExpensesMap,
+    events: this.eventsMap, work_schedule: this.workSchedules, audit: this.auditMap
+  };
+  this.toast('מעביר נתונים לנתיב הסודי... 🔐', 'indigo');
+  try {
+    const res = await fetch(`${targetBase}.json`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) {
+      this.toast(`שגיאה (${res.status}) — ודא שעדכנת תחילה את Firebase Rules לנתיב החדש`, 'rose', null, 7000);
+      return;
+    }
+    this.cloudSecret = cleanSecret;
+    localStorage.setItem(CLOUD_SECRET_KEY, cleanSecret);
+    this.cloud.connect({ force: true });
+    this.renderSheet();
+    FeedbackEngine.play('complete', this.settings.soundEnabled);
+    this.toast('🔐 הנתונים הועברו והנתיב הסודי פעיל! שלח לעדי את קישור ההתקנה המעודכן', 'emerald', null, 7500);
+  } catch {
+    this.toast('אין תקשורת ל-Firebase — בדוק חיבור לאינטרנט', 'rose');
+  }
+};
+
+// --- 10.5 Surgical View & Sheet Wrappers (Consistent Avatar, Recurring, Free Slots, Wallet Nav, Qty, Secret Rules) ---
+const _v63RenderHeader = PulseDuoApp.prototype.renderHeader;
+PulseDuoApp.prototype.renderHeader = function (...args) {
+  const out = _v63RenderHeader.apply(this, args);
+  this.syncCloudQueueBadge();
+  return out;
+};
+
+const _v63GetPersonalBal = PulseDuoApp.prototype.getPersonalBalanceCopy;
+PulseDuoApp.prototype.getPersonalBalanceCopy = function (...args) {
+  const res = _v63GetPersonalBal.apply(this, args);
+  if (res && res.headline) res.headline = res.headline.replace(/👩🏻‍🦰/g, USERS.adi.avatar);
+  return res;
+};
+
+const _v63BuildHomeView = PulseDuoApp.prototype.buildHomeView;
+PulseDuoApp.prototype.buildHomeView = function (...args) {
+  return _v63BuildHomeView.apply(this, args).replace(/👩🏻‍🦰/g, USERS.adi.avatar);
+};
+
+const _v63BuildTaskRow = PulseDuoApp.prototype.buildTaskRow;
+PulseDuoApp.prototype.buildTaskRow = function (t) {
+  let html = _v63BuildTaskRow.call(this, t);
+  if (t && t.recurrence && RECURRENCE_LABELS[t.recurrence]) {
+    const recBadge = `<span class="rec-badge">🔁 ${esc(RECURRENCE_LABELS[t.recurrence])}</span>`;
+    html = html.replace('<div class="task-meta">', `<div class="task-meta">${recBadge}`);
+  }
+  return html;
+};
+
+const _v63BuildShoppingRow = PulseDuoApp.prototype.buildShoppingRow;
+PulseDuoApp.prototype.buildShoppingRow = function (s) {
+  let html = _v63BuildShoppingRow.call(this, s);
+  if (!s || s.checked) return html;
+  const qtyControls = `<div class="shop-qty-bar">
+    <button type="button" data-act="shop-qty" data-id="${s.id}" data-delta="-1" class="shop-qty-btn" title="הפחת כמות">−</button>
+    <button type="button" data-act="shop-qty" data-id="${s.id}" data-delta="1" class="shop-qty-btn" title="הגדל כמות">+</button>
+    <button type="button" data-act="shop-start-edit" data-id="${s.id}" class="shop-qty-btn" title="ערוך שם">✏️</button>
+  </div>`;
+  html = html.replace(
+    `<button type="button" data-act="del-shop" data-id="${s.id}"`,
+    `${qtyControls}<button type="button" data-act="del-shop" data-id="${s.id}"`
+  );
+  if (this.editingShopId === s.id) {
+    const editForm = `<form data-shop-edit-form="${s.id}" class="shop-edit-inline">
+      <input type="text" id="shop-edit-in-${s.id}" value="${esc(s.title)}" class="field field-sm" style="flex:1;font-weight:700" required />
+      <button type="submit" class="btn-emerald" style="padding:7px 11px;font-size:12px">שמור</button>
+    </form>`;
+    html = html.replace('</article>', `${editForm}</article>`);
+  }
+  return html;
+};
+
+const _v63BuildHubCalTile = PulseDuoApp.prototype.buildHubCalendarTile;
+PulseDuoApp.prototype.buildHubCalendarTile = function (...args) {
+  const saved = this.workSchedules;
+  try {
+    this.workSchedules = this.getEffectiveWorkSchedulesForWeek(this.calAnchorDate);
+    return _v63BuildHubCalTile.apply(this, args);
+  } finally {
+    this.workSchedules = saved;
+  }
+};
+
+// Helper: normalize past-midnight events (endDate === date+1 & endTime <= startTime) so week grid draws them as timed blocks up to 23:30
+PulseDuoApp.prototype._prepareEventsForWeekGrid = function (events = []) {
+  return events.map(ev => {
+    if (!ev || ev.allDay || !ev.startTime || !ev.endTime) return ev;
+    const sm = timeToMin(ev.startTime), em = timeToMin(ev.endTime);
+    if (sm !== null && em !== null && em <= sm && ev.endDate === addDaysISO(ev.date, 1)) {
+      return { ...ev, endDate: ev.date, endTime: '23:30', title: `${ev.title} (עד ${ev.endTime})` };
+    }
+    return ev;
+  });
+};
+
+const _v63BuildCalWeekGrid = PulseDuoApp.prototype.buildCalendarWeekGrid;
+PulseDuoApp.prototype.buildCalendarWeekGrid = function (visibleEvents, trips, visibleTasks, whoFilter, opts = {}) {
+  return _v63BuildCalWeekGrid.call(this, this._prepareEventsForWeekGrid(visibleEvents), trips, visibleTasks, whoFilter, opts);
+};
+
+const _v63BuildCalView = PulseDuoApp.prototype.buildCalendarView;
+PulseDuoApp.prototype.buildCalendarView = function (...args) {
+  const saved = this.workSchedules;
+  try {
+    this.workSchedules = this.getEffectiveWorkSchedulesForWeek(this.calAnchorDate);
+    let html = _v63BuildCalView.apply(this, args);
+    html = html.replace(
+      /<button type="button" data-act="open-cal-event" class="btn-primary"[^>]*>\+ אירוע<\/button>/,
+      '<button type="button" data-act="open-free-slots" class="chip active-emerald" style="padding:5px 9px;font-size:11px">✨ פנויים?</button><button type="button" data-act="open-cal-event" class="btn-primary" style="padding:6px 11px;font-size:12px">+ אירוע</button>'
+    );
+    return html;
+  } finally {
+    this.workSchedules = saved;
+  }
+};
+
+const _v63BuildCalDayCard = PulseDuoApp.prototype.buildCalendarDayDetailCard;
+PulseDuoApp.prototype.buildCalendarDayDetailCard = function (dateIso, ...rest) {
+  let html = _v63BuildCalDayCard.call(this, dateIso, ...rest);
+  const hasOvr = Boolean(
+    (this.workSchedules?.ronen?.overrides && Object.prototype.hasOwnProperty.call(this.workSchedules.ronen.overrides, dateIso)) ||
+    (this.workSchedules?.adi?.overrides && Object.prototype.hasOwnProperty.call(this.workSchedules.adi.overrides, dateIso))
+  );
+  const ovrBtn = `<button type="button" data-act="open-day-shift-override" data-date="${esc(dateIso)}" class="mini-act" title="שינוי משמרת או יום חופש ליום זה בלבד">${hasOvr ? '🕒 חריגה' : '🕒 יום זה'}</button>`;
+  html = html.replace(
+    `<button type="button" data-act="open-cal-event" data-date="${esc(dateIso)}" class="mini-act indigo">+ ליום זה</button>`,
+    `<div style="display:flex;gap:4px;flex-shrink:0">${ovrBtn}<button type="button" data-act="open-cal-event" data-date="${esc(dateIso)}" class="mini-act indigo">+ ליום זה</button></div>`
+  );
+  return html;
+};
+
+const _v63BuildTravelExpSub = PulseDuoApp.prototype.buildTravelExpensesSubView;
+PulseDuoApp.prototype.buildTravelExpensesSubView = function (trip, sum) {
+  let html = _v63BuildTravelExpSub.call(this, trip, sum);
+  if (trip && sum && sum.entries.length) {
+    html += `<button type="button" data-act="export-trip-csv" data-id="${trip.id}" class="btn-soft" style="width:100%;padding:11px">📊 ייצא טבלת הטיול ל-Google Sheets (CSV)</button>`;
+  }
+  return html;
+};
+
+const _v63BuildWalletView = PulseDuoApp.prototype.buildWalletView;
+PulseDuoApp.prototype.buildWalletView = function () {
+  const origList = this.expensesList;
+  const q = (this.walletSearch || '').trim().toLowerCase();
+
+  // Compute filtered list if searching
+  let html = '';
+  if (q) {
+    const savedMap = this.expensesMap;
+    const filteredMap = {};
+    for (const e of origList) {
+      const catLbl = CATEGORIES[e.category]?.label || '';
+      const payerName = USERS[e.paidBy]?.name || '';
+      if (`${e.title} ${catLbl} ${payerName} ${e.notes || ''}`.toLowerCase().includes(q)) {
+        filteredMap[e.id] = e;
+      }
+    }
+    this.expensesMap = filteredMap;
+    try { html = _v63BuildWalletView.call(this); }
+    finally { this.expensesMap = savedMap; }
+  } else {
+    html = _v63BuildWalletView.call(this);
+  }
+  html = html.replace(/👩🏻‍🦰/g, USERS.adi.avatar);
+
+  // Inject search toggle next to wallet seg-bar + search input
+  const searchBtn = `<button type="button" data-act="wallet-toggle-search" class="icon-btn ${this.showWalletSearch || q ? 'is-active' : ''}" title="חפש הוצאות">🔍</button>`;
+  const searchInput = (this.showWalletSearch || q)
+    ? `<input type="search" id="wallet-search-input" value="${esc(this.walletSearch)}" placeholder="🔍 חפש הוצאה לפי שם, קטגוריה או משלם..." class="field field-sm" />`
+    : '';
+  html = html.replace(
+    /<section style="display:flex;justify-content:space-between;align-items:center;gap:8px">\s*<div class="seg-bar grid-cols-3">([\s\S]*?)<\/div>\s*<\/section>/,
+    `<section class="stack-sm"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><div class="seg-bar grid-cols-3" style="flex:1">$1</div>${searchBtn}</div>${searchInput}</section>`
+  );
+
+  // Upgrade category summary card with Month Stepper (‹ דצמבר 2026 › + הכל)
+  const wm = this.walletMonth || todayISO(0).slice(0, 7);
+  const isAllM = wm === 'all';
+  let monthTitle = 'כל הזמנים';
+  if (!isAllM && /^\d{4}-\d{2}$/.test(wm)) {
+    const [yy, mm] = wm.split('-').map(Number);
+    monthTitle = `${HEB_MONTHS[(mm - 1) % 12]} ${yy}`;
+  }
+  const byCat = {};
+  let periodTotal = 0;
+  for (const e of origList) {
+    if (FinanceEngine.isToJointType(e) || e.splitType === 'settlement') continue;
+    if (!isAllM && !(e.date || '').startsWith(wm)) continue;
+    byCat[e.category] = (byCat[e.category] || 0) + e.amountAgorot;
+    periodTotal += e.amountAgorot;
+  }
+  const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+  const totalCat = periodTotal || 1;
+  const monthCardHtml = `
+    <section class="card" style="padding:14px;display:flex;flex-direction:column;gap:9px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
+        <strong style="font-size:12px">📊 הוצאות לפי נושא</strong>
+        <div class="wallet-month-nav">
+          <button type="button" data-act="wallet-month-nav" data-dir="-1" class="wallet-m-btn" title="חודש קודם">›</button>
+          <span style="font-size:11.5px;font-weight:900;min-width:74px;text-align:center">${esc(monthTitle)}</span>
+          <button type="button" data-act="wallet-month-nav" data-dir="1" class="wallet-m-btn" title="חודש הבא">‹</button>
+          <button type="button" data-act="wallet-month-nav" data-dir="0" class="wallet-m-btn ${isAllM ? 'active' : ''}">הכל</button>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-2);font-weight:700">
+        <span>סה״כ ${esc(monthTitle)}:</span>
+        <strong class="mono" style="color:var(--text-1)">${formatILS(periodTotal)}</strong>
+      </div>
+      ${cats.length ? `
+        <div class="cat-bar">${cats.map(([cid, v]) => `<div style="width:${(v / totalCat) * 100}%;background:${(CATEGORIES[cid] || CATEGORIES.other).color}"></div>`).join('')}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px 12px;font-size:11px;color:var(--text-2)">
+          ${cats.map(([cid, v]) => { const c = CATEGORIES[cid] || CATEGORIES.other; return `<span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${c.color};margin-left:4px"></span>${c.icon} ${c.label}: <strong class="mono" style="color:var(--text-1)">${formatILS(v)}</strong></span>`; }).join('')}
+        </div>
+      ` : `<div style="font-size:11px;color:var(--text-3);text-align:center;padding:6px">אין הוצאות ב-${esc(monthTitle)}</div>`}
+    </section>
+  `;
+  const catSecRe = /<section class="card" style="padding:14px;display:flex;flex-direction:column;gap:8px">\s*<div style="display:flex;justify-content:space-between;font-size:12px">\s*<strong>📊[\s\S]*?<\/section>/;
+  if (catSecRe.test(html)) {
+    html = html.replace(catSecRe, monthCardHtml);
+  } else if (origList.length) {
+    html += monthCardHtml;
+  }
+  return html;
+};
+
+PulseDuoApp.prototype._installV64SheetWrappers = function () {
+  if (PulseDuoApp.prototype._v64SheetsWrapped) return;
+  PulseDuoApp.prototype._v64SheetsWrapped = true;
+
+  const _origQA = PulseDuoApp.prototype.buildQuickAddSheet;
+  PulseDuoApp.prototype.buildQuickAddSheet = function () {
+    let html = _origQA.call(this);
+    const rec = this.quickTaskDraft?.recurrence || '';
+    const recHtml = `<div style="display:flex;align-items:center;gap:8px">
+      <span class="lbl" style="margin:0;white-space:nowrap">🔁 חזרה:</span>
+      <select id="qa-recurrence" class="field field-sm" style="flex:1">
+        <option value="" ${!rec ? 'selected' : ''}>ללא חזרה</option>
+        <option value="weekly" ${rec === 'weekly' ? 'selected' : ''}>🔁 כל שבוע</option>
+        <option value="monthly" ${rec === 'monthly' ? 'selected' : ''}>🔁 כל חודש</option>
+        <option value="yearly" ${rec === 'yearly' ? 'selected' : ''}>🔁 כל שנה</option>
+      </select>
+    </div>`;
+    const anchor = '<button type="submit" id="qa-task-submit-btn"';
+    const drawerClose = html.lastIndexOf('</div>', html.indexOf(anchor));
+    if (drawerClose !== -1) {
+      html = html.slice(0, drawerClose) + recHtml + html.slice(drawerClose);
+    }
+    return html;
+  };
+
+  const _origEditTask = PulseDuoApp.prototype.buildEditTaskSheet;
+  PulseDuoApp.prototype.buildEditTaskSheet = function () {
+    let html = _origEditTask.call(this);
+    const rec = this.editingTask?.recurrence || '';
+    const recHtml = `<div><span class="lbl">🔁 משימה חוזרת (פותחת מופע חדש אוטומטית בסיום)</span>
+      <select id="ed-recurrence" class="field field-sm">
+        <option value="" ${!rec ? 'selected' : ''}>ללא חזרה (חד-פעמית)</option>
+        <option value="weekly" ${rec === 'weekly' ? 'selected' : ''}>🔁 כל שבוע</option>
+        <option value="monthly" ${rec === 'monthly' ? 'selected' : ''}>🔁 כל חודש</option>
+        <option value="yearly" ${rec === 'yearly' ? 'selected' : ''}>🔁 כל שנה</option>
+      </select>
+    </div>`;
+    return html.replace('<div><span class="lbl">הערות</span>', `${recHtml}<div><span class="lbl">הערות</span>`);
+  };
+
+  const _origCalEv = PulseDuoApp.prototype.buildCalEventSheet;
+  PulseDuoApp.prototype.buildCalEventSheet = function () {
+    let html = _origCalEv.call(this);
+    if (this.editingEventId) {
+      const dupBtn = `<button type="button" data-act="dup-event-next-week" data-id="${esc(this.editingEventId)}" class="btn-soft" style="width:100%;color:var(--indigo)">📋 שכפל לשבוע הבא (+7 ימים)</button>`;
+      html = html.replace('<button type="submit" class="btn-primary"', `${dupBtn}<button type="submit" class="btn-primary"`);
+    }
+    return html;
+  };
+
+  const _origTripFinish = PulseDuoApp.prototype.buildTripFinishSheet;
+  PulseDuoApp.prototype.buildTripFinishSheet = function () {
+    let html = _origTripFinish.call(this);
+    const tid = this.tripFinishDraft?.tripId || this.selectedTrip?.id || '';
+    if (tid) {
+      html += `<button type="button" data-act="export-trip-csv" data-id="${esc(tid)}" class="btn-soft" style="width:100%;padding:11px">📊 ייצא טבלת הטיול ל-Google Sheets (CSV)</button>`;
+    }
+    return html;
+  };
+
+  const _origCloudSheet = PulseDuoApp.prototype.buildCloudSheet;
+  PulseDuoApp.prototype.buildCloudSheet = function () {
+    let html = _origCloudSheet.call(this);
+    const rulesTxt = buildFirebaseRulesForSecret(this.cloudSecret);
+    const secBox = `
+      <details class="acc-box">
+        <summary>🔐 שדרוג אבטחה — נתיב סודי ב-Firebase (${this.cloudSecret ? 'פעיל ✅' : 'אופציונלי'})</summary>
+        <div class="acc-body">
+          <div style="font-size:11px;color:var(--text-2);line-height:1.45">
+            הוסף מפתח סודי לנתיב המסד כך שלא יופיע בקוד ב-GitHub (נשמר רק בטלפון ובקישור ההתקנה).
+          </div>
+          <div style="display:flex;gap:6px">
+            <input type="text" id="cloud-secret-in" value="${esc(this.cloudSecret)}" placeholder="מפתח סודי (אותיות ומספרים)" class="field field-sm mono" dir="ltr" style="flex:1" />
+            <button type="button" data-act="gen-cloud-secret" class="btn-soft" style="background:var(--bg-card)" title="צור מפתח אקראי">🎲</button>
+          </div>
+          <div class="grid-2">
+            <button type="button" data-act="save-cloud-secret" class="btn-soft" style="background:var(--bg-card)">💾 שמור מפתח</button>
+            <button type="button" data-act="migrate-cloud-secret" class="btn-primary" style="font-size:12px">🚚 העבר נתונים לנתיב</button>
+          </div>
+          <div style="font-size:11px;font-weight:800;color:var(--text-2);margin-top:2px">Rules מתואמים לנתיב הפעיל:</div>
+          <div class="code-box">${esc(rulesTxt)}</div>
+          <button type="button" data-act="copy-dynamic-firebase-rules" class="btn-soft" style="background:var(--bg-card)">📋 העתק Rules מותאמים</button>
+        </div>
+      </details>
+    `;
+    return html + secBox;
+  };
+
+  const _origShortcuts = PulseDuoApp.prototype.buildShortcutsSheet;
+  PulseDuoApp.prototype.buildShortcutsSheet = function () {
+    let html = _origShortcuts.call(this);
+    if (this.cloudSecret) {
+      html = html.replace(/\/ronen_adi_v4\//g, `/ronen_adi_v4_${this.cloudSecret}/`);
+    }
+    return html;
+  };
 };
 
 window.app = new PulseDuoApp();

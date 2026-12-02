@@ -492,11 +492,10 @@ html.dark[data-bg="forest"] {
 }
 html.dark[data-bg="forest"] .amb-stars { opacity: 0.74; height: 55%; }
 html.dark[data-bg="forest"] .amb-aurora {
-  opacity: 0.40;
-  top: 8%;
-  height: 34%;
-  background: linear-gradient(120deg, transparent 15%, rgba(16, 185, 129, 0.34) 42%, rgba(45, 212, 191, 0.28) 68%, transparent 90%);
-  filter: blur(22px);
+  opacity: 0.44;
+  top: 4%;
+  height: 42%;
+  background: radial-gradient(ellipse 68% 48% at 46% 42%, rgba(16, 185, 129, 0.34), rgba(45, 212, 191, 0.16) 52%, transparent 78%);
 }
 html.dark[data-bg="forest"] .amb-orb {
   background: radial-gradient(circle at 40% 40%, #f8fafc 0%, #a7f3d0 65%, rgba(16, 185, 129, 0.15) 100%);
@@ -597,11 +596,12 @@ html[data-bg="night"] .amb-sky {
 }
 html[data-bg="night"] .amb-stars { opacity: 0.94; height: 76%; }
 html[data-bg="night"] .amb-aurora {
-  opacity: 0.68;
-  top: 5%;
-  height: 40%;
-  background: linear-gradient(115deg, transparent 8%, rgba(45, 212, 191, 0.38) 30%, rgba(129, 140, 248, 0.42) 54%, rgba(192, 132, 252, 0.30) 74%, transparent 92%);
-  filter: blur(24px);
+  opacity: 0.72;
+  top: 2%;
+  height: 46%;
+  background:
+    radial-gradient(ellipse 58% 42% at 32% 40%, rgba(45, 212, 191, 0.32), transparent 74%),
+    radial-gradient(ellipse 62% 46% at 64% 48%, rgba(129, 140, 248, 0.36), rgba(192, 132, 252, 0.16) 54%, transparent 78%);
 }
 html[data-bg="night"] .amb-celestial {
   opacity: 1;
@@ -1143,7 +1143,6 @@ html.amb-anim:not(.amb-paused) .hub-tile:nth-child(4)::after { animation-delay: 
   text-overflow: ellipsis;
   min-width: 0;
   flex-shrink: 1;
-  backdrop-filter: blur(4px);
 }
 .hub-tile:not(.tile-tasks):not(.tile-wallet):not(.tile-shopping):not(.tile-travel):not(.tile-pool):not(.tile-calendar-dark) .hub-plus-btn {
   background: var(--indigo-soft);
@@ -1171,7 +1170,6 @@ html.amb-anim:not(.amb-paused) .hub-tile:nth-child(4)::after { animation-delay: 
   justify-content: center;
   gap: 6px;
   margin-top: 2px;
-  backdrop-filter: blur(4px);
 }
 .hub-tile:not(.tile-tasks):not(.tile-wallet):not(.tile-shopping):not(.tile-travel):not(.tile-pool):not(.tile-calendar-dark) .hub-cta-btn {
   background: var(--indigo);
@@ -1193,7 +1191,6 @@ html.amb-anim:not(.amb-paused) .hub-tile:nth-child(4)::after { animation-delay: 
   font-size: 11px;
   font-weight: 800;
   max-width: 100%;
-  backdrop-filter: blur(4px);
 }
 .to-joint-pill:active { transform: scale(0.97); }
 
@@ -1826,8 +1823,10 @@ html.amb-anim:not(.amb-paused) .hub-tile:nth-child(4)::after { animation-delay: 
   z-index: 95;
   pointer-events: none;
 }
-/* Bulletproof iOS Safari Long-Press Anti-Selection Shield (v6.3.0) */
+/* Bulletproof iOS Safari Long-Press Anti-Selection Shield (v6.3.1 — Tiles, Peek & Calendar) */
 .hub-tile, .hub-tile *,
+.hub-cal-embed, .hub-cal-embed *,
+.cal-shell, .cal-shell *,
 #peek-root, #peek-root *,
 .peek-card, .peek-card *,
 .peek-item, .peek-item * {
@@ -1860,7 +1859,9 @@ input, textarea, .code-box {
   animation: peekFade 0.13s ease-out;
 }
 .peek-backdrop.is-finger-down .peek-card,
-.peek-backdrop.is-finger-down .peek-card * {
+.peek-backdrop.is-finger-down .peek-card *,
+.sheet-backdrop.is-finger-down .sheet-panel,
+.sheet-backdrop.is-finger-down .sheet-panel * {
   pointer-events: none !important;
 }
 .peek-card {
@@ -3627,4 +3628,143 @@ html.amb-anim:not(.amb-paused) .cal-now-line::before {
   .sheet-panel { border-radius: 22px; padding: 20px; }
   .cal-grid-wrap { height: 340px; }
   .cal-grid-wrap.is-compact { height: 196px; }
+}
+
+/* =====================================================================
+   Pulse Duo v6.4.0 — Offline Queue Pill, Free Slots, Wallet Nav,
+   Shopping Qty Stepper, Recurring Badge & Shift Override Styles
+   ===================================================================== */
+.cloud-queue-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--amber-soft);
+  color: var(--amber);
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1.3;
+  margin-right: 3px;
+}
+.cloud-dot-btn.is-compact.has-queue {
+  padding: 4px 7px;
+  gap: 4px;
+}
+
+.rec-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 6px;
+  border-radius: 7px;
+  font-size: 10.5px;
+  font-weight: 800;
+  background: var(--purple-soft);
+  color: var(--purple);
+}
+
+.shop-qty-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+.shop-qty-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.shop-qty-btn:active {
+  background: var(--amber-soft);
+  border-color: var(--amber);
+  color: var(--amber);
+}
+.shop-edit-inline {
+  padding: 8px 12px 10px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-input);
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.wallet-month-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.wallet-m-btn {
+  min-width: 26px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 8px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  color: var(--text-1);
+  font-size: 11px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.wallet-m-btn.active {
+  background: var(--indigo);
+  border-color: var(--indigo);
+  color: #fff;
+}
+
+.free-slot-day {
+  padding: 10px 11px;
+  border-radius: 14px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.free-slot-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.free-slot-chip {
+  padding: 7px 10px;
+  border-radius: 11px;
+  background: var(--bg-card);
+  border: 1.5px solid rgba(79, 70, 229, 0.30);
+  color: var(--text-1);
+  font-size: 12px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.free-slot-chip.is-prime {
+  background: var(--emerald-soft);
+  border-color: rgba(5, 150, 105, 0.40);
+  color: var(--emerald);
+}
+.free-slot-chip:active {
+  transform: scale(0.97);
+}
+
+.shift-override-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--amber-soft);
+  color: var(--amber);
+  font-size: 10px;
+  font-weight: 800;
 }
