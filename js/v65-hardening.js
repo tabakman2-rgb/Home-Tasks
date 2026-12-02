@@ -1,4 +1,4 @@
-// Pulse Duo v6.7.2 — Data Integrity Hardening (P0/P1/P2) & Visual Polish Runtime
+// Pulse Duo v6.7.3 — Data Integrity Hardening (P0/P1/P2) & Visual Polish Runtime
 import {
   KEYS, USERS, DEFAULT_WORK_SCHEDULES, HEB_MONTHS, HEB_DOW_FULL, HEB_DOW_SHORT, CAL_CATEGORIES,
   isoFromDate, todayISO, addDaysISO, parseLocalDate, formatShortHebDate, timeToMin, minToTime,
@@ -9,7 +9,7 @@ import {
 import { CalendarEngine } from './calendar.js';
 import { CloudSyncEngine, FxEngine, FeedbackEngine } from './engines.js';
 
-const V65_VERSION = '6.7.2';
+const V65_VERSION = '6.7.3';
 const SNAPSHOT_TS_KEY = 'ra_v65_last_snapshot_day';
 const HEB_MONTHS_SHORT = ['ינו׳', 'פבר׳', 'מרץ', 'אפר׳', 'מאי', 'יוני', 'יולי', 'אוג׳', 'ספט׳', 'אוק׳', 'נוב׳', 'דצמ׳'];
 const SEED_IDS = new Set(['welcome_rabbi', 'welcome_tami4']);
@@ -1706,7 +1706,7 @@ export function applyV65Hardening(app) {
 
 
   // =========================================================================
-  // 2.10 Pulse Duo v6.7.2 — Calendar 2.0: Day Studio (44px/hr, Live Events,
+  // 2.10 Pulse Duo v6.7.3 — Calendar 2.0: Day Studio (44px/hr, Live Events,
   //      Mutual Free Time, Double-Tap Bite, Copy-to-Days, Undo, Friday Work & Hub Heat-Map)
   // =========================================================================
   const V67_START_MIN = 420;  // 07:00
@@ -2085,7 +2085,7 @@ export function applyV65Hardening(app) {
     // Build shift tiles for each lane
     const renderLaneShifts = (p, shifts) => {
       if (!shifts.length) {
-        return `<div class="v67-lane-empty"><span>🏖️ חופש</span><span style="font-size:10px;opacity:.85">גע בשעה כדי להוסיף אריח</span></div>`;
+        return `<div class="v67-lane-empty"><span>🏖️ חופש</span><span style="font-size:10px;opacity:.85">גע לשעת עבודה • לחץ ארוך לאירוע</span></div>`;
       }
       return shifts.map((sh, idx) => {
         const sm = timeToMin(sh.start), em = timeToMin(sh.end);
@@ -2137,6 +2137,14 @@ export function applyV65Hardening(app) {
         const ev = it.ev;
         const cat = CAL_CATEGORIES[ev.category] || CAL_CATEGORIES.other;
         const tmStr = it.isPastMidnight ? `${ev.startTime}–${it.rawEndTime} (+1)` : `${ev.startTime}–${it.rawEndTime}`;
+        const sideHandlesHtml = ev.who === 'adi'
+          ? `<div class="v67-side-handle is-left is-expand" data-v67-handle="expand-both" title="גרור שמאלה להרחבה לזוגי (שנינו)"></div>
+             <button type="button" data-act="v673-ev-make-couple" data-ev-id="${esc(ev.id)}" class="v67-ev-couple-btn" title="הרחב לזוגי (גם שלי וגם שלה)">↔️ זוגי</button>`
+          : ev.who === 'ronen'
+          ? `<div class="v67-side-handle is-right is-expand" data-v67-handle="expand-both" title="גרור ימינה להרחבה לזוגי (שנינו)"></div>
+             <button type="button" data-act="v673-ev-make-couple" data-ev-id="${esc(ev.id)}" class="v67-ev-couple-btn" title="הרחב לזוגי (גם שלי וגם שלה)">↔️ זוגי</button>`
+          : `<div class="v67-side-handle is-left" data-v67-handle="shrink-to-adi" title="גרור פנימה לצמצום לעדי בלבד"></div>
+             <div class="v67-side-handle is-right" data-v67-handle="shrink-to-ronen" title="גרור פנימה לצמצום לרונן בלבד"></div>`;
         return `
           <div class="v67-ev-tile who-${ev.who}"
                data-v67-ev="1"
@@ -2147,6 +2155,7 @@ export function applyV65Hardening(app) {
                data-end="${it.endMin}"
                data-midnight="${it.isPastMidnight ? '1' : '0'}"
                style="top:${top}%;height:${h}%">
+            ${sideHandlesHtml}
             <div class="v67-ev-title">${cat.icon} ${esc(ev.title)}</div>
             <div class="v67-ev-meta mono" dir="ltr">${esc(tmStr)}${ev.location ? ` • ${esc(ev.location)}` : ''}</div>
             ${!it.isPastMidnight ? `<div class="v67-handle v67-handle-bot" data-v67-handle="bot" title="גרור לשינוי משך האירוע"></div>` : ''}
@@ -2259,26 +2268,26 @@ export function applyV65Hardening(app) {
         <div id="v66-drag-hud" class="exp-drag-hud hidden mono"></div>
 
         <div style="font-size:10px;font-weight:700;color:var(--cal-text-3,var(--text-3))">
-          ↕️ גלילה חופשית • אחיזה קצרה על אריח להזזה • משוך ידיות קצה להארכה • דאבל-טאפ לפיצול
+          ↕️ גלילה חופשית • לחיצה ארוכה בצד עדי/רונן לאירוע • גרור ↔️ להרחבה לזוגי • אחיזה קצרה להזזה
         </div>
 
         <div class="v67-lanes-head">
           <div style="font-size:9.5px;font-weight:800;color:var(--cal-text-3,var(--text-3));text-align:center">פנוי</div>
           <div class="exp-lane-hdr p-adi">
-            <div class="exp-lane-hdr-title">
+            <button type="button" data-act="v673-lane-new-event" data-partner="adi" data-date="${esc(dateIso)}" class="exp-lane-hdr-title-btn" title="לחץ להוספת אירוע לעדי">
               <strong>🩷 עדי</strong>
               <span>${esc(formatShiftSummaryPill(aShifts))}</span>
-            </div>
+            </button>
             <div style="display:flex;gap:3px">
               <button type="button" data-act="v67-add-hour" data-partner="adi" data-date="${esc(dateIso)}" class="exp-lane-mini" title="הוסף שעה לעדי">+</button>
               ${aShifts.length ? `<button type="button" data-act="v67-day-off" data-partner="adi" data-date="${esc(dateIso)}" class="exp-lane-mini" title="חופש לעדי">🏖️</button>` : ''}
             </div>
           </div>
           <div class="exp-lane-hdr p-ronen">
-            <div class="exp-lane-hdr-title">
+            <button type="button" data-act="v673-lane-new-event" data-partner="ronen" data-date="${esc(dateIso)}" class="exp-lane-hdr-title-btn" title="לחץ להוספת אירוע לרונן">
               <strong>🔵 רונן</strong>
               <span>${esc(formatShiftSummaryPill(rShifts))}</span>
-            </div>
+            </button>
             <div style="display:flex;gap:3px">
               <button type="button" data-act="v67-add-hour" data-partner="ronen" data-date="${esc(dateIso)}" class="exp-lane-mini" title="הוסף שעה לרונן">+</button>
               ${rShifts.length ? `<button type="button" data-act="v67-day-off" data-partner="ronen" data-date="${esc(dateIso)}" class="exp-lane-mini" title="חופש לרונן">🏖️</button>` : ''}
@@ -2533,14 +2542,20 @@ export function applyV65Hardening(app) {
     return ok;
   };
 
-  // --- 2.11 Scroll-First 60fps Drag (Hold-to-Move on Touch, Instant Edge Resize, Smart Bite) ---
+  // --- 2.11 Scroll-First 60fps Drag, Side-Aware Long-Press (500ms) & Horizontal Expand-to-Couple ---
   let v67Drag = null;
   let v67HoldTimer = null;
   let v67LastSnap = '';
   let v67LaneTap = null;
+  let v67LaneGhostTimer = null;
+  let v67LaneHoldTimer = null;
+  let v67LaneGhostEl = null;
   let v67LastShiftTap = null;
+  app._v67SheetGuardUntil = 0;
+
   const snap30 = (mins) => Math.round(mins / 30) * 30;
   const V67_HOLD_MS = 230;
+  const V67_LANE_LONG_MS = 500;
 
   const setV67ScrollLock = (locked) => {
     const box = document.getElementById('v67-scroll-box');
@@ -2552,6 +2567,28 @@ export function applyV65Hardening(app) {
       clearTimeout(v67HoldTimer);
       v67HoldTimer = null;
     }
+  };
+
+  const clearV67LaneHold = () => {
+    if (v67LaneGhostTimer) { clearTimeout(v67LaneGhostTimer); v67LaneGhostTimer = null; }
+    if (v67LaneHoldTimer) { clearTimeout(v67LaneHoldTimer); v67LaneHoldTimer = null; }
+    if (v67LaneGhostEl) {
+      try { v67LaneGhostEl.remove(); } catch {}
+      v67LaneGhostEl = null;
+    }
+  };
+
+  const updateEventPartnerWho = (evId, nextWho, toastMsg) => {
+    const ev = app.eventsMap[evId];
+    if (!ev || ev.who === nextWho) return;
+    const prevEv = JSON.parse(JSON.stringify(ev));
+    pushUndo({
+      label: nextWho === 'both' ? `הרחבת "${ev.title}" לזוגי` : `שינוי "${ev.title}" ל${USERS[nextWho]?.name || ''}`,
+      restore: () => app.saveEvent(prevEv, 'ביטול שינוי משתתפים באירוע')
+    });
+    app.saveEvent({ ...ev, who: nextWho }, nextWho === 'both' ? 'הרחיב/ה אירוע לזוגי' : 'עדכן/ה משתתף באירוע');
+    FeedbackEngine.play('pop', app.settings.soundEnabled);
+    if (toastMsg) app.toast(toastMsg, 'indigo');
   };
 
   const showV67Hud = (label, conflictTxt = '') => {
@@ -2571,16 +2608,23 @@ export function applyV65Hardening(app) {
     if (!st || st.armed) return;
     st.armed = true;
     st.startY = st.curClientY;
+    st.startX = st.curClientX;
     st.tile.classList.add('is-dragging');
     setV67ScrollLock(true);
     try { st.tile.setPointerCapture(st.pointerId); } catch {}
-    const conf = findLiveDragConflict(st, st.origS, st.origE);
-    st.tile.classList.toggle('is-conflict', Boolean(conf));
-    if (st.kind === 'shift') {
-      const pLbl = st.partnerId === 'adi' ? '🩷 עדי' : '🔵 רונן';
-      showV67Hud(`↕️ ${pLbl} ${minToTime(st.origS)}–${minToTime(st.origE)} (${formatTileDuration(st.origS, st.origE)})`, conf);
+    if (st.mode === 'expand-both') {
+      showV67Hud('↔️ משוך לצד השני להרחבה לזוגי (שנינו)');
+    } else if (st.mode === 'shrink-to-adi' || st.mode === 'shrink-to-ronen') {
+      showV67Hud(st.mode === 'shrink-to-adi' ? '↔️ משוך פנימה לצמצום לעדי בלבד' : '↔️ משוך פנימה לצמצום לרונן בלבד');
     } else {
-      showV67Hud(`↕️ 📅 ${minToTime(st.origS)}–${minToTime(st.origE)} (${formatTileDuration(st.origS, st.origE)})`, conf);
+      const conf = findLiveDragConflict(st, st.origS, st.origE);
+      st.tile.classList.toggle('is-conflict', Boolean(conf));
+      if (st.kind === 'shift') {
+        const pLbl = st.partnerId === 'adi' ? '🩷 עדי' : '🔵 רונן';
+        showV67Hud(`↕️ ${pLbl} ${minToTime(st.origS)}–${minToTime(st.origE)} (${formatTileDuration(st.origS, st.origE)})`, conf);
+      } else {
+        showV67Hud(`↕️ 📅 ${minToTime(st.origS)}–${minToTime(st.origE)} (${formatTileDuration(st.origS, st.origE)})`, conf);
+      }
     }
     if (navigator.vibrate) try { navigator.vibrate(14); } catch {}
   };
@@ -2599,7 +2643,7 @@ export function applyV65Hardening(app) {
   }, true);
 
   document.addEventListener('pointerdown', (e) => {
-    if (e.target?.closest?.('.v67-tile-btn, .v67-shared-skip-btn')) return;
+    if (e.target?.closest?.('.v67-tile-btn, .v67-shared-skip-btn, .v67-ev-couple-btn')) return;
 
     // Case A: Shift tile (Edge handles resize instantly; Body on touch scrolls freely unless held 230ms!)
     const shTile = e.target?.closest?.('[data-v67-shift="1"]');
@@ -2616,6 +2660,7 @@ export function applyV65Hardening(app) {
       const rect = canvas.getBoundingClientRect();
 
       clearV67HoldTimer();
+      clearV67LaneHold();
       v67Drag = {
         kind: 'shift',
         tile: shTile,
@@ -2626,6 +2671,7 @@ export function applyV65Hardening(app) {
         mode,
         startX: e.clientX,
         startY: e.clientY,
+        curClientX: e.clientX,
         curClientY: e.clientY,
         startScrollTop: box ? box.scrollTop : 0,
         startWinY: window.scrollY || 0,
@@ -2645,7 +2691,6 @@ export function applyV65Hardening(app) {
         e.stopPropagation();
         armV67Drag(v67Drag);
       } else {
-        // Touch on shift body: allow native vertical scrolling; arm drag ONLY after 230ms stationary hold!
         const ref = v67Drag;
         v67HoldTimer = setTimeout(() => {
           v67HoldTimer = null;
@@ -2661,7 +2706,7 @@ export function applyV65Hardening(app) {
       return;
     }
 
-    // Case B: Live Event tile (Edge handle resizes instantly; Body on touch: swipe scrolls, tap edits, hold 230ms moves!)
+    // Case B: Live Event tile (Vertical edge resizes time; Side edge expands to Couple / shrinks; Body: swipe scrolls, tap edits, hold 230ms moves!)
     const evTile = e.target?.closest?.('[data-v67-ev="1"]');
     if (evTile) {
       const canvas = document.getElementById('v67-canvas');
@@ -2669,13 +2714,17 @@ export function applyV65Hardening(app) {
       const handle = e.target?.closest?.('[data-v67-handle]');
       const mode = handle ? handle.dataset.v67Handle : 'move';
       const isTouch = e.pointerType === 'touch';
+      const isHorizontal = mode === 'expand-both' || mode === 'shrink-to-adi' || mode === 'shrink-to-ronen';
       const instantArm = !isTouch || mode !== 'move';
       const box = document.getElementById('v67-scroll-box');
       const origS = Number(evTile.dataset.start);
       const origE = Number(evTile.dataset.end);
       const rect = canvas.getBoundingClientRect();
+      const slotW = evTile.parentElement ? evTile.parentElement.getBoundingClientRect().width : 150;
+      const laneW = evTile.dataset.evWho === 'both' ? Math.max(80, slotW / 2) : Math.max(80, slotW);
 
       clearV67HoldTimer();
+      clearV67LaneHold();
       v67Drag = {
         kind: 'event',
         tile: evTile,
@@ -2685,8 +2734,13 @@ export function applyV65Hardening(app) {
         dateIso: evTile.dataset.date,
         isMidnight: evTile.dataset.midnight === '1',
         mode,
+        isHorizontal,
+        laneW,
+        willExpandCouple: false,
+        shrinkTarget: '',
         startX: e.clientX,
         startY: e.clientY,
+        curClientX: e.clientX,
         curClientY: e.clientY,
         startScrollTop: box ? box.scrollTop : 0,
         startWinY: window.scrollY || 0,
@@ -2724,30 +2778,94 @@ export function applyV65Hardening(app) {
       return;
     }
 
-    // Case C: Scroll-safe tap on empty lane to add a 1-hour shift
+    // Case C: Empty lane (Adi side vs Ronen side)
+    // - Short tap (< 320ms, no scroll): drops a 1-hour work shift
+    // - Long-press (500ms, no scroll): opens Event Window pre-assigned to Adi or Ronen at that exact hour!
     const lane = e.target?.closest?.('[data-v67-lane]');
     if (lane) {
+      clearV67LaneHold();
       const box = document.getElementById('v67-scroll-box');
-      v67LaneTap = {
+      const partnerId = lane.dataset.v67Lane === 'ronen' ? 'ronen' : 'adi';
+      const dateIso = lane.dataset.date;
+      const rect = lane.getBoundingClientRect();
+      const ratio = rect.height > 0 ? Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)) : 0.3;
+      const rawMin = V67_START_MIN + ratio * V67_SPAN_MIN;
+      const snappedStart = Math.max(V67_START_MIN, Math.min(V67_END_MIN - 60, Math.floor(rawMin / 30) * 30));
+      const snappedEnd = Math.min(V67_END_MIN, snappedStart + 60);
+
+      const tapRef = {
         lane,
-        partnerId: lane.dataset.v67Lane === 'ronen' ? 'ronen' : 'adi',
-        dateIso: lane.dataset.date,
+        partnerId,
+        dateIso,
         x: e.clientX,
         y: e.clientY,
+        snappedStart,
+        snappedEnd,
         scrollTop: box ? box.scrollTop : 0,
         winY: window.scrollY || 0,
-        ts: Date.now()
+        ts: Date.now(),
+        longPressTriggered: false
       };
+      v67LaneTap = tapRef;
+
+      // 120ms: show smooth ghost preview in that partner's lane
+      v67LaneGhostTimer = setTimeout(() => {
+        v67LaneGhostTimer = null;
+        if (v67LaneTap !== tapRef) return;
+        const b = document.getElementById('v67-scroll-box');
+        if ((b && Math.abs(b.scrollTop - tapRef.scrollTop) > 3) || Math.abs((window.scrollY || 0) - tapRef.winY) > 3) {
+          clearV67LaneHold();
+          v67LaneTap = null;
+          return;
+        }
+        const ghost = document.createElement('div');
+        ghost.className = `v67-lane-ghost p-${partnerId}`;
+        ghost.style.top = `${v67MinToPct(snappedStart)}%`;
+        ghost.style.height = `${Math.max(5.6, +(v67MinToPct(snappedEnd) - v67MinToPct(snappedStart)).toFixed(3))}%`;
+        const pLbl = partnerId === 'adi' ? '🩷 עדי' : '🔵 רונן';
+        ghost.innerHTML = `<div class="v67-lane-ghost-lbl">${pLbl} • ${minToTime(snappedStart)}–${minToTime(snappedEnd)}</div><div class="v67-lane-ghost-bar"></div>`;
+        lane.appendChild(ghost);
+        v67LaneGhostEl = ghost;
+      }, 120);
+
+      // 500ms: open Event Sheet specifically for Adi or Ronen at that exact time!
+      v67LaneHoldTimer = setTimeout(() => {
+        v67LaneHoldTimer = null;
+        if (v67LaneTap !== tapRef) return;
+        const b = document.getElementById('v67-scroll-box');
+        if ((b && Math.abs(b.scrollTop - tapRef.scrollTop) > 3) || Math.abs((window.scrollY || 0) - tapRef.winY) > 3) {
+          clearV67LaneHold();
+          v67LaneTap = null;
+          return;
+        }
+        tapRef.longPressTriggered = true;
+        clearV67LaneHold();
+        v67LaneTap = null;
+        app._v67SheetGuardUntil = Date.now() + 480;
+        if (navigator.vibrate) try { navigator.vibrate(18); } catch {}
+        app.openCalEventSheet({
+          date: dateIso,
+          endDate: dateIso,
+          who: partnerId,
+          allDay: false,
+          startTime: minToTime(snappedStart),
+          endTime: minToTime(snappedEnd)
+        });
+        const bd = document.getElementById('sheet-backdrop');
+        if (bd) bd.classList.add('is-finger-down');
+      }, V67_LANE_LONG_MS);
     }
   });
 
   document.addEventListener('pointermove', (e) => {
     if (v67LaneTap) {
-      if (Math.abs(e.clientX - v67LaneTap.x) > 8 || Math.abs(e.clientY - v67LaneTap.y) > 8) {
+      if (Math.abs(e.clientX - v67LaneTap.x) > 7 || Math.abs(e.clientY - v67LaneTap.y) > 7) {
+        clearV67LaneHold();
         v67LaneTap = null;
       }
     }
     if (!v67Drag) return;
+    v67Drag.curClientX = e.clientX;
     v67Drag.curClientY = e.clientY;
 
     // If touch hold hasn't armed yet: any finger movement > 7px cancels drag immediately so user scrolls smoothly!
@@ -2762,6 +2880,56 @@ export function applyV65Hardening(app) {
     }
 
     e.preventDefault();
+
+    // Horizontal Stretch-to-Couple / Shrink-to-Single on Event Tile Side Handles!
+    if (v67Drag.kind === 'event' && v67Drag.isHorizontal) {
+      const dx = e.clientX - v67Drag.startX;
+      if (!v67Drag.moved && Math.abs(dx) >= 5) {
+        v67Drag.moved = true;
+        v67Drag.tile.classList.add('is-dragging');
+      }
+      if (!v67Drag.moved) return;
+
+      if (v67Drag.mode === 'expand-both') {
+        const pull = v67Drag.evWho === 'adi' ? Math.max(0, -dx) : Math.max(0, dx);
+        const clamped = Math.min(v67Drag.laneW + 10, pull);
+        if (v67Drag.evWho === 'adi') v67Drag.tile.style.left = `${6 - clamped}px`;
+        else v67Drag.tile.style.right = `${6 - clamped}px`;
+        const hit = pull >= 34;
+        if (hit !== v67Drag.willExpandCouple) {
+          v67Drag.willExpandCouple = hit;
+          if (navigator.vibrate) try { navigator.vibrate(hit ? 10 : 4); } catch {}
+        }
+        v67Drag.tile.classList.toggle('is-expanding-couple', hit);
+        showV67Hud(hit ? '🟣 שחרר להרחבה לזוגי (גם שלי וגם שלה)!' : '↔️ המשך למשוך לצד השני להרחבה לזוגי');
+      } else if (v67Drag.mode === 'shrink-to-adi') {
+        const pull = Math.max(0, dx);
+        const clamped = Math.min(v67Drag.laneW + 6, pull);
+        v67Drag.tile.style.left = `${6 + clamped}px`;
+        const hit = pull >= 40;
+        const nextT = hit ? 'adi' : '';
+        if (nextT !== v67Drag.shrinkTarget) {
+          v67Drag.shrinkTarget = nextT;
+          if (navigator.vibrate) try { navigator.vibrate(hit ? 10 : 4); } catch {}
+        }
+        v67Drag.tile.classList.toggle('is-shrinking-single', hit);
+        showV67Hud(hit ? '🩷 שחרר לצמצום לעדי בלבד' : '↔️ משוך פנימה לצמצום לעדי בלבד');
+      } else if (v67Drag.mode === 'shrink-to-ronen') {
+        const pull = Math.max(0, -dx);
+        const clamped = Math.min(v67Drag.laneW + 6, pull);
+        v67Drag.tile.style.right = `${6 + clamped}px`;
+        const hit = pull >= 40;
+        const nextT = hit ? 'ronen' : '';
+        if (nextT !== v67Drag.shrinkTarget) {
+          v67Drag.shrinkTarget = nextT;
+          if (navigator.vibrate) try { navigator.vibrate(hit ? 10 : 4); } catch {}
+        }
+        v67Drag.tile.classList.toggle('is-shrinking-single', hit);
+        showV67Hud(hit ? '🔵 שחרר לצמצום לרונן בלבד' : '↔️ משוך פנימה לצמצום לרונן בלבד');
+      }
+      return;
+    }
+
     const dy = e.clientY - v67Drag.startY;
     if (!v67Drag.moved && Math.abs(dy) >= 5) {
       v67Drag.moved = true;
@@ -2818,12 +2986,23 @@ export function applyV65Hardening(app) {
 
   const finishV67Drag = (e, cancelled = false) => {
     clearV67HoldTimer();
+    clearV67LaneHold();
     setV67ScrollLock(false);
+
+    // Release iOS long-press sheet guard cleanly after finger lifts
+    const bd = document.getElementById('sheet-backdrop');
+    if (bd && bd.classList.contains('is-finger-down')) {
+      setTimeout(() => bd.classList.remove('is-finger-down'), 80);
+    }
 
     if (v67Drag) {
       const st = v67Drag;
       v67Drag = null;
-      st.tile.classList.remove('is-dragging', 'is-conflict');
+      st.tile.classList.remove('is-dragging', 'is-conflict', 'is-expanding-couple', 'is-shrinking-single');
+      if (st.isHorizontal) {
+        st.tile.style.left = '';
+        st.tile.style.right = '';
+      }
       showV67Hud('');
 
       // Case A: Shift tile finished
@@ -2872,8 +3051,17 @@ export function applyV65Hardening(app) {
         return;
       }
 
-      // Case B: Event tile finished (short tap opens editor; armed drag saves new time!)
+      // Case B: Event tile finished (horizontal expand/shrink, short tap opens editor, vertical drag saves time!)
       if (st.kind === 'event') {
+        if (st.isHorizontal) {
+          if (!cancelled && st.mode === 'expand-both' && (st.willExpandCouple || !st.moved)) {
+            updateEventPartnerWho(st.evId, 'both', '🟣 האירוע הורחב לזוגי (גם שלי וגם שלה)!');
+          } else if (!cancelled && (st.mode === 'shrink-to-adi' || st.mode === 'shrink-to-ronen') && st.shrinkTarget) {
+            const lbl = st.shrinkTarget === 'adi' ? '🩷 עדי בלבד' : '🔵 רונן בלבד';
+            updateEventPartnerWho(st.evId, st.shrinkTarget, `האירוע צומצם ל${lbl}`);
+          }
+          return;
+        }
         if (!cancelled && !st.moved && st.mode === 'move') {
           const box = document.getElementById('v67-scroll-box');
           const scrolled = (box && Math.abs(box.scrollTop - st.startScrollTop) > 4) || Math.abs((window.scrollY || 0) - st.startWinY) > 4;
@@ -2904,8 +3092,8 @@ export function applyV65Hardening(app) {
       }
     }
 
-    // Case C: Scroll-safe empty lane tap -> drop a 1-hour shift
-    if (!cancelled && v67LaneTap && (Date.now() - v67LaneTap.ts < 360)) {
+    // Case C: Scroll-safe short tap (< 320ms) on empty lane -> drop a 1-hour work shift
+    if (!cancelled && v67LaneTap && !v67LaneTap.longPressTriggered && (Date.now() - v67LaneTap.ts < 320)) {
       const lt = v67LaneTap;
       v67LaneTap = null;
       const box = document.getElementById('v67-scroll-box');
@@ -3297,7 +3485,7 @@ export function applyV65Hardening(app) {
 
 
   // =========================================================================
-  // 2.13 Pulse Duo v6.7.2 — לוז משותף (חד-פעמי בנגיעה + לוז משותף קבוע חוזר)
+  // 2.13 Pulse Duo v6.7.3 — לוז משותף (חד-פעמי בנגיעה + לוז משותף קבוע חוזר)
   // =========================================================================
   if (!app.workSchedules.shared) {
     app.workSchedules.shared = decodeSharedSchedule({});
@@ -3523,6 +3711,18 @@ export function applyV65Hardening(app) {
         'data-act="ce-who" data-val="both" class="payer-card ">🟣 שנינו (משותף)</button>'
       );
     }
+    const coupleBarHtml = d.who === 'both'
+      ? `<div id="v673-ce-couple-bar" class="v67-ce-couple-bar is-couple">
+           <span>🟣 זוגי — מופיע גם אצל רונן וגם אצל עדי ✓</span>
+         </div>`
+      : `<div id="v673-ce-couple-bar" class="v67-ce-couple-bar">
+           <span>${d.who === 'adi' ? '🩷 בצד של עדי בלבד' : '🔵 בצד של רונן בלבד'}</span>
+           <button type="button" data-act="v673-ce-expand-couple" class="v67-ce-couple-cta">↔️ הרחב לזוגי (שנינו)</button>
+         </div>`;
+    html = html.replace(
+      '<button type="submit" class="btn-primary"',
+      `${coupleBarHtml}<button type="submit" class="btn-primary"`
+    );
     if (!this.editingEventId) {
       const dObj = parseLocalDate(d.date || todayISO(0)) || new Date();
       const dowName = HEB_DOW_FULL[dObj.getDay()];
@@ -3745,6 +3945,11 @@ export function applyV65Hardening(app) {
         document.querySelectorAll('[data-act="ce-who"]').forEach(b => {
           b.className = `payer-card ${b.dataset.val === 'both' ? 'active-shared' : ''}`;
         });
+        const bar = document.getElementById('v673-ce-couple-bar');
+        if (bar) {
+          bar.className = 'v67-ce-couple-bar is-couple';
+          bar.innerHTML = '<span>🟣 זוגי — מופיע גם אצל רונן וגם אצל עדי ✓</span>';
+        }
         app.updateCalEventConflictPreview?.();
       }
       return;
@@ -3849,6 +4054,51 @@ export function applyV65Hardening(app) {
       return;
     }
 
+    if (act === 'close-sheet' && app._v67SheetGuardUntil && Date.now() < app._v67SheetGuardUntil) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
+
+    if (act === 'v673-ev-make-couple') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const evId = btn.dataset.evId;
+      if (evId) updateEventPartnerWho(evId, 'both', '🟣 האירוע הורחב לזוגי (גם שלי וגם שלה)!');
+      return;
+    }
+
+    if (act === 'v673-lane-new-event') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const partnerId = btn.dataset.partner === 'ronen' ? 'ronen' : 'adi';
+      const dt = btn.dataset.date || app.calSelectedDate || todayISO(0);
+      const slot = getSmartSharedDefaultSlot(dt);
+      app.openCalEventSheet({
+        date: dt,
+        endDate: dt,
+        who: partnerId,
+        allDay: false,
+        startTime: slot.startTime,
+        endTime: slot.endTime
+      });
+      return;
+    }
+
+    if (act === 'v673-ce-expand-couple' && app.calEventDraft) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      app.calEventDraft.who = 'both';
+      document.querySelectorAll('[data-act="ce-who"]').forEach(b => {
+        b.className = `payer-card ${b.dataset.val === 'both' ? 'active-shared' : ''}`;
+      });
+      const bar = document.getElementById('v673-ce-couple-bar');
+      if (bar) {
+        bar.className = 'v67-ce-couple-bar is-couple';
+        bar.innerHTML = '<span>🟣 זוגי — מופיע גם אצל רונן וגם אצל עדי ✓</span>';
+      }
+      app.updateCalEventConflictPreview?.();
+      FeedbackEngine.play('pop', app.settings.soundEnabled);
+      return;
+    }
+
     if (act === 'ce-who' && app.calEventDraft) {
       e.preventDefault(); e.stopImmediatePropagation();
       app.calEventDraft.who = btn.dataset.val || 'both';
@@ -3856,6 +4106,16 @@ export function applyV65Hardening(app) {
         const v = b.dataset.val;
         b.className = `payer-card ${v === app.calEventDraft.who ? (v === 'adi' ? 'active-adi' : v === 'both' ? 'active-shared' : 'active-ronen') : ''}`;
       });
+      const bar = document.getElementById('v673-ce-couple-bar');
+      if (bar) {
+        if (app.calEventDraft.who === 'both') {
+          bar.className = 'v67-ce-couple-bar is-couple';
+          bar.innerHTML = '<span>🟣 זוגי — מופיע גם אצל רונן וגם אצל עדי ✓</span>';
+        } else {
+          bar.className = 'v67-ce-couple-bar';
+          bar.innerHTML = `<span>${app.calEventDraft.who === 'adi' ? '🩷 בצד של עדי בלבד' : '🔵 בצד של רונן בלבד'}</span><button type="button" data-act="v673-ce-expand-couple" class="v67-ce-couple-cta">↔️ הרחב לזוגי (שנינו)</button>`;
+        }
+      }
       if (app.calEventDraft.who !== 'both') {
         const chk = document.getElementById('ce-shared-recurring');
         if (chk) chk.checked = false;

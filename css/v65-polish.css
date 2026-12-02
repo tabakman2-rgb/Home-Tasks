@@ -1,5 +1,5 @@
 /* =========================================================================
-   Pulse Duo v6.7.2 Visual Polish — Fixed iOS Header (No Pull-Down Gap),
+   Pulse Duo v6.7.3 Visual Polish — Fixed iOS Header (No Pull-Down Gap),
    Frosted-Glass Elevated Deadline Tile & Lively GPU Tile Micro-Motion
    ========================================================================= */
 
@@ -242,7 +242,7 @@ html.amb-anim:not(.amb-paused) .hub-tile.tile-travel .hub-ico {
 
 
 /* =========================================================================
-   4. Fast Flexible Split-Shift Visual Hour Bar (v6.7.2 — Tap & Drag Paint)
+   4. Fast Flexible Split-Shift Visual Hour Bar (v6.7.3 — Tap & Drag Paint)
    ========================================================================= */
 .hub-cal-shifts-btn {
   display: inline-flex;
@@ -404,7 +404,7 @@ html.amb-anim:not(.amb-paused) .hub-tile.tile-travel .hub-ico {
 
 
 /* =========================================================================
-   5. Pulse Duo v6.7.2 — Calendar 2.0 (Day Studio 44px/hr, Live Events,
+   5. Pulse Duo v6.7.3 — Calendar 2.0 (Day Studio 44px/hr, Live Events,
       Mutual Free Time, Double-Tap Bite, Copy-to-Days, Friday Work & Hub Heat-Map)
    ========================================================================= */
 
@@ -1251,7 +1251,7 @@ html.amb-anim:not(.amb-paused) .hub-tile.tile-travel .hub-ico {
 
 
 /* =========================================================================
-   6. Pulse Duo v6.7.2 — Shared Couple Schedule (לוז משותף חד-פעמי + קבוע)
+   6. Pulse Duo v6.7.3 — Shared Couple Schedule (לוז משותף חד-פעמי + קבוע)
    ========================================================================= */
 .v67-btn-shared {
   background: linear-gradient(135deg, #7c3aed, #6366f1);
@@ -1363,4 +1363,213 @@ html.dark .payer-card.active-shared {
 .v67-shift-tile.is-dragging,
 .v67-ev-tile.is-dragging {
   touch-action: none;
+}
+
+/* =========================================================================
+   7. Pulse Duo v6.7.3 — Side-Aware Long-Press Ghost & Horizontal Expand-to-Couple
+   ========================================================================= */
+
+/* Lane header clickable partner title to add personal event directly */
+.exp-lane-hdr-title-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: right;
+  min-width: 0;
+  line-height: 1.2;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.exp-lane-hdr-title-btn:active {
+  opacity: 0.72;
+}
+.exp-lane-hdr-title-btn strong {
+  font-size: 12px;
+  color: var(--cal-text-1, var(--text-1));
+}
+.exp-lane-hdr-title-btn span {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--cal-text-2, var(--text-2));
+}
+
+/* Long-press Ghost Preview Tile inside Adi/Ronen lane */
+.v67-lane-ghost {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  border-radius: 12px;
+  z-index: 16;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px 6px;
+  box-sizing: border-box;
+  overflow: hidden;
+  animation: v67GhostPop 0.14s ease-out forwards;
+}
+.v67-lane-ghost.p-adi {
+  background: rgba(236, 72, 153, 0.28);
+  border: 2px dashed rgba(244, 114, 182, 0.95);
+  color: #fdf2f8;
+  box-shadow: 0 6px 18px rgba(219, 39, 119, 0.28);
+}
+.v67-lane-ghost.p-ronen {
+  background: rgba(59, 130, 246, 0.28);
+  border: 2px dashed rgba(96, 165, 250, 0.95);
+  color: #eff6ff;
+  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.28);
+}
+.cal-surface-light .v67-lane-ghost.p-adi { color: #9d174d; background: rgba(236, 72, 153, 0.16); }
+.cal-surface-light .v67-lane-ghost.p-ronen { color: #1e40af; background: rgba(59, 130, 246, 0.16); }
+
+.v67-lane-ghost-lbl {
+  font-size: 11px;
+  font-weight: 900;
+  text-align: center;
+  line-height: 1.15;
+}
+.v67-lane-ghost-bar {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.24);
+  overflow: hidden;
+}
+.v67-lane-ghost-bar::after {
+  content: '';
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: currentColor;
+  transform-origin: right center;
+  animation: v67GhostFill 0.38s linear forwards;
+}
+
+@keyframes v67GhostPop {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes v67GhostFill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+/* Horizontal Side Handles on Event Tiles (Stretch Personal -> Couple, or Shrink Couple -> Personal) */
+.v67-ev-tile.who-adi {
+  padding-left: 22px;
+}
+.v67-ev-tile.who-ronen {
+  padding-right: 22px;
+}
+.v67-ev-tile.who-both:not(.is-shared-routine) {
+  padding-left: 18px;
+  padding-right: 18px;
+}
+
+.v67-side-handle {
+  position: absolute;
+  top: 6px;
+  bottom: 14px;
+  width: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: ew-resize;
+  touch-action: none;
+  z-index: 9;
+}
+.v67-side-handle.is-left { left: 0; }
+.v67-side-handle.is-right { right: 0; }
+.v67-side-handle::after {
+  content: '';
+  width: 3.5px;
+  height: 24px;
+  max-height: 60%;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.80);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.30);
+}
+.v67-side-handle.is-expand::after {
+  background: #e9d5ff;
+  box-shadow: 0 0 8px rgba(192, 132, 252, 0.85);
+}
+
+/* 1-Tap Expand-to-Couple Pill inside Personal Event Tile */
+.v67-ev-couple-btn {
+  position: absolute;
+  top: 4px;
+  z-index: 10;
+  padding: 2px 6px;
+  border-radius: 7px;
+  background: rgba(124, 58, 237, 0.88);
+  border: 1px solid rgba(233, 213, 255, 0.78);
+  color: #ffffff;
+  font-size: 9.5px;
+  font-weight: 900;
+  line-height: 1.25;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.32);
+}
+.v67-ev-tile.who-adi .v67-ev-couple-btn { left: 16px; }
+.v67-ev-tile.who-ronen .v67-ev-couple-btn { left: 6px; }
+.v67-ev-couple-btn:active {
+  transform: scale(0.90);
+}
+
+/* Live visual feedback when stretching a personal event across to Couple */
+.v67-ev-tile.is-expanding-couple {
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.96), rgba(79, 70, 229, 0.96)) !important;
+  border-color: #e9d5ff !important;
+  box-shadow: 0 14px 32px rgba(109, 40, 217, 0.52), 0 0 0 2.5px #e9d5ff !important;
+  z-index: 28;
+  transition: none;
+}
+
+.v67-ev-tile.is-shrinking-single {
+  box-shadow: 0 12px 26px rgba(15, 23, 42, 0.45), 0 0 0 2.5px #fde68a !important;
+  z-index: 28;
+  transition: none;
+}
+
+/* Event Sheet Expand-to-Couple Quick Toggle Bar */
+.v67-ce-couple-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.12), rgba(99, 102, 241, 0.10));
+  border: 1.5px solid rgba(139, 92, 246, 0.36);
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text-1);
+}
+.v67-ce-couple-bar.is-couple {
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.22), rgba(79, 70, 229, 0.20));
+  border-color: #7c3aed;
+}
+.v67-ce-couple-cta {
+  padding: 5px 10px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #7c3aed, #6366f1);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 900;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow: 0 3px 8px rgba(109, 40, 217, 0.28);
+}
+.v67-ce-couple-cta:active {
+  transform: scale(0.95);
 }
