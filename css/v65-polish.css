@@ -1,5 +1,5 @@
 /* =========================================================================
-   Pulse Duo v6.7.5 Visual Polish — Fixed iOS Header (No Pull-Down Gap),
+   Pulse Duo v6.7.6 Visual Polish — Fixed iOS Header (No Pull-Down Gap),
    Frosted-Glass Elevated Deadline Tile & Lively GPU Tile Micro-Motion
    ========================================================================= */
 
@@ -242,7 +242,7 @@ html.amb-anim:not(.amb-paused) .hub-tile.tile-travel .hub-ico {
 
 
 /* =========================================================================
-   4. Fast Flexible Split-Shift Visual Hour Bar (v6.7.5 — Tap & Drag Paint)
+   4. Fast Flexible Split-Shift Visual Hour Bar (v6.7.6 — Tap & Drag Paint)
    ========================================================================= */
 .hub-cal-shifts-btn {
   display: inline-flex;
@@ -404,7 +404,7 @@ html.amb-anim:not(.amb-paused) .hub-tile.tile-travel .hub-ico {
 
 
 /* =========================================================================
-   5. Pulse Duo v6.7.5 — Calendar 2.0 (Day Studio 44px/hr, Live Events,
+   5. Pulse Duo v6.7.6 — Calendar 2.0 (Day Studio 44px/hr, Live Events,
       Mutual Free Time, Double-Tap Bite, Copy-to-Days, Friday Work & Hub Heat-Map)
    ========================================================================= */
 
@@ -1069,16 +1069,14 @@ html.amb-anim:not(.amb-paused) .hub-tile.tile-travel .hub-ico {
   width: 28px;
   height: 28px;
   border-radius: 8px;
-  background: rgba(15, 23, 42, 0.36);
-  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(15, 23, 42, 0.48);
+  border: 1px solid rgba(255, 255, 255, 0.38);
   color: #ffffff;
   font-size: 12px;
   font-weight: 900;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
 }
 .v67-shift-tile.is-compact .v67-tile-btn {
   width: 22px;
@@ -1251,7 +1249,7 @@ html.amb-anim:not(.amb-paused) .hub-tile.tile-travel .hub-ico {
 
 
 /* =========================================================================
-   6. Pulse Duo v6.7.5 — Shared Couple Schedule (לוז משותף חד-פעמי + קבוע)
+   6. Pulse Duo v6.7.6 — Shared Couple Schedule (לוז משותף חד-פעמי + קבוע)
    ========================================================================= */
 .v67-btn-shared {
   background: linear-gradient(135deg, #7c3aed, #6366f1);
@@ -1366,7 +1364,7 @@ html.dark .payer-card.active-shared {
 }
 
 /* =========================================================================
-   7. Pulse Duo v6.7.5 — Side-Aware Long-Press Ghost & Horizontal Expand-to-Couple
+   7. Pulse Duo v6.7.6 — Side-Aware Long-Press Ghost & Horizontal Expand-to-Couple
    ========================================================================= */
 
 /* Lane header clickable partner title to add personal event directly */
@@ -1450,7 +1448,7 @@ html.dark .payer-card.active-shared {
   width: 100%;
   background: currentColor;
   transform-origin: right center;
-  animation: v67GhostFill 0.23s linear forwards;
+  animation: v67GhostFill 0.18s linear forwards;
 }
 
 .v67-draw-slot {
@@ -1621,7 +1619,7 @@ html.dark .payer-card.active-shared {
 }
 
 /* =========================================================================
-   8. Pulse Duo v6.7.5 — iOS Input Guard, Shift Labels, Top Event Handle,
+   8. Pulse Duo v6.7.6 — iOS Input Guard, Shift Labels, Top Event Handle,
       Non-Overlapping Event Header & Accurate Day Studio Now-Line
    ========================================================================= */
 
@@ -1720,4 +1718,31 @@ html.dark .payer-card.active-shared {
 }
 .v67-ev-tile.is-compact .v67-ev-meta {
   font-size: 9px;
+}
+
+/* =========================================================================
+   9. Pulse Duo v6.7.6 — iOS Safari Caret Protection & Turbo GPU Performance
+   ========================================================================= */
+
+/* Pause background ambient & tile animations while typing in a sheet or dragging a block (huge win on iPhone 11/12 & Low Power Mode) */
+body.modal-open #ambient-bg *,
+body.modal-open .hub-tile,
+body.modal-open .hub-tile::after,
+body.modal-open .hub-tile .hub-ico,
+body.v67-dragging #ambient-bg *,
+body.v67-dragging .v67-now-line {
+  animation-play-state: paused !important;
+}
+
+/* Isolate layout & paint inside Day Studio timeline so block drags never reflow outer page */
+.v67-scroll-viewport {
+  contain: layout style;
+}
+.v67-canvas {
+  contain: layout style;
+}
+
+/* Crisp, fast sheet entrance without jank */
+.sheet-panel {
+  animation-duration: 0.11s !important;
 }

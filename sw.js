@@ -1,5 +1,5 @@
-// Pulse Duo v6.7.5 Turbo Service Worker — Content-Verified SWR (Zero False Update Toasts)
-const CACHE_NAME = 'pulse-duo-v6.7.5';
+// Pulse Duo v6.7.6 Turbo Service Worker — Content-Verified SWR (Zero False Update Toasts)
+const CACHE_NAME = 'pulse-duo-v6.7.6';
 const CORE_ASSETS = [
   './index.html',
   './manifest.json',
@@ -91,7 +91,7 @@ async function refreshAllCoreAssets(cache, alreadyConfirmedChange = false) {
       );
       if (anyRealChange && !notifiedUpdateThisSession) {
         notifiedUpdateThisSession = true;
-        await notifyClients({ type: 'PD_UPDATE_READY', version: '6.7.5' });
+        await notifyClients({ type: 'PD_UPDATE_READY', version: '6.7.6' });
       }
     } finally {
       atomicRefreshPromise = null;
@@ -124,7 +124,7 @@ self.addEventListener('activate', event => {
     caches.keys()
       .then(keys => Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
-      .then(() => notifyClients({ type: 'PD_SW_ACTIVATED', version: '6.7.5' }))
+      .then(() => notifyClients({ type: 'PD_SW_ACTIVATED', version: '6.7.6' }))
   );
 });
 
