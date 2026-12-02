@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl" data-bg="classic">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#f3f5fa" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="רונן & עדי" />
+  <title>Pulse Duo ⚡ רונן ועדי v6.2.3</title>
+
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="./css/styles.css?v=6.2.3" />
+</head>
+<body>
+  <div id="ambient-bg" aria-hidden="true">
+    <div class="amb-sky"></div>
+    <div class="amb-stars"></div>
+    <div class="amb-aurora"></div>
+    <div class="amb-celestial">
+      <div class="amb-sun-rays"></div>
+      <div class="amb-orb"></div>
+    </div>
+    <div class="amb-clouds">
+      <span class="amb-cloud c1"></span>
+      <span class="amb-cloud c2"></span>
+      <span class="amb-cloud c3"></span>
+    </div>
+    <div class="amb-layer amb-glow-a"></div>
+    <div class="amb-layer amb-glow-b"></div>
+    <div class="amb-water"></div>
+    <div class="amb-scene-back"></div>
+    <div class="amb-scene-mid"></div>
+    <div class="amb-scene-front"></div>
+    <div class="amb-horizon"></div>
+  </div>
+  <canvas id="confetti-canvas" style="position:fixed;inset:0;pointer-events:none;z-index:90;"></canvas>
+  <div id="toast-root"></div>
+  <div id="header-root"></div>
+  <main id="main-root" class="container"></main>
+  <div id="nav-root"></div>
+  <div id="sheet-root"></div>
+  <div id="peek-root"></div>
+
+  <script>
+    (function () {
+      var shown = false;
+      function escHtml(s) {
+        return String(s || '').replace(/[<>&"]/g, function (c) {
+          return { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c];
+        });
+      }
+      function showBootError(title, detail) {
+        if (shown) return;
+        var main = document.getElementById('main-root');
+        if (window.app && main && main.innerHTML.trim()) return;
+        shown = true;
+        if (!main) return;
+        var box = document.createElement('div');
+        box.style.cssText = 'margin:24px auto;max-width:440px;padding:18px;border-radius:18px;background:#fff;color:#0f172a;border:1.5px solid #e11d48;box-shadow:0 10px 28px rgba(15,23,42,0.13);font-family:Heebo,sans-serif;direction:rtl;text-align:right;';
+        box.innerHTML =
+          '<div style="font-size:16px;font-weight:900;color:#e11d48;margin-bottom:6px">⚠️ שגיאה בטעינת Pulse Duo v6.2.3</div>' +
+          '<div style="font-size:13px;font-weight:700;margin-bottom:8px">' + escHtml(title || 'האפליקציה לא הצליחה לעלות') + '</div>' +
+          '<pre style="direction:ltr;text-align:left;background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:8px;font-size:11px;overflow:auto;max-height:150px;white-space:pre-wrap;word-break:break-word;margin:0 0 12px">' +
+          escHtml(detail || 'בדוק שכל הקבצים בתיקיית js/ קיימים ב-GitHub') +
+          '</pre>' +
+          '<button id="boot-reset-btn" type="button" style="width:100%;padding:11px;border:0;border-radius:12px;background:#4f46e5;color:#fff;font-size:13px;font-weight:900;cursor:pointer">🔄 נקה מטמון ורענן</button>';
+        main.innerHTML = '';
+        main.appendChild(box);
+        var btn = document.getElementById('boot-reset-btn');
+        if (btn) btn.onclick = function () {
+          var reload = function () { location.replace(location.pathname + '?r=' + Date.now()); };
+          var tasks = [];
+          if ('serviceWorker' in navigator) {
+            tasks.push(navigator.serviceWorker.getRegistrations().then(function (rs) {
+              return Promise.all(rs.map(function (r) { return r.unregister(); }));
+            }));
+          }
+          if ('caches' in window) {
+            tasks.push(caches.keys().then(function (ks) {
+              return Promise.all(ks.map(function (k) { return caches.delete(k); }));
+            }));
+          }
+          Promise.all(tasks).then(reload, reload);
+        };
+      }
+      window.addEventListener('error', function (ev) {
+        if (ev && ev.target && ev.target !== window) {
+          var tag = ev.target.tagName;
+          if (tag === 'SCRIPT') {
+            showBootError('קובץ קוד (JS) לא נטען', 'Failed to load: ' + (ev.target.src || 'module'));
+          } else if (tag === 'LINK' && ev.target.rel === 'stylesheet' && (ev.target.href || '').indexOf('/css/styles.css') !== -1) {
+            showBootError('קובץ עיצוב (CSS) לא נטען', 'Failed to load: ' + ev.target.href);
+          }
+          return;
+        }
+        var msg = (ev && ((ev.error && ev.error.stack) || ev.message)) || 'Runtime error';
+        showBootError('שגיאת ריצה באתחול', msg);
+      }, true);
+      window.addEventListener('unhandledrejection', function (ev) {
+        var r = ev && ev.reason;
+        showBootError('שגיאת מודול באתחול', (r && (r.stack || r.message)) || String(r || 'Unhandled rejection'));
+      });
+      setTimeout(function () {
+        if (!window.app) {
+          showBootError('האפליקציה לא סיימה להיטען (Timeout)', 'בדוק שתיקיית js/ ב-GitHub מכילה את כל 7 הקבצים: app.js, calendar.js, constants.js, engines.js, nlp-ai.js, sheets.js, views.js');
+        }
+      }, 4500);
+    })();
+  </script>
+
+  <script type="module" src="./js/app.js?v=6.2.3"></script>
+</body>
+</html>
