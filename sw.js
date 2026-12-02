@@ -1,5 +1,5 @@
-// Pulse Duo v6.4.0 Turbo Service Worker — Stale-While-Revalidate + Atomic Bundle Refresh
-const CACHE_NAME = 'pulse-duo-v6.4.0';
+// Pulse Duo v6.5.1 Turbo Service Worker — Stale-While-Revalidate + Atomic Bundle Refresh
+const CACHE_NAME = 'pulse-duo-v6.5.1';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -8,13 +8,17 @@ const CORE_ASSETS = [
   './icon-192.png',
   './icon-512.png',
   './css/styles.css',
+  './css/v65-polish.css',
   './js/constants.js',
   './js/calendar.js',
   './js/engines.js',
   './js/nlp-ai.js',
   './js/views.js',
   './js/sheets.js',
-  './js/app.js'
+  './js/app.js',
+  './js/v65-preinit.js',
+  './js/v65-hardening.js',
+  './js/v65-boot.js'
 ];
 
 let notifiedUpdateThisSession = false;
@@ -53,7 +57,7 @@ async function refreshAllCoreAssets(cache) {
       );
       if (results.some(Boolean) && !notifiedUpdateThisSession) {
         notifiedUpdateThisSession = true;
-        await notifyClients({ type: 'PD_UPDATE_READY', version: '6.4.0' });
+        await notifyClients({ type: 'PD_UPDATE_READY', version: '6.5.1' });
       }
     } finally {
       atomicRefreshPromise = null;
@@ -81,7 +85,7 @@ self.addEventListener('activate', event => {
     caches.keys()
       .then(keys => Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
-      .then(() => notifyClients({ type: 'PD_SW_ACTIVATED', version: '6.4.0' }))
+      .then(() => notifyClients({ type: 'PD_SW_ACTIVATED', version: '6.5.1' }))
   );
 });
 
@@ -96,7 +100,6 @@ self.addEventListener('fetch', event => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-  // Never cache live sync, FX APIs, push, or AI endpoints
   if (
     url.hostname.includes('firebaseio.com') ||
     url.hostname.includes('frankfurter.dev') ||
@@ -118,7 +121,6 @@ self.addEventListener('fetch', event => {
   const forceNet = isSameOrigin && (url.searchParams.has('r') || url.searchParams.has('force'));
   const cacheKey = isNav ? './index.html' : (isSameOrigin ? (url.origin + url.pathname) : req);
 
-  // Forced hard-refresh (?r=...) bypasses SWR and fetches fresh from network first
   if (forceNet) {
     event.respondWith(
       fetch(req, { cache: 'no-cache' })
@@ -134,7 +136,6 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // Instant Stale-While-Revalidate + Atomic Bundle Refresh on ETag Change
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
     const cached = (await cache.match(cacheKey)) || (isSameOrigin ? await cache.match(req, { ignoreSearch: true }) : null);

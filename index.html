@@ -8,7 +8,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="רונן & עדי" />
-  <title>Pulse Duo ⚡ רונן ועדי v6.4.0</title>
+  <title>Pulse Duo ⚡ רונן ועדי v6.5.1</title>
 
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
@@ -34,11 +34,11 @@
         if (v.animateBg !== false) root.classList.add('amb-anim');
         var mc = {
           classic: isDark ? '#0b1120' : '#f3f5fa',
-          sunrise: isDark ? '#161426' : '#ffdfc2',
-          beach: isDark ? '#061826' : '#bae6fd',
-          forest: isDark ? '#061813' : '#d1fae5',
-          sunset: isDark ? '#180d28' : '#f9a8d4',
-          night: '#050918'
+          sunrise: isDark ? '#10132c' : '#6b93e6',
+          beach:   isDark ? '#040d1c' : '#1d8ee4',
+          forest:  isDark ? '#041012' : '#58beae',
+          sunset:  isDark ? '#0d0a24' : '#271a58',
+          night:   '#030612'
         };
         var meta = document.querySelector('meta[name="theme-color"]');
         if (meta) meta.setAttribute('content', mc[bg] || mc.classic);
@@ -83,13 +83,17 @@
     @keyframes bootSkelPulse { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
   </style>
 
-  <link rel="stylesheet" href="./css/styles.css?v=6.4.0" />
+  <link rel="stylesheet" href="./css/styles.css?v=6.5.1" />
+  <link rel="stylesheet" href="./css/v65-polish.css?v=6.5.1" />
 
   <link rel="modulepreload" href="./js/constants.js" />
   <link rel="modulepreload" href="./js/calendar.js" />
   <link rel="modulepreload" href="./js/engines.js" />
   <link rel="modulepreload" href="./js/nlp-ai.js" />
   <link rel="modulepreload" href="./js/views.js" />
+  <link rel="modulepreload" href="./js/v65-preinit.js" />
+  <link rel="modulepreload" href="./js/app.js" />
+  <link rel="modulepreload" href="./js/v65-hardening.js" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -159,17 +163,25 @@
         var box = document.createElement('div');
         box.style.cssText = 'margin:24px auto;max-width:440px;padding:18px;border-radius:18px;background:#fff;color:#0f172a;border:1.5px solid #e11d48;box-shadow:0 10px 28px rgba(15,23,42,0.13);font-family:Heebo,sans-serif;direction:rtl;text-align:right;';
         box.innerHTML =
-          '<div style="font-size:16px;font-weight:900;color:#e11d48;margin-bottom:6px">⚠️ שגיאה בטעינת Pulse Duo v6.4.0</div>' +
+          '<div style="font-size:16px;font-weight:900;color:#e11d48;margin-bottom:6px">⚠️ שגיאה בטעינת Pulse Duo v6.5.1</div>' +
           '<div style="font-size:13px;font-weight:700;margin-bottom:8px">' + escHtml(title || 'האפליקציה לא הצליחה לעלות') + '</div>' +
           '<pre style="direction:ltr;text-align:left;background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:8px;font-size:11px;overflow:auto;max-height:150px;white-space:pre-wrap;word-break:break-word;margin:0 0 12px">' +
-          escHtml(detail || 'בדוק שכל הקבצים בתיקיית js/ קיימים ב-GitHub') +
+            escHtml(detail || 'בדוק שכל הקבצים בתיקיית js/ ו-css/ קיימים ב-GitHub') +
           '</pre>' +
           '<button id="boot-reset-btn" type="button" style="width:100%;padding:11px;border:0;border-radius:12px;background:#4f46e5;color:#fff;font-size:13px;font-weight:900;cursor:pointer">🔄 נקה מטמון ורענן</button>';
         main.innerHTML = '';
         main.appendChild(box);
         var btn = document.getElementById('boot-reset-btn');
         if (btn) btn.onclick = function () {
-          var reload = function () { location.replace(location.pathname + '?r=' + Date.now()); };
+          var reload = function () {
+            try {
+              var sp = new URLSearchParams(location.search);
+              sp.set('r', String(Date.now()));
+              location.replace(location.pathname + '?' + sp.toString());
+            } catch (e) {
+              location.replace(location.pathname + '?r=' + Date.now());
+            }
+          };
           var tasks = [];
           if ('serviceWorker' in navigator) {
             tasks.push(navigator.serviceWorker.getRegistrations().then(function (rs) {
@@ -189,7 +201,7 @@
           var tag = ev.target.tagName;
           if (tag === 'SCRIPT') {
             showBootError('קובץ קוד (JS) לא נטען', 'Failed to load: ' + (ev.target.src || 'module'));
-          } else if (tag === 'LINK' && ev.target.rel === 'stylesheet' && (ev.target.href || '').indexOf('/css/styles.css') !== -1) {
+          } else if (tag === 'LINK' && ev.target.rel === 'stylesheet' && (ev.target.href || '').indexOf('/css/') !== -1) {
             showBootError('קובץ עיצוב (CSS) לא נטען', 'Failed to load: ' + ev.target.href);
           }
           return;
@@ -203,12 +215,12 @@
       });
       setTimeout(function () {
         if (!window.app) {
-          showBootError('האפליקציה לא סיימה להיטען (Timeout)', 'בדוק שתיקיית js/ ב-GitHub מכילה את כל 7 הקבצים: app.js, calendar.js, constants.js, engines.js, nlp-ai.js, sheets.js, views.js');
+          showBootError('האפליקציה לא סיימה להיטען (Timeout)', 'בדוק שתיקיית js/ ב-GitHub מכילה את כל הקבצים כולל v65-boot.js, v65-preinit.js ו-v65-hardening.js');
         }
       }, 5000);
     })();
   </script>
 
-  <script type="module" src="./js/app.js?v=6.4.0"></script>
+  <script type="module" src="./js/v65-boot.js?v=6.5.1"></script>
 </body>
 </html>
