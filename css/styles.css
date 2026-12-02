@@ -31,7 +31,11 @@
   --amb-base: #f3f5fa;
   --amb-bg: #f3f5fa;
   --card-glass: rgba(255, 255, 255, 0.78);
-  --card-glass-border: rgba(255, 255, 255, 0.56);
+  --card-glass-border: rgba(255, 255, 255, 0.62);
+  /* Real-Time Celestial & Atmospheric Vars (updated 1x/min by LiveSkyEngine) */
+  --cel-shift-x: 0px;
+  --cel-shift-y: 0px;
+  --sky-breath: 1;
 }
 
 html.dark {
@@ -69,7 +73,8 @@ html.dark {
 }
 
 /* =====================================================================
-   Vivid Scenic Ambient Themes (v6.2 — Layered Vector Art, GPU Only)
+   v6.2.2 Liquid Aurora Mesh + Real-Time Atmospheric Sky (GPU Only, Ultra-Light)
+   Zero Canvas, Zero rAF — pure transform/opacity compositing
    ===================================================================== */
 #ambient-bg {
   position: fixed;
@@ -78,7 +83,8 @@ html.dark {
   pointer-events: none;
   overflow: hidden;
   background: var(--amb-bg, var(--bg-app));
-  transition: background 0.55s ease;
+  transition: background 0.9s ease;
+  contain: strict;
 }
 .amb-sky,
 .amb-stars,
@@ -93,25 +99,31 @@ html.dark {
   inset: 0;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.55s ease;
+  transition: opacity 0.8s ease;
+}
+.amb-sky {
+  /* Living atmospheric breath layer that shifts light tone subtly over time */
+  transform: translate3d(0, 0, 0);
 }
 .amb-layer {
   position: absolute;
-  inset: -18%;
+  inset: -24%;
   opacity: 0;
   transform: translate3d(0, 0, 0);
-  will-change: transform, opacity;
   pointer-events: none;
-  transition: opacity 0.55s ease;
+  transition: opacity 0.8s ease;
+}
+.amb-aurora {
+  transform: translate3d(0, 0, 0);
 }
 
-/* Sun / Moon Celestial Rig */
+/* Sun / Moon Celestial Rig — moves smoothly along real-time arc via --cel-shift-x/y */
 .amb-celestial {
   position: absolute;
   opacity: 0;
   pointer-events: none;
-  transform: translate3d(0, 0, 0);
-  transition: opacity 0.55s ease, top 0.55s ease, bottom 0.55s ease, left 0.55s ease, right 0.55s ease;
+  transform: translate3d(var(--cel-shift-x, 0px), var(--cel-shift-y, 0px), 0);
+  transition: opacity 0.8s ease, transform 1.8s ease-out;
 }
 .amb-orb {
   position: relative;
@@ -121,18 +133,18 @@ html.dark {
 }
 .amb-sun-rays {
   position: absolute;
-  inset: -65%;
+  inset: -72%;
   border-radius: 50%;
   opacity: 0;
   pointer-events: none;
 }
 
-/* Soft Drifting Clouds */
+/* Soft Atmospheric Clouds */
 .amb-cloud {
   position: absolute;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.65);
-  filter: blur(1px);
+  background: rgba(255, 255, 255, 0.56);
+  filter: blur(2px);
   transform: translate3d(0, 0, 0);
 }
 .amb-cloud::before,
@@ -142,15 +154,31 @@ html.dark {
   border-radius: 50%;
   background: inherit;
 }
-.amb-cloud.c1 { width: 128px; height: 28px; top: 13%; left: 8%; opacity: 0.72; }
-.amb-cloud.c1::before { width: 52px; height: 52px; top: -22px; left: 20px; }
-.amb-cloud.c1::after { width: 38px; height: 38px; top: -14px; right: 20px; }
-.amb-cloud.c2 { width: 154px; height: 30px; top: 23%; right: 6%; opacity: 0.60; }
-.amb-cloud.c2::before { width: 62px; height: 62px; top: -26px; left: 26px; }
-.amb-cloud.c2::after { width: 44px; height: 44px; top: -16px; right: 24px; }
-.amb-cloud.c3 { width: 104px; height: 22px; top: 34%; left: 38%; opacity: 0.45; }
-.amb-cloud.c3::before { width: 40px; height: 40px; top: -18px; left: 16px; }
-.amb-cloud.c3::after { width: 30px; height: 30px; top: -11px; right: 16px; }
+.amb-cloud.c1 { width: 136px; height: 28px; top: 12%; left: 7%; opacity: 0.62; }
+.amb-cloud.c1::before { width: 54px; height: 54px; top: -24px; left: 20px; }
+.amb-cloud.c1::after { width: 40px; height: 40px; top: -15px; right: 20px; }
+.amb-cloud.c2 { width: 162px; height: 30px; top: 22%; right: 5%; opacity: 0.50; }
+.amb-cloud.c2::before { width: 64px; height: 64px; top: -26px; left: 26px; }
+.amb-cloud.c2::after { width: 46px; height: 46px; top: -16px; right: 24px; }
+.amb-cloud.c3 { width: 112px; height: 22px; top: 33%; left: 36%; opacity: 0.36; }
+.amb-cloud.c3::before { width: 42px; height: 42px; top: -18px; left: 16px; }
+.amb-cloud.c3::after { width: 32px; height: 32px; top: -12px; right: 16px; }
+
+/* Ultra-Light Crisp Retina Starfield (Zero SVG bloat, pure CSS radial-gradients) */
+.amb-stars {
+  background-image:
+    radial-gradient(1.5px 1.5px at 24px 32px, rgba(255, 255, 255, 0.95), transparent),
+    radial-gradient(1.2px 1.2px at 94px 68px, rgba(199, 210, 254, 0.85), transparent),
+    radial-gradient(1.8px 1.8px at 158px 26px, rgba(255, 255, 255, 0.98), transparent),
+    radial-gradient(1.1px 1.1px at 212px 92px, rgba(186, 230, 253, 0.88), transparent),
+    radial-gradient(1.4px 1.4px at 276px 44px, rgba(255, 255, 255, 0.90), transparent),
+    radial-gradient(1.6px 1.6px at 328px 118px, rgba(254, 243, 199, 0.85), transparent),
+    radial-gradient(1.2px 1.2px at 62px 146px, rgba(255, 255, 255, 0.82), transparent),
+    radial-gradient(1.7px 1.7px at 188px 168px, rgba(224, 231, 255, 0.92), transparent),
+    radial-gradient(1.1px 1.1px at 296px 194px, rgba(255, 255, 255, 0.78), transparent),
+    radial-gradient(1.4px 1.4px at 118px 218px, rgba(186, 230, 253, 0.84), transparent);
+  background-size: 360px 240px;
+}
 
 /* Layered Scenery Anchoring */
 .amb-scene-back,
@@ -163,157 +191,217 @@ html.dark {
 }
 .amb-horizon {
   top: auto;
-  height: 36%;
+  height: 38%;
 }
 
-/* GPU Animations (strictly transform/opacity, paused when hidden or off) */
-html.amb-anim:not(.amb-paused) .amb-glow-a { animation: ambDriftA 26s ease-in-out infinite alternate; }
-html.amb-anim:not(.amb-paused) .amb-glow-b { animation: ambDriftB 34s ease-in-out infinite alternate; }
-html.amb-anim:not(.amb-paused) .amb-sun-rays { animation: ambRaysSpin 48s linear infinite; }
-html.amb-anim:not(.amb-paused) .amb-cloud.c1 { animation: ambCloudSlow 34s ease-in-out infinite alternate; }
-html.amb-anim:not(.amb-paused) .amb-cloud.c2 { animation: ambCloudSlowRev 42s ease-in-out infinite alternate; }
-html.amb-anim:not(.amb-paused) .amb-cloud.c3 { animation: ambCloudSlow 28s ease-in-out infinite alternate; }
-html.amb-anim:not(.amb-paused) .amb-stars { animation: ambTwinkle 5.5s ease-in-out infinite alternate; }
-html.amb-anim:not(.amb-paused) .amb-aurora { animation: ambAuroraWave 16s ease-in-out infinite alternate; }
-html.amb-anim:not(.amb-paused) .amb-water::after { animation: ambShimmer 5s ease-in-out infinite alternate; }
+/* GPU Animations (strictly scoped to active themes, transform/opacity only, paused when hidden or off) */
+html.amb-anim:not(.amb-paused)[data-bg]:not([data-bg="classic"]) .amb-sky { animation: ambSkyBreathe 22s ease-in-out infinite alternate; }
+html.amb-anim:not(.amb-paused) .amb-glow-a { animation: ambMeshOrbitA 19s ease-in-out infinite alternate; }
+html.amb-anim:not(.amb-paused)[data-bg]:not([data-bg="classic"]) .amb-glow-b { animation: ambMeshOrbitB 25s ease-in-out infinite alternate; }
+html.amb-anim:not(.amb-paused)[data-bg="sunrise"] .amb-sun-rays,
+html.amb-anim:not(.amb-paused):not(.dark)[data-bg="beach"] .amb-sun-rays { animation: ambRaysSpin 44s linear infinite; }
+html.amb-anim:not(.amb-paused)[data-bg="sunrise"] .amb-orb,
+html.amb-anim:not(.amb-paused)[data-bg="beach"] .amb-orb,
+html.amb-anim:not(.amb-paused)[data-bg="forest"] .amb-orb,
+html.amb-anim:not(.amb-paused)[data-bg="sunset"] .amb-orb { animation: ambOrbPulse 8s ease-in-out infinite alternate; }
+html.amb-anim:not(.amb-paused)[data-bg="night"] .amb-orb { animation: ambMoonPulse 8s ease-in-out infinite alternate; }
+html.amb-anim:not(.amb-paused)[data-bg="sunrise"] .amb-cloud.c1,
+html.amb-anim:not(.amb-paused)[data-bg="beach"] .amb-cloud.c1,
+html.amb-anim:not(.amb-paused)[data-bg="sunset"] .amb-cloud.c1 { animation: ambCloudSlow 30s ease-in-out infinite alternate; }
+html.amb-anim:not(.amb-paused)[data-bg="sunrise"] .amb-cloud.c2,
+html.amb-anim:not(.amb-paused)[data-bg="beach"] .amb-cloud.c2,
+html.amb-anim:not(.amb-paused)[data-bg="sunset"] .amb-cloud.c2 { animation: ambCloudSlowRev 38s ease-in-out infinite alternate; }
+html.amb-anim:not(.amb-paused)[data-bg="sunrise"] .amb-cloud.c3,
+html.amb-anim:not(.amb-paused)[data-bg="beach"] .amb-cloud.c3,
+html.amb-anim:not(.amb-paused)[data-bg="sunset"] .amb-cloud.c3 { animation: ambCloudSlow 24s ease-in-out infinite alternate; }
+html.amb-anim:not(.amb-paused)[data-bg="night"] .amb-stars,
+html.amb-anim:not(.amb-paused).dark[data-bg="sunrise"] .amb-stars,
+html.amb-anim:not(.amb-paused).dark[data-bg="beach"] .amb-stars,
+html.amb-anim:not(.amb-paused).dark[data-bg="forest"] .amb-stars,
+html.amb-anim:not(.amb-paused).dark[data-bg="sunset"] .amb-stars { animation: ambTwinkle 4.8s ease-in-out infinite alternate; }
+html.amb-anim:not(.amb-paused)[data-bg="night"] .amb-aurora,
+html.amb-anim:not(.amb-paused).dark[data-bg="forest"] .amb-aurora { animation: ambAuroraWave 14s ease-in-out infinite alternate; }
+html.amb-anim:not(.amb-paused)[data-bg="beach"] .amb-water::before { animation: ambWaveGlide 12s ease-in-out infinite alternate; }
+html.amb-anim:not(.amb-paused)[data-bg="beach"] .amb-water::after,
+html.amb-anim:not(.amb-paused)[data-bg="sunset"] .amb-water::after { animation: ambShimmer 4.5s ease-in-out infinite alternate; }
 
-@keyframes ambDriftA {
-  0% { transform: translate3d(-2%, -1.5%, 0) scale(1); }
-  100% { transform: translate3d(2.5%, 2%, 0) scale(1.06); }
+@keyframes ambSkyBreathe {
+  0% { opacity: 0.26; transform: scale(1) translate3d(0, 0, 0); }
+  100% { opacity: 0.72; transform: scale(1.06) translate3d(0, -1.5%, 0); }
 }
-@keyframes ambDriftB {
-  0% { transform: translate3d(2%, 1.5%, 0) scale(1.04); }
-  100% { transform: translate3d(-2.5%, -2%, 0) scale(0.98); }
+@keyframes ambMeshOrbitA {
+  0% { transform: translate3d(-5%, -3%, 0) scale(1) rotate(0deg); }
+  50% { transform: translate3d(3%, 4%, 0) scale(1.08) rotate(4deg); }
+  100% { transform: translate3d(6%, -2%, 0) scale(1.04) rotate(-3deg); }
+}
+@keyframes ambMeshOrbitB {
+  0% { transform: translate3d(5%, 3%, 0) scale(1.06) rotate(0deg); }
+  50% { transform: translate3d(-4%, -3%, 0) scale(0.98) rotate(-5deg); }
+  100% { transform: translate3d(-6%, 4%, 0) scale(1.07) rotate(3deg); }
+}
+@keyframes ambOrbPulse {
+  0% { transform: scale(0.97); }
+  100% { transform: scale(1.04); }
+}
+@keyframes ambMoonPulse {
+  0% { transform: rotate(-16deg) scale(0.97); }
+  100% { transform: rotate(-16deg) scale(1.04); }
 }
 @keyframes ambRaysSpin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
 }
 @keyframes ambCloudSlow {
-  0% { transform: translate3d(-14px, 0, 0); }
-  100% { transform: translate3d(26px, -4px, 0); }
+  0% { transform: translate3d(-16px, 0, 0); }
+  100% { transform: translate3d(30px, -5px, 0); }
 }
 @keyframes ambCloudSlowRev {
-  0% { transform: translate3d(18px, 0, 0); }
-  100% { transform: translate3d(-24px, 4px, 0); }
+  0% { transform: translate3d(20px, 0, 0); }
+  100% { transform: translate3d(-28px, 4px, 0); }
 }
 @keyframes ambTwinkle {
-  0% { opacity: 0.68; }
+  0% { opacity: 0.62; }
   50% { opacity: 0.98; }
-  100% { opacity: 0.78; }
+  100% { opacity: 0.76; }
 }
 @keyframes ambAuroraWave {
-  0% { transform: translate3d(-6%, -2%, 0) skewX(-12deg) scaleY(1); opacity: 0.52; }
-  100% { transform: translate3d(6%, 3%, 0) skewX(10deg) scaleY(1.14); opacity: 0.78; }
+  0% { transform: translate3d(-7%, -2%, 0) skewX(-12deg) scaleY(1); opacity: 0.50; }
+  100% { transform: translate3d(7%, 3%, 0) skewX(11deg) scaleY(1.16); opacity: 0.82; }
+}
+@keyframes ambWaveGlide {
+  0% { transform: translate3d(-1.5%, 0, 0); }
+  100% { transform: translate3d(1.5%, 2px, 0); }
 }
 @keyframes ambShimmer {
-  0% { opacity: 0.55; transform: scaleX(0.92); }
-  100% { opacity: 0.95; transform: scaleX(1.12); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .amb-glow-a, .amb-glow-b, .amb-sun-rays, .amb-cloud, .amb-stars, .amb-aurora, .amb-water::after {
-    animation: none !important;
-  }
+  0% { opacity: 0.50; transform: scaleX(0.90); }
+  100% { opacity: 0.95; transform: scaleX(1.14); }
 }
 
-/* ---- 1. SUNRISE (זריחה — Golden Rising Sun, Sunbeams & Misty Peaks) ---- */
+/* ---- 0. CLASSIC AURORA HINT (קלאסי משודרג — נקי עם נשימת משי עדינה) ---- */
+html[data-bg="classic"] .amb-glow-a {
+  opacity: 0.42;
+  background: radial-gradient(circle at 18% 15%, rgba(99, 102, 241, 0.14), transparent 52%),
+              radial-gradient(circle at 82% 80%, rgba(14, 165, 233, 0.12), transparent 54%);
+}
+html.dark[data-bg="classic"] .amb-glow-a {
+  opacity: 0.55;
+  background: radial-gradient(circle at 20% 14%, rgba(99, 102, 241, 0.24), transparent 50%),
+              radial-gradient(circle at 84% 78%, rgba(45, 212, 191, 0.16), transparent 52%);
+}
+
+/* ---- 1. SUNRISE (זריחה — Warm Silk Peach Mesh, Golden Sun & Soft Misty Ridges) ---- */
 html[data-bg="sunrise"] {
-  --amb-base: #ffd8b5;
-  --amb-bg: linear-gradient(180deg, #749be8 0%, #c6a4df 26%, #f8b7a8 52%, #ffd79e 74%, #ffeac2 100%);
+  --amb-base: #ffdfc2;
+  --amb-bg: linear-gradient(172deg, #6b93e6 0%, #bfa0df 26%, #f7b6ab 52%, #ffd7a1 76%, #ffeed1 100%);
   --card-glass: rgba(255, 255, 255, 0.78);
+}
+html[data-bg="sunrise"] .amb-sky {
+  opacity: 0.52;
+  background: radial-gradient(ellipse at 30% 65%, rgba(255, 216, 155, 0.65), transparent 62%),
+              radial-gradient(ellipse at 82% 22%, rgba(244, 114, 182, 0.26), transparent 56%);
 }
 html[data-bg="sunrise"] .amb-celestial {
   opacity: 1;
-  width: 118px;
-  height: 118px;
-  bottom: 20%;
+  width: 114px;
+  height: 114px;
+  bottom: 21%;
   left: 22%;
 }
 html[data-bg="sunrise"] .amb-orb {
-  background: radial-gradient(circle at 48% 46%, #fffef2 0%, #fde047 36%, #fb923c 76%, rgba(251, 146, 60, 0.25) 100%);
-  box-shadow: 0 0 42px 16px rgba(253, 186, 116, 0.72), 0 0 95px 38px rgba(251, 146, 60, 0.42);
+  background: radial-gradient(circle at 48% 46%, #fffef5 0%, #fde047 38%, #fb923c 76%, rgba(251, 146, 60, 0.22) 100%);
+  box-shadow: 0 0 46px 18px rgba(253, 186, 116, 0.72), 0 0 110px 42px rgba(251, 146, 60, 0.40);
 }
 html[data-bg="sunrise"] .amb-sun-rays {
-  opacity: 0.52;
-  background: repeating-conic-gradient(from 0deg, rgba(255, 245, 200, 0.42) 0deg 10deg, transparent 10deg 30deg);
-  -webkit-mask-image: radial-gradient(circle, rgba(0,0,0,0.9) 18%, transparent 70%);
-  mask-image: radial-gradient(circle, rgba(0,0,0,0.9) 18%, transparent 70%);
+  opacity: 0.48;
+  background: repeating-conic-gradient(from 0deg, rgba(255, 246, 205, 0.40) 0deg 10deg, transparent 10deg 30deg);
+  -webkit-mask-image: radial-gradient(circle, rgba(0, 0, 0, 0.88) 18%, transparent 70%);
+  mask-image: radial-gradient(circle, rgba(0, 0, 0, 0.88) 18%, transparent 70%);
 }
-html[data-bg="sunrise"] .amb-clouds { opacity: 0.85; }
-html[data-bg="sunrise"] .amb-cloud { background: rgba(255, 236, 224, 0.72); }
+html[data-bg="sunrise"] .amb-clouds { opacity: 0.80; }
+html[data-bg="sunrise"] .amb-cloud { background: rgba(255, 238, 228, 0.68); }
 html[data-bg="sunrise"] .amb-glow-a {
-  opacity: 0.65;
-  background: radial-gradient(circle at 28% 72%, rgba(253, 186, 116, 0.55), transparent 56%);
+  opacity: 0.70;
+  background: radial-gradient(circle at 26% 70%, rgba(253, 186, 116, 0.58), transparent 54%),
+              radial-gradient(circle at 80% 28%, rgba(249, 168, 212, 0.36), transparent 52%);
+}
+html[data-bg="sunrise"] .amb-glow-b {
+  opacity: 0.52;
+  background: radial-gradient(circle at 72% 76%, rgba(129, 140, 248, 0.30), transparent 56%);
 }
 html[data-bg="sunrise"] .amb-scene-back {
-  opacity: 1;
-  height: 36%;
-  background-image: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%201200%20320%27%20preserveAspectRatio=%27none%27%3E%20%3Cpath%20fill=%27%23d8a3c8%27%20fill-opacity=%270.64%27%20d=%27M0,210%20L130,130%20L270,178%20L440,92%20L610,166%20L790,104%20L960,158%20L1110,112%20L1200,148%20L1200,320%20L0,320%20Z%27/%3E%20%3C/svg%3E");
+  opacity: 0.86;
+  height: 34%;
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%201200%20320%27%20preserveAspectRatio=%27none%27%3E%3Cpath%20fill=%27%23d8a3c8%27%20fill-opacity=%270.56%27%20d=%27M0,210%20Q180,126%20360,174%20T760,132%20T1200,156%20L1200,320%20L0,320%20Z%27/%3E%3C/svg%3E");
 }
 html[data-bg="sunrise"] .amb-scene-mid {
-  opacity: 1;
-  height: 27%;
-  background-image: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%201200%20280%27%20preserveAspectRatio=%27none%27%3E%20%3Cpath%20fill=%27%239c6b98%27%20fill-opacity=%270.64%27%20d=%27M0,190%20Q140,120%20290,168%20T620,140%20T940,165%20T1200,132%20L1200,280%20L0,280%20Z%27/%3E%20%3C/svg%3E");
+  opacity: 0.84;
+  height: 24%;
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%201200%20260%27%20preserveAspectRatio=%27none%27%3E%3Cpath%20fill=%27%239c6b98%27%20fill-opacity=%270.54%27%20d=%27M0,188%20Q210,122%20420,164%20T860,136%20T1200,148%20L1200,260%20L0,260%20Z%27/%3E%3C/svg%3E");
 }
 html[data-bg="sunrise"] .amb-scene-front {
-  opacity: 1;
-  height: 19%;
-  background-image: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%201200%20220%27%20preserveAspectRatio=%27none%27%3E%20%3Cpath%20fill=%27%234f3864%27%20fill-opacity=%270.74%27%20d=%27M0,155%20Q190,108%20380,148%20T820,124%20T1200,145%20L1200,220%20L0,220%20Z%27/%3E%20%3C/svg%3E");
+  opacity: 0.80;
+  height: 16%;
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%201200%20200%27%20preserveAspectRatio=%27none%27%3E%3Cpath%20fill=%27%234f3864%27%20fill-opacity=%270.64%27%20d=%27M0,145%20Q240,104%20480,140%20T960,118%20T1200,138%20L1200,200%20L0,200%20Z%27/%3E%3C/svg%3E");
 }
 html[data-bg="sunrise"] .amb-horizon {
-  opacity: 0.55;
-  background: linear-gradient(to top, rgba(255, 219, 172, 0.35), transparent 65%);
+  opacity: 0.56;
+  background: linear-gradient(to top, rgba(255, 224, 180, 0.36), transparent 68%);
 }
 html.dark[data-bg="sunrise"] {
   --amb-base: #1b1730;
-  --amb-bg: linear-gradient(180deg, #12152e 0%, #2d224a 36%, #6a385b 68%, #b85d4b 92%, #df8d5b 100%);
+  --amb-bg: linear-gradient(180deg, #10132c 0%, #2b1f48 36%, #683459 68%, #b3594a 92%, #db885a 100%);
   --card-glass: rgba(18, 22, 42, 0.72);
 }
-html.dark[data-bg="sunrise"] .amb-stars {
-  opacity: 0.45;
-  height: 50%;
-  background-image: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%20400%20300%27%3E%20%3Ccircle%20cx=%2728%27%20cy=%2734%27%20r=%271.3%27%20fill=%27%23fff%27%20fill-opacity=%270.92%27/%3E%20%3Ccircle%20cx=%2782%27%20cy=%2762%27%20r=%270.9%27%20fill=%27%23c7d2fe%27%20fill-opacity=%270.8%27/%3E%20%3Ccircle%20cx=%27144%27%20cy=%2726%27%20r=%271.6%27%20fill=%27%23fff%27%20fill-opacity=%270.95%27/%3E%20%3Ccircle%20cx=%27196%27%20cy=%2778%27%20r=%271.0%27%20fill=%27%23bae6fd%27%20fill-opacity=%270.85%27/%3E%20%3Ccircle%20cx=%27252%27%20cy=%2740%27%20r=%271.2%27%20fill=%27%23fff%27%20fill-opacity=%270.88%27/%3E%20%3Ccircle%20cx=%27312%27%20cy=%2722%27%20r=%271.6%27%20fill=%27%23e0e7ff%27%20fill-opacity=%270.95%27/%3E%20%3Ccircle%20cx=%27366%27%20cy=%2768%27%20r=%271.1%27%20fill=%27%23fff%27%20fill-opacity=%270.82%27/%3E%20%3Ccircle%20cx=%2754%27%20cy=%27124%27%20r=%271.4%27%20fill=%27%23fff%27%20fill-opacity=%270.85%27/%3E%20%3Ccircle%20cx=%27118%27%20cy=%27108%27%20r=%270.9%27%20fill=%27%23fef3c7%27%20fill-opacity=%270.82%27/%3E%20%3Ccircle%20cx=%27178%27%20cy=%27142%27%20r=%271.2%27%20fill=%27%23fff%27%20fill-opacity=%270.78%27/%3E%20%3Ccircle%20cx=%27236%27%20cy=%27116%27%20r=%271.7%27%20fill=%27%23fff%27%20fill-opacity=%270.94%27/%3E%20%3Ccircle%20cx=%27294%27%20cy=%27138%27%20r=%270.9%27%20fill=%27%23bae6fd%27%20fill-opacity=%270.8%27/%3E%20%3Ccircle%20cx=%27348%27%20cy=%27114%27%20r=%271.3%27%20fill=%27%23fff%27%20fill-opacity=%270.86%27/%3E%20%3Ccircle%20cx=%2722%27%20cy=%27186%27%20r=%271.0%27%20fill=%27%23c7d2fe%27%20fill-opacity=%270.72%27/%3E%20%3Ccircle%20cx=%2796%27%20cy=%27174%27%20r=%271.3%27%20fill=%27%23fff%27%20fill-opacity=%270.78%27/%3E%20%3Ccircle%20cx=%27164%27%20cy=%27202%27%20r=%270.9%27%20fill=%27%23fff%27%20fill-opacity=%270.72%27/%3E%20%3Ccircle%20cx=%27274%27%20cy=%27188%27%20r=%271.2%27%20fill=%27%23e0e7ff%27%20fill-opacity=%270.76%27/%3E%20%3Ccircle%20cx=%27382%27%20cy=%27168%27%20r=%271.4%27%20fill=%27%23fff%27%20fill-opacity=%270.84%27/%3E%20%3C/svg%3E");
-  background-size: 360px 270px;
-}
-html.dark[data-bg="sunrise"] .amb-cloud { background: rgba(244, 159, 146, 0.25); }
+html.dark[data-bg="sunrise"] .amb-stars { opacity: 0.48; height: 50%; }
+html.dark[data-bg="sunrise"] .amb-cloud { background: rgba(244, 159, 146, 0.22); }
 
-/* ---- 2. BEACH (חוף — Turquoise Sea, Sun, Drifting Clouds & Golden Sand) ---- */
+/* ---- 2. BEACH (חוף — Apple Weather Clear Aqua Sky, Liquid Turquoise & Soft Gold Shore) ---- */
 html[data-bg="beach"] {
   --amb-base: #bae6fd;
-  --amb-bg: linear-gradient(180deg, #2596e8 0%, #5bc4f5 32%, #a6e7f9 58%, #dbf7fc 74%);
+  --amb-bg: linear-gradient(178deg, #1d8ee4 0%, #52c0f5 32%, #9ee4f9 58%, #dbf7fc 76%);
   --card-glass: rgba(255, 255, 255, 0.78);
+}
+html[data-bg="beach"] .amb-sky {
+  opacity: 0.55;
+  background: radial-gradient(circle at 20% 14%, rgba(255, 251, 210, 0.52), transparent 50%),
+              radial-gradient(circle at 82% 54%, rgba(45, 212, 191, 0.30), transparent 55%);
+}
+html[data-bg="beach"] .amb-glow-a {
+  opacity: 0.54;
+  background: radial-gradient(circle at 78% 24%, rgba(56, 189, 248, 0.40), transparent 54%),
+              radial-gradient(circle at 18% 72%, rgba(20, 184, 166, 0.34), transparent 52%);
 }
 html[data-bg="beach"] .amb-celestial {
   opacity: 1;
-  width: 78px;
-  height: 78px;
+  width: 76px;
+  height: 76px;
   top: 9%;
   left: 16%;
 }
 html[data-bg="beach"] .amb-orb {
-  background: radial-gradient(circle at 45% 45%, #ffffff 0%, #fef08a 42%, #facc15 80%, rgba(250, 204, 21, 0.15) 100%);
-  box-shadow: 0 0 38px 14px rgba(254, 240, 138, 0.75), 0 0 84px 32px rgba(255, 255, 255, 0.45);
+  background: radial-gradient(circle at 45% 45%, #ffffff 0%, #fef08a 42%, #facc15 80%, rgba(250, 204, 21, 0.14) 100%);
+  box-shadow: 0 0 40px 14px rgba(254, 240, 138, 0.76), 0 0 92px 34px rgba(255, 255, 255, 0.44);
 }
 html[data-bg="beach"] .amb-sun-rays {
-  opacity: 0.42;
-  background: repeating-conic-gradient(from 0deg, rgba(255, 255, 240, 0.48) 0deg 8deg, transparent 8deg 24deg);
-  -webkit-mask-image: radial-gradient(circle, rgba(0,0,0,0.85) 15%, transparent 68%);
-  mask-image: radial-gradient(circle, rgba(0,0,0,0.85) 15%, transparent 68%);
+  opacity: 0.40;
+  background: repeating-conic-gradient(from 0deg, rgba(255, 255, 242, 0.46) 0deg 8deg, transparent 8deg 24deg);
+  -webkit-mask-image: radial-gradient(circle, rgba(0, 0, 0, 0.85) 15%, transparent 68%);
+  mask-image: radial-gradient(circle, rgba(0, 0, 0, 0.85) 15%, transparent 68%);
 }
-html[data-bg="beach"] .amb-clouds { opacity: 0.92; }
-html[data-bg="beach"] .amb-cloud { background: rgba(255, 255, 255, 0.84); }
+html[data-bg="beach"] .amb-clouds { opacity: 0.88; }
+html[data-bg="beach"] .amb-cloud { background: rgba(255, 255, 255, 0.80); }
 html[data-bg="beach"] .amb-water {
   opacity: 1;
   top: auto;
-  bottom: 10%;
+  bottom: 9%;
   height: 25%;
-  background: linear-gradient(180deg, #0284c7 0%, #06b6d4 45%, #2dd4bf 100%);
+  background: linear-gradient(180deg, #0284c7 0%, #06b6d4 46%, #2dd4bf 100%);
 }
 html[data-bg="beach"] .amb-water::before {
   content: '';
   position: absolute;
-  inset: 0;
-  background-image: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%201200%20180%27%20preserveAspectRatio=%27none%27%3E%20%3Cpath%20fill=%27%23ffffff%27%20fill-opacity=%270.34%27%20d=%27M0,62%20Q150,42%20300,62%20T600,62%20T900,62%20T1200,62%20L1200,82%20Q1050,64%20900,82%20T600,82%20T300,82%20T0,82%20Z%27/%3E%20%3Cpath%20fill=%27%23ffffff%27%20fill-opacity=%270.22%27%20d=%27M0,108%20Q180,90%20360,108%20T720,108%20T1080,108%20T1200,108%20L1200,124%20L0,124%20Z%27/%3E%20%3C/svg%3E");
+  inset: 0 -4%;
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%201200%20180%27%20preserveAspectRatio=%27none%27%3E%3Cpath%20fill=%27%23ffffff%27%20fill-opacity=%270.30%27%20d=%27M0,62%20Q150,42%20300,62%20T600,62%20T900,62%20T1200,62%20L1200,82%20Q1050,64%20900,82%20T600,82%20T300,82%20T0,82%20Z%27/%3E%3Cpath%20fill=%27%23ffffff%27%20fill-opacity=%270.18%27%20d=%27M0,110%20Q180,92%20360,110%20T720,110%20T1080,110%20T1200,110%20L1200,126%20L0,126%20Z%27/%3E%3C/svg%3E");
   background-size: 100% 100%;
 }
 html[data-bg="beach"] .amb-water::after {
@@ -321,122 +409,129 @@ html[data-bg="beach"] .amb-water::after {
   position: absolute;
   top: 0;
   left: 14%;
-  width: 96px;
+  width: 100px;
   height: 100%;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.52), rgba(255, 255, 255, 0.12) 65%, transparent);
-  filter: blur(4px);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.54), rgba(255, 255, 255, 0.12) 65%, transparent);
+  filter: blur(5px);
 }
 html[data-bg="beach"] .amb-scene-front {
-  opacity: 1;
-  height: 17%;
-  background-image: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%201200%20220%27%20preserveAspectRatio=%27none%27%3E%20%3Cpath%20fill=%27%23fffbeb%27%20fill-opacity=%270.82%27%20d=%27M0,122%20Q310,88%20640,118%20T1200,102%20L1200,136%20Q880,148%20560,130%20T0,138%20Z%27/%3E%20%3Cpath%20fill=%27%23f6d992%27%20fill-opacity=%270.92%27%20d=%27M0,132%20Q310,98%20640,128%20T1200,112%20L1200,220%20L0,220%20Z%27/%3E%20%3Cpath%20fill=%27%23e6be72%27%20fill-opacity=%270.58%27%20d=%27M0,168%20Q420,142%20840,168%20T1200,156%20L1200,220%20L0,220%20Z%27/%3E%20%3C/svg%3E");
+  opacity: 0.96;
+  height: 16%;
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%201200%20220%27%20preserveAspectRatio=%27none%27%3E%3Cpath%20fill=%27%23fffbeb%27%20fill-opacity=%270.82%27%20d=%27M0,122%20Q310,88%20640,118%20T1200,102%20L1200,136%20Q880,148%20560,130%20T0,138%20Z%27/%3E%3Cpath%20fill=%27%23f6d992%27%20fill-opacity=%270.92%27%20d=%27M0,132%20Q310,98%20640,128%20T1200,112%20L1200,220%20L0,220%20Z%27/%3E%3Cpath%20fill=%27%23e6be72%27%20fill-opacity=%270.56%27%20d=%27M0,168%20Q420,142%20840,168%20T1200,156%20L1200,220%20L0,220%20Z%27/%3E%3C/svg%3E");
 }
 html.dark[data-bg="beach"] {
   --amb-base: #061826;
   --amb-bg: linear-gradient(180deg, #040d1c 0%, #0a223a 42%, #0e3852 68%);
   --card-glass: rgba(12, 24, 42, 0.72);
 }
-html.dark[data-bg="beach"] .amb-stars {
-  opacity: 0.75;
-  height: 55%;
-  background-image: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%20400%20300%27%3E%20%3Ccircle%20cx=%2728%27%20cy=%2734%27%20r=%271.3%27%20fill=%27%23fff%27%20fill-opacity=%270.92%27/%3E%20%3Ccircle%20cx=%2782%27%20cy=%2762%27%20r=%270.9%27%20fill=%27%23c7d2fe%27%20fill-opacity=%270.8%27/%3E%20%3Ccircle%20cx=%27144%27%20cy=%2726%27%20r=%271.6%27%20fill=%27%23fff%27%20fill-opacity=%270.95%27/%3E%20%3Ccircle%20cx=%27196%27%20cy=%2778%27%20r=%271.0%27%20fill=%27%23bae6fd%27%20fill-opacity=%270.85%27/%3E%20%3Ccircle%20cx=%27252%27%20cy=%2740%27%20r=%271.2%27%20fill=%27%23fff%27%20fill-opacity=%270.88%27/%3E%20%3Ccircle%20cx=%27312%27%20cy=%2722%27%20r=%271.6%27%20fill=%27%23e0e7ff%27%20fill-opacity=%270.95%27/%3E%20%3Ccircle%20cx=%27366%27%20cy=%2768%27%20r=%271.1%27%20fill=%27%23fff%27%20fill-opacity=%270.82%27/%3E%20%3Ccircle%20cx=%2754%27%20cy=%27124%27%20r=%271.4%27%20fill=%27%23fff%27%20fill-opacity=%270.85%27/%3E%20%3Ccircle%20cx=%27118%27%20cy=%27108%27%20r=%270.9%27%20fill=%27%23fef3c7%27%20fill-opacity=%270.82%27/%3E%20%3Ccircle%20cx=%27178%27%20cy=%27142%27%20r=%271.2%27%20fill=%27%23fff%27%20fill-opacity=%270.78%27/%3E%20%3Ccircle%20cx=%27236%27%20cy=%27116%27%20r=%271.7%27%20fill=%27%23fff%27%20fill-opacity=%270.94%27/%3E%20%3Ccircle%20cx=%27294%27%20cy=%27138%27%20r=%270.9%27%20fill=%27%23bae6fd%27%20fill-opacity=%270.8%27/%3E%20%3Ccircle%20cx=%27348%27%20cy=%27114%27%20r=%271.3%27%20fill=%27%23fff%27%20fill-opacity=%270.86%27/%3E%20%3Ccircle%20cx=%2722%27%20cy=%27186%27%20r=%271.0%27%20fill=%27%23c7d2fe%27%20fill-opacity=%270.72%27/%3E%20%3Ccircle%20cx=%2796%27%20cy=%27174%27%20r=%271.3%27%20fill=%27%23fff%27%20fill-opacity=%270.78%27/%3E%20%3Ccircle%20cx=%27164%27%20cy=%27202%27%20r=%270.9%27%20fill=%27%23fff%27%20fill-opacity=%270.72%27/%3E%20%3Ccircle%20cx=%27274%27%20cy=%27188%27%20r=%271.2%27%20fill=%27%23e0e7ff%27%20fill-opacity=%270.76%27/%3E%20%3Ccircle%20cx=%27382%27%20cy=%27168%27%20r=%271.4%27%20fill=%27%23fff%27%20fill-opacity=%270.84%27/%3E%20%3C/svg%3E");
-  background-size: 360px 270px;
-}
+html.dark[data-bg="beach"] .amb-stars { opacity: 0.76; height: 55%; }
 html.dark[data-bg="beach"] .amb-orb {
   background: radial-gradient(circle at 38% 38%, #ffffff 0%, #e0f2fe 58%, #93c5fd 100%);
-  box-shadow: 0 0 32px 10px rgba(186, 230, 253, 0.45);
+  box-shadow: 0 0 34px 10px rgba(186, 230, 253, 0.46);
 }
 html.dark[data-bg="beach"] .amb-sun-rays { opacity: 0; }
 html.dark[data-bg="beach"] .amb-cloud { background: rgba(148, 197, 238, 0.14); }
-html.dark[data-bg="beach"] .amb-water {
-  background: linear-gradient(180deg, #072038 0%, #0a344c 52%, #0d4b5e 100%);
-}
+html.dark[data-bg="beach"] .amb-water { background: linear-gradient(180deg, #072038 0%, #0a344c 52%, #0d4b5e 100%); }
 html.dark[data-bg="beach"] .amb-scene-front {
-  background-image: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%201200%20220%27%20preserveAspectRatio=%27none%27%3E%20%3Cpath%20fill=%27%2367e8f9%27%20fill-opacity=%270.22%27%20d=%27M0,122%20Q310,88%20640,118%20T1200,102%20L1200,136%20Q880,148%20560,130%20T0,138%20Z%27/%3E%20%3Cpath%20fill=%27%231e293b%27%20fill-opacity=%270.92%27%20d=%27M0,132%20Q310,98%20640,128%20T1200,112%20L1200,220%20L0,220%20Z%27/%3E%20%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%201200%20220%27%20preserveAspectRatio=%27none%27%3E%3Cpath%20fill=%27%2367e8f9%27%20fill-opacity=%270.22%27%20d=%27M0,122%20Q310,88%20640,118%20T1200,102%20L1200,136%20Q880,148%20560,130%20T0,138%20Z%27/%3E%3Cpath%20fill=%27%231e293b%27%20fill-opacity=%270.92%27%20d=%27M0,132%20Q310,98%20640,128%20T1200,112%20L1200,220%20L0,220%20Z%27/%3E%3C/svg%3E");
 }
 
-/* ---- 3. FOREST (יער — Misty Pine Ridges & Sunbeams) ---- */
+/* ---- 3. FOREST (יער — Nordic Misty Emerald Mesh, Sunbeams & Soft Pines) ---- */
 html[data-bg="forest"] {
   --amb-base: #d1fae5;
-  --amb-bg: linear-gradient(180deg, #6ec8b8 0%, #a5e6cf 34%, #d6f7e7 66%, #ecfdf5 100%);
+  --amb-bg: linear-gradient(176deg, #58beae 0%, #96e0c7 34%, #d1f6e5 66%, #ecfdf5 100%);
   --card-glass: rgba(255, 255, 255, 0.79);
+}
+html[data-bg="forest"] .amb-sky {
+  opacity: 0.48;
+  background: radial-gradient(circle at 80% 16%, rgba(254, 249, 195, 0.52), transparent 52%),
+              radial-gradient(circle at 22% 66%, rgba(16, 185, 129, 0.24), transparent 56%);
 }
 html[data-bg="forest"] .amb-celestial {
   opacity: 0.92;
-  width: 84px;
-  height: 84px;
+  width: 82px;
+  height: 82px;
   top: 10%;
   right: 18%;
 }
 html[data-bg="forest"] .amb-orb {
   background: radial-gradient(circle, #ffffff 0%, #fef9c3 48%, rgba(254, 240, 138, 0.12) 100%);
-  box-shadow: 0 0 46px 18px rgba(254, 249, 195, 0.65);
+  box-shadow: 0 0 48px 18px rgba(254, 249, 195, 0.66);
 }
 html[data-bg="forest"] .amb-glow-a {
   opacity: 0.56;
-  background: linear-gradient(135deg, transparent 22%, rgba(255, 255, 235, 0.44) 38%, transparent 52%, rgba(255, 255, 235, 0.34) 64%, transparent 78%);
+  background: linear-gradient(132deg, transparent 20%, rgba(255, 255, 235, 0.42) 38%, transparent 52%, rgba(255, 255, 235, 0.30) 66%, transparent 80%);
 }
 html[data-bg="forest"] .amb-glow-b {
-  opacity: 0.48;
-  background: radial-gradient(circle at 50% 74%, rgba(167, 243, 208, 0.55), transparent 58%);
+  opacity: 0.52;
+  background: radial-gradient(circle at 50% 74%, rgba(110, 231, 183, 0.50), transparent 58%);
 }
 html[data-bg="forest"] .amb-scene-back {
-  opacity: 1;
-  height: 40%;
-  background-image: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%201200%20320%27%20preserveAspectRatio=%27none%27%3E%20%3Cpath%20fill=%27%236ee7b7%27%20fill-opacity=%270.48%27%20d=%27M0,210%20L110,126%20L230,174%20L390,94%20L560,162%20L730,108%20L900,164%20L1065,116%20L1200,158%20L1200,320%20L0,320%20Z%27/%3E%20%3C/svg%3E");
+  opacity: 0.85;
+  height: 36%;
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%201200%20320%27%20preserveAspectRatio=%27none%27%3E%3Cpath%20fill=%27%236ee7b7%27%20fill-opacity=%270.44%27%20d=%27M0,210%20Q180,118%20370,162%20T780,126%20T1200,156%20L1200,320%20L0,320%20Z%27/%3E%3C/svg%3E");
 }
 html[data-bg="forest"] .amb-scene-mid {
-  opacity: 1;
-  height: 30%;
-  background-image: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%201200%20260%27%20preserveAspectRatio=%27none%27%3E%20%3Cpath%20fill=%27%2310b981%27%20fill-opacity=%270.50%27%20d=%27M0,200%20L22,154%20L44,194%20L68,136%20L92,190%20L118,148%20L142,192%20L170,124%20L198,188%20L224,142%20L250,192%20L280,132%20L310,188%20L336,150%20L364,194%20L392,126%20L422,186%20L450,144%20L478,192%20L508,130%20L536,188%20L566,148%20L594,192%20L624,122%20L654,186%20L682,146%20L710,190%20L740,128%20L770,188%20L798,144%20L826,192%20L858,120%20L888,186%20L916,142%20L944,190%20L974,132%20L1004,188%20L1032,146%20L1060,192%20L1090,126%20L1120,186%20L1148,144%20L1176,190%20L1200,156%20L1200,260%20L0,260%20Z%27/%3E%20%3C/svg%3E");
+  opacity: 0.85;
+  height: 28%;
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%201200%20260%27%20preserveAspectRatio=%27none%27%3E%3Cpath%20fill=%27%2310b981%27%20fill-opacity=%270.42%27%20d=%27M0,200%20L24,154%20L48,194%20L74,136%20L100,190%20L128,148%20L156,192%20L186,126%20L216,188%20L246,144%20L276,192%20L308,132%20L340,188%20L370,150%20L400,194%20L432,126%20L464,186%20L496,144%20L528,192%20L560,130%20L592,188%20L624,148%20L656,192%20L688,122%20L720,186%20L752,146%20L784,190%20L816,128%20L848,188%20L880,144%20L912,192%20L944,122%20L976,186%20L1008,142%20L1040,190%20L1072,132%20L1104,188%20L1136,146%20L1168,192%20L1200,156%20L1200,260%20L0,260%20Z%27/%3E%3C/svg%3E");
 }
 html[data-bg="forest"] .amb-scene-front {
-  opacity: 1;
-  height: 22%;
-  background-image: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%201200%20220%27%20preserveAspectRatio=%27none%27%3E%20%3Cpath%20fill=%27%23065f46%27%20fill-opacity=%270.74%27%20d=%27M0,184%20L18,128%20L36,174%20L58,106%20L80,170%20L102,134%20L126,178%20L150,112%20L174,174%20L200,138%20L224,178%20L252,118%20L278,174%20L306,136%20L332,180%20L362,108%20L392,174%20L420,134%20L448,178%20L478,116%20L508,174%20L536,138%20L564,180%20L594,110%20L624,174%20L654,134%20L684,178%20L714,116%20L744,174%20L774,136%20L804,180%20L834,108%20L864,174%20L894,134%20L924,178%20L954,114%20L984,174%20L1014,136%20L1044,178%20L1074,112%20L1104,174%20L1134,132%20L1164,178%20L1188,126%20L1200,158%20L1200,220%20L0,220%20Z%27/%3E%20%3C/svg%3E");
+  opacity: 0.88;
+  height: 20%;
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%201200%20220%27%20preserveAspectRatio=%27none%27%3E%3Cpath%20fill=%27%23065f46%27%20fill-opacity=%270.68%27%20d=%27M0,184%20L22,128%20L44,174%20L68,108%20L92,170%20L118,134%20L144,178%20L170,114%20L196,174%20L224,138%20L252,178%20L280,118%20L308,174%20L338,136%20L368,180%20L398,110%20L428,174%20L458,134%20L488,178%20L520,116%20L552,174%20L584,138%20L616,180%20L648,112%20L680,174%20L712,134%20L744,178%20L776,116%20L808,174%20L840,136%20L872,180%20L904,110%20L936,174%20L968,134%20L1000,178%20L1032,114%20L1064,174%20L1096,136%20L1128,178%20L1164,122%20L1200,158%20L1200,220%20L0,220%20Z%27/%3E%3C/svg%3E");
 }
 html[data-bg="forest"] .amb-horizon {
-  opacity: 0.46;
-  background: linear-gradient(to top, rgba(236, 253, 245, 0.42), transparent 68%);
+  opacity: 0.48;
+  background: linear-gradient(to top, rgba(236, 253, 245, 0.44), transparent 68%);
 }
 html.dark[data-bg="forest"] {
   --amb-base: #061813;
   --amb-bg: linear-gradient(180deg, #041012 0%, #092221 44%, #0f382f 78%, #071e1b 100%);
   --card-glass: rgba(10, 24, 24, 0.72);
 }
-html.dark[data-bg="forest"] .amb-stars {
-  opacity: 0.72;
-  height: 55%;
-  background-image: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%20400%20300%27%3E%20%3Ccircle%20cx=%2728%27%20cy=%2734%27%20r=%271.3%27%20fill=%27%23fff%27%20fill-opacity=%270.92%27/%3E%20%3Ccircle%20cx=%2782%27%20cy=%2762%27%20r=%270.9%27%20fill=%27%23c7d2fe%27%20fill-opacity=%270.8%27/%3E%20%3Ccircle%20cx=%27144%27%20cy=%2726%27%20r=%271.6%27%20fill=%27%23fff%27%20fill-opacity=%270.95%27/%3E%20%3Ccircle%20cx=%27196%27%20cy=%2778%27%20r=%271.0%27%20fill=%27%23bae6fd%27%20fill-opacity=%270.85%27/%3E%20%3Ccircle%20cx=%27252%27%20cy=%2740%27%20r=%271.2%27%20fill=%27%23fff%27%20fill-opacity=%270.88%27/%3E%20%3Ccircle%20cx=%27312%27%20cy=%2722%27%20r=%271.6%27%20fill=%27%23e0e7ff%27%20fill-opacity=%270.95%27/%3E%20%3Ccircle%20cx=%27366%27%20cy=%2768%27%20r=%271.1%27%20fill=%27%23fff%27%20fill-opacity=%270.82%27/%3E%20%3Ccircle%20cx=%2754%27%20cy=%27124%27%20r=%271.4%27%20fill=%27%23fff%27%20fill-opacity=%270.85%27/%3E%20%3Ccircle%20cx=%27118%27%20cy=%27108%27%20r=%270.9%27%20fill=%27%23fef3c7%27%20fill-opacity=%270.82%27/%3E%20%3Ccircle%20cx=%27178%27%20cy=%27142%27%20r=%271.2%27%20fill=%27%23fff%27%20fill-opacity=%270.78%27/%3E%20%3Ccircle%20cx=%27236%27%20cy=%27116%27%20r=%271.7%27%20fill=%27%23fff%27%20fill-opacity=%270.94%27/%3E%20%3Ccircle%20cx=%27294%27%20cy=%27138%27%20r=%270.9%27%20fill=%27%23bae6fd%27%20fill-opacity=%270.8%27/%3E%20%3Ccircle%20cx=%27348%27%20cy=%27114%27%20r=%271.3%27%20fill=%27%23fff%27%20fill-opacity=%270.86%27/%3E%20%3Ccircle%20cx=%2722%27%20cy=%27186%27%20r=%271.0%27%20fill=%27%23c7d2fe%27%20fill-opacity=%270.72%27/%3E%20%3Ccircle%20cx=%2796%27%20cy=%27174%27%20r=%271.3%27%20fill=%27%23fff%27%20fill-opacity=%270.78%27/%3E%20%3Ccircle%20cx=%27164%27%20cy=%27202%27%20r=%270.9%27%20fill=%27%23fff%27%20fill-opacity=%270.72%27/%3E%20%3Ccircle%20cx=%27274%27%20cy=%27188%27%20r=%271.2%27%20fill=%27%23e0e7ff%27%20fill-opacity=%270.76%27/%3E%20%3Ccircle%20cx=%27382%27%20cy=%27168%27%20r=%271.4%27%20fill=%27%23fff%27%20fill-opacity=%270.84%27/%3E%20%3C/svg%3E");
-  background-size: 360px 270px;
+html.dark[data-bg="forest"] .amb-stars { opacity: 0.74; height: 55%; }
+html.dark[data-bg="forest"] .amb-aurora {
+  opacity: 0.40;
+  top: 8%;
+  height: 34%;
+  background: linear-gradient(120deg, transparent 15%, rgba(16, 185, 129, 0.34) 42%, rgba(45, 212, 191, 0.28) 68%, transparent 90%);
+  filter: blur(22px);
 }
 html.dark[data-bg="forest"] .amb-orb {
   background: radial-gradient(circle at 40% 40%, #f8fafc 0%, #a7f3d0 65%, rgba(16, 185, 129, 0.15) 100%);
-  box-shadow: 0 0 36px 12px rgba(110, 231, 183, 0.35);
+  box-shadow: 0 0 36px 12px rgba(110, 231, 183, 0.36);
 }
-html.dark[data-bg="forest"] .amb-glow-a { opacity: 0.22; }
-html.dark[data-bg="forest"] .amb-scene-front { background-image: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%201200%20220%27%20preserveAspectRatio=%27none%27%3E%20%3Cpath%20fill=%27%23042f2e%27%20fill-opacity=%270.92%27%20d=%27M0,184%20L18,128%20L36,174%20L58,106%20L80,170%20L102,134%20L126,178%20L150,112%20L174,174%20L200,138%20L224,178%20L252,118%20L278,174%20L306,136%20L332,180%20L362,108%20L392,174%20L420,134%20L448,178%20L478,116%20L508,174%20L536,138%20L564,180%20L594,110%20L624,174%20L654,134%20L684,178%20L714,116%20L744,174%20L774,136%20L804,180%20L834,108%20L864,174%20L894,134%20L924,178%20L954,114%20L984,174%20L1014,136%20L1044,178%20L1074,112%20L1104,174%20L1134,132%20L1164,178%20L1188,126%20L1200,158%20L1200,220%20L0,220%20Z%27/%3E%20%3C/svg%3E"); }
+html.dark[data-bg="forest"] .amb-glow-a { opacity: 0.24; }
+html.dark[data-bg="forest"] .amb-scene-front {
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%201200%20220%27%20preserveAspectRatio=%27none%27%3E%3Cpath%20fill=%27%23042f2e%27%20fill-opacity=%270.92%27%20d=%27M0,184%20L22,128%20L44,174%20L68,108%20L92,170%20L118,134%20L144,178%20L170,114%20L196,174%20L224,138%20L252,178%20L280,118%20L308,174%20L338,136%20L368,180%20L398,110%20L428,174%20L458,134%20L488,178%20L520,116%20L552,174%20L584,138%20L616,180%20L648,112%20L680,174%20L712,134%20L744,178%20L776,116%20L808,174%20L840,136%20L872,180%20L904,110%20L936,174%20L968,134%20L1000,178%20L1032,114%20L1064,174%20L1096,136%20L1128,178%20L1164,122%20L1200,158%20L1200,220%20L0,220%20Z%27/%3E%3C/svg%3E");
+}
 
-/* ---- 4. SUNSET (שקיעה — Blazing Sun Sinking into Sea, Shimmer & Palm) ---- */
+/* ---- 4. SUNSET (שקיעה — Velvet Twilight Mesh, Glowing Sun Over Sea & Silhouette) ---- */
 html[data-bg="sunset"] {
   --amb-base: #f9a8d4;
-  --amb-bg: linear-gradient(180deg, #2b1d5e 0%, #6d2879 24%, #be3872 48%, #f06449 68%, #fcb045 84%);
-  --card-glass: rgba(255, 255, 255, 0.77);
+  --amb-bg: linear-gradient(178deg, #271a58 0%, #682676 24%, #bb3670 48%, #ee6248 69%, #fcb045 86%);
+  --card-glass: rgba(255, 255, 255, 0.78);
+}
+html[data-bg="sunset"] .amb-sky {
+  opacity: 0.56;
+  background: radial-gradient(ellipse at 50% 62%, rgba(253, 186, 116, 0.55), transparent 56%),
+              radial-gradient(ellipse at 20% 22%, rgba(168, 85, 247, 0.34), transparent 52%);
 }
 html[data-bg="sunset"] .amb-celestial {
   opacity: 1;
-  width: 126px;
-  height: 126px;
+  width: 122px;
+  height: 122px;
   bottom: 19%;
   left: 50%;
-  margin-left: -63px;
+  margin-left: -61px;
 }
 html[data-bg="sunset"] .amb-orb {
   background: radial-gradient(circle at 50% 42%, #fff7d6 0%, #fde047 28%, #fb923c 64%, #ef4444 100%);
-  box-shadow: 0 0 46px 18px rgba(251, 146, 60, 0.78), 0 0 110px 44px rgba(244, 63, 94, 0.45);
+  box-shadow: 0 0 48px 18px rgba(251, 146, 60, 0.78), 0 0 116px 46px rgba(244, 63, 94, 0.44);
 }
-html[data-bg="sunset"] .amb-clouds { opacity: 0.80; }
-html[data-bg="sunset"] .amb-cloud { background: linear-gradient(180deg, rgba(254, 215, 170, 0.65), rgba(244, 114, 182, 0.55)); }
+html[data-bg="sunset"] .amb-clouds { opacity: 0.76; }
+html[data-bg="sunset"] .amb-cloud { background: linear-gradient(180deg, rgba(254, 215, 170, 0.62), rgba(244, 114, 182, 0.50)); }
 html[data-bg="sunset"] .amb-water {
   opacity: 1;
   top: auto;
@@ -449,92 +544,95 @@ html[data-bg="sunset"] .amb-water::after {
   position: absolute;
   top: 0;
   left: 50%;
-  width: 130px;
-  margin-left: -65px;
+  width: 132px;
+  margin-left: -66px;
   height: 100%;
   background: repeating-linear-gradient(
     to bottom,
-    rgba(253, 224, 71, 0.75) 0px,
-    rgba(251, 146, 60, 0.62) 4px,
+    rgba(253, 224, 71, 0.74) 0px,
+    rgba(251, 146, 60, 0.60) 4px,
     transparent 4px,
     transparent 10px
   );
-  -webkit-mask-image: linear-gradient(to bottom, rgba(0,0,0,0.95), transparent 95%);
-  mask-image: linear-gradient(to bottom, rgba(0,0,0,0.95), transparent 95%);
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.95), transparent 95%);
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.95), transparent 95%);
   filter: blur(1px);
 }
 html[data-bg="sunset"] .amb-scene-back {
-  opacity: 1;
-  height: 31%;
-  background-image: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%201200%20300%27%20preserveAspectRatio=%27none%27%3E%20%3Cpath%20fill=%27%2370266e%27%20fill-opacity=%270.72%27%20d=%27M0,210%20L145,148%20L290,195%20L420,210%20L760,210%20L910,155%20L1075,188%20L1200,152%20L1200,300%20L0,300%20Z%27/%3E%20%3C/svg%3E");
+  opacity: 0.90;
+  height: 30%;
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%201200%20300%27%20preserveAspectRatio=%27none%27%3E%3Cpath%20fill=%27%2370266e%27%20fill-opacity=%270.66%27%20d=%27M0,210%20L145,148%20L290,195%20L420,210%20L760,210%20L910,155%20L1075,188%20L1200,152%20L1200,300%20L0,300%20Z%27/%3E%3C/svg%3E");
 }
 html[data-bg="sunset"] .amb-scene-front {
-  opacity: 1;
-  height: 27%;
-  background-image: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%201200%20260%27%20preserveAspectRatio=%27none%27%3E%20%3Cpath%20fill=%27%23261139%27%20fill-opacity=%270.88%27%20d=%27M0,210%20Q160,162%20325,212%20Q240,248%200,245%20Z%27/%3E%20%3Cpath%20fill=%27%23261139%27%20fill-opacity=%270.90%27%20d=%27M905,218%20Q1050,168%201200,192%20L1200,260%20L870,260%20Z%27/%3E%20%3Cpath%20fill=%27%231b0b2c%27%20d=%27M1045,212%20Q1038,148%201018,108%20L1026,108%20Q1048,148%201054,212%20Z%27/%3E%20%3Cpath%20fill=%27%231b0b2c%27%20d=%27M1022,112%20Q980,96%20955,118%20Q985,110%201018,118%20Z%27/%3E%20%3Cpath%20fill=%27%231b0b2c%27%20d=%27M1022,110%20Q992,76%20962,84%20Q994,90%201019,114%20Z%27/%3E%20%3Cpath%20fill=%27%231b0b2c%27%20d=%27M1023,110%20Q1034,74%201066,80%20Q1042,90%201026,114%20Z%27/%3E%20%3Cpath%20fill=%27%231b0b2c%27%20d=%27M1025,112%20Q1062,98%201086,122%20Q1056,112%201027,118%20Z%27/%3E%20%3C/svg%3E");
+  opacity: 0.94;
+  height: 26%;
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%201200%20260%27%20preserveAspectRatio=%27none%27%3E%3Cpath%20fill=%27%23261139%27%20fill-opacity=%270.86%27%20d=%27M0,210%20Q160,162%20325,212%20Q240,248%200,245%20Z%27/%3E%3Cpath%20fill=%27%23261139%27%20fill-opacity=%270.88%27%20d=%27M905,218%20Q1050,168%201200,192%20L1200,260%20L870,260%20Z%27/%3E%3Cpath%20fill=%27%231b0b2c%27%20d=%27M1045,212%20Q1038,148%201018,108%20L1026,108%20Q1048,148%201054,212%20Z%27/%3E%3Cpath%20fill=%27%231b0b2c%27%20d=%27M1022,112%20Q980,96%20955,118%20Q985,110%201018,118%20Z%27/%3E%3Cpath%20fill=%27%231b0b2c%27%20d=%27M1022,110%20Q992,76%20962,84%20Q994,90%201019,114%20Z%27/%3E%3Cpath%20fill=%27%231b0b2c%27%20d=%27M1023,110%20Q1034,74%201066,80%20Q1042,90%201026,114%20Z%27/%3E%3Cpath%20fill=%27%231b0b2c%27%20d=%27M1025,112%20Q1062,98%201086,122%20Q1056,112%201027,118%20Z%27/%3E%3C/svg%3E");
 }
 html[data-bg="sunset"] .amb-glow-a {
-  opacity: 0.55;
-  background: radial-gradient(circle at 50% 68%, rgba(251, 146, 60, 0.48), transparent 56%);
+  opacity: 0.58;
+  background: radial-gradient(circle at 50% 66%, rgba(251, 146, 60, 0.48), transparent 56%);
+}
+html[data-bg="sunset"] .amb-glow-b {
+  opacity: 0.46;
+  background: radial-gradient(circle at 80% 24%, rgba(236, 72, 153, 0.36), transparent 54%);
 }
 html.dark[data-bg="sunset"] {
   --amb-base: #180d28;
   --amb-bg: linear-gradient(180deg, #0d0a24 0%, #2c1446 32%, #6e2152 60%, #b84244 82%, #dc7c43 100%);
   --card-glass: rgba(18, 16, 38, 0.73);
 }
-html.dark[data-bg="sunset"] .amb-stars {
-  opacity: 0.56;
-  height: 44%;
-  background-image: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%20400%20300%27%3E%20%3Ccircle%20cx=%2728%27%20cy=%2734%27%20r=%271.3%27%20fill=%27%23fff%27%20fill-opacity=%270.92%27/%3E%20%3Ccircle%20cx=%2782%27%20cy=%2762%27%20r=%270.9%27%20fill=%27%23c7d2fe%27%20fill-opacity=%270.8%27/%3E%20%3Ccircle%20cx=%27144%27%20cy=%2726%27%20r=%271.6%27%20fill=%27%23fff%27%20fill-opacity=%270.95%27/%3E%20%3Ccircle%20cx=%27196%27%20cy=%2778%27%20r=%271.0%27%20fill=%27%23bae6fd%27%20fill-opacity=%270.85%27/%3E%20%3Ccircle%20cx=%27252%27%20cy=%2740%27%20r=%271.2%27%20fill=%27%23fff%27%20fill-opacity=%270.88%27/%3E%20%3Ccircle%20cx=%27312%27%20cy=%2722%27%20r=%271.6%27%20fill=%27%23e0e7ff%27%20fill-opacity=%270.95%27/%3E%20%3Ccircle%20cx=%27366%27%20cy=%2768%27%20r=%271.1%27%20fill=%27%23fff%27%20fill-opacity=%270.82%27/%3E%20%3Ccircle%20cx=%2754%27%20cy=%27124%27%20r=%271.4%27%20fill=%27%23fff%27%20fill-opacity=%270.85%27/%3E%20%3Ccircle%20cx=%27118%27%20cy=%27108%27%20r=%270.9%27%20fill=%27%23fef3c7%27%20fill-opacity=%270.82%27/%3E%20%3Ccircle%20cx=%27178%27%20cy=%27142%27%20r=%271.2%27%20fill=%27%23fff%27%20fill-opacity=%270.78%27/%3E%20%3Ccircle%20cx=%27236%27%20cy=%27116%27%20r=%271.7%27%20fill=%27%23fff%27%20fill-opacity=%270.94%27/%3E%20%3Ccircle%20cx=%27294%27%20cy=%27138%27%20r=%270.9%27%20fill=%27%23bae6fd%27%20fill-opacity=%270.8%27/%3E%20%3Ccircle%20cx=%27348%27%20cy=%27114%27%20r=%271.3%27%20fill=%27%23fff%27%20fill-opacity=%270.86%27/%3E%20%3Ccircle%20cx=%2722%27%20cy=%27186%27%20r=%271.0%27%20fill=%27%23c7d2fe%27%20fill-opacity=%270.72%27/%3E%20%3Ccircle%20cx=%2796%27%20cy=%27174%27%20r=%271.3%27%20fill=%27%23fff%27%20fill-opacity=%270.78%27/%3E%20%3Ccircle%20cx=%27164%27%20cy=%27202%27%20r=%270.9%27%20fill=%27%23fff%27%20fill-opacity=%270.72%27/%3E%20%3Ccircle%20cx=%27274%27%20cy=%27188%27%20r=%271.2%27%20fill=%27%23e0e7ff%27%20fill-opacity=%270.76%27/%3E%20%3Ccircle%20cx=%27382%27%20cy=%27168%27%20r=%271.4%27%20fill=%27%23fff%27%20fill-opacity=%270.84%27/%3E%20%3C/svg%3E");
-  background-size: 360px 270px;
-}
+html.dark[data-bg="sunset"] .amb-stars { opacity: 0.58; height: 44%; }
 
-/* ---- 5. NIGHT (לילה — Starry Cosmos, Crescent Moon, Aurora & Alpine Ridge) ---- */
+/* ---- 5. NIGHT (לילה — Deep OLED Aurora Mesh, Crescent Moon, Twinkling Cosmos) ---- */
 html[data-bg="night"],
 html.dark[data-bg="night"] {
-  --amb-base: #060b1b;
-  --amb-bg: linear-gradient(180deg, #040714 0%, #0b1430 38%, #14224a 72%, #192954 100%);
-  --card-glass: rgba(14, 21, 40, 0.72);
+  --amb-base: #050918;
+  --amb-bg: linear-gradient(180deg, #030612 0%, #09122c 38%, #121f45 72%, #172750 100%);
+  --card-glass: rgba(13, 20, 39, 0.72);
 }
-html[data-bg="night"] .amb-stars {
-  opacity: 0.92;
-  height: 75%;
-  background-image: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%20400%20300%27%3E%20%3Ccircle%20cx=%2728%27%20cy=%2734%27%20r=%271.3%27%20fill=%27%23fff%27%20fill-opacity=%270.92%27/%3E%20%3Ccircle%20cx=%2782%27%20cy=%2762%27%20r=%270.9%27%20fill=%27%23c7d2fe%27%20fill-opacity=%270.8%27/%3E%20%3Ccircle%20cx=%27144%27%20cy=%2726%27%20r=%271.6%27%20fill=%27%23fff%27%20fill-opacity=%270.95%27/%3E%20%3Ccircle%20cx=%27196%27%20cy=%2778%27%20r=%271.0%27%20fill=%27%23bae6fd%27%20fill-opacity=%270.85%27/%3E%20%3Ccircle%20cx=%27252%27%20cy=%2740%27%20r=%271.2%27%20fill=%27%23fff%27%20fill-opacity=%270.88%27/%3E%20%3Ccircle%20cx=%27312%27%20cy=%2722%27%20r=%271.6%27%20fill=%27%23e0e7ff%27%20fill-opacity=%270.95%27/%3E%20%3Ccircle%20cx=%27366%27%20cy=%2768%27%20r=%271.1%27%20fill=%27%23fff%27%20fill-opacity=%270.82%27/%3E%20%3Ccircle%20cx=%2754%27%20cy=%27124%27%20r=%271.4%27%20fill=%27%23fff%27%20fill-opacity=%270.85%27/%3E%20%3Ccircle%20cx=%27118%27%20cy=%27108%27%20r=%270.9%27%20fill=%27%23fef3c7%27%20fill-opacity=%270.82%27/%3E%20%3Ccircle%20cx=%27178%27%20cy=%27142%27%20r=%271.2%27%20fill=%27%23fff%27%20fill-opacity=%270.78%27/%3E%20%3Ccircle%20cx=%27236%27%20cy=%27116%27%20r=%271.7%27%20fill=%27%23fff%27%20fill-opacity=%270.94%27/%3E%20%3Ccircle%20cx=%27294%27%20cy=%27138%27%20r=%270.9%27%20fill=%27%23bae6fd%27%20fill-opacity=%270.8%27/%3E%20%3Ccircle%20cx=%27348%27%20cy=%27114%27%20r=%271.3%27%20fill=%27%23fff%27%20fill-opacity=%270.86%27/%3E%20%3Ccircle%20cx=%2722%27%20cy=%27186%27%20r=%271.0%27%20fill=%27%23c7d2fe%27%20fill-opacity=%270.72%27/%3E%20%3Ccircle%20cx=%2796%27%20cy=%27174%27%20r=%271.3%27%20fill=%27%23fff%27%20fill-opacity=%270.78%27/%3E%20%3Ccircle%20cx=%27164%27%20cy=%27202%27%20r=%270.9%27%20fill=%27%23fff%27%20fill-opacity=%270.72%27/%3E%20%3Ccircle%20cx=%27274%27%20cy=%27188%27%20r=%271.2%27%20fill=%27%23e0e7ff%27%20fill-opacity=%270.76%27/%3E%20%3Ccircle%20cx=%27382%27%20cy=%27168%27%20r=%271.4%27%20fill=%27%23fff%27%20fill-opacity=%270.84%27/%3E%20%3C/svg%3E");
-  background-size: 360px 270px;
+html[data-bg="night"] .amb-sky {
+  opacity: 0.55;
+  background: radial-gradient(circle at 74% 20%, rgba(56, 189, 248, 0.22), transparent 50%),
+              radial-gradient(circle at 24% 64%, rgba(124, 58, 237, 0.24), transparent 54%);
 }
+html[data-bg="night"] .amb-stars { opacity: 0.94; height: 76%; }
 html[data-bg="night"] .amb-aurora {
-  opacity: 0.62;
-  top: 6%;
-  height: 38%;
-  background: linear-gradient(115deg, transparent 10%, rgba(45, 212, 191, 0.34) 32%, rgba(129, 140, 248, 0.38) 54%, rgba(192, 132, 252, 0.28) 72%, transparent 90%);
-  filter: blur(22px);
+  opacity: 0.68;
+  top: 5%;
+  height: 40%;
+  background: linear-gradient(115deg, transparent 8%, rgba(45, 212, 191, 0.38) 30%, rgba(129, 140, 248, 0.42) 54%, rgba(192, 132, 252, 0.30) 74%, transparent 92%);
+  filter: blur(24px);
 }
 html[data-bg="night"] .amb-celestial {
   opacity: 1;
-  width: 68px;
-  height: 68px;
+  width: 66px;
+  height: 66px;
   top: 10%;
   left: 16%;
 }
 html[data-bg="night"] .amb-orb {
   background: transparent;
   box-shadow: inset -18px -6px 0 0 #fefce8;
-  filter: drop-shadow(0 0 18px rgba(224, 242, 254, 0.78)) drop-shadow(0 0 42px rgba(99, 102, 241, 0.45));
+  filter: drop-shadow(0 0 18px rgba(224, 242, 254, 0.80)) drop-shadow(0 0 42px rgba(99, 102, 241, 0.46));
   transform: rotate(-16deg);
 }
 html[data-bg="night"] .amb-glow-a {
-  opacity: 0.44;
-  background: radial-gradient(circle at 22% 16%, rgba(99, 102, 241, 0.32), transparent 52%);
+  opacity: 0.50;
+  background: radial-gradient(circle at 22% 16%, rgba(99, 102, 241, 0.34), transparent 52%);
+}
+html[data-bg="night"] .amb-glow-b {
+  opacity: 0.42;
+  background: radial-gradient(circle at 82% 72%, rgba(20, 184, 166, 0.26), transparent 54%);
 }
 html[data-bg="night"] .amb-scene-back {
-  opacity: 1;
-  height: 36%;
-  background-image: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%201200%20320%27%20preserveAspectRatio=%27none%27%3E%20%3Cpath%20fill=%27%231e294f%27%20fill-opacity=%270.84%27%20d=%27M0,225%20L140,128%20L295,188%20L460,96%20L640,174%20L820,108%20L995,176%20L1135,124%20L1200,154%20L1200,320%20L0,320%20Z%27/%3E%20%3C/svg%3E");
+  opacity: 0.94;
+  height: 35%;
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%201200%20320%27%20preserveAspectRatio=%27none%27%3E%3Cpath%20fill=%27%231e294f%27%20fill-opacity=%270.82%27%20d=%27M0,225%20L140,128%20L295,188%20L460,96%20L640,174%20L820,108%20L995,176%20L1135,124%20L1200,154%20L1200,320%20L0,320%20Z%27/%3E%3C/svg%3E");
 }
 html[data-bg="night"] .amb-scene-front {
-  opacity: 1;
-  height: 22%;
-  background-image: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%201200%20220%27%20preserveAspectRatio=%27none%27%3E%20%3Cpath%20fill=%27%23070c1e%27%20fill-opacity=%270.95%27%20d=%27M0,185%20L22,138%20L44,178%20L70,118%20L96,174%20L128,144%20L158,182%20L192,124%20L224,176%20L260,148%20L298,184%20L340,132%20L380,178%20L420,152%20L462,184%20L506,128%20L548,176%20L592,148%20L636,184%20L680,126%20L724,176%20L768,146%20L812,182%20L856,124%20L900,176%20L944,144%20L988,182%20L1032,126%20L1076,176%20L1120,142%20L1164,180%20L1200,148%20L1200,220%20L0,220%20Z%27/%3E%20%3C/svg%3E");
+  opacity: 0.96;
+  height: 21%;
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%201200%20220%27%20preserveAspectRatio=%27none%27%3E%3Cpath%20fill=%27%23070c1e%27%20fill-opacity=%270.95%27%20d=%27M0,185%20L24,138%20L48,178%20L76,118%20L104,174%20L138,144%20L172,182%20L208,124%20L244,176%20L282,148%20L322,184%20L364,132%20L406,178%20L448,152%20L492,184%20L538,128%20L584,176%20L630,148%20L676,184%20L724,126%20L772,176%20L820,146%20L868,182%20L916,124%20L964,176%20L1012,144%20L1060,182%20L1108,126%20L1156,178%20L1200,148%20L1200,220%20L0,220%20Z%27/%3E%3C/svg%3E");
 }
 
 /* Frosted Glass Readability Over Vivid Scenic Themes */
@@ -543,15 +641,15 @@ html[data-bg]:not([data-bg="classic"]) .top-header,
 html[data-bg]:not([data-bg="classic"]) .bottom-nav {
   background: var(--card-glass, var(--bg-card));
   border-color: var(--card-glass-border, var(--border));
-  backdrop-filter: blur(12px) saturate(135%);
-  -webkit-backdrop-filter: blur(12px) saturate(135%);
+  backdrop-filter: blur(14px) saturate(145%);
+  -webkit-backdrop-filter: blur(14px) saturate(145%);
 }
 html[data-bg]:not([data-bg="classic"]) .hub-tile.tile-tasks,
 html[data-bg]:not([data-bg="classic"]) .hub-tile.tile-wallet,
 html[data-bg]:not([data-bg="classic"]) .hub-tile.tile-shopping,
 html[data-bg]:not([data-bg="classic"]) .hub-tile.tile-travel,
 html[data-bg]:not([data-bg="classic"]) .hub-tile.tile-pool {
-  opacity: 0.93;
+  opacity: 0.94;
 }
 html[data-bg]:not([data-bg="classic"]) .hub-greeting h1 {
   text-shadow: 0 1px 10px rgba(255, 255, 255, 0.48);
@@ -567,8 +665,8 @@ html[data-bg]:not([data-bg="classic"]) .card.cal-surface-dark,
 html[data-bg]:not([data-bg="classic"]) .hub-tile.cal-surface-dark {
   background: rgba(13, 21, 40, 0.88);
   border-color: rgba(148, 163, 184, 0.28);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -858,7 +956,7 @@ main.container {
   box-shadow: var(--shadow-sm);
 }
 
-/* Live Bento Hub (Home Screen Tiles) */
+/* Live Bento Hub (Home Screen Tiles — v6.2.2 Living Micro-Float & Sheen) */
 .hub-greeting {
   display: flex;
   justify-content: space-between;
@@ -903,7 +1001,7 @@ main.container {
   border: 1px solid var(--border);
   background: var(--bg-card);
   cursor: pointer;
-  transition: transform 0.12s ease;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
@@ -911,11 +1009,58 @@ main.container {
 .hub-tile > * {
   min-width: 0;
   max-width: 100%;
+  position: relative;
+  z-index: 1;
 }
-.hub-tile:active { transform: scale(0.985); }
+.hub-tile:active { transform: scale(0.972) !important; }
 .hub-tile.span-2 { grid-column: span 2; min-height: 128px; }
 .hub-tile.hub-cal-compact { cursor: default; padding: 12px; gap: 8px; }
-.hub-tile.hub-cal-compact:active { transform: none; }
+.hub-tile.hub-cal-compact:active { transform: none !important; }
+
+/* Living Bento Tile Motion (GPU-only transform/opacity, paused when off or hidden) */
+html.amb-anim:not(.amb-paused) .hub-tile:not(.hub-cal-compact) {
+  animation: tileFloat 7.2s ease-in-out infinite;
+}
+html.amb-anim:not(.amb-paused) .hub-tile:nth-child(2):not(.hub-cal-compact) {
+  animation-duration: 8.4s;
+  animation-delay: -1.9s;
+}
+html.amb-anim:not(.amb-paused) .hub-tile:nth-child(3):not(.hub-cal-compact) {
+  animation-duration: 7.8s;
+  animation-delay: -3.6s;
+}
+html.amb-anim:not(.amb-paused) .hub-tile:nth-child(4):not(.hub-cal-compact) {
+  animation-duration: 9.0s;
+  animation-delay: -5.1s;
+}
+html.amb-anim:not(.amb-paused) .hub-tile:nth-child(5):not(.hub-cal-compact) {
+  animation-duration: 8.1s;
+  animation-delay: -2.4s;
+}
+html.amb-anim:not(.amb-paused) .hub-tile:not(.hub-cal-compact)::after {
+  content: '';
+  position: absolute;
+  inset: -40% -25%;
+  background: linear-gradient(115deg, transparent 36%, rgba(255, 255, 255, 0.16) 49%, transparent 62%);
+  transform: translate3d(-120%, 0, 0);
+  pointer-events: none;
+  z-index: 0;
+  animation: tileSheen 10.5s ease-in-out infinite;
+}
+html.amb-anim:not(.amb-paused) .hub-tile:nth-child(2)::after { animation-delay: 2.3s; }
+html.amb-anim:not(.amb-paused) .hub-tile:nth-child(3)::after { animation-delay: 4.8s; }
+html.amb-anim:not(.amb-paused) .hub-tile:nth-child(4)::after { animation-delay: 7.1s; }
+
+@keyframes tileFloat {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -2.5px, 0); }
+}
+@keyframes tileSheen {
+  0%, 66% { transform: translate3d(-135%, 0, 0); opacity: 0; }
+  74% { opacity: 1; }
+  94% { transform: translate3d(135%, 0, 0); opacity: 0.7; }
+  100% { transform: translate3d(135%, 0, 0); opacity: 0; }
+}
 
 .hub-tile.tile-tasks {
   background: linear-gradient(145deg, #4f46e5, #6d28d9);
@@ -2855,15 +3000,16 @@ body.is-shop-mode main.container {
 }
 
 /* =====================================================================
-   Hybrid Shared Calendar v6.2 — Always-Open Compact, Connected Lines & Radar
+   Hybrid Shared Calendar v6.2.2 — Always-Open Compact, Living Lines & Radar
    ===================================================================== */
 .cal-surface-dark {
   --cal-bg: #0f172a;
   --cal-card: #162138;
   --cal-elev: #1e2c4a;
   --cal-border: rgba(148, 163, 184, 0.16);
-  --cal-anchor: rgba(129, 140, 248, 0.42);
-  --cal-anchor-glow: 0 0 8px rgba(129, 140, 248, 0.35);
+  --cal-anchor: rgba(129, 140, 248, 0.44);
+  --cal-anchor-beam: rgba(199, 210, 254, 0.92);
+  --cal-anchor-glow: 0 0 8px rgba(129, 140, 248, 0.38);
   --cal-text-1: #f8fafc;
   --cal-text-2: #cbd5e1;
   --cal-text-3: #94a3b8;
@@ -2880,8 +3026,9 @@ body.is-shop-mode main.container {
   --cal-card: var(--bg-elev);
   --cal-elev: var(--bg-input);
   --cal-border: var(--border);
-  --cal-anchor: rgba(79, 70, 229, 0.30);
-  --cal-anchor-glow: 0 0 4px rgba(79, 70, 229, 0.16);
+  --cal-anchor: rgba(79, 70, 229, 0.32);
+  --cal-anchor-beam: rgba(99, 102, 241, 0.88);
+  --cal-anchor-glow: 0 0 5px rgba(79, 70, 229, 0.18);
   --cal-text-1: var(--text-1);
   --cal-text-2: var(--text-2);
   --cal-text-3: var(--text-3);
@@ -3108,13 +3255,14 @@ body.is-shop-mode main.container {
 .cal-allday-pill.who-trip { background: rgba(13, 148, 136, 0.90); }
 .cal-allday-pill.who-task { background: rgba(217, 119, 6, 0.85); }
 
-/* Hybrid 7-col Timed Grid with Connected Glowing Horizontal Lines & Full-Width Radar */
+/* Hybrid 7-col Timed Grid with Living Glowing Horizontal Lines & Full-Width Radar */
 .cal-grid-wrap {
   position: relative;
   display: grid;
   grid-template-columns: 28px repeat(7, minmax(0, 1fr));
   height: 228px;
   padding: 0 4px 0 6px;
+  overflow: hidden;
   touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
@@ -3139,16 +3287,41 @@ body.is-shop-mode main.container {
   align-items: center;
   gap: 2px;
 }
-/* Continuous Connected Glowing Horizontal Anchor Lines (v6.2) */
+/* Continuous Connected Glowing Horizontal Anchor Lines with Gliding Pulse (v6.2.2) */
 .cal-anchor-line {
   position: absolute;
   left: 5px;
   right: 26px;
   height: 1px;
-  background: linear-gradient(90deg, rgba(129, 140, 248, 0.16) 0%, var(--cal-anchor) 28%, var(--cal-anchor) 86%, rgba(129, 140, 248, 0.62) 100%);
+  background: linear-gradient(90deg, rgba(129, 140, 248, 0.16) 0%, var(--cal-anchor) 26%, var(--cal-anchor) 86%, rgba(129, 140, 248, 0.65) 100%);
   box-shadow: var(--cal-anchor-glow);
   pointer-events: none;
   z-index: 1;
+  overflow: visible;
+}
+.cal-anchor-line::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  right: 0;
+  width: 20%;
+  height: 3px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, transparent, var(--cal-anchor-beam), transparent);
+  opacity: 0;
+  transform: translate3d(0, 0, 0);
+  pointer-events: none;
+}
+html.amb-anim:not(.amb-paused) .cal-anchor-line::before {
+  animation: calLineGlide 7.5s ease-in-out infinite;
+}
+html.amb-anim:not(.amb-paused) .cal-anchor-line:nth-of-type(2)::before {
+  animation-duration: 9.2s;
+  animation-delay: -2.8s;
+}
+html.amb-anim:not(.amb-paused) .cal-anchor-line:nth-of-type(3)::before {
+  animation-duration: 11s;
+  animation-delay: -5.4s;
 }
 .cal-anchor-line::after {
   content: '';
@@ -3161,16 +3334,47 @@ body.is-shop-mode main.container {
   background: var(--cal-anchor);
   box-shadow: var(--cal-anchor-glow);
 }
-/* Continuous Full-Width Current-Time Radar Line across all 7 days (v6.2) */
+html.amb-anim:not(.amb-paused) .cal-anchor-line::after {
+  animation: calDotBreathe 4.2s ease-in-out infinite alternate;
+}
+
+@keyframes calLineGlide {
+  0% { transform: translate3d(0%, 0, 0); opacity: 0; }
+  12% { opacity: 0.84; }
+  86% { opacity: 0.74; }
+  100% { transform: translate3d(-400%, 0, 0); opacity: 0; }
+}
+@keyframes calDotBreathe {
+  0% { transform: scale(0.85); opacity: 0.58; }
+  100% { transform: scale(1.25); opacity: 1; }
+}
+
+/* Continuous Full-Width Current-Time Radar Line across all 7 days (v6.2.2) */
 .cal-now-global {
   position: absolute;
   left: 5px;
   right: 26px;
   height: 1.5px;
-  background: linear-gradient(90deg, rgba(244, 63, 94, 0.20) 0%, rgba(244, 63, 94, 0.56) 50%, rgba(244, 63, 94, 0.30) 100%);
-  box-shadow: 0 0 7px rgba(244, 63, 94, 0.42);
+  background: linear-gradient(90deg, rgba(244, 63, 94, 0.20) 0%, rgba(244, 63, 94, 0.58) 50%, rgba(244, 63, 94, 0.30) 100%);
+  box-shadow: 0 0 7px rgba(244, 63, 94, 0.44);
   pointer-events: none;
   z-index: 3;
+  transition: top 0.8s ease;
+}
+.cal-now-global::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  right: 0;
+  width: 20%;
+  height: 3.5px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, transparent, rgba(251, 113, 133, 0.96), transparent);
+  opacity: 0;
+  pointer-events: none;
+}
+html.amb-anim:not(.amb-paused) .cal-now-global::before {
+  animation: calLineGlide 5.6s linear infinite;
 }
 .cal-now-global::after {
   content: '';
@@ -3181,7 +3385,7 @@ body.is-shop-mode main.container {
   height: 4.5px;
   border-radius: 50%;
   background: #f43f5e;
-  box-shadow: 0 0 6px rgba(244, 63, 94, 0.85);
+  box-shadow: 0 0 6px rgba(244, 63, 94, 0.88);
 }
 .cal-day-col {
   position: relative;
@@ -3253,6 +3457,7 @@ body.is-shop-mode main.container {
   box-shadow: 0 0 10px rgba(244, 63, 94, 0.9);
   z-index: 5;
   pointer-events: none;
+  transition: top 0.8s ease;
 }
 .cal-now-line::before {
   content: '';
@@ -3265,6 +3470,14 @@ body.is-shop-mode main.container {
   background: #f43f5e;
   box-shadow: 0 0 8px rgba(244, 63, 94, 0.95);
 }
+html.amb-anim:not(.amb-paused) .cal-now-line::before {
+  animation: radarDotPulse 2.4s ease-in-out infinite;
+}
+@keyframes radarDotPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.38); opacity: 0.78; }
+}
+
 .cal-legend {
   display: flex;
   align-items: center;
@@ -3352,6 +3565,15 @@ body.is-shop-mode main.container {
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .amb-sky, .amb-glow-a, .amb-glow-b, .amb-sun-rays, .amb-orb, .amb-cloud,
+  .amb-stars, .amb-aurora, .amb-water::before, .amb-water::after,
+  .hub-tile, .hub-tile::after, .cal-anchor-line::before, .cal-anchor-line::after,
+  .cal-now-global::before, .cal-now-line::before {
+    animation: none !important;
+  }
 }
 
 @media (min-width: 768px) {

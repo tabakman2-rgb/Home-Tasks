@@ -1,5 +1,5 @@
-// Pulse Duo v6.2 Modular Service Worker — Network-First (no-cache navigation) + Full Modular Offline Fallback
-const CACHE_NAME = 'pulse-duo-v6.2';
+// Pulse Duo v6.2.3 Modular Service Worker — Network-First (no-cache for app shell & modules) + Full Modular Offline Fallback
+const CACHE_NAME = 'pulse-duo-v6.2.3';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -56,14 +56,15 @@ self.addEventListener('fetch', event => {
   if (!isSameOrigin && !isFont) return;
 
   const isNav = isSameOrigin && req.mode === 'navigate';
-  const netFetch = isNav ? fetch(req, { cache: 'no-cache' }) : fetch(req);
+  const isAppAsset = isSameOrigin && /\.(?:html|js|css|json)$/i.test(url.pathname);
+  const netFetch = (isNav || isAppAsset) ? fetch(req, { cache: 'no-cache' }) : fetch(req);
 
   event.respondWith(
     netFetch
       .then(res => {
         if (res && res.status === 200) {
           const copy = res.clone();
-          const cacheKey = isNav ? './index.html' : req;
+          const cacheKey = isNav ? './index.html' : (isSameOrigin ? (url.origin + url.pathname) : req);
           caches.open(CACHE_NAME).then(c => c.put(cacheKey, copy)).catch(() => {});
         }
         return res;
