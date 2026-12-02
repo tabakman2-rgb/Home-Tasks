@@ -1,5 +1,5 @@
 /* =========================================================================
-   Pulse Duo v6.6.0 Visual Polish — Fixed iOS Header (No Pull-Down Gap),
+   Pulse Duo v6.7.0 Visual Polish — Fixed iOS Header (No Pull-Down Gap),
    Frosted-Glass Elevated Deadline Tile & Lively GPU Tile Micro-Motion
    ========================================================================= */
 
@@ -242,7 +242,7 @@ html.amb-anim:not(.amb-paused) .hub-tile.tile-travel .hub-ico {
 
 
 /* =========================================================================
-   4. Fast Flexible Split-Shift Visual Hour Bar (v6.6.0 — Tap & Drag Paint)
+   4. Fast Flexible Split-Shift Visual Hour Bar (v6.7.0 — Tap & Drag Paint)
    ========================================================================= */
 .hub-cal-shifts-btn {
   display: inline-flex;
@@ -404,26 +404,38 @@ html.amb-anim:not(.amb-paused) .hub-tile.tile-travel .hub-ico {
 
 
 /* =========================================================================
-   5. Interactive Expanded Day Studio & Friday Work Controls (v6.6.0)
+   5. Pulse Duo v6.7.0 — Calendar 2.0 (Day Studio 44px/hr, Live Events,
+      Mutual Free Time, Double-Tap Bite, Copy-to-Days, Friday Work & Hub Heat-Map)
    ========================================================================= */
-.cal-day-col {
-  cursor: pointer;
-}
 
-.exp-day-wrap {
+/* --- 5.1 Streamlined Calendar Tab Header & Mode Switcher --- */
+.v67-cal-head {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  padding: 10px 8px 8px;
-  animation: expDayPop 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  flex-wrap: nowrap;
 }
 
-@keyframes expDayPop {
-  from { opacity: 0.35; transform: translate3d(0, 6px, 0) scale(0.985); }
-  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+.v67-cal-title-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 16px;
+  font-weight: 900;
+  color: var(--text-1);
+  min-width: 0;
+  white-space: nowrap;
 }
 
-.exp-day-bar {
+.v67-cal-icons {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.v67-cal-controls {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -431,7 +443,194 @@ html.amb-anim:not(.amb-paused) .hub-tile.tile-travel .hub-ico {
   flex-wrap: wrap;
 }
 
-.exp-day-title-grp {
+.v67-mode-seg {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 2px;
+  gap: 2px;
+  min-width: 156px;
+}
+
+.v67-mode-seg button {
+  padding: 5px 8px;
+  border-radius: 9px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--text-2);
+  transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.v67-mode-seg button.is-active {
+  background: var(--indigo);
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(79, 70, 229, 0.30);
+}
+
+.v67-who-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: nowrap;
+}
+
+.v67-who-pill {
+  padding: 5px 8px;
+  border-radius: 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 800;
+}
+.v67-who-pill.is-active {
+  background: var(--indigo-soft);
+  border-color: var(--indigo);
+  color: var(--indigo);
+}
+
+/* --- 5.2 Sticky 7-Day Strip with Shift & Event Micro-Indicators --- */
+.v67-daystrip-wrap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 6px 7px;
+  border-bottom: 1px solid var(--cal-grid-line, rgba(148, 163, 184, 0.22));
+}
+
+.v67-strip-nav {
+  width: 24px;
+  height: 44px;
+  border-radius: 9px;
+  background: rgba(148, 163, 184, 0.12);
+  color: var(--cal-text-2, var(--text-2));
+  font-size: 14px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.v67-strip-nav:active {
+  transform: scale(0.92);
+}
+
+.v67-daystrip {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.v67-ds-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 5px 2px 6px;
+  border-radius: 12px;
+  background: transparent;
+  border: 1.5px solid transparent;
+  color: var(--cal-text-1, var(--text-1));
+  position: relative;
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+}
+.v67-ds-btn:active {
+  transform: scale(0.94);
+}
+.v67-ds-btn.is-today {
+  background: rgba(99, 102, 241, 0.14);
+}
+.v67-ds-btn.is-selected {
+  background: var(--indigo);
+  border-color: rgba(165, 180, 252, 0.72);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.36);
+}
+.v67-ds-dow {
+  font-size: 9.5px;
+  font-weight: 800;
+  opacity: 0.78;
+  line-height: 1;
+}
+.v67-ds-num {
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1.15;
+}
+.v67-ds-ovr-dot {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #f59e0b;
+}
+
+/* Micro shift bars & event dot under day number */
+.v67-ds-bars {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 82%;
+  margin-top: 1px;
+}
+.v67-ds-bar-row {
+  display: flex;
+  gap: 2px;
+  width: 100%;
+  height: 3px;
+  justify-content: center;
+}
+.v67-ds-seg {
+  flex: 1;
+  max-width: 14px;
+  height: 3px;
+  border-radius: 999px;
+}
+.v67-ds-seg.p-adi { background: #f472b6; }
+.v67-ds-seg.p-ronen { background: #60a5fa; }
+.v67-ds-btn.is-selected .v67-ds-seg.p-adi { background: #fbcfe8; }
+.v67-ds-btn.is-selected .v67-ds-seg.p-ronen { background: #bfdbfe; }
+.v67-ds-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 5px;
+}
+.v67-ds-evdot {
+  width: 4.5px;
+  height: 4.5px;
+  border-radius: 50%;
+}
+.v67-ds-evdot.who-both { background: #a78bfa; }
+.v67-ds-evdot.who-adi { background: #ec4899; }
+.v67-ds-evdot.who-ronen { background: #3b82f6; }
+.v67-ds-evdot.who-trip { background: #14b8a6; }
+.v67-ds-evdot.who-task { background: #f59e0b; }
+
+/* --- 5.3 Day Studio Container, Free-Time Banner, Copy Tray & Toolbar --- */
+.v67-day-studio {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 9px 10px;
+}
+
+.v67-day-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.v67-day-nav {
   display: flex;
   align-items: center;
   gap: 5px;
@@ -439,35 +638,67 @@ html.amb-anim:not(.amb-paused) .hub-tile.tile-travel .hub-ico {
   flex-wrap: wrap;
 }
 
-.exp-day-nav-btn {
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
-  background: var(--cal-pill-bg, rgba(148, 163, 184, 0.16));
-  border: 1px solid var(--cal-grid-line, rgba(148, 163, 184, 0.24));
+.v67-step-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: rgba(148, 163, 184, 0.15);
+  border: 1px solid rgba(148, 163, 184, 0.24);
   color: var(--cal-text-1, var(--text-1));
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 900;
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
+.v67-step-btn:active { transform: scale(0.92); }
 
-.exp-day-nav-btn:active {
-  transform: scale(0.92);
-}
-
-.exp-day-close-btn {
-  padding: 4px 10px;
-  border-radius: 9px;
-  background: var(--indigo);
-  color: #ffffff;
+/* Mutual Free Time Banner */
+.v67-free-banner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 6px 9px;
+  border-radius: 11px;
+  background: rgba(16, 185, 129, 0.13);
+  border: 1px solid rgba(16, 185, 129, 0.30);
   font-size: 11px;
   font-weight: 800;
-  box-shadow: 0 3px 10px rgba(79, 70, 229, 0.32);
+  color: #6ee7b7;
+}
+.cal-surface-light .v67-free-banner {
+  background: rgba(5, 150, 105, 0.09);
+  border-color: rgba(5, 150, 105, 0.26);
+  color: #047857;
+}
+.v67-free-banner.is-busy {
+  background: rgba(148, 163, 184, 0.12);
+  border-color: rgba(148, 163, 184, 0.22);
+  color: var(--cal-text-3, var(--text-3));
+}
+.v67-free-chip {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.22);
+  border: 1px solid rgba(16, 185, 129, 0.42);
+  color: inherit;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+.v67-free-chip:active { transform: scale(0.94); }
+
+/* All-day pills row inside Day Studio */
+.v67-allday-strip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
 }
 
-.exp-day-tools {
+/* Action Toolbar */
+.v67-tools-row {
   display: flex;
   align-items: center;
   gap: 5px;
@@ -475,10 +706,10 @@ html.amb-anim:not(.amb-paused) .hub-tile.tile-travel .hub-ico {
 }
 
 .exp-chip-btn {
-  padding: 4px 8px;
-  border-radius: 9px;
-  background: rgba(148, 163, 184, 0.15);
-  border: 1px solid rgba(148, 163, 184, 0.26);
+  padding: 5px 9px;
+  border-radius: 10px;
+  background: rgba(148, 163, 184, 0.14);
+  border: 1px solid rgba(148, 163, 184, 0.25);
   color: var(--cal-text-1, var(--text-1));
   font-size: 11px;
   font-weight: 800;
@@ -486,22 +717,19 @@ html.amb-anim:not(.amb-paused) .hub-tile.tile-travel .hub-ico {
   align-items: center;
   gap: 4px;
 }
+.exp-chip-btn:active { transform: scale(0.95); }
 .exp-chip-btn.is-adi {
-  background: rgba(236, 72, 153, 0.18);
+  background: rgba(236, 72, 153, 0.17);
   border-color: rgba(236, 72, 153, 0.42);
   color: #f9a8d4;
 }
-.cal-surface-light .exp-chip-btn.is-adi {
-  color: #be185d;
-}
+.cal-surface-light .exp-chip-btn.is-adi { color: #be185d; }
 .exp-chip-btn.is-ronen {
-  background: rgba(59, 130, 246, 0.18);
+  background: rgba(59, 130, 246, 0.17);
   border-color: rgba(59, 130, 246, 0.42);
   color: #93c5fd;
 }
-.cal-surface-light .exp-chip-btn.is-ronen {
-  color: #1d4ed8;
-}
+.cal-surface-light .exp-chip-btn.is-ronen { color: #1d4ed8; }
 .exp-chip-btn.is-active {
   background: linear-gradient(135deg, #ec4899, #db2777);
   border-color: #f472b6;
@@ -512,40 +740,87 @@ html.amb-anim:not(.amb-paused) .hub-tile.tile-travel .hub-ico {
   border-color: #60a5fa;
   color: #ffffff !important;
 }
+.exp-chip-btn.is-undo {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: #fcd34d;
+}
+.cal-surface-light .exp-chip-btn.is-undo { color: #b45309; }
+.exp-chip-btn.is-indigo {
+  background: rgba(99, 102, 241, 0.18);
+  border-color: rgba(99, 102, 241, 0.42);
+  color: #a5b4fc;
+}
+.cal-surface-light .exp-chip-btn.is-indigo { color: #4338ca; }
 
-.exp-day-hint {
-  font-size: 10.5px;
-  font-weight: 700;
-  color: var(--cal-text-3, var(--text-3));
+/* Inline Copy-to-Days Tray */
+.v67-copy-tray {
+  padding: 9px;
+  border-radius: 13px;
+  background: rgba(79, 70, 229, 0.12);
+  border: 1.5px solid rgba(99, 102, 241, 0.38);
   display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.v67-copy-days-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+}
+.v67-copy-day-btn {
+  padding: 6px 2px;
+  border-radius: 9px;
+  background: rgba(148, 163, 184, 0.14);
+  border: 1.5px solid rgba(148, 163, 184, 0.24);
+  color: var(--cal-text-1, var(--text-1));
+  font-size: 10.5px;
+  font-weight: 800;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+  line-height: 1.2;
+}
+.v67-copy-day-btn.is-picked {
+  background: var(--indigo);
+  border-color: #a5b4fc;
+  color: #ffffff;
 }
 
+/* Floating Drag HUD (Normal + Live Conflict Alert State) */
 .exp-drag-hud {
-  position: sticky;
-  top: 4px;
-  z-index: 20;
-  align-self: center;
-  padding: 5px 12px;
+  position: fixed;
+  top: calc(64px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 65;
+  padding: 7px 14px;
   border-radius: 999px;
-  background: rgba(15, 23, 42, 0.94);
-  border: 1.5px solid rgba(129, 140, 248, 0.65);
+  background: rgba(15, 23, 42, 0.95);
+  border: 1.5px solid rgba(129, 140, 248, 0.78);
   color: #ffffff;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 900;
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.38);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
   pointer-events: none;
-  margin-bottom: -2px;
+  white-space: nowrap;
+  max-width: 92vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.exp-drag-hud.is-conflict {
+  background: rgba(180, 83, 9, 0.96);
+  border-color: #fde68a;
+  color: #fffbeb;
 }
 .exp-drag-hud.hidden {
   display: none;
 }
 
-.exp-lanes-head {
+/* --- 5.4 Spacious 44px/hr Scrollable Timeline (07:00-23:00 = 704px) --- */
+.v67-lanes-head {
   display: grid;
-  grid-template-columns: 34px repeat(2, minmax(0, 1fr));
+  grid-template-columns: 42px repeat(2, minmax(0, 1fr));
   gap: 6px;
   align-items: center;
 }
@@ -555,44 +830,42 @@ html.amb-anim:not(.amb-paused) .hub-tile.tile-travel .hub-ico {
   align-items: center;
   justify-content: space-between;
   gap: 4px;
-  padding: 5px 7px;
-  border-radius: 11px;
+  padding: 6px 8px;
+  border-radius: 12px;
   background: rgba(148, 163, 184, 0.12);
   border: 1px solid rgba(148, 163, 184, 0.22);
 }
 .exp-lane-hdr.p-adi {
-  background: rgba(236, 72, 153, 0.14);
-  border-color: rgba(236, 72, 153, 0.34);
+  background: rgba(236, 72, 153, 0.15);
+  border-color: rgba(236, 72, 153, 0.36);
 }
 .exp-lane-hdr.p-ronen {
-  background: rgba(59, 130, 246, 0.14);
-  border-color: rgba(59, 130, 246, 0.34);
+  background: rgba(59, 130, 246, 0.15);
+  border-color: rgba(59, 130, 246, 0.36);
 }
-
 .exp-lane-hdr-title {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  line-height: 1.15;
+  line-height: 1.2;
 }
 .exp-lane-hdr-title strong {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--cal-text-1, var(--text-1));
 }
 .exp-lane-hdr-title span {
-  font-size: 9.5px;
+  font-size: 10px;
   font-weight: 700;
   color: var(--cal-text-2, var(--text-2));
 }
-
 .exp-lane-mini {
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
-  background: rgba(255, 255, 255, 0.12);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.13);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   color: var(--cal-text-1, var(--text-1));
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 900;
   display: inline-flex;
   align-items: center;
@@ -600,132 +873,122 @@ html.amb-anim:not(.amb-paused) .hub-tile.tile-travel .hub-ico {
   flex-shrink: 0;
 }
 .cal-surface-light .exp-lane-mini {
-  background: rgba(255, 255, 255, 0.85);
-  border-color: rgba(148, 163, 184, 0.32);
+  background: rgba(255, 255, 255, 0.88);
+  border-color: rgba(148, 163, 184, 0.34);
 }
 
-.exp-day-canvas {
+.v67-scroll-viewport {
+  height: 456px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 14px;
+  border: 1px solid var(--cal-grid-line, rgba(148, 163, 184, 0.24));
+  background: rgba(15, 23, 42, 0.22);
+  position: relative;
+}
+.cal-surface-light .v67-scroll-viewport {
+  background: rgba(248, 250, 252, 0.82);
+}
+
+.v67-canvas {
   position: relative;
   display: grid;
-  grid-template-columns: 34px repeat(2, minmax(0, 1fr));
+  grid-template-columns: 42px repeat(2, minmax(0, 1fr));
   gap: 6px;
-  height: 408px;
-  border-radius: 14px;
-  background: rgba(15, 23, 42, 0.24);
-  border: 1px solid var(--cal-grid-line, rgba(148, 163, 184, 0.22));
+  height: 704px; /* 16 hours (07:00-23:00) * 44px/hr */
   padding: 0 4px 0 6px;
-  overflow: hidden;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
 
-.hub-cal-compact .exp-day-canvas {
-  height: 357px;
-}
-
-.cal-surface-light .exp-day-canvas {
-  background: rgba(248, 250, 252, 0.78);
-}
-
-.exp-hour-lines {
+.v67-hlines {
   position: absolute;
   inset: 0;
   pointer-events: none;
   z-index: 1;
 }
-
-.exp-hline {
+.v67-hline {
   position: absolute;
   left: 0;
-  right: 36px;
-  border-top: 1px solid rgba(148, 163, 184, 0.18);
+  right: 44px;
+  border-top: 1px solid rgba(148, 163, 184, 0.17);
 }
-.exp-hline.is-major {
-  border-top-color: rgba(148, 163, 184, 0.32);
+.v67-hline.is-major {
+  border-top-color: rgba(148, 163, 184, 0.34);
+}
+.v67-hline-half {
+  position: absolute;
+  left: 0;
+  right: 44px;
+  border-top: 1px dashed rgba(148, 163, 184, 0.08);
 }
 
-.exp-axis {
+.v67-axis {
   position: relative;
   height: 100%;
   z-index: 2;
   pointer-events: none;
 }
-
-.exp-axis-lbl {
+.v67-axis-lbl {
   position: absolute;
-  right: 0;
-  left: 0;
+  right: 4px;
+  left: 6px;
   transform: translateY(-50%);
   text-align: center;
-  font-size: 9.5px;
+  font-size: 10px;
   font-weight: 800;
   color: var(--cal-text-3, var(--text-3));
 }
-.exp-axis-lbl.is-first {
-  transform: translateY(2px);
-}
-.exp-axis-lbl.is-last {
-  transform: translateY(-100%);
+.v67-axis-lbl.is-first { transform: translateY(3px); }
+.v67-axis-lbl.is-last { transform: translateY(-100%); }
+
+/* Mutual Free-Time Emerald Rail on Time Axis */
+.v67-free-rail {
+  position: absolute;
+  left: 1px;
+  width: 4px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #34d399, #10b981);
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.55);
+  z-index: 3;
 }
 
-.exp-lane-body {
+.v67-lane-body {
   position: relative;
   height: 100%;
   z-index: 3;
   border-radius: 10px;
-  background: rgba(148, 163, 184, 0.05);
-  touch-action: pan-y;
   cursor: pointer;
+  touch-action: pan-y;
 }
+.v67-lane-body.p-adi { background: rgba(236, 72, 153, 0.05); }
+.v67-lane-body.p-ronen { background: rgba(59, 130, 246, 0.05); }
 
-.exp-lane-body.p-adi {
-  background: rgba(236, 72, 153, 0.045);
-}
-.exp-lane-body.p-ronen {
-  background: rgba(59, 130, 246, 0.045);
-}
-
-.exp-lane-empty-hint {
+.v67-lane-empty {
   position: absolute;
-  inset: 0;
+  top: 120px;
+  left: 6px;
+  right: 6px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   text-align: center;
-  padding: 10px;
+  gap: 3px;
   pointer-events: none;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 800;
   color: var(--cal-text-3, var(--text-3));
   opacity: 0.85;
-  gap: 3px;
 }
 
-/* Reference ghost blocks for calendar events on this day */
-.exp-ev-ghost {
+/* Spacious Draggable & Resizable Shift Tile (44px/hr) */
+.v67-shift-tile {
   position: absolute;
   left: 3px;
   right: 3px;
-  border-radius: 7px;
-  background: rgba(139, 92, 246, 0.20);
-  border: 1px dashed rgba(167, 139, 250, 0.65);
-  color: var(--cal-text-2, var(--text-2));
-  font-size: 9px;
-  font-weight: 800;
-  padding: 2px 5px;
-  overflow: hidden;
-  pointer-events: none;
-  z-index: 2;
-}
-
-/* Interactive Draggable & Resizable Shift Tile */
-.exp-shift-tile {
-  position: absolute;
-  left: 3px;
-  right: 3px;
-  border-radius: 12px;
+  border-radius: 13px;
   z-index: 5;
   touch-action: none;
   cursor: grab;
@@ -733,83 +996,79 @@ html.amb-anim:not(.amb-paused) .hub-tile.tile-travel .hub-ico {
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  padding: 10px 6px;
+  padding: 12px 6px;
   box-sizing: border-box;
   overflow: hidden;
   transition: box-shadow 0.16s ease, transform 0.12s ease;
 }
-
-.exp-shift-tile.p-adi {
-  background: linear-gradient(155deg, rgba(236, 72, 153, 0.90), rgba(190, 24, 93, 0.90));
+.v67-shift-tile.p-adi {
+  background: linear-gradient(155deg, rgba(236, 72, 153, 0.86), rgba(190, 24, 93, 0.86));
   border: 1.5px solid rgba(251, 207, 232, 0.72);
   color: #ffffff;
-  box-shadow: 0 6px 16px rgba(219, 39, 119, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  box-shadow: 0 6px 16px rgba(219, 39, 119, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
-
-.exp-shift-tile.p-ronen {
-  background: linear-gradient(155deg, rgba(59, 130, 246, 0.90), rgba(29, 78, 216, 0.90));
+.v67-shift-tile.p-ronen {
+  background: linear-gradient(155deg, rgba(59, 130, 246, 0.86), rgba(29, 78, 216, 0.86));
   border: 1.5px solid rgba(191, 219, 254, 0.72);
   color: #ffffff;
-  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
-
-.exp-shift-tile.is-dragging {
+.v67-shift-tile.is-dragging {
   cursor: grabbing;
-  z-index: 15;
-  transform: scale(1.03);
-  box-shadow: 0 14px 28px rgba(0, 0, 0, 0.45), 0 0 0 2.5px rgba(255, 255, 255, 0.85);
+  z-index: 22;
+  transform: scale(1.025);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.45), 0 0 0 2.5px rgba(255, 255, 255, 0.90);
   transition: none;
 }
-
-.exp-shift-tile.is-tiny {
-  padding: 4px 4px;
+.v67-shift-tile.is-conflict {
+  box-shadow: 0 0 0 2.5px #fbbf24, 0 12px 26px rgba(180, 83, 9, 0.45) !important;
+}
+.v67-shift-tile.is-compact {
+  padding: 5px 6px;
 }
 
-.exp-tile-time {
+.v67-tile-time {
   font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 900;
   line-height: 1.15;
   text-align: center;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
   pointer-events: none;
 }
-.exp-shift-tile.is-tiny .exp-tile-time {
-  font-size: 10px;
-}
+.v67-shift-tile.is-compact .v67-tile-time { font-size: 11px; }
 
-.exp-tile-dur {
-  font-size: 9.5px;
+.v67-tile-dur {
+  font-size: 10px;
   font-weight: 800;
-  opacity: 0.9;
-  margin-top: 1px;
+  opacity: 0.92;
+  margin-top: 2px;
   pointer-events: none;
 }
-.exp-shift-tile.is-tiny .exp-tile-dur {
-  display: none;
-}
+.v67-shift-tile.is-compact .v67-tile-dur { display: none; }
 
-.exp-tile-acts {
+.v67-tile-acts {
   position: absolute;
-  top: 4px;
-  left: 4px;
+  top: 6px;
+  left: 6px;
   display: flex;
-  gap: 3px;
+  gap: 4px;
   z-index: 8;
 }
-.exp-shift-tile.is-tiny .exp-tile-acts {
-  top: 2px;
-  left: 2px;
+.v67-shift-tile.is-compact .v67-tile-acts {
+  top: 4px;
+  left: 4px;
 }
 
-.exp-tile-btn {
-  width: 22px;
-  height: 22px;
-  border-radius: 7px;
-  background: rgba(15, 23, 42, 0.34);
-  border: 1px solid rgba(255, 255, 255, 0.30);
+/* Comfortable 28px Touch Action Buttons */
+.v67-tile-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.36);
+  border: 1px solid rgba(255, 255, 255, 0.35);
   color: #ffffff;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 900;
   display: inline-flex;
   align-items: center;
@@ -817,22 +1076,22 @@ html.amb-anim:not(.amb-paused) .hub-tile.tile-travel .hub-ico {
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
 }
-.exp-shift-tile.is-tiny .exp-tile-btn {
-  width: 18px;
-  height: 18px;
-  font-size: 9px;
+.v67-shift-tile.is-compact .v67-tile-btn {
+  width: 22px;
+  height: 22px;
+  font-size: 10px;
 }
-.exp-tile-btn:active {
+.v67-tile-btn:active {
   transform: scale(0.88);
-  background: rgba(15, 23, 42, 0.65);
+  background: rgba(15, 23, 42, 0.68);
 }
 
-/* Resize Handles (top & bottom edges of shift tile) */
-.exp-handle {
+/* 16px Touch Resize Handles */
+.v67-handle {
   position: absolute;
   left: 0;
   right: 0;
-  height: 14px;
+  height: 16px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -840,25 +1099,127 @@ html.amb-anim:not(.amb-paused) .hub-tile.tile-travel .hub-ico {
   touch-action: none;
   z-index: 7;
 }
-.exp-handle-top { top: 0; }
-.exp-handle-bot { bottom: 0; }
-.exp-handle::after {
+.v67-handle-top { top: 0; }
+.v67-handle-bot { bottom: 0; }
+.v67-handle::after {
   content: '';
-  width: 30px;
+  width: 34px;
   height: 3.5px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.72);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  background: rgba(255, 255, 255, 0.78);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
 }
-.exp-shift-tile.is-tiny .exp-handle {
-  height: 9px;
+.v67-shift-tile.is-compact .v67-handle { height: 10px; }
+
+/* --- 5.5 Live Interactive Events Layer (Draggable, Resizable, Tappable!) --- */
+.v67-events-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 42px repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 0 4px 0 6px;
+  pointer-events: none;
+  z-index: 12;
 }
-.exp-shift-tile.is-tiny .exp-handle::after {
-  width: 20px;
-  height: 2.5px;
+.v67-ev-slot {
+  position: relative;
+  height: 100%;
+  pointer-events: none;
+}
+.v67-ev-slot.span-both { grid-column: 2 / 4; }
+.v67-ev-slot.lane-adi { grid-column: 2 / 3; }
+.v67-ev-slot.lane-ronen { grid-column: 3 / 4; }
+
+.v67-ev-tile {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  border-radius: 11px;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+  padding: 5px 9px 10px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  overflow: hidden;
+  border: 1.5px solid rgba(255, 255, 255, 0.65);
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.34);
+  transition: box-shadow 0.14s ease, transform 0.12s ease;
+}
+.v67-ev-tile.who-both {
+  background: linear-gradient(135deg, rgba(109, 40, 217, 0.94), rgba(79, 70, 229, 0.94));
+  color: #ffffff;
+}
+.v67-ev-tile.who-adi {
+  background: linear-gradient(135deg, rgba(157, 23, 77, 0.94), rgba(190, 24, 93, 0.94));
+  border-color: #fbcfe8;
+  color: #ffffff;
+}
+.v67-ev-tile.who-ronen {
+  background: linear-gradient(135deg, rgba(30, 64, 175, 0.94), rgba(37, 99, 235, 0.94));
+  border-color: #bfdbfe;
+  color: #ffffff;
+}
+.v67-ev-tile.who-task {
+  background: linear-gradient(135deg, rgba(180, 83, 9, 0.94), rgba(217, 119, 6, 0.94));
+  border-color: #fde68a;
+  color: #ffffff;
+}
+.v67-ev-tile.is-dragging {
+  cursor: grabbing;
+  z-index: 25;
+  transform: scale(1.02);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.50), 0 0 0 2.5px #ffffff;
+  transition: none;
+}
+.v67-ev-tile.is-conflict {
+  box-shadow: 0 0 0 2.5px #fbbf24, 0 12px 26px rgba(180, 83, 9, 0.50) !important;
+}
+.v67-ev-title {
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.v67-ev-meta {
+  font-size: 10px;
+  font-weight: 700;
+  opacity: 0.92;
+  pointer-events: none;
 }
 
-/* Friday Work Card inside Weekly Work Schedule Sheet */
+/* --- 5.6 Hub Option B: Clean 7-Column Heat-Map Polish + Free-Time Row --- */
+.hub-cal-compact .cal-day-col {
+  cursor: pointer;
+}
+.hub-cal-compact .cal-ev-block {
+  border-radius: 6px;
+  padding: 1px 3px;
+  font-size: 8.5px;
+  font-weight: 800;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.24);
+}
+.v67-hub-free-line {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #6ee7b7;
+  margin-top: 2px;
+}
+.cal-surface-light .v67-hub-free-line {
+  color: #047857;
+}
+
+/* --- 5.7 Friday Work Card & Month Indicators --- */
 .v66-friday-card {
   padding: 11px;
   border-radius: 14px;
@@ -879,4 +1240,7 @@ html.amb-anim:not(.amb-paused) .hub-tile.tile-travel .hub-ico {
   border: 1px solid var(--border);
   font-size: 11.5px;
   font-weight: 800;
+}
+.cal-month-cell.has-fri-work {
+  box-shadow: inset 0 -2.5px 0 rgba(236, 72, 153, 0.65);
 }

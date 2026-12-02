@@ -1,7 +1,7 @@
-// Pulse Duo v6.6.0 — Data Integrity Hardening (P0/P1/P2) & Visual Polish Runtime
+// Pulse Duo v6.7.0 — Data Integrity Hardening (P0/P1/P2) & Visual Polish Runtime
 import {
-  KEYS, USERS, DEFAULT_WORK_SCHEDULES, HEB_MONTHS, HEB_DOW_FULL,
-  todayISO, addDaysISO, parseLocalDate, formatShortHebDate, timeToMin, minToTime,
+  KEYS, USERS, DEFAULT_WORK_SCHEDULES, HEB_MONTHS, HEB_DOW_FULL, HEB_DOW_SHORT, CAL_CATEGORIES,
+  isoFromDate, todayISO, addDaysISO, parseLocalDate, formatShortHebDate, timeToMin, minToTime,
   normTask, normExpense, normShoppingItem, normShopStat,
   normTrip, normTripExpense, normCalendarEvent, normWorkSchedule,
   esc
@@ -9,7 +9,7 @@ import {
 import { CalendarEngine } from './calendar.js';
 import { CloudSyncEngine, FxEngine, FeedbackEngine } from './engines.js';
 
-const V65_VERSION = '6.6.0';
+const V65_VERSION = '6.7.0';
 const SNAPSHOT_TS_KEY = 'ra_v65_last_snapshot_day';
 const HEB_MONTHS_SHORT = ['ינו׳', 'פבר׳', 'מרץ', 'אפר׳', 'מאי', 'יוני', 'יולי', 'אוג׳', 'ספט׳', 'אוק׳', 'נוב׳', 'דצמ׳'];
 const SEED_IDS = new Set(['welcome_rabbi', 'welcome_tami4']);
@@ -1538,12 +1538,7 @@ export function applyV65Hardening(app) {
   }, true);
 
   // Make the shift strip inside the Home Calendar directly tappable (1-tap to split Adi's workday!)
-  const makeHubShiftsTappable = (html, selIso) => {
-    return html.replace(
-      /<div class="hub-cal-shifts">([\s\S]*?)<\/div>/,
-      `<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap"><button type="button" data-act="v66-expand-day" data-date="${esc(selIso)}" class="hub-cal-shifts-btn" title="לחץ להרחבת היום והזזת אריחי שעות">$1<span style="opacity:.85;margin-right:2px">⤢</span></button></div>`
-    );
-  };
+  const makeHubShiftsTappable = (html) => html;
 
   const prevBuildHubCal = Proto.buildHubCalendarTile;
   Proto.buildHubCalendarTile = function (...args) {
@@ -1584,12 +1579,27 @@ export function applyV65Hardening(app) {
 
 
   // =========================================================================
-  // 2.10 Friday Work Engine (off / every / alternate) & Interactive Expanded Day Studio (v6.6.0)
+  // 2.10 Pulse Duo v6.7.0 — Calendar 2.0: Day Studio (44px/hr, Live Events,
+  //      Mutual Free Time, Double-Tap Bite, Copy-to-Days, Undo, Friday Work & Hub Heat-Map)
   // =========================================================================
-  const EXP_START_MIN = 360;  // 06:00
-  const EXP_END_MIN = 1380;   // 23:00
-  const EXP_SPAN_MIN = EXP_END_MIN - EXP_START_MIN; // 1020 min (17 hrs)
-  const EXP_HOURS = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
+  const V67_START_MIN = 420;  // 07:00
+  const V67_END_MIN = 1380;   // 23:00
+  const V67_SPAN_MIN = V67_END_MIN - V67_START_MIN; // 960 min (16 hours)
+  const V67_PX_PER_HR = 44;   // 44px/hr => 22px per 30-min snap => 704px total
+  const V67_HOURS = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
+
+  app._v67UndoStack = [];
+  app._v67CopyOpen = false;
+  app._v67CopyWho = 'adi';
+  app._v67CopyTargets = new Set();
+  app._v67DayScrollTop = null;
+  app._v67DayScrollDate = '';
+
+  // Default Calendar tab to Day Studio ('day') for clean, spacious mobile UX
+  if (!app._v67ModeInit) {
+    app._v67ModeInit = true;
+    app.calViewMode = 'day';
+  }
 
   const getNextFridayISO = (fromIso = todayISO(0)) => {
     const d = parseLocalDate(fromIso) || new Date();
@@ -1610,15 +1620,13 @@ export function applyV65Hardening(app) {
     return ((diffWeeks % 2) + 2) % 2 === 0;
   };
 
-  // Override CalendarEngine.getEffectiveDayShifts globally to support fridayMode (every / alternate / off)
+  // Override CalendarEngine.getEffectiveDayShifts globally (overrides + Friday every/alternate/off)
   CalendarEngine.getEffectiveDayShifts = function (schedule, dow, dateIso = '') {
     if (!schedule || !schedule.enabled) return [];
-    // Priority 1: Per-date override always wins
     if (dateIso && schedule.overrides && Object.prototype.hasOwnProperty.call(schedule.overrides, dateIso)) {
       return Array.isArray(schedule.overrides[dateIso]) ? schedule.overrides[dateIso] : [];
     }
     const base = Array.isArray(schedule.days?.[dow]) ? schedule.days[dow] : [];
-    // Priority 2: Friday work mode
     if (dow === 5) {
       const fm = schedule.fridayMode || (base.length ? 'every' : 'off');
       if (fm === 'off') return [];
@@ -1632,33 +1640,162 @@ export function applyV65Hardening(app) {
     return base;
   };
 
-  // Fix buildCalendarDayDetailCard so Month View also displays exact effective shifts for dateIso + Expand button
-  const prevBuildDayDetail = Proto.buildCalendarDayDetailCard;
-  Proto.buildCalendarDayDetailCard = function (dateIso, ...rest) {
-    const saved = this.workSchedules;
-    try {
-      const dObj = parseLocalDate(dateIso) || new Date();
-      const dow = dObj.getDay();
-      const eff = {};
-      for (const p of ['ronen', 'adi']) {
-        const src = saved[p] || decodeWorkSchedule({}, p);
-        eff[p] = { ...src, days: { ...(src.days || {}), [dow]: CalendarEngine.getEffectiveDayShifts(src, dow, dateIso) } };
-      }
-      this.workSchedules = eff;
-      let html = prevBuildDayDetail.call(this, dateIso, ...rest);
-      const expBtn = `<button type="button" data-act="v66-expand-day" data-date="${esc(dateIso)}" class="mini-act indigo" title="הרחב יום להזזת אריחי שעות">⤢ הזז שעות</button>`;
-      html = html.replace(
-        `<button type="button" data-act="open-day-shift-override" data-date="${esc(dateIso)}"`,
-        `${expBtn}<button type="button" data-act="open-day-shift-override" data-date="${esc(dateIso)}"`
-      );
-      return html;
-    } finally {
-      this.workSchedules = saved;
-    }
+  // Also ensure getWorkLedBlocks respects dateIso whenever passed
+  const origGetWorkLedBlocks = CalendarEngine.getWorkLedBlocks.bind(CalendarEngine);
+  CalendarEngine.getWorkLedBlocks = function (schedule, dow, dateIso = '') {
+    if (!schedule || !schedule.enabled) return [];
+    const raw = dateIso
+      ? this.getEffectiveDayShifts(schedule, dow, dateIso)
+      : (schedule.days?.[dow] || []);
+    return raw.map(b => {
+      const s = timeToMin(b.start), e = timeToMin(b.end);
+      if (s === null || e === null || e <= s) return null;
+      const topPct = this.minToPct(s);
+      const botPct = this.minToPct(e);
+      const heightPct = Math.max(2, +(botPct - topPct).toFixed(2));
+      return { start: b.start, end: b.end, topPct, heightPct };
+    }).filter(Boolean);
   };
 
-  // Upgrade Weekly Work Schedule Sheet to include the dedicated Friday Work Control Card
-  const prevBuildWsSheet = Proto.buildWorkScheduleSheet || buildV65WorkScheduleSheet;
+  // Compute mutual free windows for a single day (07:00-23:00)
+  const computeDayFreeWindows = (dateIso, workSchedules, allEvents = [], allTrips = [], minDur = 30) => {
+    const dObj = parseLocalDate(dateIso);
+    if (!dObj) return [];
+    const dow = dObj.getDay();
+    if (CalendarEngine.tripsOnDate(allTrips, dateIso).length) return [];
+    const busy = [];
+    for (const p of ['ronen', 'adi']) {
+      for (const b of CalendarEngine.getEffectiveDayShifts(workSchedules?.[p], dow, dateIso)) {
+        const s = timeToMin(b.start), e = timeToMin(b.end);
+        if (s !== null && e !== null && e > s) busy.push([s, e]);
+      }
+    }
+    for (const ev of (allEvents || [])) {
+      if (!CalendarEngine.occursOnDate(ev, dateIso)) continue;
+      if (ev.allDay || !ev.startTime) return [];
+      const s = timeToMin(ev.startTime);
+      if (s === null) continue;
+      const rawE = timeToMin(ev.endTime) ?? (s + 60);
+      if (ev.date === dateIso) {
+        busy.push([s, rawE <= s ? 1440 : Math.max(s + 30, rawE)]);
+      } else if (ev.endDate === dateIso && rawE <= s) {
+        busy.push([0, rawE]);
+      } else {
+        return [];
+      }
+    }
+    busy.sort((a, b) => a[0] - b[0]);
+    const merged = [];
+    for (const [s, e] of busy) {
+      const cs = Math.max(V67_START_MIN, s), ce = Math.min(V67_END_MIN, e);
+      if (ce <= cs) continue;
+      if (!merged.length || cs > merged[merged.length - 1][1]) merged.push([cs, ce]);
+      else merged[merged.length - 1][1] = Math.max(merged[merged.length - 1][1], ce);
+    }
+    const free = [];
+    let cur = V67_START_MIN;
+    for (const [bs, be] of merged) {
+      if (bs - cur >= minDur) free.push([cur, bs]);
+      cur = Math.max(cur, be);
+    }
+    if (V67_END_MIN - cur >= minDur) free.push([cur, V67_END_MIN]);
+    return free;
+  };
+
+  // Smart Double-Tap Bite: carves a 1-hour (or 30-min) break right at the tapped hour
+  const biteShiftAtMinute = (shifts = [], idx, tapMin) => {
+    const b = shifts[idx];
+    if (!b) return null;
+    const s = timeToMin(b.start), e = timeToMin(b.end);
+    if (s === null || e === null || (e - s) < 90) return null;
+    const dur = e - s;
+    const gap = dur >= 150 ? 60 : 30;
+    const snap = gap === 60 ? 60 : 30;
+    let bStart = Math.floor(tapMin / snap) * snap;
+    bStart = Math.max(s + 30, Math.min(e - gap - 30, bStart));
+    const bEnd = bStart + gap;
+    if (bStart <= s || bEnd >= e) return null;
+    const next = [
+      ...shifts.slice(0, idx),
+      { start: minToTime(s), end: minToTime(bStart) },
+      { start: minToTime(bEnd), end: minToTime(e) },
+      ...shifts.slice(idx + 1)
+    ];
+    return normalizeMergeShifts(shiftsToIntervals(next));
+  };
+
+  const pushUndo = (entry) => {
+    app._v67UndoStack.push(entry);
+    if (app._v67UndoStack.length > 20) app._v67UndoStack.shift();
+  };
+
+  const commitPartnerDayShifts = (dateIso, partnerId, nextShifts, toastMsg = '', recordUndo = true) => {
+    const sched = decodeWorkSchedule(app.workSchedules[partnerId], partnerId);
+    if (recordUndo) {
+      const prevCopy = JSON.parse(JSON.stringify(sched));
+      pushUndo({
+        label: `שינוי משמרת ${USERS[partnerId].name}`,
+        restore: () => app.saveWorkSchedule(partnerId, prevCopy)
+      });
+    }
+    const cleanShifts = normalizeMergeShifts(shiftsToIntervals(nextShifts));
+    const nextOvr = { ...(sched.overrides || {}), [dateIso]: cleanShifts };
+    app.saveWorkSchedule(partnerId, { ...sched, overrides: nextOvr });
+    if (toastMsg) app.toast(toastMsg, 'emerald');
+  };
+
+  const v67MinToPct = (mins) => {
+    const c = Math.max(V67_START_MIN, Math.min(V67_END_MIN, mins));
+    return +(((c - V67_START_MIN) / V67_SPAN_MIN) * 100).toFixed(3);
+  };
+
+  const formatTileDuration = (sMin, eMin) => {
+    const hrs = +((eMin - sMin) / 60).toFixed(1);
+    return hrs === 1 ? 'שעה אחת' : `${hrs} שע׳`;
+  };
+
+  // Live conflict check during shift or event drag
+  const findLiveDragConflict = (dragObj, ns, ne) => {
+    const dt = dragObj.dateIso;
+    const dObj = parseLocalDate(dt) || new Date();
+    const dow = dObj.getDay();
+    if (dragObj.kind === 'shift') {
+      const p = dragObj.partnerId;
+      for (const ev of app.eventsList) {
+        if (!CalendarEngine.occursOnDate(ev, dt) || ev.allDay || !ev.startTime) continue;
+        if (ev.who !== 'both' && ev.who !== p) continue;
+        const es = timeToMin(ev.startTime);
+        if (es === null) continue;
+        const rawEe = timeToMin(ev.endTime) ?? (es + 60);
+        const ee = rawEe <= es ? 1440 : Math.max(es + 30, rawEe);
+        if (ns < ee && es < ne) return ev.title;
+      }
+      return '';
+    }
+    // Event drag conflict check (against other events AND affected partner shifts)
+    const who = dragObj.evWho || 'both';
+    for (const ev of app.eventsList) {
+      if (ev.id === dragObj.evId || !CalendarEngine.occursOnDate(ev, dt) || ev.allDay || !ev.startTime) continue;
+      if (!CalendarEngine.participantsOverlap(who, ev.who)) continue;
+      const es = timeToMin(ev.startTime);
+      if (es === null) continue;
+      const rawEe = timeToMin(ev.endTime) ?? (es + 60);
+      const ee = rawEe <= es ? 1440 : Math.max(es + 30, rawEe);
+      if (ns < ee && es < ne) return ev.title;
+    }
+    const partners = who === 'both' ? ['ronen', 'adi'] : [who];
+    for (const p of partners) {
+      for (const b of CalendarEngine.getEffectiveDayShifts(app.workSchedules[p], dow, dt)) {
+        const bs = timeToMin(b.start), be = timeToMin(b.end);
+        if (bs !== null && be !== null && ns < be && bs < ne) {
+          return `עבודה ${USERS[p].name}`;
+        }
+      }
+    }
+    return '';
+  };
+
+  // --- Upgrade Weekly Work Schedule Sheet with Friday Work Card ---
   const buildV66WorkScheduleSheet = function () {
     let html = buildV65WorkScheduleSheet.call(this);
     const p = this.workScheduleTab === 'ronen' ? 'ronen' : 'adi';
@@ -1688,55 +1825,68 @@ export function applyV65Hardening(app) {
             <button type="button" data-act="v66-ws-friday-flip" class="mini-act indigo" style="flex-shrink:0">⇄ החלף</button>
           </div>
         ` : fm === 'every' ? `
-          <div style="font-size:11px;color:var(--text-2);font-weight:700">שעות שישי פעילות: <span class="mono" style="color:var(--text-1)">${esc(friHoursLbl)}</span> (ניתן לשנות למטה ביום שישי או בגרירה בלוח)</div>
+          <div style="font-size:11px;color:var(--text-2);font-weight:700">שעות שישי פעילות: <span class="mono" style="color:var(--text-1)">${esc(friHoursLbl)}</span> (ניתן לערוך למטה או בגרירה בלוח)</div>
         ` : `
-          <div style="font-size:11px;color:var(--text-2)">אפשר גם להדליק עבודה לשישי ספציפי בלבד ע״י לחיצה על יום שישי בלוח.</div>
+          <div style="font-size:11px;color:var(--text-2)">אפשר גם להדליק עבודה לשישי בודד ישירות בלוח היום.</div>
         `}
       </div>
     `;
     return html.replace('<div style="display:flex;justify-content:space-between;align-items:center;gap:6px">', `${fridayCard}<div style="display:flex;justify-content:space-between;align-items:center;gap:6px">`);
   };
 
-  // Keep sheets wrapper pointing to v6.6.0 Work Schedule Sheet
   const prevInstallV65Sheets = Proto._installV64SheetWrappers;
   Proto._installV64SheetWrappers = function () {
     const out = prevInstallV65Sheets ? prevInstallV65Sheets.call(this) : undefined;
     Proto.buildWorkScheduleSheet = buildV66WorkScheduleSheet;
     return out;
   };
-  if (app._sheetsLoaded) {
-    Proto.buildWorkScheduleSheet = buildV66WorkScheduleSheet;
-  }
+  if (app._sheetsLoaded) Proto.buildWorkScheduleSheet = buildV66WorkScheduleSheet;
 
-  // Helper: commit a partner's day shifts to overrides[dateIso] with instant undo toast option
-  const commitPartnerDayShifts = (dateIso, partnerId, nextShifts, toastMsg = '') => {
-    const sched = decodeWorkSchedule(app.workSchedules[partnerId], partnerId);
-    const prevSchedCopy = JSON.parse(JSON.stringify(sched));
-    const cleanShifts = normalizeMergeShifts(shiftsToIntervals(nextShifts));
-    const nextOvr = { ...(sched.overrides || {}), [dateIso]: cleanShifts };
-    app.saveWorkSchedule(partnerId, { ...sched, overrides: nextOvr });
-    if (toastMsg) {
-      app.toast(toastMsg, 'emerald', {
-        label: '↩️ בטל',
-        onClick: () => {
-          app.saveWorkSchedule(partnerId, prevSchedCopy);
-        }
-      }, 5000);
-    }
+  // --- Sticky 7-Day Strip with Shift & Event Micro-Bars ---
+  Proto.buildV67DayStrip = function (visibleEvents, trips, visibleTasks) {
+    const days = CalendarEngine.getWeekDays(this.calAnchorDate);
+    const selIso = this.calSelectedDate;
+    return `
+      <div class="v67-daystrip-wrap" id="cal-swipe-area">
+        <button type="button" data-act="cal-nav" data-dir="-1" class="v67-strip-nav" title="שבוע קודם">›</button>
+        <div class="v67-daystrip">
+          ${days.map(d => {
+            const aShifts = CalendarEngine.getEffectiveDayShifts(this.workSchedules.adi, d.dow, d.iso);
+            const rShifts = CalendarEngine.getEffectiveDayShifts(this.workSchedules.ronen, d.dow, d.iso);
+            const hasOvr = Boolean(
+              (this.workSchedules?.adi?.overrides && Object.prototype.hasOwnProperty.call(this.workSchedules.adi.overrides, d.iso)) ||
+              (this.workSchedules?.ronen?.overrides && Object.prototype.hasOwnProperty.call(this.workSchedules.ronen.overrides, d.iso))
+            );
+            const dayEvs = visibleEvents.filter(ev => CalendarEngine.occursOnDate(ev, d.iso));
+            const hasTrip = CalendarEngine.tripsOnDate(trips, d.iso).length > 0;
+            const hasTask = visibleTasks.some(t => t.dueDate === d.iso);
+            const dots = [];
+            if (hasTrip) dots.push('<span class="v67-ds-evdot who-trip"></span>');
+            if (dayEvs.some(e => e.who === 'both')) dots.push('<span class="v67-ds-evdot who-both"></span>');
+            if (dayEvs.some(e => e.who === 'adi')) dots.push('<span class="v67-ds-evdot who-adi"></span>');
+            if (dayEvs.some(e => e.who === 'ronen')) dots.push('<span class="v67-ds-evdot who-ronen"></span>');
+            if (hasTask && dots.length < 3) dots.push('<span class="v67-ds-evdot who-task"></span>');
+            return `
+              <button type="button" data-act="v67-pick-day" data-date="${d.iso}" class="v67-ds-btn ${d.isToday ? 'is-today' : ''} ${selIso === d.iso ? 'is-selected' : ''}">
+                ${hasOvr ? '<span class="v67-ds-ovr-dot" title="יום מותאם"></span>' : ''}
+                <span class="v67-ds-dow">${d.dowShort}</span>
+                <span class="v67-ds-num mono">${d.dayNum}</span>
+                <span class="v67-ds-bars">
+                  <span class="v67-ds-bar-row">${aShifts.length ? aShifts.slice(0, 3).map(() => '<span class="v67-ds-seg p-adi"></span>').join('') : ''}</span>
+                  <span class="v67-ds-bar-row">${rShifts.length ? rShifts.slice(0, 3).map(() => '<span class="v67-ds-seg p-ronen"></span>').join('') : ''}</span>
+                </span>
+                <span class="v67-ds-dots">${dots.slice(0, 3).join('')}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+        <button type="button" data-act="cal-nav" data-dir="1" class="v67-strip-nav" title="שבוע הבא">‹</button>
+      </div>
+    `;
   };
 
-  const expMinToPct = (mins) => {
-    const c = Math.max(EXP_START_MIN, Math.min(EXP_END_MIN, mins));
-    return +(((c - EXP_START_MIN) / EXP_SPAN_MIN) * 100).toFixed(3);
-  };
-
-  const formatTileDuration = (sMin, eMin) => {
-    const hrs = +((eMin - sMin) / 60).toFixed(1);
-    return hrs === 1 ? 'שעה אחת' : `${hrs} שע׳`;
-  };
-
-  // Build the Interactive Expanded Day Timeline Studio HTML
-  Proto.buildExpandedDayStudio = function (dateIso, visibleEvents = [], trips = [], opts = {}) {
+  // --- Spacious Interactive Day Studio (44px/hr, Live Events, Mutual Free Time, Double-Tap Bite, Copy Tray, Undo) ---
+  Proto.buildV67DayStudio = function (dateIso, visibleEvents, trips, visibleTasks) {
     const dObj = parseLocalDate(dateIso) || new Date();
     const dow = dObj.getDay();
     const isFriday = dow === 5;
@@ -1752,356 +1902,776 @@ export function applyV65Hardening(app) {
     const rHasOvr = Boolean(rSched.overrides && Object.prototype.hasOwnProperty.call(rSched.overrides, dateIso));
     const anyOvr = aHasOvr || rHasOvr;
 
+    const freeWins = computeDayFreeWindows(dateIso, this.workSchedules, this.eventsList, trips, 30);
+
+    const dayTrips = CalendarEngine.tripsOnDate(trips, dateIso);
+    const dayEvs = visibleEvents.filter(ev => CalendarEngine.occursOnDate(ev, dateIso));
+    const dayTasks = visibleTasks.filter(t => t.dueDate === dateIso);
+
+    // Split events into all-day vs timed (handling past-midnight properly!)
+    const allDayPills = [];
+    for (const tr of dayTrips) {
+      allDayPills.push(`<button type="button" data-act="open-trip-view" data-id="${tr.id}" class="hub-cal-chip who-trip">✈️ ${esc(tr.name)}</button>`);
+    }
+    const timedEvs = [];
+    for (const ev of dayEvs) {
+      if (ev.allDay || !ev.startTime) {
+        allDayPills.push(`<button type="button" data-act="open-cal-event" data-id="${ev.id}" class="hub-cal-chip who-${ev.who}">📅 ${esc(ev.title)}</button>`);
+        continue;
+      }
+      const sm = timeToMin(ev.startTime);
+      const rawEm = timeToMin(ev.endTime) ?? (sm !== null ? sm + 60 : null);
+      const isPastMidnight = sm !== null && rawEm !== null && rawEm <= sm;
+      if (ev.date === dateIso) {
+        timedEvs.push({
+          ev,
+          startMin: sm,
+          endMin: isPastMidnight ? V67_END_MIN : Math.max(sm + 30, rawEm),
+          isPastMidnight,
+          rawEndTime: ev.endTime || minToTime(sm + 60)
+        });
+      } else if (ev.endDate > ev.date && !isPastMidnight) {
+        allDayPills.push(`<button type="button" data-act="open-cal-event" data-id="${ev.id}" class="hub-cal-chip who-${ev.who}">📅 ${esc(ev.title)}</button>`);
+      }
+    }
+    const timedTasks = [];
+    for (const t of dayTasks) {
+      if (!t.dueTime) {
+        allDayPills.push(`<button type="button" data-act="open-edit-task" data-id="${t.id}" class="hub-cal-chip who-task">📌 ${esc(t.title)}</button>`);
+      } else {
+        const sm = timeToMin(t.dueTime);
+        if (sm !== null) timedTasks.push({ task: t, startMin: sm, endMin: sm + 45 });
+      }
+    }
+
     const now = new Date();
     const nowMin = now.getHours() * 60 + now.getMinutes();
-    const showNow = isToday && nowMin >= EXP_START_MIN && nowMin <= EXP_END_MIN;
-    const nowPct = showNow ? expMinToPct(nowMin) : 0;
+    const showNow = isToday && nowMin >= V67_START_MIN && nowMin <= V67_END_MIN;
+    const nowPct = showNow ? v67MinToPct(nowMin) : 0;
 
-    const dayEvs = (visibleEvents || []).filter(ev => CalendarEngine.occursOnDate(ev, dateIso));
-    const timedEvs = dayEvs.filter(ev => !ev.allDay && ev.startTime);
-
-    const renderLaneTiles = (p, shifts) => {
-      const ghosts = timedEvs
-        .filter(ev => ev.who === 'both' || ev.who === p)
-        .map(ev => {
-          const sm = timeToMin(ev.startTime);
-          if (sm === null) return '';
-          const rawEm = timeToMin(ev.endTime) ?? (sm + 60);
-          const em = rawEm <= sm ? EXP_END_MIN : Math.max(sm + 30, rawEm);
-          const top = expMinToPct(sm);
-          const bot = expMinToPct(em);
-          const h = Math.max(3.5, +(bot - top).toFixed(2));
-          return `<div class="exp-ev-ghost truncate" style="top:${top}%;height:${h}%">📅 ${esc(ev.title)}</div>`;
-        }).join('');
-
+    // Build shift tiles for each lane
+    const renderLaneShifts = (p, shifts) => {
       if (!shifts.length) {
-        return `${ghosts}<div class="exp-lane-empty-hint"><span>🏖️ חופש</span><span style="font-size:9.5px;opacity:.85">גע בשעה כדי להוסיף אריח</span></div>`;
+        return `<div class="v67-lane-empty"><span>🏖️ חופש</span><span style="font-size:10px;opacity:.85">גע בשעה כדי להוסיף אריח</span></div>`;
       }
-
-      const tiles = shifts.map((sh, idx) => {
+      return shifts.map((sh, idx) => {
         const sm = timeToMin(sh.start), em = timeToMin(sh.end);
         if (sm === null || em === null || em <= sm) return '';
-        const top = expMinToPct(sm);
-        const bot = expMinToPct(em);
-        const h = Math.max(4.4, +(bot - top).toFixed(3));
+        const top = v67MinToPct(sm);
+        const bot = v67MinToPct(em);
+        const h = Math.max(4.6, +(bot - top).toFixed(3));
         const durMin = em - sm;
-        const isTiny = durMin <= 60;
+        const isCompact = durMin <= 60;
         const canSplit = durMin >= 90 && shifts.length < 6;
         return `
-          <div class="exp-shift-tile p-${p} ${isTiny ? 'is-tiny' : ''}"
-               data-exp-tile="1"
+          <div class="v67-shift-tile p-${p} ${isCompact ? 'is-compact' : ''}"
+               data-v67-shift="1"
                data-partner="${p}"
                data-date="${esc(dateIso)}"
                data-idx="${idx}"
                data-start="${sm}"
                data-end="${em}"
                style="top:${top}%;height:${h}%">
-            <div class="exp-handle exp-handle-top" data-exp-handle="top" title="גרור לשינוי שעת התחלה"></div>
-            <div class="exp-tile-acts">
-              ${canSplit ? `<button type="button" data-act="v66-exp-split" data-partner="${p}" data-date="${esc(dateIso)}" data-idx="${idx}" class="exp-tile-btn" title="פצל משמרת באמצע">✂️</button>` : ''}
-              <button type="button" data-act="v66-exp-del" data-partner="${p}" data-date="${esc(dateIso)}" data-idx="${idx}" class="exp-tile-btn" title="מחק משמרת">✕</button>
+            <div class="v67-handle v67-handle-top" data-v67-handle="top" title="גרור לשינוי שעת התחלה"></div>
+            <div class="v67-tile-acts">
+              ${canSplit ? `<button type="button" data-act="v67-split-shift" data-partner="${p}" data-date="${esc(dateIso)}" data-idx="${idx}" class="v67-tile-btn" title="פצל משמרת באמצע">✂️</button>` : ''}
+              <button type="button" data-act="v67-del-shift" data-partner="${p}" data-date="${esc(dateIso)}" data-idx="${idx}" class="v67-tile-btn" title="מחק משמרת">✕</button>
             </div>
-            <div class="exp-tile-time" dir="ltr">${esc(sh.start)}–${esc(sh.end)}</div>
-            <div class="exp-tile-dur">${esc(formatTileDuration(sm, em))}</div>
-            <div class="exp-handle exp-handle-bot" data-exp-handle="bot" title="גרור לשינוי שעת סיום"></div>
+            <div class="v67-tile-time" dir="ltr">${esc(sh.start)}–${esc(sh.end)}</div>
+            <div class="v67-tile-dur">${esc(formatTileDuration(sm, em))}</div>
+            <div class="v67-handle v67-handle-bot" data-v67-handle="bot" title="גרור לשינוי שעת סיום"></div>
           </div>
         `;
       }).join('');
-      return ghosts + tiles;
     };
 
-    const hLinesHtml = EXP_HOURS.map(h => {
-      const top = expMinToPct(h * 60);
+    // Build live interactive event tiles (spanning both lanes or single lane)
+    const renderEvOverlayGroup = (slotCls, items) => {
+      if (!items.length) return '';
+      const tiles = items.map(it => {
+        const top = v67MinToPct(it.startMin);
+        const bot = v67MinToPct(it.endMin);
+        const h = Math.max(4.8, +(bot - top).toFixed(3));
+        if (it.task) {
+          const t = it.task;
+          return `
+            <button type="button" data-act="open-edit-task" data-id="${t.id}" class="v67-ev-tile who-task" style="top:${top}%;height:${h}%;text-align:right">
+              <div class="v67-ev-title">📌 ${esc(t.title)}</div>
+              <div class="v67-ev-meta mono" dir="ltr">${esc(t.dueTime)}</div>
+            </button>
+          `;
+        }
+        const ev = it.ev;
+        const cat = CAL_CATEGORIES[ev.category] || CAL_CATEGORIES.other;
+        const tmStr = it.isPastMidnight ? `${ev.startTime}–${it.rawEndTime} (+1)` : `${ev.startTime}–${it.rawEndTime}`;
+        return `
+          <div class="v67-ev-tile who-${ev.who}"
+               data-v67-ev="1"
+               data-ev-id="${esc(ev.id)}"
+               data-ev-who="${esc(ev.who)}"
+               data-date="${esc(dateIso)}"
+               data-start="${it.startMin}"
+               data-end="${it.endMin}"
+               data-midnight="${it.isPastMidnight ? '1' : '0'}"
+               style="top:${top}%;height:${h}%">
+            <div class="v67-ev-title">${cat.icon} ${esc(ev.title)}</div>
+            <div class="v67-ev-meta mono" dir="ltr">${esc(tmStr)}${ev.location ? ` • ${esc(ev.location)}` : ''}</div>
+            ${!it.isPastMidnight ? `<div class="v67-handle v67-handle-bot" data-v67-handle="bot" title="גרור לשינוי משך האירוע"></div>` : ''}
+          </div>
+        `;
+      }).join('');
+      return `<div class="v67-ev-slot ${slotCls}">${tiles}</div>`;
+    };
+
+    const evBoth = [
+      ...timedEvs.filter(x => x.ev.who === 'both'),
+      ...timedTasks.filter(x => x.task.assignee === 'both')
+    ];
+    const evAdi = [
+      ...timedEvs.filter(x => x.ev.who === 'adi'),
+      ...timedTasks.filter(x => x.task.assignee === 'adi')
+    ];
+    const evRonen = [
+      ...timedEvs.filter(x => x.ev.who === 'ronen'),
+      ...timedTasks.filter(x => x.task.assignee === 'ronen')
+    ];
+
+    const hLinesHtml = V67_HOURS.map((h, i) => {
+      const top = v67MinToPct(h * 60);
       const isMajor = (h === 8 || h === 12 || h === 17 || h === 20);
-      return `<div class="exp-hline ${isMajor ? 'is-major' : ''}" style="top:${top}%"></div>`;
+      const half = i < V67_HOURS.length - 1
+        ? `<div class="v67-hline-half" style="top:${v67MinToPct(h * 60 + 30)}%"></div>`
+        : '';
+      return `<div class="v67-hline ${isMajor ? 'is-major' : ''}" style="top:${top}%"></div>${half}`;
     }).join('');
 
-    const axisHtml = EXP_HOURS.map((h, i) => {
-      const top = expMinToPct(h * 60);
-      const cls = i === 0 ? 'is-first' : i === EXP_HOURS.length - 1 ? 'is-last' : '';
-      return `<span class="exp-axis-lbl mono ${cls}" style="top:${top}%">${String(h).padStart(2, '0')}</span>`;
+    const axisHtml = V67_HOURS.map((h, i) => {
+      const top = v67MinToPct(h * 60);
+      const cls = i === 0 ? 'is-first' : i === V67_HOURS.length - 1 ? 'is-last' : '';
+      return `<span class="v67-axis-lbl mono ${cls}" style="top:${top}%">${String(h).padStart(2, '0')}</span>`;
+    }).join('');
+
+    const freeRailsHtml = freeWins.map(([fs, fe]) => {
+      const top = v67MinToPct(fs);
+      const h = Math.max(1.2, +(v67MinToPct(fe) - top).toFixed(3));
+      return `<div class="v67-free-rail" style="top:${top}%;height:${h}%" title="פנויים ביחד ${minToTime(fs)}–${minToTime(fe)}"></div>`;
     }).join('');
 
     const friQuickHtml = isFriday ? `
-      <button type="button" data-act="v66-exp-fri-quick" data-partner="adi" data-date="${esc(dateIso)}" class="exp-chip-btn is-adi ${aShifts.length ? 'is-active' : ''}">
+      <button type="button" data-act="v67-fri-quick" data-partner="adi" data-date="${esc(dateIso)}" class="exp-chip-btn is-adi ${aShifts.length ? 'is-active' : ''}">
         💼 עדי שישי ${aShifts.length ? '✓' : '(08–13)'}
       </button>
-      <button type="button" data-act="v66-exp-fri-quick" data-partner="ronen" data-date="${esc(dateIso)}" class="exp-chip-btn is-ronen ${rShifts.length ? 'is-active-ronen' : ''}">
+      <button type="button" data-act="v67-fri-quick" data-partner="ronen" data-date="${esc(dateIso)}" class="exp-chip-btn is-ronen ${rShifts.length ? 'is-active-ronen' : ''}">
         💼 רונן שישי ${rShifts.length ? '✓' : '(08–13)'}
       </button>
     ` : '';
 
+    // Copy-to-Days Inline Tray
+    const weekDays = CalendarEngine.getWeekDays(dateIso).filter(d => d.iso !== dateIso);
+    const copyTrayHtml = this._v67CopyOpen ? `
+      <div class="v67-copy-tray">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+          <strong style="font-size:12px;color:var(--cal-text-1,var(--text-1))">📋 העתק את סידור היום לימים נוספים:</strong>
+          <button type="button" data-act="v67-toggle-copy" style="font-size:12px;font-weight:900;color:var(--cal-text-3,var(--text-3))">✕</button>
+        </div>
+        <div class="seg-bar grid-cols-3">
+          <button type="button" data-act="v67-copy-who" data-val="adi" class="${this._v67CopyWho === 'adi' ? 'active-indigo' : ''}">🩷 עדי</button>
+          <button type="button" data-act="v67-copy-who" data-val="ronen" class="${this._v67CopyWho === 'ronen' ? 'active-indigo' : ''}">🔵 רונן</button>
+          <button type="button" data-act="v67-copy-who" data-val="both" class="${this._v67CopyWho === 'both' ? 'active-indigo' : ''}">שנינו</button>
+        </div>
+        <div class="v67-copy-days-grid">
+          ${weekDays.map(d => `
+            <button type="button" data-act="v67-copy-day" data-date="${d.iso}" class="v67-copy-day-btn ${this._v67CopyTargets.has(d.iso) ? 'is-picked' : ''}">
+              <span>${d.dowShort}</span>
+              <span class="mono" style="font-size:10px;opacity:.85">${d.dayNum}/${d.month + 1}</span>
+            </button>
+          `).join('')}
+        </div>
+        <button type="button" data-act="v67-copy-apply" data-date="${esc(dateIso)}" class="btn-emerald" style="width:100%;padding:8px;font-size:12px;${this._v67CopyTargets.size ? '' : 'opacity:.5'}" ${this._v67CopyTargets.size ? '' : 'disabled'}>
+          ✓ העתק ל-${this._v67CopyTargets.size || 0} ימים נבחרים
+        </button>
+      </div>
+    ` : '';
+
     return `
-      <div class="exp-day-wrap" data-exp-date="${esc(dateIso)}">
-        <div class="exp-day-bar">
-          <div class="exp-day-title-grp">
-            <button type="button" data-act="v66-exp-step" data-dir="-1" class="exp-day-nav-btn" title="יום קודם">›</button>
-            <strong style="font-size:13px;color:var(--cal-text-1,var(--text-1))">${esc(dayTitle)}</strong>
-            <button type="button" data-act="v66-exp-step" data-dir="1" class="exp-day-nav-btn" title="יום הבא">‹</button>
-            ${anyOvr ? '<span class="shift-override-badge">מותאם</span>' : '<span style="font-size:10px;font-weight:700;color:var(--cal-text-3,var(--text-3))">(שגרה)</span>'}
+      <div class="v67-day-studio" data-v67-date="${esc(dateIso)}">
+        <div class="v67-day-head">
+          <div class="v67-day-nav">
+            <button type="button" data-act="v67-day-step" data-dir="-1" class="v67-step-btn" title="יום קודם">›</button>
+            <strong style="font-size:14px;color:var(--cal-text-1,var(--text-1))">${esc(dayTitle)}</strong>
+            <button type="button" data-act="v67-day-step" data-dir="1" class="v67-step-btn" title="יום הבא">‹</button>
+            ${anyOvr ? '<span class="shift-override-badge">מותאם</span>' : '<span style="font-size:10.5px;font-weight:700;color:var(--cal-text-3,var(--text-3))">(שגרה)</span>'}
           </div>
-          <button type="button" data-act="v66-collapse-day" class="exp-day-close-btn">← חזרה לשבוע</button>
+          <button type="button" data-act="open-cal-event" data-date="${esc(dateIso)}" class="exp-chip-btn is-indigo">+ אירוע</button>
         </div>
 
-        <div class="exp-day-tools">
+        <div class="v67-free-banner ${freeWins.length ? '' : 'is-busy'}">
+          ${freeWins.length
+            ? `<span>✨ פנויים ביחד:</span>${freeWins.map(([s, e]) => `<button type="button" data-act="pick-free-slot" data-date="${esc(dateIso)}" data-start="${minToTime(s)}" data-end="${minToTime(Math.min(e, s + 120))}" class="v67-free-chip" title="קבע אירוע משותף בחלון זה">${minToTime(s)}–${minToTime(e)}</button>`).join('')}`
+            : '<span>🔒 אין חלון פנוי משותף בין 07:00 ל-23:00</span>'}
+        </div>
+
+        ${allDayPills.length ? `<div class="v67-allday-strip">${allDayPills.join('')}</div>` : ''}
+
+        <div class="v67-tools-row">
           ${friQuickHtml}
-          ${anyOvr ? `<button type="button" data-act="v66-exp-reset" data-date="${esc(dateIso)}" class="exp-chip-btn">↺ החזר לשגרה</button>` : ''}
-          <button type="button" data-act="v66-exp-save-routine" data-date="${esc(dateIso)}" class="exp-chip-btn" title="שמור את סידור היום הזה כשגרה השבועית של יום ${HEB_DOW_FULL[dow]}">📌 הפוך לשגרת יום ${HEB_DOW_FULL[dow]}</button>
-          <button type="button" data-act="open-cal-event" data-date="${esc(dateIso)}" class="exp-chip-btn">+ אירוע</button>
+          ${this._v67UndoStack.length ? `<button type="button" data-act="v67-undo" class="exp-chip-btn is-undo">↩️ בטל (${this._v67UndoStack.length})</button>` : ''}
+          <button type="button" data-act="v67-toggle-copy" class="exp-chip-btn ${this._v67CopyOpen ? 'is-indigo' : ''}">📋 העתק ליום</button>
+          ${anyOvr ? `<button type="button" data-act="v67-reset-day" data-date="${esc(dateIso)}" class="exp-chip-btn">↺ שגרה</button>` : ''}
+          <button type="button" data-act="v67-save-routine" data-date="${esc(dateIso)}" class="exp-chip-btn" title="שמור כיום ${HEB_DOW_FULL[dow]} קבוע">📌 קבע ליום ${HEB_DOW_FULL[dow]}</button>
         </div>
 
-        <div id="v66-drag-hud" class="exp-drag-hud hidden mono" dir="ltr"></div>
+        ${copyTrayHtml}
 
-        <div class="exp-day-hint">
-          <span>↕️ גרור אריח או קצוות לשינוי • ✂️ לפיצול • גע בשעה ריקה להוספה</span>
+        <div id="v66-drag-hud" class="exp-drag-hud hidden mono"></div>
+
+        <div style="font-size:10px;font-weight:700;color:var(--cal-text-3,var(--text-3))">
+          ↕️ גרור משמרת או אירוע • ✂️ או נגיעה כפולה לפיצול בשעה המדויקת • גע בשעה ריקה להוספה
         </div>
 
-        <div class="exp-lanes-head">
-          <div style="font-size:9px;font-weight:800;color:var(--cal-text-3,var(--text-3));text-align:center">שעה</div>
+        <div class="v67-lanes-head">
+          <div style="font-size:9.5px;font-weight:800;color:var(--cal-text-3,var(--text-3));text-align:center">פנוי</div>
           <div class="exp-lane-hdr p-adi">
             <div class="exp-lane-hdr-title">
               <strong>🩷 עדי</strong>
-              <span id="v66-hdr-sum-adi">${esc(formatShiftSummaryPill(aShifts))}</span>
+              <span>${esc(formatShiftSummaryPill(aShifts))}</span>
             </div>
             <div style="display:flex;gap:3px">
-              <button type="button" data-act="v66-exp-add-hour" data-partner="adi" data-date="${esc(dateIso)}" class="exp-lane-mini" title="הוסף שעה לעדי">+</button>
-              ${aShifts.length ? `<button type="button" data-act="v66-exp-off" data-partner="adi" data-date="${esc(dateIso)}" class="exp-lane-mini" title="יום חופש לעדי">🏖️</button>` : ''}
+              <button type="button" data-act="v67-add-hour" data-partner="adi" data-date="${esc(dateIso)}" class="exp-lane-mini" title="הוסף שעה לעדי">+</button>
+              ${aShifts.length ? `<button type="button" data-act="v67-day-off" data-partner="adi" data-date="${esc(dateIso)}" class="exp-lane-mini" title="חופש לעדי">🏖️</button>` : ''}
             </div>
           </div>
           <div class="exp-lane-hdr p-ronen">
             <div class="exp-lane-hdr-title">
               <strong>🔵 רונן</strong>
-              <span id="v66-hdr-sum-ronen">${esc(formatShiftSummaryPill(rShifts))}</span>
+              <span>${esc(formatShiftSummaryPill(rShifts))}</span>
             </div>
             <div style="display:flex;gap:3px">
-              <button type="button" data-act="v66-exp-add-hour" data-partner="ronen" data-date="${esc(dateIso)}" class="exp-lane-mini" title="הוסף שעה לרונן">+</button>
-              ${rShifts.length ? `<button type="button" data-act="v66-exp-off" data-partner="ronen" data-date="${esc(dateIso)}" class="exp-lane-mini" title="יום חופש לרונן">🏖️</button>` : ''}
+              <button type="button" data-act="v67-add-hour" data-partner="ronen" data-date="${esc(dateIso)}" class="exp-lane-mini" title="הוסף שעה לרונן">+</button>
+              ${rShifts.length ? `<button type="button" data-act="v67-day-off" data-partner="ronen" data-date="${esc(dateIso)}" class="exp-lane-mini" title="חופש לרונן">🏖️</button>` : ''}
             </div>
           </div>
         </div>
 
-        <div class="exp-day-canvas" id="v66-exp-canvas" data-date="${esc(dateIso)}">
-          <div class="exp-hour-lines">
-            ${hLinesHtml}
-            ${showNow ? `<div class="cal-now-global" style="top:${nowPct}%"></div>` : ''}
-          </div>
-          <div class="exp-axis">${axisHtml}</div>
-          <div class="exp-lane-body p-adi" data-exp-lane="adi" data-date="${esc(dateIso)}">
-            ${renderLaneTiles('adi', aShifts)}
-          </div>
-          <div class="exp-lane-body p-ronen" data-exp-lane="ronen" data-date="${esc(dateIso)}">
-            ${renderLaneTiles('ronen', rShifts)}
+        <div class="v67-scroll-viewport" id="v67-scroll-box" data-date="${esc(dateIso)}">
+          <div class="v67-canvas" id="v67-canvas" data-date="${esc(dateIso)}">
+            <div class="v67-hlines">
+              ${hLinesHtml}
+              ${showNow ? `<div class="cal-now-global" style="top:${nowPct}%"></div>` : ''}
+            </div>
+            <div class="v67-axis">
+              ${freeRailsHtml}
+              ${axisHtml}
+            </div>
+            <div class="v67-lane-body p-adi" data-v67-lane="adi" data-date="${esc(dateIso)}">
+              ${renderLaneShifts('adi', aShifts)}
+            </div>
+            <div class="v67-lane-body p-ronen" data-v67-lane="ronen" data-date="${esc(dateIso)}">
+              ${renderLaneShifts('ronen', rShifts)}
+            </div>
+            <div class="v67-events-overlay">
+              ${renderEvOverlayGroup('span-both', evBoth)}
+              ${renderEvOverlayGroup('lane-adi', evAdi)}
+              ${renderEvOverlayGroup('lane-ronen', evRonen)}
+            </div>
           </div>
         </div>
       </div>
     `;
   };
 
-  // Inject Expanded Day Studio seamlessly inside buildCalendarWeekGrid whenever calExpandedDate is in this week!
-  const prevBuildCalWeekGrid = Proto.buildCalendarWeekGrid;
-  Proto.buildCalendarWeekGrid = function (visibleEvents, trips, visibleTasks, whoFilter, opts = {}) {
+  // --- Full Calendar View Override (Clean 3-Mode Topbar: יום | שבוע | חודש) ---
+  Proto.buildCalendarView = function () {
+    const surfCls = this.calSurfaceClass;
+    const mode = ['day', 'week', 'month'].includes(this.calViewMode) ? this.calViewMode : 'day';
+    const selDate = this.calSelectedDate || todayISO(0);
+    const anchorDate = parseLocalDate(mode === 'day' ? selDate : this.calAnchorDate) || new Date();
+    const today = todayISO(0);
+    const curWeekSun = CalendarEngine.getWeekStartISO(today);
+    const viewWeekSun = CalendarEngine.getWeekStartISO(this.calAnchorDate);
+    const isCurrentPeriod = mode === 'day'
+      ? selDate === today
+      : mode === 'week'
+      ? viewWeekSun === curWeekSun
+      : (anchorDate.getFullYear() === new Date().getFullYear() && anchorDate.getMonth() === new Date().getMonth());
+
+    const whoFilter = this.calOpts.who || 'all';
+    const filterWho = (who) => {
+      if (whoFilter === 'all') return true;
+      if (whoFilter === 'both') return who === 'both';
+      return who === whoFilter || who === 'both';
+    };
+    const visibleEvents = this.eventsList.filter(ev => filterWho(ev.who));
+    const visibleTasks = this.calOpts.showTasks
+      ? this.tasksList.filter(t => !t.done && t.dueDate && filterWho(t.assignee))
+      : [];
+    const trips = this.tripsList.filter(tr => tr.status !== 'archived' && tr.startDate);
+    const avMode = this.activeVoice?.mode || '';
+
     const days = CalendarEngine.getWeekDays(this.calAnchorDate);
-    const expDate = this.calExpandedDate;
-    if (expDate && days.some(d => d.iso === expDate)) {
-      const compact = Boolean(opts.compact);
-      const headHtml = `
-        <div class="cal-week-head ${compact ? 'is-compact' : ''}">
-          <div style="font-size:9px;font-weight:800;color:var(--cal-text-3);text-align:center">שעה</div>
-          ${days.map(d => `
-            <button type="button" data-act="cal-select-day" data-date="${d.iso}" class="cal-day-hd ${d.isToday ? 'is-today' : ''} ${expDate === d.iso ? 'is-selected' : ''}">
-              <span class="dow">${d.dowShort}</span>
-              <span class="dom mono">${d.dayNum}</span>
-            </button>
-          `).join('')}
-        </div>
-      `;
-      return `${headHtml}${this.buildExpandedDayStudio(expDate, visibleEvents, trips, opts)}`;
+    const d0 = days[0], d6 = days[6];
+    const headerLabel = mode === 'month'
+      ? `${HEB_MONTHS[anchorDate.getMonth()]} ${anchorDate.getFullYear()}`
+      : (d0.month === d6.month
+        ? `${HEB_MONTHS[d0.month]} ${d0.year}`
+        : `${HEB_MONTHS_SHORT[d0.month]}–${HEB_MONTHS_SHORT[d6.month]} ${d6.year}`);
+
+    const savedWs = this.workSchedules;
+    let bodyHtml = '';
+    let belowCardHtml = '';
+    try {
+      if (mode === 'day') {
+        bodyHtml = `${this.buildV67DayStrip(visibleEvents, trips, visibleTasks)}${this.buildV67DayStudio(selDate, visibleEvents, trips, visibleTasks)}`;
+      } else if (mode === 'week') {
+        this.workSchedules = this.getEffectiveWorkSchedulesForWeek(this.calAnchorDate);
+        bodyHtml = this.buildCalendarWeekGrid(visibleEvents, trips, visibleTasks, whoFilter, { compact: false });
+      } else {
+        bodyHtml = this.buildCalendarMonthGrid(anchorDate.getFullYear(), anchorDate.getMonth(), visibleEvents, trips, visibleTasks);
+        // Highlight working Fridays in Month view
+        const cells = CalendarEngine.getMonthGrid(anchorDate.getFullYear(), anchorDate.getMonth());
+        for (const c of cells) {
+          const cd = parseLocalDate(c.iso);
+          if (cd && cd.getDay() === 5) {
+            const worksFri =
+              CalendarEngine.getEffectiveDayShifts(savedWs.adi, 5, c.iso).length > 0 ||
+              CalendarEngine.getEffectiveDayShifts(savedWs.ronen, 5, c.iso).length > 0;
+            if (worksFri) {
+              bodyHtml = bodyHtml.replace(
+                `data-date="${c.iso}" class="cal-month-cell `,
+                `data-date="${c.iso}" class="cal-month-cell has-fri-work `
+              );
+            }
+          }
+        }
+        // Build accurate Day Detail card below Month view
+        const dObj = parseLocalDate(selDate) || new Date();
+        const dow = dObj.getDay();
+        const eff = {};
+        for (const p of ['ronen', 'adi']) {
+          const src = savedWs[p] || decodeWorkSchedule({}, p);
+          eff[p] = { ...src, days: { ...(src.days || {}), [dow]: CalendarEngine.getEffectiveDayShifts(src, dow, selDate) } };
+        }
+        this.workSchedules = eff;
+        belowCardHtml = this.buildCalendarDayDetailCard(selDate, visibleEvents, trips, visibleTasks)
+          .replace(
+            `<button type="button" data-act="open-day-shift-override" data-date="${esc(selDate)}"`,
+            `<button type="button" data-act="v67-open-day" data-date="${esc(selDate)}" class="mini-act indigo">⤢ פתח יום</button><button type="button" data-act="open-day-shift-override" data-date="${esc(selDate)}"`
+          );
+      }
+    } finally {
+      this.workSchedules = savedWs;
     }
-    return prevBuildCalWeekGrid.call(this, visibleEvents, trips, visibleTasks, whoFilter, opts);
+
+    return `
+      ${this.buildTileVoiceBanner()}
+      <section class="v67-cal-head">
+        <strong class="v67-cal-title-btn truncate">🗓️ ${esc(headerLabel)}</strong>
+        <div class="v67-mode-seg" role="tablist" aria-label="מצב תצוגת לוח">
+          <button type="button" data-act="v67-cal-mode" data-val="day" class="${mode === 'day' ? 'is-active' : ''}">יום</button>
+          <button type="button" data-act="v67-cal-mode" data-val="week" class="${mode === 'week' ? 'is-active' : ''}">שבוע</button>
+          <button type="button" data-act="v67-cal-mode" data-val="month" class="${mode === 'month' ? 'is-active' : ''}">חודש</button>
+        </div>
+        <div class="v67-cal-icons">
+          <button type="button" data-act="open-free-slots" class="icon-btn" title="מתי שניכם פנויים?" style="color:var(--emerald);border-color:rgba(16,185,129,0.35)">✨</button>
+          <button type="button" data-act="open-work-schedule" class="icon-btn" title="שגרה שבועית ושישי">🕒</button>
+          <button type="button" data-act="tile-voice" data-vmode="tile-cal" class="icon-btn ${avMode === 'tile-cal' ? 'is-listening' : ''}" title="הקרא אירוע">${avMode === 'tile-cal' ? '⏹️' : '🎤'}</button>
+        </div>
+      </section>
+
+      <section class="v67-cal-controls">
+        <div class="v67-who-bar">
+          <button type="button" data-act="cal-filter-who" data-val="all" class="v67-who-pill ${whoFilter === 'all' ? 'is-active' : ''}">הכל</button>
+          <button type="button" data-act="cal-filter-who" data-val="adi" class="v67-who-pill ${whoFilter === 'adi' ? 'is-active' : ''}">🩷 עדי</button>
+          <button type="button" data-act="cal-filter-who" data-val="ronen" class="v67-who-pill ${whoFilter === 'ronen' ? 'is-active' : ''}">🔵 רונן</button>
+          <button type="button" data-act="cal-filter-who" data-val="both" class="v67-who-pill ${whoFilter === 'both' ? 'is-active' : ''}">🟣 שנינו</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:4px">
+          ${!isCurrentPeriod ? `<button type="button" data-act="cal-today" class="mini-act indigo">↩️ היום</button>` : ''}
+          ${mode !== 'day' ? `
+            <button type="button" data-act="cal-nav" data-dir="-1" class="v67-step-btn" title="קודם">›</button>
+            <button type="button" data-act="cal-nav" data-dir="1" class="v67-step-btn" title="הבא">‹</button>
+          ` : ''}
+          <button type="button" data-act="cal-toggle-tasks" class="v67-who-pill ${this.calOpts.showTasks ? 'is-active' : ''}" title="הצג משימות בלוח">📌</button>
+        </div>
+      </section>
+
+      <section ${mode !== 'day' ? 'id="cal-swipe-area"' : ''} class="card cal-shell ${surfCls}">
+        ${bodyHtml}
+      </section>
+
+      ${belowCardHtml}
+    `;
   };
 
-  // Also add a clear "⤢ הזז שעות" pill in the Home Hub day bar when not expanded
-  const addHubExpandBtn = (html, selIso) => {
-    if (!html || html.includes('data-act="v66-expand-day"')) return html;
-    return html.replace(
-      'class="hub-cal-shifts-btn"',
-      'class="hub-cal-shifts-btn"'
-    ).replace(
-      /<div class="hub-cal-daybar-top">/,
-      '<div class="hub-cal-daybar-top">'
-    ).replace(
-      'title="לחץ לשינוי או פיצול משמרת ליום זה">',
-      `title="לחץ לפתיחת יום אינטראקטיבי להזזת שעות">`
-    );
+  // Preserve & auto-center scroll position in Day Studio viewport on every renderMain
+  const origRenderMain = Proto.renderMain;
+  Proto.renderMain = function (...args) {
+    const prevScroll = document.getElementById('v67-scroll-box');
+    if (prevScroll) {
+      this._v67DayScrollTop = prevScroll.scrollTop;
+      this._v67DayScrollDate = prevScroll.dataset.date || '';
+    }
+    const out = origRenderMain.apply(this, args);
+    if (this.tab === 'calendar' && this.calViewMode === 'day') {
+      requestAnimationFrame(() => {
+        const box = document.getElementById('v67-scroll-box');
+        if (!box) return;
+        const dt = box.dataset.date || '';
+        if (this._v67DayScrollDate === dt && this._v67DayScrollTop !== null) {
+          box.scrollTop = this._v67DayScrollTop;
+        } else {
+          // Smart initial scroll: 08:00 (44px) or current time - 2h if today
+          let targetPx = V67_PX_PER_HR; // 08:00
+          if (dt === todayISO(0)) {
+            const hr = new Date().getHours();
+            if (hr >= 10 && hr <= 21) targetPx = Math.max(0, (hr - 9) * V67_PX_PER_HR);
+          }
+          box.scrollTop = targetPx;
+          this._v67DayScrollTop = box.scrollTop;
+          this._v67DayScrollDate = dt;
+        }
+      });
+    }
+    return out;
   };
 
-  // Make tapping .hub-cal-shifts-btn open the Expanded Day directly if collapsed (or open full override sheet if already expanded)
-  // And make tapping any .cal-day-col expand that day immediately!
-  const prevNavigateCalendar = Proto.navigateCalendar;
+  // Fix navigateCalendar for all 3 modes ('day', 'week', 'month') + 'hub'
   Proto.navigateCalendar = function (dir = 1) {
-    this.calExpandedDate = null;
-    return prevNavigateCalendar.call(this, dir);
+    this._v67CopyOpen = false;
+    this._v67CopyTargets.clear();
+    if (this.tab === 'hub' || this.calViewMode === 'week' || this.calViewMode === 'day') {
+      this.calAnchorDate = addDaysISO(this.calAnchorDate, dir * 7);
+      if (this.calViewMode === 'day' && this.tab === 'calendar') {
+        this.calSelectedDate = addDaysISO(this.calSelectedDate || todayISO(0), dir * 7);
+        this.calAnchorDate = this.calSelectedDate;
+      } else {
+        const weekSun = CalendarEngine.getWeekStartISO(this.calAnchorDate);
+        const curWeekSun = CalendarEngine.getWeekStartISO(todayISO(0));
+        this.calSelectedDate = weekSun === curWeekSun ? todayISO(0) : weekSun;
+      }
+    } else {
+      const d = parseLocalDate(this.calAnchorDate) || new Date();
+      const next = new Date(d.getFullYear(), d.getMonth() + dir, 1, 12, 0, 0, 0);
+      this.calAnchorDate = isoFromDate(next);
+      this.calSelectedDate = this.calAnchorDate;
+    }
+    this.renderMain();
   };
 
-  // --- 2.11 Smooth 60fps Drag, Resize & Tap-to-Add Controller on Expanded Day Canvas ---
-  let expDrag = null;
-  let lastSnapKey = '';
-  let laneTapStart = null;
+  // --- Home Hub Calendar Tile (Option B: Clean 7-Column Heat-Map + Free-Time Summary + 1-Tap Jump to Day Studio) ---
+  const enhanceHubDaybarHTML = (html, selIso) => {
+    const trips = app.tripsList.filter(tr => tr.status !== 'archived' && tr.startDate);
+    const freeWins = computeDayFreeWindows(selIso, app.workSchedules, app.eventsList, trips, 60);
+    const freeHtml = freeWins.length
+      ? `<div class="v67-hub-free-line"><span>✨ פנויים ביחד:</span><span class="mono">${freeWins.slice(0, 3).map(([s, e]) => `${minToTime(s)}–${minToTime(e)}`).join(' • ')}</span></div>`
+      : '';
+    let out = html.replace(
+      /<div class="hub-cal-shifts">([\s\S]*?)<\/div>/,
+      `<button type="button" data-act="v67-open-day" data-date="${esc(selIso)}" class="hub-cal-shifts-btn" title="פתח את היום לעריכת שעות ואירועים">$1<span style="opacity:.85;margin-right:2px">⤢</span></button>`
+    );
+    if (freeHtml && !out.includes('v67-hub-free-line')) {
+      out = out.replace(/(<div class="hub-cal-daybar-top">[\s\S]*?<\/div>)/, `$1${freeHtml}`);
+    }
+    return out;
+  };
 
+  const prevHubCalForV67 = Proto.buildHubCalendarTile;
+  Proto.buildHubCalendarTile = function (...args) {
+    let html = prevHubCalForV67.apply(this, args);
+    try {
+      const days = CalendarEngine.getWeekDays(this.calAnchorDate);
+      const curWeekSun = CalendarEngine.getWeekStartISO(todayISO(0));
+      const viewWeekSun = days[0]?.iso || curWeekSun;
+      const isCurWeek = viewWeekSun === curWeekSun;
+      const selInWeek = days.some(d => d.iso === this.calSelectedDate);
+      const selIso = selInWeek ? this.calSelectedDate : (isCurWeek ? todayISO(0) : viewWeekSun);
+      html = enhanceHubDaybarHTML(html, selIso);
+    } catch {}
+    return html;
+  };
+
+  const prevHubUpdateForV67 = Proto.updateHubCalendarSelectedDay;
+  Proto.updateHubCalendarSelectedDay = function (dateIso) {
+    const ok = prevHubUpdateForV67.call(this, dateIso);
+    if (ok) {
+      const daybar = document.querySelector('.hub-cal-compact .hub-cal-daybar');
+      if (daybar) daybar.innerHTML = enhanceHubDaybarHTML(daybar.innerHTML, dateIso);
+    }
+    return ok;
+  };
+
+  // --- 2.11 60fps Drag, Resize, Live Conflict HUD, Double-Tap Bite & Scroll-Safe Empty Tap ---
+  let v67Drag = null;
+  let v67LastSnap = '';
+  let v67LaneTap = null;
+  let v67LastShiftTap = null;
   const snap30 = (mins) => Math.round(mins / 30) * 30;
 
-  const updateHud = (partnerId, sMin, eMin, show = true) => {
+  const showV67Hud = (label, conflictTxt = '') => {
     const hud = document.getElementById('v66-drag-hud');
     if (!hud) return;
-    if (!show) {
+    if (!label) {
       hud.classList.add('hidden');
+      hud.classList.remove('is-conflict');
       return;
     }
-    const ico = partnerId === 'adi' ? '🩷 עדי' : '🔵 רונן';
-    hud.textContent = `${ico} • ${minToTime(sMin)}–${minToTime(eMin)} (${formatTileDuration(sMin, eMin)})`;
+    hud.textContent = conflictTxt ? `⚠️ חופף ל: ${conflictTxt} • ${label}` : label;
+    hud.classList.toggle('is-conflict', Boolean(conflictTxt));
     hud.classList.remove('hidden');
   };
 
-  // Prevent week-swipe & Peek long-press in app.js from hijacking touches/holds inside Expanded Day
+  // Isolate canvas touches so parent week-swipe & Peek never interfere
   document.addEventListener('touchstart', (e) => {
-    if (e.target?.closest?.('.exp-day-wrap')) {
-      e.stopPropagation();
-    }
+    if (e.target?.closest?.('.v67-day-studio')) e.stopPropagation();
   }, true);
   document.addEventListener('mousedown', (e) => {
-    if (e.target?.closest?.('#v66-exp-canvas')) {
-      e.stopPropagation();
-    }
+    if (e.target?.closest?.('#v67-canvas')) e.stopPropagation();
   }, true);
 
   document.addEventListener('pointerdown', (e) => {
-    // Never hijack clicks on tile action buttons (✂️ / ✕)
-    if (e.target?.closest?.('.exp-tile-btn')) return;
+    if (e.target?.closest?.('.v67-tile-btn')) return;
 
-    const tile = e.target?.closest?.('[data-exp-tile="1"]');
-    if (tile) {
-      const canvas = document.getElementById('v66-exp-canvas');
+    // Case A: Shift tile drag / resize / double-tap
+    const shTile = e.target?.closest?.('[data-v67-shift="1"]');
+    if (shTile) {
+      const canvas = document.getElementById('v67-canvas');
       if (!canvas) return;
       e.preventDefault();
       e.stopPropagation();
-      const handle = e.target?.closest?.('[data-exp-handle]');
-      const mode = handle ? handle.dataset.expHandle : 'move';
-      const origS = Number(tile.dataset.start);
-      const origE = Number(tile.dataset.end);
+      const handle = e.target?.closest?.('[data-v67-handle]');
+      const mode = handle ? handle.dataset.v67Handle : 'move';
+      const origS = Number(shTile.dataset.start);
+      const origE = Number(shTile.dataset.end);
       const rect = canvas.getBoundingClientRect();
-      expDrag = {
-        tile,
-        partnerId: tile.dataset.partner === 'ronen' ? 'ronen' : 'adi',
-        dateIso: tile.dataset.date,
-        idx: Number(tile.dataset.idx),
+      v67Drag = {
+        kind: 'shift',
+        tile: shTile,
+        partnerId: shTile.dataset.partner === 'ronen' ? 'ronen' : 'adi',
+        dateIso: shTile.dataset.date,
+        idx: Number(shTile.dataset.idx),
         mode,
         startY: e.clientY,
-        canvasH: Math.max(120, rect.height),
+        canvasTop: rect.top,
+        canvasH: Math.max(200, rect.height),
         origS,
         origE,
         curS: origS,
         curE: origE,
         moved: false
       };
-      lastSnapKey = `${origS}-${origE}`;
-      tile.classList.add('is-dragging');
-      try { tile.setPointerCapture(e.pointerId); } catch {}
-      updateHud(expDrag.partnerId, origS, origE, true);
-      if (navigator.vibrate) try { navigator.vibrate(8); } catch {}
+      v67LastSnap = `${origS}-${origE}`;
+      shTile.classList.add('is-dragging');
+      try { shTile.setPointerCapture(e.pointerId); } catch {}
+      const pLbl = v67Drag.partnerId === 'adi' ? '🩷 עדי' : '🔵 רונן';
+      const conf = findLiveDragConflict(v67Drag, origS, origE);
+      shTile.classList.toggle('is-conflict', Boolean(conf));
+      showV67Hud(`${pLbl} ${minToTime(origS)}–${minToTime(origE)} (${formatTileDuration(origS, origE)})`, conf);
+      if (navigator.vibrate) try { navigator.vibrate(7); } catch {}
       return;
     }
 
-    // Track clean tap on empty lane space to drop a 1-hour shift tile
-    const lane = e.target?.closest?.('[data-exp-lane]');
+    // Case B: Live Event tile tap / drag / resize
+    const evTile = e.target?.closest?.('[data-v67-ev="1"]');
+    if (evTile) {
+      const canvas = document.getElementById('v67-canvas');
+      if (!canvas) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const handle = e.target?.closest?.('[data-v67-handle]');
+      const mode = handle ? handle.dataset.v67Handle : 'move';
+      const origS = Number(evTile.dataset.start);
+      const origE = Number(evTile.dataset.end);
+      const rect = canvas.getBoundingClientRect();
+      v67Drag = {
+        kind: 'event',
+        tile: evTile,
+        evId: evTile.dataset.evId,
+        evWho: evTile.dataset.evWho || 'both',
+        dateIso: evTile.dataset.date,
+        isMidnight: evTile.dataset.midnight === '1',
+        mode,
+        startY: e.clientY,
+        canvasH: Math.max(200, rect.height),
+        origS,
+        origE,
+        curS: origS,
+        curE: origE,
+        moved: false
+      };
+      v67LastSnap = `${origS}-${origE}`;
+      try { evTile.setPointerCapture(e.pointerId); } catch {}
+      return;
+    }
+
+    // Case C: Scroll-safe tap on empty lane to add a 1-hour shift
+    const lane = e.target?.closest?.('[data-v67-lane]');
     if (lane) {
-      laneTapStart = {
+      const box = document.getElementById('v67-scroll-box');
+      v67LaneTap = {
         lane,
-        partnerId: lane.dataset.expLane === 'ronen' ? 'ronen' : 'adi',
+        partnerId: lane.dataset.v67Lane === 'ronen' ? 'ronen' : 'adi',
         dateIso: lane.dataset.date,
         x: e.clientX,
         y: e.clientY,
+        scrollTop: box ? box.scrollTop : 0,
         ts: Date.now()
       };
     }
   });
 
   document.addEventListener('pointermove', (e) => {
-    if (laneTapStart) {
-      if (Math.abs(e.clientX - laneTapStart.x) > 10 || Math.abs(e.clientY - laneTapStart.y) > 10) {
-        laneTapStart = null;
+    if (v67LaneTap) {
+      if (Math.abs(e.clientX - v67LaneTap.x) > 8 || Math.abs(e.clientY - v67LaneTap.y) > 8) {
+        v67LaneTap = null;
       }
     }
-    if (!expDrag) return;
+    if (!v67Drag) return;
     e.preventDefault();
-    const dy = e.clientY - expDrag.startY;
-    if (Math.abs(dy) > 3) expDrag.moved = true;
-    const deltaMin = (dy / expDrag.canvasH) * EXP_SPAN_MIN;
-    let ns = expDrag.origS, ne = expDrag.origE;
-    if (expDrag.mode === 'move') {
-      const dur = expDrag.origE - expDrag.origS;
-      ns = snap30(expDrag.origS + deltaMin);
-      ns = Math.max(EXP_START_MIN, Math.min(EXP_END_MIN - dur, ns));
-      ne = ns + dur;
-    } else if (expDrag.mode === 'top') {
-      ns = snap30(expDrag.origS + deltaMin);
-      ns = Math.max(EXP_START_MIN, Math.min(expDrag.origE - 30, ns));
-    } else if (expDrag.mode === 'bot') {
-      ne = snap30(expDrag.origE + deltaMin);
-      ne = Math.max(expDrag.origS + 30, Math.min(EXP_END_MIN, ne));
+    const dy = e.clientY - v67Drag.startY;
+    if (!v67Drag.moved && Math.abs(dy) >= 6) {
+      v67Drag.moved = true;
+      v67Drag.tile.classList.add('is-dragging');
     }
-    expDrag.curS = ns;
-    expDrag.curE = ne;
+    if (!v67Drag.moved) return;
 
-    // Direct 60fps DOM update (no innerHTML churn!)
-    const top = expMinToPct(ns);
-    const bot = expMinToPct(ne);
-    const h = Math.max(4.4, +(bot - top).toFixed(3));
-    expDrag.tile.style.top = `${top}%`;
-    expDrag.tile.style.height = `${h}%`;
-    expDrag.tile.classList.toggle('is-tiny', (ne - ns) <= 60);
-    const timeEl = expDrag.tile.querySelector('.exp-tile-time');
-    if (timeEl) timeEl.textContent = `${minToTime(ns)}–${minToTime(ne)}`;
-    const durEl = expDrag.tile.querySelector('.exp-tile-dur');
-    if (durEl) durEl.textContent = formatTileDuration(ns, ne);
-    updateHud(expDrag.partnerId, ns, ne, true);
+    const deltaMin = (dy / v67Drag.canvasH) * V67_SPAN_MIN;
+    let ns = v67Drag.origS, ne = v67Drag.origE;
+    if (v67Drag.mode === 'move') {
+      const dur = v67Drag.origE - v67Drag.origS;
+      ns = snap30(v67Drag.origS + deltaMin);
+      ns = Math.max(V67_START_MIN, Math.min(V67_END_MIN - dur, ns));
+      ne = ns + dur;
+    } else if (v67Drag.mode === 'top') {
+      ns = snap30(v67Drag.origS + deltaMin);
+      ns = Math.max(V67_START_MIN, Math.min(v67Drag.origE - 30, ns));
+    } else if (v67Drag.mode === 'bot') {
+      ne = snap30(v67Drag.origE + deltaMin);
+      ne = Math.max(v67Drag.origS + 30, Math.min(V67_END_MIN, ne));
+    }
+    v67Drag.curS = ns;
+    v67Drag.curE = ne;
+
+    const top = v67MinToPct(ns);
+    const bot = v67MinToPct(ne);
+    const h = Math.max(4.6, +(bot - top).toFixed(3));
+    v67Drag.tile.style.top = `${top}%`;
+    v67Drag.tile.style.height = `${h}%`;
+
+    const conf = findLiveDragConflict(v67Drag, ns, ne);
+    v67Drag.tile.classList.toggle('is-conflict', Boolean(conf));
+
+    if (v67Drag.kind === 'shift') {
+      v67Drag.tile.classList.toggle('is-compact', (ne - ns) <= 60);
+      const tEl = v67Drag.tile.querySelector('.v67-tile-time');
+      if (tEl) tEl.textContent = `${minToTime(ns)}–${minToTime(ne)}`;
+      const dEl = v67Drag.tile.querySelector('.v67-tile-dur');
+      if (dEl) dEl.textContent = formatTileDuration(ns, ne);
+      const pLbl = v67Drag.partnerId === 'adi' ? '🩷 עדי' : '🔵 רונן';
+      showV67Hud(`${pLbl} ${minToTime(ns)}–${minToTime(ne)} (${formatTileDuration(ns, ne)})`, conf);
+    } else {
+      const mEl = v67Drag.tile.querySelector('.v67-ev-meta');
+      if (mEl) mEl.textContent = `${minToTime(ns)}–${minToTime(ne)}`;
+      showV67Hud(`📅 ${minToTime(ns)}–${minToTime(ne)} (${formatTileDuration(ns, ne)})`, conf);
+    }
 
     const snapKey = `${ns}-${ne}`;
-    if (snapKey !== lastSnapKey) {
-      lastSnapKey = snapKey;
+    if (snapKey !== v67LastSnap) {
+      v67LastSnap = snapKey;
       if (navigator.vibrate) try { navigator.vibrate(4); } catch {}
     }
   });
 
-  const finishExpDrag = (cancelled = false) => {
-    if (expDrag) {
-      const st = expDrag;
-      expDrag = null;
-      st.tile.classList.remove('is-dragging');
-      updateHud(st.partnerId, st.curS, st.curE, false);
-      if (!cancelled && (st.curS !== st.origS || st.curE !== st.origE)) {
-        const dObj = parseLocalDate(st.dateIso) || new Date();
-        const sched = decodeWorkSchedule(app.workSchedules[st.partnerId], st.partnerId);
-        const curShifts = CalendarEngine.getEffectiveDayShifts(sched, dObj.getDay(), st.dateIso).map(b => ({ ...b }));
-        if (curShifts[st.idx]) {
-          curShifts[st.idx] = { start: minToTime(st.curS), end: minToTime(st.curE) };
-          commitPartnerDayShifts(st.dateIso, st.partnerId, curShifts);
-          FeedbackEngine.play('pop', app.settings.soundEnabled);
+  const finishV67Drag = (e, cancelled = false) => {
+    if (v67Drag) {
+      const st = v67Drag;
+      v67Drag = null;
+      st.tile.classList.remove('is-dragging', 'is-conflict');
+      showV67Hud('');
+
+      // Case A: Shift tile finished
+      if (st.kind === 'shift') {
+        if (!cancelled && st.moved && (st.curS !== st.origS || st.curE !== st.origE)) {
+          const dObj = parseLocalDate(st.dateIso) || new Date();
+          const sched = decodeWorkSchedule(app.workSchedules[st.partnerId], st.partnerId);
+          const curShifts = CalendarEngine.getEffectiveDayShifts(sched, dObj.getDay(), st.dateIso).map(b => ({ ...b }));
+          if (curShifts[st.idx]) {
+            curShifts[st.idx] = { start: minToTime(st.curS), end: minToTime(st.curE) };
+            commitPartnerDayShifts(st.dateIso, st.partnerId, curShifts);
+            FeedbackEngine.play('pop', app.settings.soundEnabled);
+          }
+          return;
         }
-      } else if (cancelled) {
-        app.renderMainPreservingFocus();
+        // Double-Tap Smart Bite on short tap inside shift body!
+        if (!cancelled && !st.moved && st.mode === 'move' && e) {
+          const nowTs = Date.now();
+          const prev = v67LastShiftTap;
+          if (prev && prev.partnerId === st.partnerId && prev.dateIso === st.dateIso && prev.idx === st.idx && (nowTs - prev.ts) < 350 && Math.abs(e.clientY - prev.y) < 30) {
+            v67LastShiftTap = null;
+            const canvas = document.getElementById('v67-canvas');
+            const rect = canvas ? canvas.getBoundingClientRect() : null;
+            const ratio = rect ? Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)) : 0.5;
+            const tapMin = V67_START_MIN + ratio * V67_SPAN_MIN;
+            const dObj = parseLocalDate(st.dateIso) || new Date();
+            const sched = decodeWorkSchedule(app.workSchedules[st.partnerId], st.partnerId);
+            const curShifts = CalendarEngine.getEffectiveDayShifts(sched, dObj.getDay(), st.dateIso).map(b => ({ ...b }));
+            const bitten = biteShiftAtMinute(curShifts, st.idx, tapMin);
+            if (bitten) {
+              commitPartnerDayShifts(st.dateIso, st.partnerId, bitten, '✂️ המשמרת פוצלה בדיוק בשעה הזו');
+              FeedbackEngine.play('pop', app.settings.soundEnabled);
+            } else {
+              app.toast('המשמרת קצרה מדי לפיצול — גרור את הקצה כדי להאריך', 'indigo');
+            }
+          } else {
+            v67LastShiftTap = { partnerId: st.partnerId, dateIso: st.dateIso, idx: st.idx, y: e.clientY, ts: nowTs };
+          }
+        } else if (cancelled) {
+          app.renderMainPreservingFocus();
+        }
+        return;
       }
-      return;
+
+      // Case B: Event tile finished (short tap opens editor; drag saves new time!)
+      if (st.kind === 'event') {
+        if (!cancelled && !st.moved && st.mode === 'move') {
+          app.openCalEventSheet({ id: st.evId });
+          return;
+        }
+        if (!cancelled && st.moved && (st.curS !== st.origS || st.curE !== st.origE)) {
+          const ev = app.eventsMap[st.evId];
+          if (ev) {
+            const prevEv = JSON.parse(JSON.stringify(ev));
+            pushUndo({
+              label: `הזזת "${ev.title}"`,
+              restore: () => app.saveEvent(prevEv, 'ביטול הזזת אירוע')
+            });
+            const nextEv = {
+              ...ev,
+              startTime: minToTime(st.curS),
+              endTime: st.isMidnight ? ev.endTime : minToTime(st.curE),
+              endDate: st.isMidnight ? ev.endDate : ev.date
+            };
+            app.saveEvent(nextEv, 'הזיז/ה שעת אירוע');
+            FeedbackEngine.play('pop', app.settings.soundEnabled);
+          }
+        } else if (cancelled) {
+          app.renderMainPreservingFocus();
+        }
+        return;
+      }
     }
 
-    if (!cancelled && laneTapStart && (Date.now() - laneTapStart.ts < 420)) {
-      const lt = laneTapStart;
-      laneTapStart = null;
+    // Case C: Scroll-safe empty lane tap -> drop a 1-hour shift
+    if (!cancelled && v67LaneTap && (Date.now() - v67LaneTap.ts < 360)) {
+      const lt = v67LaneTap;
+      v67LaneTap = null;
+      const box = document.getElementById('v67-scroll-box');
+      if (box && Math.abs(box.scrollTop - lt.scrollTop) > 4) return;
       const rect = lt.lane.getBoundingClientRect();
       if (rect.height > 0) {
         const ratio = Math.max(0, Math.min(1, (lt.y - rect.top) / rect.height));
-        const rawMin = EXP_START_MIN + ratio * EXP_SPAN_MIN;
-        const startH = Math.max(EXP_START_MIN, Math.min(EXP_END_MIN - 60, Math.floor(rawMin / 60) * 60));
-        const endH = Math.min(EXP_END_MIN, startH + 60);
+        const rawMin = V67_START_MIN + ratio * V67_SPAN_MIN;
+        const startH = Math.max(V67_START_MIN, Math.min(V67_END_MIN - 60, Math.floor(rawMin / 60) * 60));
+        const endH = Math.min(V67_END_MIN, startH + 60);
         const dObj = parseLocalDate(lt.dateIso) || new Date();
         const sched = decodeWorkSchedule(app.workSchedules[lt.partnerId], lt.partnerId);
         const curShifts = CalendarEngine.getEffectiveDayShifts(sched, dObj.getDay(), lt.dateIso).map(b => ({ ...b }));
@@ -2112,84 +2682,122 @@ export function applyV65Hardening(app) {
         }
       }
     } else {
-      laneTapStart = null;
+      v67LaneTap = null;
     }
   };
 
-  document.addEventListener('pointerup', () => finishExpDrag(false));
-  document.addEventListener('pointercancel', () => finishExpDrag(true));
+  document.addEventListener('pointerup', (e) => finishV67Drag(e, false));
+  document.addEventListener('pointercancel', (e) => finishV67Drag(e, true));
 
-  // --- 2.12 Click Handlers for Expanding Days, Tile Actions & Friday Modes ---
+  // --- 2.12 Click Handlers for Calendar 2.0 Modes, Day Studio, Copy Tray, Undo, Hub & Month ---
   document.addEventListener('click', (e) => {
-    // Intercept taps on a calendar day column body (.cal-day-col) -> expand immediately!
+    // 1. Day column click in Hub OR Week view -> jump cleanly to Day Studio for that date!
     const dayCol = e.target?.closest?.('.cal-day-col[data-date]');
     if (dayCol && !e.target?.closest?.('.cal-ev-block, button')) {
       const dt = dayCol.dataset.date;
       if (dt) {
         e.preventDefault();
         e.stopImmediatePropagation();
+        app.userNavigated = true;
+        app.tab = 'calendar';
+        app.calViewMode = 'day';
         app.calSelectedDate = dt;
-        app.calExpandedDate = dt;
+        app.calAnchorDate = dt;
+        app._v67CopyOpen = false;
+        app.renderHeader();
+        app.renderMain();
+        app.renderNav();
+        window.scrollTo(0, 0);
+        return;
+      }
+    }
+
+    // 2. Day header click in Week view (Calendar tab) -> open Day Studio for that date!
+    // (In Hub, header click still selects day in Hub daybar for instant preview without leaving Home!)
+    const dayHd = e.target?.closest?.('.cal-day-hd[data-date]');
+    if (dayHd && app.tab === 'calendar' && app.calViewMode === 'week') {
+      const dt = dayHd.dataset.date;
+      if (dt) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        app.calViewMode = 'day';
+        app.calSelectedDate = dt;
+        app.calAnchorDate = dt;
         app.renderMain();
         return;
       }
     }
 
-    // Intercept day header clicks when already expanded (switch days smoothly, or collapse on same day)
-    const dayHd = e.target?.closest?.('.cal-day-hd[data-date]');
-    if (dayHd && app.calExpandedDate) {
-      const dt = dayHd.dataset.date;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      if (dt === app.calExpandedDate) {
-        app.calExpandedDate = null;
-      } else {
-        app.calSelectedDate = dt;
-        app.calExpandedDate = dt;
+    // 3. Double-tap (2nd tap on selected cell) in Month view -> jump to Day Studio!
+    const mCell = e.target?.closest?.('.cal-month-cell[data-date]');
+    if (mCell && app.tab === 'calendar' && app.calViewMode === 'month') {
+      const dt = mCell.dataset.date;
+      if (dt && dt === app.calSelectedDate) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        app.calViewMode = 'day';
+        app.calAnchorDate = dt;
+        app.renderMain();
+        return;
       }
-      app.renderMain();
-      return;
     }
 
     const btn = e.target?.closest?.('[data-act]');
     if (!btn) return;
     const act = btn.dataset.act;
 
-    if (act === 'cal-toggle-mode' || act === 'cal-today') {
-      app.calExpandedDate = null;
-      return; // allow default handler in app.js to run
+    if (act === 'v67-cal-mode') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const val = ['day', 'week', 'month'].includes(btn.dataset.val) ? btn.dataset.val : 'day';
+      app.calViewMode = val;
+      app._v67CopyOpen = false;
+      if (val === 'day' && !app.calSelectedDate) app.calSelectedDate = todayISO(0);
+      if (val === 'day') app.calAnchorDate = app.calSelectedDate;
+      app.renderMain();
+      return;
     }
 
-    if (act === 'v66-expand-day') {
+    if (act === 'v67-open-day') {
       e.preventDefault(); e.stopImmediatePropagation();
       const dt = btn.dataset.date || app.calSelectedDate || todayISO(0);
+      app.userNavigated = true;
+      app.tab = 'calendar';
+      app.calViewMode = 'day';
       app.calSelectedDate = dt;
       app.calAnchorDate = dt;
-      app.calViewMode = 'week';
-      app.calExpandedDate = dt;
+      app._v67CopyOpen = false;
+      app.renderHeader();
       app.renderMain();
+      app.renderNav();
+      window.scrollTo(0, 0);
       return;
     }
 
-    if (act === 'v66-collapse-day') {
+    if (act === 'v67-pick-day') {
       e.preventDefault(); e.stopImmediatePropagation();
-      app.calExpandedDate = null;
+      const dt = btn.dataset.date;
+      if (!dt) return;
+      app.calSelectedDate = dt;
+      app.calAnchorDate = dt;
+      app._v67CopyOpen = false;
+      app._v67CopyTargets.clear();
       app.renderMain();
       return;
     }
 
-    if (act === 'v66-exp-step') {
+    if (act === 'v67-day-step') {
       e.preventDefault(); e.stopImmediatePropagation();
       const dir = Number(btn.dataset.dir) || 1;
-      const nextIso = addDaysISO(app.calExpandedDate || app.calSelectedDate || todayISO(0), dir);
-      app.calSelectedDate = nextIso;
-      app.calAnchorDate = nextIso;
-      app.calExpandedDate = nextIso;
+      const next = addDaysISO(app.calSelectedDate || todayISO(0), dir);
+      app.calSelectedDate = next;
+      app.calAnchorDate = next;
+      app._v67CopyOpen = false;
+      app._v67CopyTargets.clear();
       app.renderMain();
       return;
     }
 
-    if (act === 'v66-exp-split') {
+    if (act === 'v67-split-shift') {
       e.preventDefault(); e.stopImmediatePropagation();
       const p = btn.dataset.partner === 'ronen' ? 'ronen' : 'adi';
       const dt = btn.dataset.date;
@@ -2197,13 +2805,12 @@ export function applyV65Hardening(app) {
       const dObj = parseLocalDate(dt) || new Date();
       const sched = decodeWorkSchedule(app.workSchedules[p], p);
       const cur = CalendarEngine.getEffectiveDayShifts(sched, dObj.getDay(), dt).map(b => ({ ...b }));
-      const next = splitShiftAtIdx(cur, idx);
-      commitPartnerDayShifts(dt, p, next);
+      commitPartnerDayShifts(dt, p, splitShiftAtIdx(cur, idx));
       FeedbackEngine.play('pop', app.settings.soundEnabled);
       return;
     }
 
-    if (act === 'v66-exp-del') {
+    if (act === 'v67-del-shift') {
       e.preventDefault(); e.stopImmediatePropagation();
       const p = btn.dataset.partner === 'ronen' ? 'ronen' : 'adi';
       const dt = btn.dataset.date;
@@ -2216,15 +2823,15 @@ export function applyV65Hardening(app) {
       return;
     }
 
-    if (act === 'v66-exp-off') {
+    if (act === 'v67-day-off') {
       e.preventDefault(); e.stopImmediatePropagation();
       const p = btn.dataset.partner === 'ronen' ? 'ronen' : 'adi';
       const dt = btn.dataset.date;
-      commitPartnerDayShifts(dt, p, [], `🏖️ הוגדר חופש ל${USERS[p].name} ב-${formatShortHebDate(dt)}`);
+      commitPartnerDayShifts(dt, p, [], `🏖️ הוגדר חופש ל${USERS[p].name}`);
       return;
     }
 
-    if (act === 'v66-exp-add-hour') {
+    if (act === 'v67-add-hour') {
       e.preventDefault(); e.stopImmediatePropagation();
       const p = btn.dataset.partner === 'ronen' ? 'ronen' : 'adi';
       const dt = btn.dataset.date;
@@ -2239,7 +2846,7 @@ export function applyV65Hardening(app) {
           const ivs = shiftsToIntervals(cur);
           const lastEnd = ivs[ivs.length - 1][1];
           const sM = Math.min(1320, lastEnd + 60);
-          cur.push({ start: minToTime(sM), end: minToTime(Math.min(EXP_END_MIN, sM + 60)) });
+          cur.push({ start: minToTime(sM), end: minToTime(Math.min(V67_END_MIN, sM + 60)) });
         }
         commitPartnerDayShifts(dt, p, cur);
         FeedbackEngine.play('pop', app.settings.soundEnabled);
@@ -2247,7 +2854,7 @@ export function applyV65Hardening(app) {
       return;
     }
 
-    if (act === 'v66-exp-fri-quick') {
+    if (act === 'v67-fri-quick') {
       e.preventDefault(); e.stopImmediatePropagation();
       const p = btn.dataset.partner === 'ronen' ? 'ronen' : 'adi';
       const dt = btn.dataset.date;
@@ -2257,15 +2864,26 @@ export function applyV65Hardening(app) {
         commitPartnerDayShifts(dt, p, [], `🏖️ ${USERS[p].name} בחופש בשישי זה`);
       } else {
         const friTpl = (sched.days?.[5] && sched.days[5].length) ? sched.days[5] : [{ start: '08:00', end: '13:00' }];
-        commitPartnerDayShifts(dt, p, friTpl, `💼 נוספה עבודה בשישי ל${USERS[p].name} (${friTpl[0].start}–${friTpl[0].end})`);
+        commitPartnerDayShifts(dt, p, friTpl, `💼 נוספה עבודה בשישי ל${USERS[p].name}`);
       }
       FeedbackEngine.play('complete', app.settings.soundEnabled);
       return;
     }
 
-    if (act === 'v66-exp-reset') {
+    if (act === 'v67-reset-day') {
       e.preventDefault(); e.stopImmediatePropagation();
       const dt = btn.dataset.date;
+      const snaps = {
+        ronen: JSON.parse(JSON.stringify(decodeWorkSchedule(app.workSchedules.ronen, 'ronen'))),
+        adi: JSON.parse(JSON.stringify(decodeWorkSchedule(app.workSchedules.adi, 'adi')))
+      };
+      pushUndo({
+        label: 'איפוס לשגרה',
+        restore: () => {
+          app.saveWorkSchedule('ronen', snaps.ronen);
+          app.saveWorkSchedule('adi', snaps.adi);
+        }
+      });
       for (const p of ['ronen', 'adi']) {
         const sched = decodeWorkSchedule(app.workSchedules[p], p);
         if (sched.overrides && Object.prototype.hasOwnProperty.call(sched.overrides, dt)) {
@@ -2274,15 +2892,26 @@ export function applyV65Hardening(app) {
           app.saveWorkSchedule(p, { ...sched, overrides: nextOvr });
         }
       }
-      app.toast(`↺ ${formatShortHebDate(dt)} הוחזר לשגרה השבועית`, 'indigo');
+      app.toast(`↺ ${formatShortHebDate(dt)} הוחזר לשגרה`, 'indigo');
       return;
     }
 
-    if (act === 'v66-exp-save-routine') {
+    if (act === 'v67-save-routine') {
       e.preventDefault(); e.stopImmediatePropagation();
       const dt = btn.dataset.date;
       const dObj = parseLocalDate(dt) || new Date();
       const dow = dObj.getDay();
+      const snaps = {
+        ronen: JSON.parse(JSON.stringify(decodeWorkSchedule(app.workSchedules.ronen, 'ronen'))),
+        adi: JSON.parse(JSON.stringify(decodeWorkSchedule(app.workSchedules.adi, 'adi')))
+      };
+      pushUndo({
+        label: `שמירת שגרת יום ${HEB_DOW_FULL[dow]}`,
+        restore: () => {
+          app.saveWorkSchedule('ronen', snaps.ronen);
+          app.saveWorkSchedule('adi', snaps.adi);
+        }
+      });
       for (const p of ['ronen', 'adi']) {
         const sched = decodeWorkSchedule(app.workSchedules[p], p);
         const eff = CalendarEngine.getEffectiveDayShifts(sched, dow, dt).map(b => ({ ...b }));
@@ -2293,11 +2922,79 @@ export function applyV65Hardening(app) {
         app.saveWorkSchedule(p, { ...sched, days: nextDays, overrides: nextOvr, ...extra });
       }
       FeedbackEngine.play('complete', app.settings.soundEnabled);
-      app.toast(`📌 סידור יום ${HEB_DOW_FULL[dow]} נשמר כשגרה השבועית!`, 'emerald');
+      app.toast(`📌 נשמר כשגרה הקבועה של יום ${HEB_DOW_FULL[dow]}!`, 'emerald');
       return;
     }
 
-    // Override ws-add-shift to support up to 6 shifts + smart Friday default (08:00-13:00)
+    if (act === 'v67-undo') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const item = app._v67UndoStack.pop();
+      if (item && typeof item.restore === 'function') {
+        item.restore();
+        FeedbackEngine.play('pop', app.settings.soundEnabled);
+        app.toast(`↩️ בוטל: ${item.label}`, 'indigo');
+      }
+      return;
+    }
+
+    if (act === 'v67-toggle-copy') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      app._v67CopyOpen = !app._v67CopyOpen;
+      if (!app._v67CopyOpen) app._v67CopyTargets.clear();
+      app.renderMain();
+      return;
+    }
+
+    if (act === 'v67-copy-who') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      app._v67CopyWho = ['adi', 'ronen', 'both'].includes(btn.dataset.val) ? btn.dataset.val : 'adi';
+      app.renderMain();
+      return;
+    }
+
+    if (act === 'v67-copy-day') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const dt = btn.dataset.date;
+      if (dt) {
+        if (app._v67CopyTargets.has(dt)) app._v67CopyTargets.delete(dt);
+        else app._v67CopyTargets.add(dt);
+        app.renderMain();
+      }
+      return;
+    }
+
+    if (act === 'v67-copy-apply') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const srcDate = btn.dataset.date;
+      const targets = Array.from(app._v67CopyTargets);
+      if (!srcDate || !targets.length) return;
+      const dObj = parseLocalDate(srcDate) || new Date();
+      const dow = dObj.getDay();
+      const partners = app._v67CopyWho === 'both' ? ['adi', 'ronen'] : [app._v67CopyWho];
+      const snaps = {};
+      for (const p of partners) snaps[p] = JSON.parse(JSON.stringify(decodeWorkSchedule(app.workSchedules[p], p)));
+      pushUndo({
+        label: `העתקה ל-${targets.length} ימים`,
+        restore: () => {
+          for (const p of partners) app.saveWorkSchedule(p, snaps[p]);
+        }
+      });
+      for (const p of partners) {
+        const sched = decodeWorkSchedule(app.workSchedules[p], p);
+        const srcShifts = CalendarEngine.getEffectiveDayShifts(sched, dow, srcDate).map(b => ({ ...b }));
+        const nextOvr = { ...(sched.overrides || {}) };
+        for (const tDate of targets) nextOvr[tDate] = srcShifts.map(b => ({ ...b }));
+        app.saveWorkSchedule(p, { ...sched, overrides: nextOvr });
+      }
+      app._v67CopyOpen = false;
+      app._v67CopyTargets.clear();
+      app.renderMain();
+      FeedbackEngine.play('complete', app.settings.soundEnabled);
+      app.toast(`📋 הסידור הועתק ל-${targets.length} ימים!`, 'emerald');
+      return;
+    }
+
+    // Weekly Work Schedule Sheet: 6-shift add + Friday Work Mode controls
     if (act === 'ws-add-shift' && app.workScheduleDraft) {
       e.preventDefault(); e.stopImmediatePropagation();
       const p = app.workScheduleTab === 'ronen' ? 'ronen' : 'adi';
@@ -2310,7 +3007,7 @@ export function applyV65Hardening(app) {
           const ivs = shiftsToIntervals(arr);
           const lastEnd = ivs.length ? ivs[ivs.length - 1][1] : 960;
           const sM = Math.min(1320, lastEnd + 60);
-          arr.push({ start: minToTime(sM), end: minToTime(Math.min(EXP_END_MIN, sM + 60)) });
+          arr.push({ start: minToTime(sM), end: minToTime(Math.min(V67_END_MIN, sM + 60)) });
         }
         app.workScheduleDraft[p].days[dow] = arr;
         if (dow === 5 && app.workScheduleDraft[p].fridayMode === 'off') {
@@ -2321,7 +3018,6 @@ export function applyV65Hardening(app) {
       return;
     }
 
-    // Friday Work Mode selector in Weekly Work Schedule Sheet
     if (act === 'v66-ws-friday-mode' && app.workScheduleDraft) {
       e.preventDefault(); e.stopImmediatePropagation();
       const p = app.workScheduleTab === 'ronen' ? 'ronen' : 'adi';

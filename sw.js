@@ -1,7 +1,6 @@
-// Pulse Duo v6.6.0 Turbo Service Worker — Stale-While-Revalidate + Atomic Bundle Refresh
-const CACHE_NAME = 'pulse-duo-v6.6.0';
+// Pulse Duo v6.7.0 Turbo Service Worker — Content-Verified SWR (Zero False Update Toasts)
+const CACHE_NAME = 'pulse-duo-v6.7.0';
 const CORE_ASSETS = [
-  './',
   './index.html',
   './manifest.json',
   './apple-touch-icon.png',
@@ -31,33 +30,68 @@ async function notifyClients(payload) {
   } catch {}
 }
 
-function normalizedKeyFor(urlObj) {
-  if (urlObj.pathname.endsWith('/') || urlObj.pathname.endsWith('/index.html')) return './index.html';
+function canonicalUrlFor(urlObj) {
+  if (urlObj.pathname.endsWith('/')) {
+    return urlObj.origin + urlObj.pathname + 'index.html';
+  }
   return urlObj.origin + urlObj.pathname;
 }
 
-async function refreshAllCoreAssets(cache) {
+function normTag(res) {
+  if (!res) return '';
+  const et = (res.headers.get('etag') || '').replace(/^W\//i, '').trim();
+  if (et) return et;
+  return (res.headers.get('last-modified') || '').trim();
+}
+
+async function isTextContentDifferent(cachedRes, freshRes) {
+  try {
+    const [oldTxt, newTxt] = await Promise.all([
+      cachedRes.clone().text(),
+      freshRes.clone().text()
+    ]);
+    return oldTxt !== newTxt;
+  } catch {
+    return false;
+  }
+}
+
+async function putCanonical(cache, key, res) {
+  try {
+    await cache.put(key, res.clone());
+    if (key.endsWith('/index.html')) {
+      const dirKey = key.slice(0, -'index.html'.length);
+      await cache.put(dirKey, res.clone());
+    }
+  } catch {}
+}
+
+async function refreshAllCoreAssets(cache, alreadyConfirmedChange = false) {
   if (atomicRefreshPromise) return atomicRefreshPromise;
   atomicRefreshPromise = (async () => {
     try {
-      const results = await Promise.all(
+      let anyRealChange = Boolean(alreadyConfirmedChange);
+      await Promise.all(
         CORE_ASSETS.map(async asset => {
           try {
-            const res = await fetch(asset, { cache: 'no-cache' });
+            const u = new URL(asset, self.location.href);
+            const k = canonicalUrlFor(u);
+            const res = await fetch(k, { cache: 'no-cache' });
             if (res && res.status === 200) {
-              const u = new URL(asset, self.location.href);
-              const k = asset === './' ? './' : normalizedKeyFor(u);
-              await cache.put(k, res.clone());
-              if (asset === './index.html') await cache.put('./', res.clone());
-              return true;
+              if (!anyRealChange && /\.(?:html|js|css|json)$/i.test(u.pathname)) {
+                const prev = await cache.match(k);
+                if (prev && await isTextContentDifferent(prev, res)) {
+                  anyRealChange = true;
+                }
+              }
+              await putCanonical(cache, k, res);
             }
           } catch {}
-          return false;
         })
       );
-      if (results.some(Boolean) && !notifiedUpdateThisSession) {
+      if (anyRealChange && !notifiedUpdateThisSession) {
         notifiedUpdateThisSession = true;
-        await notifyClients({ type: 'PD_UPDATE_READY', version: '6.6.0' });
+        await notifyClients({ type: 'PD_UPDATE_READY', version: '6.7.0' });
       }
     } finally {
       atomicRefreshPromise = null;
@@ -70,11 +104,16 @@ self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME)
       .then(cache => Promise.all(
-        CORE_ASSETS.map(url =>
-          fetch(url, { cache: 'no-cache' })
-            .then(res => (res && res.status === 200 ? cache.put(url, res) : null))
-            .catch(() => null)
-        )
+        CORE_ASSETS.map(async asset => {
+          try {
+            const u = new URL(asset, self.location.href);
+            const k = canonicalUrlFor(u);
+            const res = await fetch(k, { cache: 'no-cache' });
+            if (res && res.status === 200) {
+              await putCanonical(cache, k, res);
+            }
+          } catch {}
+        })
       ))
       .then(() => self.skipWaiting())
   );
@@ -85,7 +124,7 @@ self.addEventListener('activate', event => {
     caches.keys()
       .then(keys => Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
-      .then(() => notifyClients({ type: 'PD_SW_ACTIVATED', version: '6.6.0' }))
+      .then(() => notifyClients({ type: 'PD_SW_ACTIVATED', version: '6.7.0' }))
   );
 });
 
@@ -119,36 +158,47 @@ self.addEventListener('fetch', event => {
   const isNav = isSameOrigin && req.mode === 'navigate';
   const isAppAsset = isSameOrigin && /\.(?:html|js|css|json)$/i.test(url.pathname);
   const forceNet = isSameOrigin && (url.searchParams.has('r') || url.searchParams.has('force'));
-  const cacheKey = isNav ? './index.html' : (isSameOrigin ? (url.origin + url.pathname) : req);
+
+  const indexCanonical = canonicalUrlFor(new URL('./index.html', self.location.href));
+  const cacheKey = isNav ? indexCanonical : (isSameOrigin ? canonicalUrlFor(url) : req);
+  // Always fetch the canonical URL (no ?v= or ?cloud= query params) for static app files so CDN ETag stays stable
+  const netTarget = isNav ? indexCanonical : (isAppAsset ? canonicalUrlFor(url) : req);
 
   if (forceNet) {
     event.respondWith(
-      fetch(req, { cache: 'no-cache' })
-        .then(res => {
+      fetch(netTarget, { cache: 'no-cache' })
+        .then(async res => {
           if (res && res.status === 200) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then(c => c.put(cacheKey, copy)).catch(() => {});
+            const cache = await caches.open(CACHE_NAME);
+            await putCanonical(cache, cacheKey, res);
           }
           return res;
         })
-        .catch(() => caches.match(cacheKey) || caches.match('./index.html'))
+        .catch(() => caches.match(cacheKey) || caches.match(indexCanonical))
     );
     return;
   }
 
+  // Instant Stale-While-Revalidate with Byte-Level Content Verification before notifying
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
     const cached = (await cache.match(cacheKey)) || (isSameOrigin ? await cache.match(req, { ignoreSearch: true }) : null);
 
-    const netPromise = fetch(req, (isNav || isAppAsset) ? { cache: 'no-cache' } : undefined)
-      .then(res => {
+    const netPromise = fetch(netTarget, (isNav || isAppAsset) ? { cache: 'no-cache' } : undefined)
+      .then(async res => {
         if (res && res.status === 200) {
-          const copy = res.clone();
-          const oldTag = cached ? (cached.headers.get('etag') || cached.headers.get('last-modified') || '') : '';
-          const newTag = res.headers.get('etag') || res.headers.get('last-modified') || '';
-          cache.put(cacheKey, copy).catch(() => {});
-          if (cached && (isNav || isAppAsset) && oldTag && newTag && oldTag !== newTag && !notifiedUpdateThisSession) {
-            return refreshAllCoreAssets(cache).then(() => res);
+          let realChange = false;
+          if (cached && (isNav || isAppAsset)) {
+            const oldTag = normTag(cached);
+            const newTag = normTag(res);
+            // Only read & compare response text if ETag/Last-Modified actually differs (or is missing)
+            if (!oldTag || !newTag || oldTag !== newTag) {
+              realChange = await isTextContentDifferent(cached, res);
+            }
+          }
+          await putCanonical(cache, cacheKey, res);
+          if (realChange && !notifiedUpdateThisSession) {
+            await refreshAllCoreAssets(cache, true);
           }
         }
         return res;
@@ -163,7 +213,7 @@ self.addEventListener('fetch', event => {
     const fresh = await netPromise;
     if (fresh) return fresh;
     if (isNav) {
-      return (await cache.match('./index.html')) || (await cache.match('./'));
+      return (await cache.match(indexCanonical)) || (await cache.match('./'));
     }
     return new Response('', { status: 503, statusText: 'Offline' });
   })());
