@@ -1,4 +1,4 @@
-// Pulse Duo v6.7.0 Pre-Init Guard — Runs deterministically BEFORE app.js
+// Pulse Duo v6.7.2 Pre-Init Guard — Runs deterministically BEFORE app.js
 import { KEYS, formatILS, todayISO } from './constants.js';
 import { CloudSyncEngine, FinanceEngine } from './engines.js';
 
