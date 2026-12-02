@@ -1,4 +1,4 @@
-// Pulse Duo v6.7.4 — Data Integrity Hardening (P0/P1/P2) & Visual Polish Runtime
+// Pulse Duo v6.7.5 — Data Integrity Hardening (P0/P1/P2) & Visual Polish Runtime
 import {
   KEYS, USERS, DEFAULT_WORK_SCHEDULES, HEB_MONTHS, HEB_DOW_FULL, HEB_DOW_SHORT, CAL_CATEGORIES,
   isoFromDate, todayISO, addDaysISO, parseLocalDate, formatShortHebDate, timeToMin, minToTime,
@@ -9,7 +9,7 @@ import {
 import { CalendarEngine } from './calendar.js';
 import { CloudSyncEngine, FxEngine, FeedbackEngine } from './engines.js';
 
-const V65_VERSION = '6.7.4';
+const V65_VERSION = '6.7.5';
 const SNAPSHOT_TS_KEY = 'ra_v65_last_snapshot_day';
 const HEB_MONTHS_SHORT = ['ינו׳', 'פבר׳', 'מרץ', 'אפר׳', 'מאי', 'יוני', 'יולי', 'אוג׳', 'ספט׳', 'אוק׳', 'נוב׳', 'דצמ׳'];
 const SEED_IDS = new Set(['welcome_rabbi', 'welcome_tami4']);
@@ -49,10 +49,15 @@ export function safeNormCalendarEvent(raw = {}, actor = 'ronen') {
 function sanitizeShiftBlocks(arr) {
   if (!Array.isArray(arr)) return [];
   return arr
-    .map(b => ({
-      start: /^\d{2}:\d{2}$/.test(String(b?.start || '')) ? String(b.start) : '',
-      end: /^\d{2}:\d{2}$/.test(String(b?.end || '')) ? String(b.end) : ''
-    }))
+    .map(b => {
+      const lbl = String(b?.label || '').trim().slice(0, 40);
+      const obj = {
+        start: /^\d{2}:\d{2}$/.test(String(b?.start || '')) ? String(b.start) : '',
+        end: /^\d{2}:\d{2}$/.test(String(b?.end || '')) ? String(b.end) : ''
+      };
+      if (lbl) obj.label = lbl;
+      return obj;
+    })
     .filter(b => {
       const sm = timeToMin(b.start), em = timeToMin(b.end);
       return sm !== null && em !== null && em > sm;
@@ -1181,20 +1186,33 @@ export function applyV65Hardening(app) {
 
   const normalizeMergeShifts = (intervals) => {
     const clean = (intervals || [])
-      .map(([s, e]) => [Math.max(360, Math.round(s)), Math.min(1410, Math.round(e))])
+      .map(it => {
+        const s = Math.max(360, Math.round(it[0]));
+        const e = Math.min(1410, Math.round(it[1]));
+        const lbl = String(it[2] || '').trim().slice(0, 40);
+        return [s, e, lbl];
+      })
       .filter(([s, e]) => e > s)
       .sort((a, b) => a[0] - b[0]);
     const merged = [];
-    for (const [s, e] of clean) {
-      if (!merged.length || s > merged[merged.length - 1][1]) merged.push([s, e]);
-      else merged[merged.length - 1][1] = Math.max(merged[merged.length - 1][1], e);
+    for (const [s, e, lbl] of clean) {
+      if (!merged.length || s > merged[merged.length - 1][1]) {
+        merged.push([s, e, lbl]);
+      } else {
+        merged[merged.length - 1][1] = Math.max(merged[merged.length - 1][1], e);
+        if (!merged[merged.length - 1][2] && lbl) merged[merged.length - 1][2] = lbl;
+      }
     }
-    return merged.slice(0, 6).map(([s, e]) => ({ start: minToTime(s), end: minToTime(e) }));
+    return merged.slice(0, 6).map(([s, e, lbl]) => {
+      const obj = { start: minToTime(s), end: minToTime(e) };
+      if (lbl) obj.label = lbl;
+      return obj;
+    });
   };
 
   const shiftsToIntervals = (shifts = []) =>
     (shifts || [])
-      .map(b => [timeToMin(b?.start), timeToMin(b?.end)])
+      .map(b => [timeToMin(b?.start), timeToMin(b?.end), String(b?.label || '').trim().slice(0, 40)])
       .filter(([s, e]) => s !== null && e !== null && e > s);
 
   const getHourSlotState = (shifts = [], hour) => {
@@ -1240,10 +1258,12 @@ export function applyV65Hardening(app) {
     let bStart = Math.round((mid - gap / 2) / snapUnit) * snapUnit;
     bStart = Math.max(s + 30, Math.min(e - gap - 30, bStart));
     const bEnd = bStart + gap;
+    const lbl = String(b.label || '').trim();
+    const mk = (st, en) => lbl ? { start: minToTime(st), end: minToTime(en), label: lbl } : { start: minToTime(st), end: minToTime(en) };
     const next = [
       ...shifts.slice(0, idx),
-      { start: minToTime(s), end: minToTime(bStart) },
-      { start: minToTime(bEnd), end: minToTime(e) },
+      mk(s, bStart),
+      mk(bEnd, e),
       ...shifts.slice(idx + 1)
     ];
     return normalizeMergeShifts(shiftsToIntervals(next));
@@ -1256,7 +1276,7 @@ export function applyV65Hardening(app) {
     if (s === null || e === null) return shifts;
     if (field === 'start') s = Math.max(360, Math.min(e - 30, s + deltaMin));
     else e = Math.max(s + 30, Math.min(1410, e + deltaMin));
-    const next = shifts.map((x, i) => i === idx ? { start: minToTime(s), end: minToTime(e) } : x);
+    const next = shifts.map((x, i) => i === idx ? { ...x, start: minToTime(s), end: minToTime(e) } : x);
     return normalizeMergeShifts(shiftsToIntervals(next));
   };
 
@@ -1706,7 +1726,7 @@ export function applyV65Hardening(app) {
 
 
   // =========================================================================
-  // 2.10 Pulse Duo v6.7.4 — Calendar 2.0: Day Studio (44px/hr, Live Events,
+  // 2.10 Pulse Duo v6.7.5 — Calendar 2.0: Day Studio (44px/hr, Live Events,
   //      Mutual Free Time, Double-Tap Bite, Copy-to-Days, Undo, Friday Work & Hub Heat-Map)
   // =========================================================================
   const V67_START_MIN = 420;  // 07:00
@@ -1842,10 +1862,12 @@ export function applyV65Hardening(app) {
     bStart = Math.max(s + 30, Math.min(e - gap - 30, bStart));
     const bEnd = bStart + gap;
     if (bStart <= s || bEnd >= e) return null;
+    const lbl = String(b.label || '').trim();
+    const mk = (st, en) => lbl ? { start: minToTime(st), end: minToTime(en), label: lbl } : { start: minToTime(st), end: minToTime(en) };
     const next = [
       ...shifts.slice(0, idx),
-      { start: minToTime(s), end: minToTime(bStart) },
-      { start: minToTime(bEnd), end: minToTime(e) },
+      mk(s, bStart),
+      mk(bEnd, e),
       ...shifts.slice(idx + 1)
     ];
     return normalizeMergeShifts(shiftsToIntervals(next));
@@ -2107,9 +2129,11 @@ export function applyV65Hardening(app) {
                style="top:${top}%;height:${h}%">
             <div class="v67-handle v67-handle-top" data-v67-handle="top" title="גרור לשינוי שעת התחלה"></div>
             <div class="v67-tile-acts">
+              <button type="button" data-act="v675-edit-shift" data-partner="${p}" data-date="${esc(dateIso)}" data-idx="${idx}" class="v67-tile-btn" title="הוסף מלל או ערוך בלוק">✏️</button>
               ${canSplit ? `<button type="button" data-act="v67-split-shift" data-partner="${p}" data-date="${esc(dateIso)}" data-idx="${idx}" class="v67-tile-btn" title="פצל משמרת באמצע">✂️</button>` : ''}
               <button type="button" data-act="v67-del-shift" data-partner="${p}" data-date="${esc(dateIso)}" data-idx="${idx}" class="v67-tile-btn" title="מחק משמרת">✕</button>
             </div>
+            ${sh.label ? `<div class="v67-tile-label">${esc(sh.label)}</div>` : ''}
             <div class="v67-tile-time" dir="ltr">${esc(sh.start)}–${esc(sh.end)}</div>
             <div class="v67-tile-dur">${esc(formatTileDuration(sm, em))}</div>
             <div class="v67-handle v67-handle-bot" data-v67-handle="bot" title="גרור לשינוי שעת סיום"></div>
@@ -2118,17 +2142,55 @@ export function applyV65Hardening(app) {
       }).join('');
     };
 
+    // Side-by-side column allocator for overlapping events in the same slot (prevents hidden events!)
+    const layoutV67OverlapColumns = (rawItems) => {
+      const sorted = [...rawItems].sort((a, b) => a.startMin - b.startMin || b.endMin - a.endMin);
+      const placed = [];
+      let cluster = [];
+      let clusterEnd = -1;
+      const flushCluster = () => {
+        if (!cluster.length) return;
+        const colEnds = [];
+        for (const it of cluster) {
+          let col = colEnds.findIndex(endM => endM <= it.startMin);
+          if (col === -1) { col = colEnds.length; colEnds.push(it.endMin); }
+          else colEnds[col] = it.endMin;
+          it._col = col;
+        }
+        const total = Math.max(1, colEnds.length);
+        for (const it of cluster) {
+          it._cols = total;
+          placed.push(it);
+        }
+        cluster = [];
+        clusterEnd = -1;
+      };
+      for (const it of sorted) {
+        if (cluster.length && it.startMin >= clusterEnd) flushCluster();
+        cluster.push(it);
+        clusterEnd = Math.max(clusterEnd, it.endMin);
+      }
+      flushCluster();
+      return placed;
+    };
+
     // Build live interactive event tiles (spanning both lanes or single lane)
     const renderEvOverlayGroup = (slotCls, items) => {
       if (!items.length) return '';
-      const tiles = items.map(it => {
+      const laidOut = layoutV67OverlapColumns(items);
+      const tiles = laidOut.map(it => {
         const top = v67MinToPct(it.startMin);
         const bot = v67MinToPct(it.endMin);
         const h = Math.max(4.8, +(bot - top).toFixed(3));
+        const durMin = Math.max(30, it.endMin - it.startMin);
+        const isCompact = durMin <= 45;
+        const horizStyle = it._cols > 1
+          ? `right:calc(${((it._col / it._cols) * 100).toFixed(2)}% + 4px);width:calc(${(100 / it._cols).toFixed(2)}% - 8px);left:auto;`
+          : '';
         if (it.task) {
           const t = it.task;
           return `
-            <button type="button" data-act="open-edit-task" data-id="${t.id}" class="v67-ev-tile who-task" style="top:${top}%;height:${h}%;text-align:right">
+            <button type="button" data-act="open-edit-task" data-id="${t.id}" class="v67-ev-tile who-task ${isCompact ? 'is-compact' : ''}" style="top:${top}%;height:${h}%;${horizStyle}text-align:right">
               <div class="v67-ev-title">📌 ${esc(t.title)}</div>
               <div class="v67-ev-meta mono" dir="ltr">${esc(t.dueTime)}</div>
             </button>
@@ -2138,15 +2200,16 @@ export function applyV65Hardening(app) {
         const cat = CAL_CATEGORIES[ev.category] || CAL_CATEGORIES.other;
         const tmStr = it.isPastMidnight ? `${ev.startTime}–${it.rawEndTime} (+1)` : `${ev.startTime}–${it.rawEndTime}`;
         const sideHandlesHtml = ev.who === 'adi'
-          ? `<div class="v67-side-handle is-left is-expand" data-v67-handle="expand-both" title="גרור שמאלה להרחבה לזוגי (שנינו)"></div>
-             <button type="button" data-act="v673-ev-make-couple" data-ev-id="${esc(ev.id)}" class="v67-ev-couple-btn" title="הרחב לזוגי (גם שלי וגם שלה)">↔️ זוגי</button>`
+          ? `<div class="v67-side-handle is-left is-expand" data-v67-handle="expand-both" title="גרור שמאלה להרחבה לזוגי (שנינו)"></div>`
           : ev.who === 'ronen'
-          ? `<div class="v67-side-handle is-right is-expand" data-v67-handle="expand-both" title="גרור ימינה להרחבה לזוגי (שנינו)"></div>
-             <button type="button" data-act="v673-ev-make-couple" data-ev-id="${esc(ev.id)}" class="v67-ev-couple-btn" title="הרחב לזוגי (גם שלי וגם שלה)">↔️ זוגי</button>`
+          ? `<div class="v67-side-handle is-right is-expand" data-v67-handle="expand-both" title="גרור ימינה להרחבה לזוגי (שנינו)"></div>`
           : `<div class="v67-side-handle is-left" data-v67-handle="shrink-to-adi" title="גרור פנימה לצמצום לעדי בלבד"></div>
              <div class="v67-side-handle is-right" data-v67-handle="shrink-to-ronen" title="גרור פנימה לצמצום לרונן בלבד"></div>`;
+        const couplePillHtml = (ev.who === 'adi' || ev.who === 'ronen') && it._cols === 1
+          ? `<button type="button" data-act="v673-ev-make-couple" data-ev-id="${esc(ev.id)}" class="v67-ev-couple-btn" title="הרחב לזוגי (גם שלי וגם שלה)">↔️ זוגי</button>`
+          : '';
         return `
-          <div class="v67-ev-tile who-${ev.who}"
+          <div class="v67-ev-tile who-${ev.who} ${isCompact ? 'is-compact' : ''}"
                data-v67-ev="1"
                data-ev-id="${esc(ev.id)}"
                data-ev-who="${esc(ev.who)}"
@@ -2154,9 +2217,14 @@ export function applyV65Hardening(app) {
                data-start="${it.startMin}"
                data-end="${it.endMin}"
                data-midnight="${it.isPastMidnight ? '1' : '0'}"
-               style="top:${top}%;height:${h}%">
+               data-raw-end="${esc(it.rawEndTime)}"
+               style="top:${top}%;height:${h}%;${horizStyle}">
+            <div class="v67-handle v67-handle-top" data-v67-handle="top" title="גרור לשינוי שעת התחלה"></div>
             ${sideHandlesHtml}
-            <div class="v67-ev-title">${cat.icon} ${esc(ev.title)}</div>
+            <div class="v67-ev-head">
+              <div class="v67-ev-title">${cat.icon} ${esc(ev.title)}</div>
+              ${couplePillHtml}
+            </div>
             <div class="v67-ev-meta mono" dir="ltr">${esc(tmStr)}${ev.location ? ` • ${esc(ev.location)}` : ''}</div>
             ${!it.isPastMidnight ? `<div class="v67-handle v67-handle-bot" data-v67-handle="bot" title="גרור לשינוי משך האירוע"></div>` : ''}
           </div>
@@ -2299,7 +2367,7 @@ export function applyV65Hardening(app) {
           <div class="v67-canvas" id="v67-canvas" data-date="${esc(dateIso)}">
             <div class="v67-hlines">
               ${hLinesHtml}
-              ${showNow ? `<div class="cal-now-global" style="top:${nowPct}%"></div>` : ''}
+              ${showNow ? `<div class="v67-now-line" style="top:${nowPct}%"></div>` : ''}
             </div>
             <div class="v67-axis">
               ${freeRailsHtml}
@@ -2445,9 +2513,112 @@ export function applyV65Hardening(app) {
     `;
   };
 
+  // --- v6.7.5 Safe Event Sheet Opener (iOS Safari keyboard & stray-click hardened) ---
+  const openCalEventSafely = (over = {}) => {
+    // 1. Strip any lingering iOS long-press selection / pointer-events shields BEFORE opening sheet
+    document.documentElement.classList.remove('is-peeking-hold');
+    app._peekPointerDown = false;
+    app.suppressNextClick = false;
+    clearTimeout(app._peekHoldReleaseTimer);
+    clearTimeout(app._suppressClickTimer);
+    app._sheetOpenedAt = Date.now();
+    app._v67SheetGuardUntil = Date.now() + 460;
+
+    app.openCalEventSheet(over);
+
+    const ensureCleanFocus = () => {
+      document.documentElement.classList.remove('is-peeking-hold');
+      const bd = document.getElementById('sheet-backdrop');
+      if (bd) bd.classList.remove('is-finger-down');
+      if (app.sheet === 'cal-event' && !over.id) {
+        const inp = document.getElementById('ce-title');
+        if (inp) { try { inp.focus(); } catch {} }
+      }
+    };
+    ensureCleanFocus();
+    if (!app._sheetsLoaded && app.ensureSheetsLoaded) {
+      app.ensureSheetsLoaded().then(() => setTimeout(ensureCleanFocus, 40)).catch(() => {});
+    } else {
+      setTimeout(ensureCleanFocus, 60);
+    }
+  };
+
+  // Self-contained Shift Edit Sheet (allows adding text/label to ANY shift block OR creating an event at those hours!)
+  Proto.buildV675ShiftEditSheet = function () {
+    const d = this._v675ShiftEdit;
+    if (!d) return '';
+    const pName = d.partnerId === 'adi' ? '🩷 עדי' : '🔵 רונן';
+    const dObj = parseLocalDate(d.dateIso) || new Date();
+    const dateLbl = `יום ${HEB_DOW_FULL[dObj.getDay()]} ${dObj.getDate()}/${dObj.getMonth() + 1}`;
+    return `
+      <div class="sheet-head">
+        <strong style="font-size:16px">✏️ עריכת בלוק (${pName})</strong>
+        <button type="button" data-act="close-sheet" class="close-btn">✕</button>
+      </div>
+      <div style="font-size:12px;color:var(--text-2);font-weight:700">${esc(dateLbl)} — הוסף מלל לבלוק או הפוך אותו לאירוע בלוח</div>
+      <form id="v675-shift-edit-form" class="stack-sm">
+        <div>
+          <span class="lbl">מלל / כותרת על הבלוק</span>
+          <input type="text" id="v675-sh-label" value="${esc(d.label || '')}" placeholder='למשל: "עבודה מהבית", "רפאל", "פגישה"...' class="field" style="font-weight:800" autocomplete="off" />
+        </div>
+        <div class="grid-2">
+          <label><span class="lbl">שעת התחלה</span><input type="time" id="v675-sh-start" value="${esc(d.start)}" required class="field field-sm mono" /></label>
+          <label><span class="lbl">שעת סיום</span><input type="time" id="v675-sh-end" value="${esc(d.end)}" required class="field field-sm mono" /></label>
+        </div>
+        <button type="submit" class="btn-emerald" style="width:100%;padding:13px;font-size:14px">💾 שמור מלל ושעות</button>
+        <div class="grid-2">
+          <button type="button" data-act="v675-shift-to-event" class="btn-primary" style="font-size:12px;padding:10px">📅 אירוע חדש בשעות אלו</button>
+          <button type="button" data-act="v675-shift-edit-del" class="btn-soft" style="color:var(--rose);font-size:12px;padding:10px">🗑️ מחק בלוק</button>
+        </div>
+      </form>
+    `;
+  };
+
+  // Hook renderSheet so v675-shift-edit renders synchronously without waiting for sheets.js
+  const origRenderSheetV675 = Proto.renderSheet;
+  Proto.renderSheet = function (...args) {
+    if (this.sheet === 'v675-shift-edit' && this._v675ShiftEdit) {
+      const root = document.getElementById('sheet-root');
+      if (root) {
+        root.innerHTML = `<div id="sheet-backdrop" class="sheet-backdrop"><div class="sheet-panel">${this.buildV675ShiftEditSheet()}</div></div>`;
+      }
+      this.syncBodyScrollLock();
+      document.documentElement.classList.remove('is-peeking-hold');
+      setTimeout(() => { try { document.getElementById('v675-sh-label')?.focus(); } catch {} }, 30);
+      return;
+    }
+    return origRenderSheetV675.apply(this, args);
+  };
+
+  // Fix Bug #3: Keep Day Studio red current-time line (.v67-now-line) on accurate 07:00-23:00 scale every minute!
+  const origSyncClockV675 = Proto.syncLiveSkyAndClock;
+  if (origSyncClockV675) {
+    Proto.syncLiveSkyAndClock = function (...args) {
+      const out = origSyncClockV675.apply(this, args);
+      try {
+        const line = document.querySelector('.v67-now-line');
+        if (line) {
+          const now = new Date();
+          const mins = now.getHours() * 60 + now.getMinutes();
+          if (mins >= V67_START_MIN && mins <= V67_END_MIN) {
+            line.style.display = '';
+            line.style.top = `${v67MinToPct(mins)}%`;
+          } else {
+            line.style.display = 'none';
+          }
+        }
+      } catch {}
+      return out;
+    };
+  }
+
   // Preserve & auto-center scroll position in Day Studio viewport on every renderMain
+  // Also eagerly preload sheets.js when viewing Calendar Day Studio so opening Event Sheet is 0ms!
   const origRenderMain = Proto.renderMain;
   Proto.renderMain = function (...args) {
+    if (this.tab === 'calendar' && !this._sheetsLoaded && this.ensureSheetsLoaded) {
+      this.ensureSheetsLoaded().catch(() => {});
+    }
     const prevScroll = document.getElementById('v67-scroll-box');
     if (prevScroll) {
       this._v67DayScrollTop = prevScroll.scrollTop;
@@ -2758,6 +2929,7 @@ export function applyV65Hardening(app) {
   }, true);
 
   document.addEventListener('pointerdown', (e) => {
+    if (app.sheet || app.peekActive) return;
     if (e.target?.closest?.('.v67-tile-btn, .v67-shared-skip-btn, .v67-ev-couple-btn')) return;
 
     // Case A: Shift tile (Edge handles resize instantly; Body on touch scrolls freely unless held 230ms!)
@@ -2848,6 +3020,7 @@ export function applyV65Hardening(app) {
         evWho: evTile.dataset.evWho || 'both',
         dateIso: evTile.dataset.date,
         isMidnight: evTile.dataset.midnight === '1',
+        rawEndTime: evTile.dataset.rawEnd || '',
         mode,
         isHorizontal,
         laneW,
@@ -3117,8 +3290,9 @@ export function applyV65Hardening(app) {
       showV67Hud(`↕️ ${pLbl} ${minToTime(ns)}–${minToTime(ne)} (${formatTileDuration(ns, ne)})`, conf);
     } else {
       const mEl = v67Drag.tile.querySelector('.v67-ev-meta');
-      if (mEl) mEl.textContent = `${minToTime(ns)}–${minToTime(ne)}`;
-      showV67Hud(`↕️ 📅 ${minToTime(ns)}–${minToTime(ne)} (${formatTileDuration(ns, ne)})`, conf);
+      const endLbl = v67Drag.isMidnight && v67Drag.rawEndTime ? `${v67Drag.rawEndTime} (+1)` : minToTime(ne);
+      if (mEl) mEl.textContent = `${minToTime(ns)}–${endLbl}`;
+      showV67Hud(`↕️ 📅 ${minToTime(ns)}–${endLbl}${v67Drag.isMidnight ? '' : ` (${formatTileDuration(ns, ne)})`}`, conf);
     }
 
     const snapKey = `${ns}-${ne}`;
@@ -3156,7 +3330,7 @@ export function applyV65Hardening(app) {
           const sched = decodeWorkSchedule(app.workSchedules[st.partnerId], st.partnerId);
           const curShifts = CalendarEngine.getEffectiveDayShifts(sched, dObj.getDay(), st.dateIso).map(b => ({ ...b }));
           if (curShifts[st.idx]) {
-            curShifts[st.idx] = { start: minToTime(st.curS), end: minToTime(st.curE) };
+            curShifts[st.idx] = { ...curShifts[st.idx], start: minToTime(st.curS), end: minToTime(st.curE) };
             commitPartnerDayShifts(st.dateIso, st.partnerId, curShifts);
             FeedbackEngine.play('pop', app.settings.soundEnabled);
           }
@@ -3209,7 +3383,7 @@ export function applyV65Hardening(app) {
         if (!cancelled && !st.moved && st.mode === 'move') {
           const box = document.getElementById('v67-scroll-box');
           const scrolled = (box && Math.abs(box.scrollTop - st.startScrollTop) > 4) || Math.abs((window.scrollY || 0) - st.startWinY) > 4;
-          if (!scrolled) app.openCalEventSheet({ id: st.evId });
+          if (!scrolled) openCalEventSafely({ id: st.evId });
           return;
         }
         if (!cancelled && st.armed && st.moved && (st.curS !== st.origS || st.curE !== st.origE)) {
@@ -3243,23 +3417,16 @@ export function applyV65Hardening(app) {
       showV67Hud('');
       if (!cancelled) {
         const who = lt.isBoth ? 'both' : lt.partnerId;
-        app._v67SheetGuardUntil = Date.now() + 420;
-        app.openCalEventSheet({
+        openCalEventSafely({
           date: lt.dateIso,
           endDate: lt.dateIso,
           who,
           allDay: false,
           startTime: minToTime(lt.startMin),
-          endTime: minToTime(lt.endMin)
+          endTime: minToTime(lt.endMin),
+          _lockDrawnTime: true
         });
         FeedbackEngine.play('pop', app.settings.soundEnabled);
-        // Focus title input right away so user can type what the event is immediately!
-        const focusTitle = () => {
-          const inp = document.getElementById('ce-title');
-          if (inp) { try { inp.focus(); } catch {} }
-        };
-        focusTitle();
-        setTimeout(focusTitle, 90);
       }
       return;
     }
@@ -3657,7 +3824,7 @@ export function applyV65Hardening(app) {
 
 
   // =========================================================================
-  // 2.13 Pulse Duo v6.7.4 — לוז משותף (חד-פעמי בנגיעה + לוז משותף קבוע חוזר)
+  // 2.13 Pulse Duo v6.7.5 — לוז משותף (חד-פעמי בנגיעה + לוז משותף קבוע חוזר)
   // =========================================================================
   if (!app.workSchedules.shared) {
     app.workSchedules.shared = decodeSharedSchedule({});
@@ -4099,14 +4266,23 @@ export function applyV65Hardening(app) {
   };
 
   // --- Event Listeners for v6.7.1 Shared Schedule & Event Sheet Recurring Checkbox ---
+  // Protect user's drawn hours in #ce-title from accidental NLP overwrite (e.g. typing "ארוחת ערב")
   document.addEventListener('input', (e) => {
     const el = e.target;
+    if (el?.id === 'ce-title' && app.calEventDraft && app.calEventDraft._lockDrawnTime) {
+      app.calEventDraft.title = el.value;
+      // Only allow NLP time parsing if user explicitly typed a numeric HH:MM time
+      if (!/\b\d{1,2}:\d{2}\b/.test(el.value)) {
+        e.stopImmediatePropagation();
+      }
+      return;
+    }
     if (el?.dataset?.shDow !== undefined && app.workScheduleDraft?.shared) {
       const dow = Number(el.dataset.shDow), idx = Number(el.dataset.shIdx), f = el.dataset.shField;
       const item = app.workScheduleDraft.shared.days?.[dow]?.[idx];
       if (item && f) item[f] = el.value;
     }
-  });
+  }, true);
 
   document.addEventListener('change', (e) => {
     const el = e.target;
@@ -4135,6 +4311,32 @@ export function applyV65Hardening(app) {
 
   document.addEventListener('submit', (e) => {
     const form = e.target;
+    if (form?.id === 'v675-shift-edit-form' && app._v675ShiftEdit) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const d = app._v675ShiftEdit;
+      const label = (document.getElementById('v675-sh-label')?.value || '').trim().slice(0, 40);
+      const start = document.getElementById('v675-sh-start')?.value || d.start;
+      const end = document.getElementById('v675-sh-end')?.value || d.end;
+      const sm = timeToMin(start), em = timeToMin(end);
+      if (sm === null || em === null || em <= sm) {
+        app.toast('שעת הסיום צריכה להיות אחרי שעת ההתחלה', 'amber');
+        return;
+      }
+      const dObj = parseLocalDate(d.dateIso) || new Date();
+      const sched = decodeWorkSchedule(app.workSchedules[d.partnerId], d.partnerId);
+      const cur = CalendarEngine.getEffectiveDayShifts(sched, dObj.getDay(), d.dateIso).map(b => ({ ...b }));
+      if (cur[d.idx]) {
+        cur[d.idx] = label ? { start, end, label } : { start, end };
+        commitPartnerDayShifts(d.dateIso, d.partnerId, cur, label ? `💾 נשמר: "${label}"` : '💾 שעות הבלוק עודכנו');
+      }
+      app.sheet = null;
+      app._v675ShiftEdit = null;
+      app.renderSheet();
+      app.renderNav();
+      FeedbackEngine.play('complete', app.settings.soundEnabled);
+      return;
+    }
     if (form?.id === 'cal-event-form' && app.calEventDraft && !app.editingEventId) {
       const recChk = document.getElementById('ce-shared-recurring');
       if (recChk && recChk.checked) {
@@ -4179,6 +4381,12 @@ export function applyV65Hardening(app) {
   }, true);
 
   document.addEventListener('click', (e) => {
+    // Guard against synthetic trailing click on #sheet-backdrop immediately after pointerup opens a sheet on iOS Safari!
+    if (e.target?.id === 'sheet-backdrop' && app._v67SheetGuardUntil && Date.now() < app._v67SheetGuardUntil) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
     const btn = e.target?.closest?.('[data-act]');
     if (!btn) return;
     const act = btn.dataset.act;
@@ -4187,7 +4395,7 @@ export function applyV65Hardening(app) {
       e.preventDefault(); e.stopImmediatePropagation();
       const dt = btn.dataset.date || app.calSelectedDate || todayISO(0);
       const slot = getSmartSharedDefaultSlot(dt);
-      app.openCalEventSheet({
+      openCalEventSafely({
         date: dt,
         endDate: dt,
         who: 'both',
@@ -4232,6 +4440,60 @@ export function applyV65Hardening(app) {
       return;
     }
 
+    if (act === 'v675-edit-shift') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const p = btn.dataset.partner === 'ronen' ? 'ronen' : 'adi';
+      const dt = btn.dataset.date || app.calSelectedDate || todayISO(0);
+      const idx = Number(btn.dataset.idx);
+      const dObj = parseLocalDate(dt) || new Date();
+      const sched = decodeWorkSchedule(app.workSchedules[p], p);
+      const cur = CalendarEngine.getEffectiveDayShifts(sched, dObj.getDay(), dt);
+      const sh = cur[idx];
+      if (!sh) return;
+      app._v675ShiftEdit = { partnerId: p, dateIso: dt, idx, start: sh.start, end: sh.end, label: sh.label || '' };
+      app._sheetOpenedAt = Date.now();
+      app._v67SheetGuardUntil = Date.now() + 420;
+      app.sheet = 'v675-shift-edit';
+      app.renderSheet();
+      app.renderNav();
+      return;
+    }
+
+    if (act === 'v675-shift-to-event' && app._v675ShiftEdit) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const d = app._v675ShiftEdit;
+      const title = (document.getElementById('v675-sh-label')?.value || d.label || '').trim();
+      const start = document.getElementById('v675-sh-start')?.value || d.start;
+      const end = document.getElementById('v675-sh-end')?.value || d.end;
+      app._v675ShiftEdit = null;
+      openCalEventSafely({
+        date: d.dateIso,
+        endDate: d.dateIso,
+        who: d.partnerId,
+        title,
+        allDay: false,
+        startTime: start,
+        endTime: end,
+        _lockDrawnTime: true
+      });
+      return;
+    }
+
+    if (act === 'v675-shift-edit-del' && app._v675ShiftEdit) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const d = app._v675ShiftEdit;
+      const dObj = parseLocalDate(d.dateIso) || new Date();
+      const sched = decodeWorkSchedule(app.workSchedules[d.partnerId], d.partnerId);
+      const cur = CalendarEngine.getEffectiveDayShifts(sched, dObj.getDay(), d.dateIso).map(b => ({ ...b }));
+      cur.splice(d.idx, 1);
+      commitPartnerDayShifts(d.dateIso, d.partnerId, cur, `הבלוק הוסר (${USERS[d.partnerId].name})`);
+      app.sheet = null;
+      app._v675ShiftEdit = null;
+      app.renderSheet();
+      app.renderNav();
+      return;
+    }
+
     if (act === 'v673-ev-make-couple') {
       e.preventDefault(); e.stopImmediatePropagation();
       const evId = btn.dataset.evId;
@@ -4244,7 +4506,7 @@ export function applyV65Hardening(app) {
       const partnerId = btn.dataset.partner === 'ronen' ? 'ronen' : 'adi';
       const dt = btn.dataset.date || app.calSelectedDate || todayISO(0);
       const slot = getSmartSharedDefaultSlot(dt);
-      app.openCalEventSheet({
+      openCalEventSafely({
         date: dt,
         endDate: dt,
         who: partnerId,

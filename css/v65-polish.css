@@ -1,5 +1,5 @@
 /* =========================================================================
-   Pulse Duo v6.7.4 Visual Polish — Fixed iOS Header (No Pull-Down Gap),
+   Pulse Duo v6.7.5 Visual Polish — Fixed iOS Header (No Pull-Down Gap),
    Frosted-Glass Elevated Deadline Tile & Lively GPU Tile Micro-Motion
    ========================================================================= */
 
@@ -242,7 +242,7 @@ html.amb-anim:not(.amb-paused) .hub-tile.tile-travel .hub-ico {
 
 
 /* =========================================================================
-   4. Fast Flexible Split-Shift Visual Hour Bar (v6.7.4 — Tap & Drag Paint)
+   4. Fast Flexible Split-Shift Visual Hour Bar (v6.7.5 — Tap & Drag Paint)
    ========================================================================= */
 .hub-cal-shifts-btn {
   display: inline-flex;
@@ -404,7 +404,7 @@ html.amb-anim:not(.amb-paused) .hub-tile.tile-travel .hub-ico {
 
 
 /* =========================================================================
-   5. Pulse Duo v6.7.4 — Calendar 2.0 (Day Studio 44px/hr, Live Events,
+   5. Pulse Duo v6.7.5 — Calendar 2.0 (Day Studio 44px/hr, Live Events,
       Mutual Free Time, Double-Tap Bite, Copy-to-Days, Friday Work & Hub Heat-Map)
    ========================================================================= */
 
@@ -1251,7 +1251,7 @@ html.amb-anim:not(.amb-paused) .hub-tile.tile-travel .hub-ico {
 
 
 /* =========================================================================
-   6. Pulse Duo v6.7.4 — Shared Couple Schedule (לוז משותף חד-פעמי + קבוע)
+   6. Pulse Duo v6.7.5 — Shared Couple Schedule (לוז משותף חד-פעמי + קבוע)
    ========================================================================= */
 .v67-btn-shared {
   background: linear-gradient(135deg, #7c3aed, #6366f1);
@@ -1366,7 +1366,7 @@ html.dark .payer-card.active-shared {
 }
 
 /* =========================================================================
-   7. Pulse Duo v6.7.4 — Side-Aware Long-Press Ghost & Horizontal Expand-to-Couple
+   7. Pulse Duo v6.7.5 — Side-Aware Long-Press Ghost & Horizontal Expand-to-Couple
    ========================================================================= */
 
 /* Lane header clickable partner title to add personal event directly */
@@ -1618,4 +1618,106 @@ html.dark .payer-card.active-shared {
 }
 .v67-ce-couple-cta:active {
   transform: scale(0.95);
+}
+
+/* =========================================================================
+   8. Pulse Duo v6.7.5 — iOS Input Guard, Shift Labels, Top Event Handle,
+      Non-Overlapping Event Header & Accurate Day Studio Now-Line
+   ========================================================================= */
+
+/* Guarantee inputs/textareas inside Bottom Sheets are ALWAYS selectable & tappable on iOS Safari */
+.sheet-panel input,
+.sheet-panel textarea,
+.sheet-panel select {
+  -webkit-user-select: text !important;
+  user-select: text !important;
+  -webkit-touch-callout: default !important;
+  pointer-events: auto !important;
+}
+
+/* Dedicated Day Studio current-time line (uses 07:00-23:00 scale, isolated from 06:00-23:30 Week scale) */
+.v67-now-line {
+  position: absolute;
+  left: 0;
+  right: 42px;
+  height: 2px;
+  background: linear-gradient(90deg, rgba(244, 63, 94, 0.92), rgba(251, 113, 133, 0.95));
+  box-shadow: 0 0 8px rgba(244, 63, 94, 0.65);
+  pointer-events: none;
+  z-index: 15;
+  transition: top 0.6s ease;
+}
+.v67-now-line::after {
+  content: '';
+  position: absolute;
+  right: -4px;
+  top: -3.5px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #f43f5e;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85), 0 0 10px rgba(244, 63, 94, 0.85);
+}
+
+/* Optional text label displayed directly on Work Shift tiles */
+.v67-tile-label {
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1.15;
+  text-align: center;
+  max-width: 92%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-bottom: 1px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+}
+.v67-shift-tile.is-compact .v67-tile-label {
+  font-size: 9.5px;
+}
+
+/* Clean flex header inside Event Tiles so "↔️ זוגי" pill NEVER overlaps title text */
+.v67-ev-tile {
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+.v67-ev-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+  width: 100%;
+}
+.v67-ev-head .v67-ev-title {
+  flex: 1;
+  min-width: 0;
+}
+.v67-ev-couple-btn {
+  position: static !important;
+  flex-shrink: 0;
+  padding: 2px 6px;
+  border-radius: 7px;
+  background: rgba(124, 58, 237, 0.90);
+  border: 1px solid rgba(233, 213, 255, 0.82);
+  color: #ffffff;
+  font-size: 9.5px;
+  font-weight: 900;
+  line-height: 1.25;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.30);
+  z-index: 10;
+}
+.v67-ev-tile.is-compact {
+  padding-top: 4px;
+  padding-bottom: 6px;
+}
+.v67-ev-tile.is-compact .v67-handle {
+  height: 10px;
+}
+.v67-ev-tile.is-compact .v67-ev-meta {
+  font-size: 9px;
 }
