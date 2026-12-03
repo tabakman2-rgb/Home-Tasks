@@ -1,4 +1,4 @@
-// Pulse Duo v7.0.5
+// Pulse Duo v7.0.7
 import {
 USERS, HEB_MONTHS, HEB_DOW_FULL, HEB_DOW_SHORT, CAL_CATEGORIES,
 isoFromDate, todayISO, addDaysISO, parseLocalDate, formatShortHebDate, timeToMin, minToTime,
@@ -434,10 +434,6 @@ mk(bEnd, e),
 ...shifts.slice(idx + 1)
 ];
 return normalizeMergeShifts(shiftsToIntervals(next));
-};
-const pushUndo = (entry) => {
-app._v67UndoStack.push(entry);
-if (app._v67UndoStack.length > 20) app._v67UndoStack.shift();
 };
 const commitPartnerDayShifts = (dateIso, partnerId, nextShifts, toastMsg = '', recordUndo = true) => {
 const sched = decodeWorkSchedule(app.workSchedules[partnerId], partnerId);

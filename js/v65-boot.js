@@ -1,4 +1,4 @@
-// Pulse Duo v7.0.5
+// Pulse Duo v7.0.7
 import './v65-preinit.js';
 import './app.js';
 import { applyV65Hardening } from './v65-hardening.js';

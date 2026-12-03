@@ -1,4 +1,4 @@
-// Pulse Duo v7.0.5
+// Pulse Duo v7.0.7
 import {
 KEYS, USERS, DEFAULT_WORK_SCHEDULES, HEB_MONTHS, HEB_DOW_FULL, HEB_DOW_SHORT, CAL_CATEGORIES,
 isoFromDate, todayISO, addDaysISO, parseLocalDate, formatShortHebDate, timeToMin, minToTime,
@@ -9,7 +9,7 @@ evalMathExpr, formatILS, esc, uid
 import { CalendarEngine } from './calendar.js';
 import { AlertEngine, CloudSyncEngine, FinanceEngine, FxEngine, FeedbackEngine } from './engines.js';
 import { GeminiAIEngine, AI_PROVIDERS } from './nlp-ai.js';
-const V65_VERSION = '7.0.5';
+const V65_VERSION = '7.0.7';
 const SNAPSHOT_TS_KEY = 'ra_v65_last_snapshot_day';
 const HEB_MONTHS_SHORT = ['ינו׳', 'פבר׳', 'מרץ', 'אפר׳', 'מאי', 'יוני', 'יולי', 'אוג׳', 'ספט׳', 'אוק׳', 'נוב׳', 'דצמ׳'];
 const SEED_IDS = new Set(['welcome_rabbi', 'welcome_tami4']);
@@ -1065,6 +1065,7 @@ const btn = e.target?.closest?.('[data-act="hard-reset-cache"]');
 if (!btn) return;
 e.preventDefault();
 e.stopImmediatePropagation();
+try { localStorage.removeItem('ra_v70_hub_snap_v1'); } catch {}
 app.toast('מנקה מטמון קוד ומרענן (הנתונים שלך נשמרים)... 🧹', 'indigo');
 const go = () => {
 const sp = new URLSearchParams(location.search);
@@ -1963,7 +1964,7 @@ let _lazyDayStudioPromise = null;
 app.ensureLazyVouchersLoaded = async () => {
 if (app._v70LazyVouchersInstalled) return true;
 if (_lazyVouchersPromise) return _lazyVouchersPromise;
-_lazyVouchersPromise = import('./lazy-vouchers-vision.js')
+_lazyVouchersPromise = import('./lazy-vouchers-vision.js?v=7.0.7')
 .then(mod => {
 if (typeof mod?.installLazyVouchersVision === 'function') {
 mod.installLazyVouchersVision(app, {
@@ -1977,7 +1978,7 @@ return true;
 })
 .catch(err => {
 _lazyVouchersPromise = null;
-console.warn('[PulseDuo v7.0.5] lazy-vouchers load error:', err);
+console.warn('[PulseDuo v7.0.7] lazy-vouchers load error:', err);
 return false;
 });
 return _lazyVouchersPromise;
@@ -1985,7 +1986,7 @@ return _lazyVouchersPromise;
 app.ensureLazyDayStudioLoaded = async () => {
 if (app._v70LazyDayStudioInstalled) return true;
 if (_lazyDayStudioPromise) return _lazyDayStudioPromise;
-_lazyDayStudioPromise = import('./lazy-day-studio.js')
+_lazyDayStudioPromise = import('./lazy-day-studio.js?v=7.0.7')
 .then(mod => {
 if (typeof mod?.installLazyDayStudio === 'function') {
 mod.installLazyDayStudio(app, {
@@ -2000,7 +2001,7 @@ return true;
 })
 .catch(err => {
 _lazyDayStudioPromise = null;
-console.warn('[PulseDuo v7.0.5] lazy-day-studio load error:', err);
+console.warn('[PulseDuo v7.0.7] lazy-day-studio load error:', err);
 return false;
 });
 return _lazyDayStudioPromise;
@@ -2205,7 +2206,9 @@ return;
 }
 if (m) m.innerHTML = '<div class="card" style="padding:28px 16px;text-align:center;font-weight:800;color:var(--text-2)">🎟️ טוען מודול שוברים ו-AI Vision...</div>';
 this.ensureLazyVouchersLoaded().then(ok => {
-if (ok && this.tab === 'vouchers') this.renderMain();
+if (this.tab !== 'vouchers') return;
+if (ok) this.renderMain();
+else if (m) m.innerHTML = '<div class="card" style="padding:22px 16px;text-align:center"><div style="font-weight:900;margin-bottom:8px">⚠️ שגיאה בטעינת מודול השוברים</div><button type="button" data-act="hard-reset-cache" class="btn-primary" style="padding:9px 16px">🔄 רענן מטמון</button></div>';
 });
 return;
 }
@@ -2213,7 +2216,9 @@ if (this.tab === 'calendar' && !this._v70LazyDayStudioInstalled) {
 const m = document.getElementById('main-root');
 if (m) m.innerHTML = '<div class="card" style="padding:28px 16px;text-align:center;font-weight:800;color:var(--text-2)">📅 טוען סטודיו היום והלוז...</div>';
 this.ensureLazyDayStudioLoaded().then(ok => {
-if (ok && this.tab === 'calendar') this.renderMain();
+if (this.tab !== 'calendar') return;
+if (ok) this.renderMain();
+else if (m) m.innerHTML = '<div class="card" style="padding:22px 16px;text-align:center"><div style="font-weight:900;margin-bottom:8px">⚠️ שגיאה בטעינת סטודיו הלוז</div><button type="button" data-act="hard-reset-cache" class="btn-primary" style="padding:9px 16px">🔄 רענן מטמון</button></div>';
 });
 return;
 }
@@ -2620,6 +2625,33 @@ app.quickExpenseDraft.title = 'כסף להעברה למשותף';
 return;
 }
 }, true);
+const buildFreshReloadUrl = () => {
+try {
+const sp = new URLSearchParams(location.search);
+if (app.cloudUrl && !sp.has('cloud') && window.navigator.standalone) sp.set('cloud', app.cloudUrl);
+if (app.cloudSecret && !sp.has('secret') && window.navigator.standalone) sp.set('secret', app.cloudSecret);
+sp.set('r', String(Date.now()));
+return `${location.pathname}?${sp.toString()}`;
+} catch {
+return `${location.pathname}?r=${Date.now()}`;
+}
+};
+const hardRecoverAndNavigate = async (regToUnregister = null) => {
+try { localStorage.removeItem('ra_v70_hub_snap_v1'); } catch {}
+const tasks = [];
+if ('caches' in window) {
+tasks.push(
+caches.keys()
+.then(ks => Promise.all(ks.filter(k => !k.startsWith('pulse-duo-media')).map(k => caches.delete(k))))
+.catch(() => {})
+);
+}
+if (regToUnregister && typeof regToUnregister.unregister === 'function') {
+tasks.push(regToUnregister.unregister().catch(() => {}));
+}
+await Promise.all(tasks);
+location.replace(buildFreshReloadUrl());
+};
 Proto.notifyUpdateReady = function (confirmedReady = false) {
 if (this._swUpdateNotified) return;
 const reg = this._swReg;
@@ -2639,42 +2671,70 @@ this._swUpdateNotified = true;
 this.toast('✨ גרסה חדשה ירדה ומוכנה!', 'indigo', {
 label: '🔄 רענן עכשיו',
 onClick: () => {
-this.toast('⏳ מחיל עדכון ומרענן...', 'indigo', null, 3000);
-const applyAndReload = (r) => {
-if (!('serviceWorker' in navigator) || !r) { location.reload(); return; }
-let reloaded = false;
-const doReload = () => {
-if (reloaded) return;
-reloaded = true;
-location.reload();
+if (this._swApplyingUpdate) return;
+this._swApplyingUpdate = true;
+try { localStorage.removeItem('ra_v70_hub_snap_v1'); } catch {}
+this.toast('⏳ מחיל עדכון ומרענן...', 'indigo', null, 3500);
+const applyAndReload = async (r) => {
+if (!('serviceWorker' in navigator) || !r) {
+location.replace(buildFreshReloadUrl());
+return;
+}
+let done = false;
+const finishCleanNav = () => {
+if (done) return;
+done = true;
+location.replace(buildFreshReloadUrl());
+};
+const finishSelfHeal = () => {
+if (done) return;
+done = true;
+hardRecoverAndNavigate(r);
 };
 const activateWaiting = (w) => {
-navigator.serviceWorker.addEventListener('controllerchange', doReload, { once: true });
-w.postMessage({ type: 'SKIP_WAITING' });
-setTimeout(doReload, 2500);
+navigator.serviceWorker.addEventListener('controllerchange', finishCleanNav, { once: true });
+try {
+w.addEventListener('statechange', () => {
+if (w.state === 'activated') setTimeout(finishCleanNav, 60);
+});
+} catch {}
+try { w.postMessage({ type: 'SKIP_WAITING' }); } catch {}
+setTimeout(finishSelfHeal, 1800);
 };
 if (r.waiting) {
 activateWaiting(r.waiting);
-} else if (r.installing) {
-r.installing.addEventListener('statechange', () => {
+return;
+}
+if (r.installing) {
+const nw = r.installing;
+nw.addEventListener('statechange', () => {
 if (r.waiting) activateWaiting(r.waiting);
-else if (r.installing?.state === 'activated') doReload();
+else if (nw.state === 'activated') finishCleanNav();
 });
-setTimeout(doReload, 4000);
+setTimeout(finishSelfHeal, 3500);
+return;
+}
+try {
+await Promise.race([r.update().catch(() => {}), new Promise(res => setTimeout(res, 1200))]);
+} catch {}
+if (r.waiting) {
+activateWaiting(r.waiting);
 } else {
-doReload();
+finishSelfHeal();
 }
 };
 if ('serviceWorker' in navigator) {
-navigator.serviceWorker.getRegistration().then(r => applyAndReload(r || this._swReg)).catch(() => location.reload());
+navigator.serviceWorker.getRegistration()
+.then(r => applyAndReload(r || this._swReg))
+.catch(() => hardRecoverAndNavigate(this._swReg));
 } else {
-location.reload();
+location.replace(buildFreshReloadUrl());
 }
 }
 }, 15000);
 };
-if ('serviceWorker' in navigator) {
-navigator.serviceWorker.getRegistration().then(reg => {
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(reg => {
 if (!reg) return;
 app._swReg = reg;
 if (reg.waiting && navigator.serviceWorker.controller) {

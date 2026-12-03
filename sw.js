@@ -1,5 +1,5 @@
-// Pulse Duo v7.0.5
-const CACHE_NAME = 'pulse-duo-v7.0.5';
+// Pulse Duo v7.0.7
+const CACHE_NAME = 'pulse-duo-v7.0.7';
 const MEDIA_CACHE_PREFIX = 'pulse-duo-media';
 const CODE_ASSETS = [
 './index.html',
@@ -106,7 +106,7 @@ if ((now - lastV) < VERIFY_COOLDOWN_MS) {
 okCount++;
 return;
 }
-const res = await fetch(k, { cache: 'no-cache' });
+const res = await fetch(k, { cache: 'reload' });
 if (res && res.status === 200) {
 okCount++;
 recentlyVerifiedMap.set(k, Date.now());
@@ -128,17 +128,20 @@ const u = new URL(asset, self.location.href);
 const k = canonicalUrlFor(u);
 const prev = await cache.match(k);
 if (prev) return;
-const res = await fetch(k, { cache: 'no-cache' });
+const res = await fetch(k, { cache: 'reload' });
 if (res && res.status === 200) await putCanonical(cache, k, res);
 } catch {}
 })
 );
+if (anyRealChange && self.registration) {
+try { await self.registration.update(); } catch {}
+}
 if (self.registration && (self.registration.installing || self.registration.waiting)) {
 return;
 }
 if (anyRealChange && okCount >= CODE_ASSETS.length - 1 && !notifiedUpdateThisSession) {
 notifiedUpdateThisSession = true;
-await notifyClients({ type: 'PD_UPDATE_READY', version: '7.0.5', ready: true });
+await notifyClients({ type: 'PD_UPDATE_READY', version: '7.0.7', ready: true });
 }
 } finally {
 atomicRefreshPromise = null;
@@ -155,7 +158,7 @@ const isCritical = /\.(?:html|js|css|json)$/i.test(asset);
 const u = new URL(asset, self.location.href);
 const k = canonicalUrlFor(u);
 try {
-const res = await fetch(k, { cache: 'no-cache' });
+const res = await fetch(k, { cache: 'reload' });
 if (res && res.status === 200) {
 await putCanonical(cache, k, res);
 } else if (isCritical) {
@@ -180,13 +183,13 @@ await self.registration.navigationPreload.enable();
 } catch {}
 })
 .then(() => self.clients.claim())
-.then(() => notifyClients({ type: 'PD_SW_ACTIVATED', version: '7.0.5' }))
+.then(() => notifyClients({ type: 'PD_SW_ACTIVATED', version: '7.0.7' }))
 );
 });
 self.addEventListener('message', event => {
 if (!event.data) return;
 if (event.data.type === 'SKIP_WAITING') {
-self.skipWaiting();
+event.waitUntil(self.skipWaiting());
 } else if (event.data.type === 'PRUNE_MEDIA_CACHE') {
 const cap = Number(event.data.maxEntries) || 80;
 event.waitUntil(pruneMediaCacheLRU(Math.max(20, Math.min(200, cap))));
@@ -213,13 +216,15 @@ if (!isSameOrigin && !isFont) return;
 if (isSameOrigin && /\/sw\.js$/i.test(url.pathname)) return;
 const isNav = isSameOrigin && req.mode === 'navigate';
 const isAppAsset = isSameOrigin && /\.(?:html|js|css|json)$/i.test(url.pathname);
-const forceNet = isSameOrigin && (url.searchParams.has('r') || url.searchParams.has('force'));
+const reqVer = url.searchParams.get('v') || '';
+const versionMismatch = Boolean(isAppAsset && reqVer && reqVer !== '7.0.7' && reqVer !== '6.4.0');
+const forceNet = isSameOrigin && (url.searchParams.has('r') || url.searchParams.has('force') || versionMismatch);
 const indexCanonical = canonicalUrlFor(new URL('./index.html', self.location.href));
 const cacheKey = isNav ? indexCanonical : (isSameOrigin ? canonicalUrlFor(url) : req);
 const netTarget = isNav ? indexCanonical : (isAppAsset ? canonicalUrlFor(url) : req);
 if (forceNet) {
 event.respondWith(
-fetch(netTarget, { cache: 'no-cache' })
+fetch(netTarget, { cache: 'reload' })
 .then(async res => {
 if (res && res.status === 200) {
 const cache = await caches.open(CACHE_NAME);
@@ -242,7 +247,7 @@ try {
 const rawPreload = isNav && event.preloadResponse ? await event.preloadResponse.catch(() => null) : null;
 const res = (rawPreload && rawPreload.status === 200)
 ? rawPreload
-: await fetch(netTarget, (isNav || isAppAsset) ? { cache: 'no-cache' } : undefined);
+: await fetch(netTarget, (isNav || isAppAsset) ? { cache: 'reload' } : undefined);
 if (res && res.status === 200) {
 recentlyVerifiedMap.set(netKey, Date.now());
 let realChange = false;
