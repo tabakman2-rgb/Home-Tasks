@@ -1,237 +1,281 @@
-// Pulse Duo v6.8.9 Turbo Service Worker — Strict Waiting-Lifecycle & Content-Verified SWR
-const CACHE_NAME = 'pulse-duo-v6.8.9';
-const CORE_ASSETS = [
-  './index.html',
-  './manifest.json',
-  './apple-touch-icon.png',
-  './icon-192.png',
-  './icon-512.png',
-  './css/styles.css',
-  './css/v65-polish.css',
-  './js/constants.js',
-  './js/calendar.js',
-  './js/engines.js',
-  './js/nlp-ai.js',
-  './js/views.js',
-  './js/sheets.js',
-  './js/app.js',
-  './js/v65-preinit.js',
-  './js/v65-hardening.js',
-  './js/v65-boot.js'
+// Pulse Duo v7.0.4
+const CACHE_NAME = 'pulse-duo-v7.0.4';
+const MEDIA_CACHE_PREFIX = 'pulse-duo-media';
+const CODE_ASSETS = [
+'./index.html',
+'./manifest.json',
+'./css/styles.css',
+'./css/v65-polish.css',
+'./js/constants.js',
+'./js/calendar.js',
+'./js/engines.js',
+'./js/nlp-ai.js',
+'./js/views.js',
+'./js/sheets.js',
+'./js/app.js',
+'./js/v65-preinit.js',
+'./js/v65-hardening.js',
+'./js/v70-turbo-core.js',
+'./js/v65-boot.js',
+'./js/lazy-vouchers-vision.js',
+'./js/lazy-day-studio.js',
+'./js/img-compress-worker.js'
 ];
-
+const ICON_ASSETS = [
+'./apple-touch-icon.png',
+'./icon-192.png',
+'./icon-512.png'
+];
+const CORE_ASSETS = [...CODE_ASSETS, ...ICON_ASSETS];
 let notifiedUpdateThisSession = false;
 let atomicRefreshPromise = null;
-
+const inFlightNetMap = new Map();
+const recentlyVerifiedMap = new Map();
+const VERIFY_COOLDOWN_MS = 15000;
 async function notifyClients(payload) {
-  try {
-    const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    for (const c of clients) c.postMessage(payload);
-  } catch {}
+try {
+const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+for (const c of clients) c.postMessage(payload);
+} catch {}
 }
-
 function canonicalUrlFor(urlObj) {
-  if (urlObj.pathname.endsWith('/')) {
-    return urlObj.origin + urlObj.pathname + 'index.html';
-  }
-  return urlObj.origin + urlObj.pathname;
+if (urlObj.pathname.endsWith('/')) {
+return urlObj.origin + urlObj.pathname + 'index.html';
 }
-
+return urlObj.origin + urlObj.pathname;
+}
 function normTag(res) {
-  if (!res) return '';
-  const et = (res.headers.get('etag') || '').replace(/^W\//i, '').trim();
-  if (et) return et;
-  return (res.headers.get('last-modified') || '').trim();
+if (!res) return '';
+const et = (res.headers.get('etag') || '').replace(/^W\//i, '').trim();
+if (et) return et;
+return (res.headers.get('last-modified') || '').trim();
 }
-
 async function isTextContentDifferent(cachedRes, freshRes) {
-  try {
-    const [oldTxt, newTxt] = await Promise.all([
-      cachedRes.clone().text(),
-      freshRes.clone().text()
-    ]);
-    return oldTxt !== newTxt;
-  } catch {
-    return false;
-  }
+try {
+const [oldTxt, newTxt] = await Promise.all([
+cachedRes.clone().text(),
+freshRes.clone().text()
+]);
+return oldTxt !== newTxt;
+} catch {
+return false;
 }
-
+}
 async function putCanonical(cache, key, res) {
-  try {
-    await cache.put(key, res.clone());
-    if (key.endsWith('/index.html')) {
-      const dirKey = key.slice(0, -'index.html'.length);
-      await cache.put(dirKey, res.clone());
-    }
-  } catch {}
+try {
+await cache.put(key, res.clone());
+if (key.endsWith('/index.html')) {
+const dirKey = key.slice(0, -'index.html'.length);
+await cache.put(dirKey, res.clone());
 }
-
+} catch {}
+}
+async function pruneMediaCacheLRU(maxEntries = 80) {
+try {
+const keys = await caches.keys();
+for (const k of keys) {
+if (!k.startsWith(MEDIA_CACHE_PREFIX)) continue;
+const mc = await caches.open(k);
+const reqs = await mc.keys();
+if (reqs.length > maxEntries) {
+const excess = reqs.length - maxEntries;
+for (let i = 0; i < excess; i++) {
+await mc.delete(reqs[i]);
+}
+}
+}
+} catch {}
+}
 async function refreshAllCoreAssets(cache, alreadyConfirmedChange = false) {
-  if (atomicRefreshPromise) return atomicRefreshPromise;
-  atomicRefreshPromise = (async () => {
-    try {
-      // If a newer Service Worker is already installing or waiting, let its official waiting lifecycle notify the client
-      if (self.registration && (self.registration.installing || self.registration.waiting)) {
-        return;
-      }
-      let anyRealChange = Boolean(alreadyConfirmedChange);
-      let okCount = 0;
-      await Promise.all(
-        CORE_ASSETS.map(async asset => {
-          try {
-            const u = new URL(asset, self.location.href);
-            const k = canonicalUrlFor(u);
-            const res = await fetch(k, { cache: 'no-cache' });
-            if (res && res.status === 200) {
-              okCount++;
-              if (!anyRealChange && /\.(?:html|js|css|json)$/i.test(u.pathname)) {
-                const prev = await cache.match(k);
-                if (prev && await isTextContentDifferent(prev, res)) {
-                  anyRealChange = true;
-                }
-              }
-              await putCanonical(cache, k, res);
-            }
-          } catch {}
-        })
-      );
-      if (self.registration && (self.registration.installing || self.registration.waiting)) {
-        return;
-      }
-      // Only notify after ALL core assets finished downloading cleanly
-      if (anyRealChange && okCount >= CORE_ASSETS.length - 3 && !notifiedUpdateThisSession) {
-        notifiedUpdateThisSession = true;
-        await notifyClients({ type: 'PD_UPDATE_READY', version: '6.8.9', ready: true });
-      }
-    } finally {
-      atomicRefreshPromise = null;
-    }
-  })();
-  return atomicRefreshPromise;
+if (atomicRefreshPromise) return atomicRefreshPromise;
+atomicRefreshPromise = (async () => {
+try {
+if (self.registration && (self.registration.installing || self.registration.waiting)) {
+return;
 }
-
-// Install: download ALL core assets into the new versioned cache, then PAUSE in 'waiting'
-// (do NOT call skipWaiting() automatically — user's click on "רענן עכשיו" triggers SKIP_WAITING cleanly!)
+let anyRealChange = Boolean(alreadyConfirmedChange);
+let okCount = 0;
+const now = Date.now();
+await Promise.all(
+CODE_ASSETS.map(async asset => {
+try {
+const u = new URL(asset, self.location.href);
+const k = canonicalUrlFor(u);
+const lastV = recentlyVerifiedMap.get(k) || 0;
+if ((now - lastV) < VERIFY_COOLDOWN_MS) {
+okCount++;
+return;
+}
+const res = await fetch(k, { cache: 'no-cache' });
+if (res && res.status === 200) {
+okCount++;
+recentlyVerifiedMap.set(k, Date.now());
+if (!anyRealChange) {
+const prev = await cache.match(k);
+if (prev && await isTextContentDifferent(prev, res)) {
+anyRealChange = true;
+}
+}
+await putCanonical(cache, k, res);
+}
+} catch {}
+})
+);
+await Promise.all(
+ICON_ASSETS.map(async asset => {
+try {
+const u = new URL(asset, self.location.href);
+const k = canonicalUrlFor(u);
+const prev = await cache.match(k);
+if (prev) return;
+const res = await fetch(k, { cache: 'no-cache' });
+if (res && res.status === 200) await putCanonical(cache, k, res);
+} catch {}
+})
+);
+if (self.registration && (self.registration.installing || self.registration.waiting)) {
+return;
+}
+if (anyRealChange && okCount >= CODE_ASSETS.length - 1 && !notifiedUpdateThisSession) {
+notifiedUpdateThisSession = true;
+await notifyClients({ type: 'PD_UPDATE_READY', version: '7.0.4', ready: true });
+}
+} finally {
+atomicRefreshPromise = null;
+}
+})();
+return atomicRefreshPromise;
+}
 self.addEventListener('install', event => {
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then(cache => Promise.all(
-        CORE_ASSETS.map(async asset => {
-          const isCritical = /\.(?:html|js|css|json)$/i.test(asset);
-          const u = new URL(asset, self.location.href);
-          const k = canonicalUrlFor(u);
-          try {
-            const res = await fetch(k, { cache: 'no-cache' });
-            if (res && res.status === 200) {
-              await putCanonical(cache, k, res);
-            } else if (isCritical) {
-              throw new Error(`Critical asset HTTP ${res ? res.status : 'ERR'}: ${asset}`);
-            }
-          } catch (err) {
-            if (isCritical) throw err;
-          }
-        })
-      ))
-  );
+event.waitUntil(
+caches.open(CACHE_NAME)
+.then(cache => Promise.all(
+CORE_ASSETS.map(async asset => {
+const isCritical = /\.(?:html|js|css|json)$/i.test(asset);
+const u = new URL(asset, self.location.href);
+const k = canonicalUrlFor(u);
+try {
+const res = await fetch(k, { cache: 'no-cache' });
+if (res && res.status === 200) {
+await putCanonical(cache, k, res);
+} else if (isCritical) {
+throw new Error(`Critical asset HTTP ${res ? res.status : 'ERR'}: ${asset}`);
+}
+} catch (err) {
+if (isCritical) throw err;
+}
+})
+))
+);
 });
-
 self.addEventListener('activate', event => {
-  event.waitUntil(
-    caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE_NAME && !k.startsWith('pulse-duo-media')).map(k => caches.delete(k))))
-      .then(() => self.clients.claim())
-      .then(() => notifyClients({ type: 'PD_SW_ACTIVATED', version: '6.8.9' }))
-  );
+event.waitUntil(
+caches.keys()
+.then(keys => Promise.all(keys.filter(k => k !== CACHE_NAME && !k.startsWith('pulse-duo-media')).map(k => caches.delete(k))))
+.then(async () => {
+try {
+if (self.registration.navigationPreload) {
+await self.registration.navigationPreload.enable();
+}
+} catch {}
+})
+.then(() => self.clients.claim())
+.then(() => notifyClients({ type: 'PD_SW_ACTIVATED', version: '7.0.4' }))
+);
 });
-
 self.addEventListener('message', event => {
-  if (event.data && event.data.type === 'SKIP_WAITING') {
-    self.skipWaiting();
-  }
+if (!event.data) return;
+if (event.data.type === 'SKIP_WAITING') {
+self.skipWaiting();
+} else if (event.data.type === 'PRUNE_MEDIA_CACHE') {
+const cap = Number(event.data.maxEntries) || 80;
+event.waitUntil(pruneMediaCacheLRU(Math.max(20, Math.min(200, cap))));
+}
 });
-
 self.addEventListener('fetch', event => {
-  const req = event.request;
-  if (req.method !== 'GET') return;
-
-  const url = new URL(req.url);
-  if (
-    url.hostname.includes('firebaseio.com') ||
-    url.hostname.includes('frankfurter.dev') ||
-    url.hostname.includes('er-api.com') ||
-    url.hostname.includes('ntfy.sh') ||
-    url.hostname.includes('generativelanguage.googleapis.com') ||
-    url.hostname.includes('api.groq.com') ||
-    url.hostname.includes('openrouter.ai')
-  ) {
-    return;
-  }
-
-  const isSameOrigin = url.origin === self.location.origin;
-  const isFont = url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
-  if (!isSameOrigin && !isFont) return;
-
-  // Never serve sw.js itself from cache so update checks always see the latest GitHub commit
-  if (isSameOrigin && /\/sw\.js$/i.test(url.pathname)) return;
-
-  const isNav = isSameOrigin && req.mode === 'navigate';
-  const isAppAsset = isSameOrigin && /\.(?:html|js|css|json)$/i.test(url.pathname);
-  const forceNet = isSameOrigin && (url.searchParams.has('r') || url.searchParams.has('force'));
-
-  const indexCanonical = canonicalUrlFor(new URL('./index.html', self.location.href));
-  const cacheKey = isNav ? indexCanonical : (isSameOrigin ? canonicalUrlFor(url) : req);
-  const netTarget = isNav ? indexCanonical : (isAppAsset ? canonicalUrlFor(url) : req);
-
-  if (forceNet) {
-    event.respondWith(
-      fetch(netTarget, { cache: 'no-cache' })
-        .then(async res => {
-          if (res && res.status === 200) {
-            const cache = await caches.open(CACHE_NAME);
-            await putCanonical(cache, cacheKey, res);
-          }
-          return res;
-        })
-        .catch(() => caches.match(cacheKey) || caches.match(indexCanonical))
-    );
-    return;
-  }
-
-  // Instant Stale-While-Revalidate; never fire early update toast while a newer SW is installing
-  event.respondWith((async () => {
-    const cache = await caches.open(CACHE_NAME);
-    const cached = (await cache.match(cacheKey)) || (isSameOrigin ? await cache.match(req, { ignoreSearch: true }) : null);
-
-    const netPromise = fetch(netTarget, (isNav || isAppAsset) ? { cache: 'no-cache' } : undefined)
-      .then(async res => {
-        if (res && res.status === 200) {
-          let realChange = false;
-          if (cached && (isNav || isAppAsset)) {
-            const oldTag = normTag(cached);
-            const newTag = normTag(res);
-            if (!oldTag || !newTag || oldTag !== newTag) {
-              realChange = await isTextContentDifferent(cached, res);
-            }
-          }
-          await putCanonical(cache, cacheKey, res);
-          if (realChange && !notifiedUpdateThisSession) {
-            await refreshAllCoreAssets(cache, true);
-          }
-        }
-        return res;
-      })
-      .catch(() => null);
-
-    if (cached) {
-      event.waitUntil(netPromise);
-      return cached;
-    }
-
-    const fresh = await netPromise;
-    if (fresh) return fresh;
-    if (isNav) {
-      return (await cache.match(indexCanonical)) || (await cache.match('./'));
-    }
-    return new Response('', { status: 503, statusText: 'Offline' });
-  })());
+const req = event.request;
+if (req.method !== 'GET') return;
+const url = new URL(req.url);
+if (
+url.hostname.includes('firebaseio.com') ||
+url.hostname.includes('frankfurter.dev') ||
+url.hostname.includes('er-api.com') ||
+url.hostname.includes('ntfy.sh') ||
+url.hostname.includes('generativelanguage.googleapis.com') ||
+url.hostname.includes('api.groq.com') ||
+url.hostname.includes('openrouter.ai')
+) {
+return;
+}
+const isSameOrigin = url.origin === self.location.origin;
+const isFont = url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
+if (!isSameOrigin && !isFont) return;
+if (isSameOrigin && /\/sw\.js$/i.test(url.pathname)) return;
+const isNav = isSameOrigin && req.mode === 'navigate';
+const isAppAsset = isSameOrigin && /\.(?:html|js|css|json)$/i.test(url.pathname);
+const forceNet = isSameOrigin && (url.searchParams.has('r') || url.searchParams.has('force'));
+const indexCanonical = canonicalUrlFor(new URL('./index.html', self.location.href));
+const cacheKey = isNav ? indexCanonical : (isSameOrigin ? canonicalUrlFor(url) : req);
+const netTarget = isNav ? indexCanonical : (isAppAsset ? canonicalUrlFor(url) : req);
+if (forceNet) {
+event.respondWith(
+fetch(netTarget, { cache: 'no-cache' })
+.then(async res => {
+if (res && res.status === 200) {
+const cache = await caches.open(CACHE_NAME);
+await putCanonical(cache, cacheKey, res);
+}
+return res;
+})
+.catch(() => caches.match(cacheKey) || caches.match(indexCanonical))
+);
+return;
+}
+event.respondWith((async () => {
+const cache = await caches.open(CACHE_NAME);
+const cached = (await cache.match(cacheKey)) || (isSameOrigin ? await cache.match(req, { ignoreSearch: true }) : null);
+const netKey = typeof netTarget === 'string' ? netTarget : req.url;
+let netPromise = inFlightNetMap.get(netKey);
+if (!netPromise) {
+netPromise = (async () => {
+try {
+const rawPreload = isNav && event.preloadResponse ? await event.preloadResponse.catch(() => null) : null;
+const res = (rawPreload && rawPreload.status === 200)
+? rawPreload
+: await fetch(netTarget, (isNav || isAppAsset) ? { cache: 'no-cache' } : undefined);
+if (res && res.status === 200) {
+recentlyVerifiedMap.set(netKey, Date.now());
+let realChange = false;
+if (cached && (isNav || isAppAsset)) {
+const oldTag = normTag(cached);
+const newTag = normTag(res);
+if (!oldTag || !newTag || oldTag !== newTag) {
+realChange = await isTextContentDifferent(cached, res);
+}
+}
+await putCanonical(cache, cacheKey, res);
+if (realChange && !notifiedUpdateThisSession) {
+await refreshAllCoreAssets(cache, true);
+}
+}
+return res;
+} catch {
+return null;
+} finally {
+inFlightNetMap.delete(netKey);
+}
+})();
+inFlightNetMap.set(netKey, netPromise);
+}
+if (cached) {
+event.waitUntil(netPromise);
+return cached;
+}
+const fresh = await netPromise;
+if (fresh) return fresh.clone();
+if (isNav) {
+return (await cache.match(indexCanonical)) || (await cache.match('./'));
+}
+return new Response('', { status: 503, statusText: 'Offline' });
+})());
 });
