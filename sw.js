@@ -1,5 +1,5 @@
-// Pulse Duo v6.8.2 Turbo Service Worker — Content-Verified SWR (Zero False Update Toasts)
-const CACHE_NAME = 'pulse-duo-v6.8.2';
+// Pulse Duo v6.8.3 Turbo Service Worker — Content-Verified SWR (Zero False Update Toasts)
+const CACHE_NAME = 'pulse-duo-v6.8.3';
 const CORE_ASSETS = [
   './index.html',
   './manifest.json',
@@ -91,7 +91,7 @@ async function refreshAllCoreAssets(cache, alreadyConfirmedChange = false) {
       );
       if (anyRealChange && !notifiedUpdateThisSession) {
         notifiedUpdateThisSession = true;
-        await notifyClients({ type: 'PD_UPDATE_READY', version: '6.8.2' });
+        await notifyClients({ type: 'PD_UPDATE_READY', version: '6.8.3' });
       }
     } finally {
       atomicRefreshPromise = null;
@@ -124,7 +124,7 @@ self.addEventListener('activate', event => {
     caches.keys()
       .then(keys => Promise.all(keys.filter(k => k !== CACHE_NAME && !k.startsWith('pulse-duo-media')).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
-      .then(() => notifyClients({ type: 'PD_SW_ACTIVATED', version: '6.8.2' }))
+      .then(() => notifyClients({ type: 'PD_SW_ACTIVATED', version: '6.8.3' }))
   );
 });
 

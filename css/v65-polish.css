@@ -1,5 +1,5 @@
 /* =========================================================================
-   Pulse Duo v6.8.2 Visual Polish — Fixed iOS Header (No Pull-Down Gap),
+   Pulse Duo v6.8.3 Visual Polish — Fixed iOS Header (No Pull-Down Gap),
    Frosted-Glass Elevated Deadline Tile & Lively GPU Tile Micro-Motion
    ========================================================================= */
 
@@ -242,7 +242,7 @@ html.amb-anim:not(.amb-paused) .hub-tile.tile-travel .hub-ico {
 
 
 /* =========================================================================
-   4. Fast Flexible Split-Shift Visual Hour Bar (v6.8.2 — Tap & Drag Paint)
+   4. Fast Flexible Split-Shift Visual Hour Bar (v6.8.3 — Tap & Drag Paint)
    ========================================================================= */
 .hub-cal-shifts-btn {
   display: inline-flex;
@@ -404,7 +404,7 @@ html.amb-anim:not(.amb-paused) .hub-tile.tile-travel .hub-ico {
 
 
 /* =========================================================================
-   5. Pulse Duo v6.8.2 — Calendar 2.0 (Day Studio 44px/hr, Live Events,
+   5. Pulse Duo v6.8.3 — Calendar 2.0 (Day Studio 44px/hr, Live Events,
       Mutual Free Time, Double-Tap Bite, Copy-to-Days, Friday Work & Hub Heat-Map)
    ========================================================================= */
 
@@ -1249,7 +1249,7 @@ html.amb-anim:not(.amb-paused) .hub-tile.tile-travel .hub-ico {
 
 
 /* =========================================================================
-   6. Pulse Duo v6.8.2 — Shared Couple Schedule (לוז משותף חד-פעמי + קבוע)
+   6. Pulse Duo v6.8.3 — Shared Couple Schedule (לוז משותף חד-פעמי + קבוע)
    ========================================================================= */
 .v67-btn-shared {
   background: linear-gradient(135deg, #7c3aed, #6366f1);
@@ -1364,7 +1364,7 @@ html.dark .payer-card.active-shared {
 }
 
 /* =========================================================================
-   7. Pulse Duo v6.8.2 — Side-Aware Long-Press Ghost & Horizontal Expand-to-Couple
+   7. Pulse Duo v6.8.3 — Side-Aware Long-Press Ghost & Horizontal Expand-to-Couple
    ========================================================================= */
 
 /* Lane header clickable partner title to add personal event directly */
@@ -1619,7 +1619,7 @@ html.dark .payer-card.active-shared {
 }
 
 /* =========================================================================
-   8. Pulse Duo v6.8.2 — iOS Input Guard, Shift Labels, Top Event Handle,
+   8. Pulse Duo v6.8.3 — iOS Input Guard, Shift Labels, Top Event Handle,
       Non-Overlapping Event Header & Accurate Day Studio Now-Line
    ========================================================================= */
 
@@ -1721,7 +1721,7 @@ html.dark .payer-card.active-shared {
 }
 
 /* =========================================================================
-   9. Pulse Duo v6.8.2 — iOS Safari Caret Protection & Turbo GPU Performance
+   9. Pulse Duo v6.8.3 — iOS Safari Caret Protection & Turbo GPU Performance
    ========================================================================= */
 
 /* Pause background ambient & tile animations while typing in a sheet or dragging a block (huge win on iPhone 11/12 & Low Power Mode) */
@@ -1748,7 +1748,7 @@ body.v67-dragging .v67-now-line {
 }
 
 /* =========================================================================
-   10. Pulse Duo v6.8.2 — iPhone 15 Pro Dynamic Island & Keyboard Layout Fix,
+   10. Pulse Duo v6.8.3 — iPhone 15 Pro Dynamic Island & Keyboard Layout Fix,
        iOS Date/Time Grid Hardening & Enhanced "To Joint" Transfer Controls
    ========================================================================= */
 
@@ -1920,7 +1920,7 @@ html.dark .to-joint-pill {
 }
 
 /* =========================================================================
-   11. Pulse Duo v6.8.2 — Quick Expense 4-Pill Bar (אני / עדי / למשותף / עוד)
+   11. Pulse Duo v6.8.3 — Quick Expense 4-Pill Bar (אני / עדי / למשותף / עוד)
        + Vouchers Module (🎟️ שוברים) Hub Tile, Clean Rows & Screenshot Lightbox
    ========================================================================= */
 
@@ -2320,4 +2320,269 @@ html.dark .vch-img-tag {
   flex-direction: column;
   gap: 7px;
   font-size: 12px;
+}
+
+
+/* =========================================================================
+   12. Pulse Duo v6.8.3 — Smart AI Vouchers (Merchant + Desc, Split Date,
+       Partial Redemption Progress & Always-Visible Search / Filters)
+   ========================================================================= */
+
+.vch-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.vch-search-wrap .field {
+  width: 100%;
+  padding-left: 34px;
+}
+.vch-search-clear {
+  position: absolute;
+  left: 8px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vch-controls-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vch-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.vch-filter-row::-webkit-scrollbar {
+  display: none;
+}
+
+.vch-chip {
+  flex-shrink: 0;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.vch-chip.is-active {
+  background: linear-gradient(135deg, #7c3aed, #4f46e5);
+  border-color: #6d28d9;
+  color: #ffffff;
+  box-shadow: 0 3px 9px rgba(109, 40, 217, 0.28);
+}
+.vch-chip.is-merchant.is-active {
+  background: linear-gradient(135deg, #0d9488, #0f766e);
+  border-color: #0d9488;
+  color: #ffffff;
+  box-shadow: 0 3px 9px rgba(13, 148, 136, 0.28);
+}
+.vch-chip-cnt {
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.22);
+  font-size: 10px;
+  font-weight: 900;
+}
+.vch-chip.is-active .vch-chip-cnt {
+  background: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+.vch-sort-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--text-3);
+  font-weight: 800;
+}
+
+/* Voucher Row Partial Redemption Bar & Quick Redeem Pill */
+.vch-merchant-line {
+  font-size: 14.5px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+.vch-desc-line {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-2);
+  margin-top: 1px;
+  line-height: 1.25;
+}
+.vch-progress {
+  width: 100%;
+  max-width: 150px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.24);
+  overflow: hidden;
+  margin-top: 4px;
+}
+.vch-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #7c3aed, #14b8a6);
+}
+.vch-redeem-btn {
+  padding: 4px 8px;
+  border-radius: 9px;
+  background: rgba(13, 148, 136, 0.14);
+  border: 1px solid rgba(20, 184, 166, 0.42);
+  color: #0f766e;
+  font-size: 11px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+html.dark .vch-redeem-btn {
+  background: rgba(20, 184, 166, 0.22);
+  color: #5eead4;
+}
+.vch-redeem-btn:active {
+  transform: scale(0.94);
+}
+
+/* Split Manual Date Input (יום / חודש / שנה) */
+.vch-date-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.35fr) auto;
+  gap: 6px;
+  align-items: end;
+}
+.vch-date-split > label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.vch-date-split input {
+  text-align: center;
+  font-weight: 900;
+  padding: 7px 4px;
+  min-height: 40px;
+  font-size: 16px;
+}
+.vch-date-clear-btn {
+  height: 40px;
+  width: 34px;
+  border-radius: 10px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Photo Drop + Optional Clipboard Paste & AI Vision Status Pill */
+.vch-photo-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.vch-paste-btn {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 11px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border-2);
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.vch-paste-btn:active {
+  transform: scale(0.98);
+}
+
+.vch-ai-bar {
+  width: 100%;
+  padding: 7px 10px;
+  border-top: 1px solid var(--border);
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.10), rgba(14, 165, 233, 0.08));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--indigo);
+  box-sizing: border-box;
+}
+.vch-ai-bar.is-ok {
+  background: rgba(16, 185, 129, 0.12);
+  color: var(--emerald);
+}
+.vch-ai-bar.is-warn {
+  background: rgba(245, 158, 11, 0.12);
+  color: var(--amber);
+}
+
+.vch-form-rem-preview {
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(13, 148, 136, 0.12);
+  border: 1px solid rgba(20, 184, 166, 0.36);
+  color: #0f766e;
+  font-size: 12px;
+  font-weight: 900;
+  text-align: center;
+}
+html.dark .vch-form-rem-preview {
+  color: #5eead4;
+}
+
+.vch-bal-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.vch-bal-preset-btn {
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border-2);
+  color: var(--text-1);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12px;
+  font-weight: 900;
+}
+.vch-bal-preset-btn:active {
+  transform: scale(0.94);
+  background: var(--indigo-soft);
+  border-color: var(--indigo);
+  color: var(--indigo);
+}
+.vch-bal-preset-btn.is-all {
+  background: var(--emerald-soft);
+  border-color: rgba(16, 185, 129, 0.45);
+  color: var(--emerald);
+  font-family: inherit;
 }

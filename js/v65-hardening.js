@@ -1,4 +1,4 @@
-// Pulse Duo v6.8.2 — Data Integrity Hardening (P0/P1/P2) & Visual Polish Runtime
+// Pulse Duo v6.8.3 — Data Integrity Hardening (P0/P1/P2) & Visual Polish Runtime
 import {
   KEYS, USERS, DEFAULT_WORK_SCHEDULES, HEB_MONTHS, HEB_DOW_FULL, HEB_DOW_SHORT, CAL_CATEGORIES,
   isoFromDate, todayISO, addDaysISO, parseLocalDate, formatShortHebDate, timeToMin, minToTime,
@@ -8,8 +8,9 @@ import {
 } from './constants.js';
 import { CalendarEngine } from './calendar.js';
 import { CloudSyncEngine, FinanceEngine, FxEngine, FeedbackEngine } from './engines.js';
+import { GeminiAIEngine, AI_PROVIDERS } from './nlp-ai.js';
 
-const V65_VERSION = '6.8.2';
+const V65_VERSION = '6.8.3';
 const SNAPSHOT_TS_KEY = 'ra_v65_last_snapshot_day';
 const HEB_MONTHS_SHORT = ['ינו׳', 'פבר׳', 'מרץ', 'אפר׳', 'מאי', 'יוני', 'יולי', 'אוג׳', 'ספט׳', 'אוק׳', 'נוב׳', 'דצמ׳'];
 const SEED_IDS = new Set(['welcome_rabbi', 'welcome_tami4']);
@@ -27,11 +28,26 @@ export function normVoucher(raw = {}, actor = 'ronen') {
   const initAg = Number.isFinite(Number(raw?.initialAmountAgorot)) && Number(raw.initialAmountAgorot) > 0
     ? Math.max(amtAg, Math.round(Number(raw.initialAmountAgorot)))
     : amtAg;
+  const merchant = String(raw?.merchant || '').trim().slice(0, 60);
+  const rawTitle = String(raw?.title || '').trim().slice(0, 90);
+  const title = rawTitle || (merchant ? '' : 'שובר');
+  const redemptions = Array.isArray(raw?.redemptions)
+    ? raw.redemptions
+        .filter(r => r && Number(r.amountAgorot) > 0)
+        .map(r => ({
+          amountAgorot: Math.round(Number(r.amountAgorot)),
+          at: String(r.at || nowIso),
+          by: r.by === 'adi' ? 'adi' : 'ronen'
+        }))
+        .slice(-25)
+    : [];
   return {
     id: String(raw?.id || uid('vch')),
-    title: String(raw?.title || '').trim().slice(0, 90) || 'שובר',
+    merchant,
+    title,
     amountAgorot: amtAg,
     initialAmountAgorot: initAg,
+    redemptions,
     code: String(raw?.code || '').trim().slice(0, 80),
     expiryDate: /^\d{4}-\d{2}-\d{2}$/.test(String(raw?.expiryDate || '')) ? String(raw.expiryDate) : '',
     notes: String(raw?.notes || '').trim().slice(0, 260),
@@ -1066,7 +1082,7 @@ export function applyV65Hardening(app) {
       for (const rtr of trips) { if (rtr.name) tryMerge('trips', this.tripsMap, normTrip(rtr, this.user), false); }
       for (const rte of tripExps) { if (rte.tripId) tryMerge('trip_expenses', this.tripExpensesMap, normTripExpense(rte, this.user), false); }
       for (const rev of events) { if (rev.title) tryMerge('events', this.eventsMap, safeNormCalendarEvent(rev, this.user)); }
-      for (const rvc of vouchers) { if (rvc.title) tryMerge('vouchers', this.vouchersMap, normVoucher(rvc, this.user)); }
+      for (const rvc of vouchers) { if (rvc.merchant || rvc.title) tryMerge('vouchers', this.vouchersMap, normVoucher(rvc, this.user), false); }
 
       if (parsed.work_schedule && typeof parsed.work_schedule === 'object') {
         for (const p of ['ronen', 'adi']) {
@@ -1823,7 +1839,7 @@ export function applyV65Hardening(app) {
 
 
   // =========================================================================
-  // 2.10 Pulse Duo v6.8.2 — Calendar 2.0: Day Studio (44px/hr, Live Events,
+  // 2.10 Pulse Duo v6.8.3 — Calendar 2.0: Day Studio (44px/hr, Live Events,
   //      Mutual Free Time, Double-Tap Bite, Copy-to-Days, Undo, Friday Work & Hub Heat-Map)
   // =========================================================================
   const V67_START_MIN = 420;  // 07:00
@@ -3952,7 +3968,7 @@ export function applyV65Hardening(app) {
 
 
   // =========================================================================
-  // 2.13 Pulse Duo v6.8.2 — לוז משותף (חד-פעמי בנגיעה + לוז משותף קבוע חוזר)
+  // 2.13 Pulse Duo v6.8.3 — לוז משותף (חד-פעמי בנגיעה + לוז משותף קבוע חוזר)
   // =========================================================================
   if (!app.workSchedules.shared) {
     app.workSchedules.shared = decodeSharedSchedule({});
@@ -4780,7 +4796,7 @@ export function applyV65Hardening(app) {
   }, true);
 
   // =========================================================================
-  // 2.14 Pulse Duo v6.8.2 — iPhone 15 Pro visualViewport & Compact Event Sheet
+  // 2.14 Pulse Duo v6.8.3 — iPhone 15 Pro visualViewport & Compact Event Sheet
   //      + Crystal-Clear "להעביר למשותף" Unified Sheet & Quick Access (Option A)
   // =========================================================================
 
@@ -5144,7 +5160,7 @@ export function applyV65Hardening(app) {
   }, true);
 
   // =========================================================================
-  // 2.15 Pulse Duo v6.8.2 — Simple 4-Pill "למשותף" in Quick Expense
+  // 2.15 Pulse Duo v6.8.3 — Simple 4-Pill "למשותף" in Quick Expense
   //      + Full Vouchers Module (🎟️ שוברים) with Compressed Screenshots,
   //        Separated Firebase Media Path (/_media), Cache API & Lightbox
   // =========================================================================
@@ -5340,6 +5356,9 @@ export function applyV65Hardening(app) {
   }
 
   app.voucherSearch = '';
+  app.voucherFilterExpiry = 'all'; // all | expiring | expired | has_expiry | has_img
+  app.voucherFilterMerchant = 'all';
+  app.voucherSort = 'expiry'; // expiry | amount | recent
   app.showUsedVouchers = false;
   app.voucherDraft = null;
   app.editingVoucherId = null;
@@ -5347,6 +5366,269 @@ export function applyV65Hardening(app) {
   app.voucherLightboxZoom = false;
   app.voucherBalanceId = null;
   app._vchMediaAuthBlocked = false;
+  app._vchScanSeq = 0;
+
+  // --- B2. Voucher Display, Split-Date & AI Vision Helpers (v6.8.3) ---
+  const getVoucherPrimaryName = (v) => String(v?.merchant || v?.title || 'שובר').trim() || 'שובר';
+  const getVoucherDesc = (v) => {
+    const m = String(v?.merchant || '').trim();
+    const t = String(v?.title || '').trim();
+    if (!m || !t || m.toLowerCase() === t.toLowerCase()) return '';
+    return t;
+  };
+  const getVoucherFullLabel = (v) => {
+    const p = getVoucherPrimaryName(v);
+    const d = getVoucherDesc(v);
+    return d ? `${p} — ${d}` : p;
+  };
+  const getVoucherMerchantKey = (v) => String(v?.merchant || v?.title || '').trim();
+
+  const splitIsoDateParts = (iso = '') => {
+    const s = String(iso || '').trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+      return { y: s.slice(0, 4), m: s.slice(5, 7), d: s.slice(8, 10) };
+    }
+    return { y: '', m: '', d: '' };
+  };
+
+  const assembleSplitDate = (dayRaw = '', monthRaw = '', yearRaw = '') => {
+    const dStr = String(dayRaw || '').replace(/\D/g, '');
+    const mStr = String(monthRaw || '').replace(/\D/g, '');
+    const yStr = String(yearRaw || '').replace(/\D/g, '');
+    if (!dStr && !mStr && !yStr) return { ok: true, iso: '' };
+    if (!dStr || !mStr || !yStr) {
+      return { ok: false, error: 'מלא יום, חודש ושנה לתאריך התוקף (או השאר הכל ריק)' };
+    }
+    const d = parseInt(dStr, 10);
+    const m = parseInt(mStr, 10);
+    let y = parseInt(yStr, 10);
+    if (yStr.length === 2) y += 2000;
+    if (!Number.isFinite(d) || !Number.isFinite(m) || !Number.isFinite(y) || y < 2020 || y > 2099 || m < 1 || m > 12 || d < 1 || d > 31) {
+      return { ok: false, error: 'תאריך תוקף לא תקין — בדוק יום, חודש ושנה' };
+    }
+    const dt = new Date(y, m - 1, d);
+    if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) {
+      return { ok: false, error: `התאריך ${d}/${m}/${y} לא קיים בלוח השנה` };
+    }
+    return { ok: true, iso: `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` };
+  };
+
+  const getAllSavedAIKeys = () => {
+    const keys = { ...(app.aiKeys || {}) };
+    try {
+      const ls = JSON.parse(localStorage.getItem(KEYS.AI_KEYS) || 'null');
+      if (ls && typeof ls === 'object') {
+        for (const p of ['gemini', 'groq', 'openrouter']) {
+          if (!keys[p] && ls[p]) keys[p] = String(ls[p]).trim();
+        }
+      }
+      if (!keys.gemini) {
+        const leg = localStorage.getItem(KEYS.GEMINI_KEY);
+        if (leg && leg.trim()) keys.gemini = leg.trim();
+      }
+    } catch {}
+    return {
+      gemini: String(keys.gemini || '').trim(),
+      groq: String(keys.groq || '').trim(),
+      openrouter: String(keys.openrouter || '').trim()
+    };
+  };
+
+  const buildVoucherVisionPrompt = () => `אתה מנוע OCR חכם ומדויק לשוברים, גיפט קארדס וקופונים בישראל (BuyMe, שופרסל, ארומה, גולף, רמי לוי, וולט, תן ביס, מסעדות וחנויות).
+נתח את צילום המסך והחזר JSON תקני בלבד ללא הסברים וללא Markdown:
+{
+  "merchant": "שם בית העסק או המותג בקצרה (למשל BuyMe, ארומה, גולף, רמי לוי). אם זה BuyMe לחנות ספציפית, כתוב את שם החנות או BuyMe",
+  "title": "תיאור קצר של השובר ללא חזרה על שם העסק (למשל ארוחת בוקר זוגית, מסעדות שף, שובר מתנה, קפה ומאפה)",
+  "initialAmount": 0,
+  "remainingAmount": 0,
+  "code": "קוד שובר / מספר קופון / ספרות שמתחת לברקוד (ללא רווחים מיותרים, ריק אם אין)",
+  "expiryDate": "YYYY-MM-DD",
+  "notes": "תנאי שימוש חשובים בקצרה עד 80 תווים אם יש (למשל תקף באמצע שבוע בלבד / ללא כפל מבצעים)"
+}
+כללים קריטיים:
+1. תאריכים בישראל הם בפורמט יום/חודש/שנה (DD/MM/YYYY)! לדוגמה: 05/06/2026 פירושו 2026-06-05 (5 ביוני). אם מופיע רק חודש/שנה (כגון 06/2026) החזר את היום האחרון בחודש (2026-06-30). אם אין תוקף החזר "".
+2. סכומים בשקלים (מספרים בלבד, 0 אם לא מופיע). אם מופיע גם שווי מקורי וגם יתרה שנותרה (למשל "נותרו 140 מתוך 200") מלא initialAmount=200 ו-remainingAmount=140. אם מופיע סכום שווי השובר מול מחיר רכישה בהנחה ("שובר בשווי 300 ₪, שילמת 220 ₪") קח תמיד את שווי המימוש (300).
+3. אל תמציא פרטים שלא מופיעים בתמונה — השאר ריק או 0.`;
+
+  const normalizeScannedVoucherJSON = (raw = {}) => {
+    if (!raw || typeof raw !== 'object') return null;
+    const merchant = String(raw.merchant || '').trim().slice(0, 60);
+    let title = String(raw.title || '').trim().slice(0, 90);
+    if (merchant && title && merchant.toLowerCase() === title.toLowerCase()) title = '';
+    const parseNum = (v) => {
+      const n = parseFloat(String(v ?? '').replace(/[^\d.]/g, ''));
+      return Number.isFinite(n) && n > 0 ? Math.round((n + Number.EPSILON) * 100) / 100 : 0;
+    };
+    let initialAmount = parseNum(raw.initialAmount ?? raw.amount ?? raw.value);
+    let remainingAmount = parseNum(raw.remainingAmount ?? raw.balance);
+    if (initialAmount > 0 && remainingAmount === 0) remainingAmount = initialAmount;
+    if (remainingAmount > 0 && initialAmount === 0) initialAmount = remainingAmount;
+    if (remainingAmount > initialAmount) initialAmount = remainingAmount;
+    const redeemedAmount = initialAmount > remainingAmount ? Math.round(((initialAmount - remainingAmount) + Number.EPSILON) * 100) / 100 : 0;
+
+    let expiryDate = '';
+    const rawExp = String(raw.expiryDate || raw.expiry || '').trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(rawExp)) {
+      const chk = assembleSplitDate(rawExp.slice(8, 10), rawExp.slice(5, 7), rawExp.slice(0, 4));
+      if (chk.ok) expiryDate = chk.iso;
+    } else {
+      const dm = rawExp.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})$/);
+      if (dm) {
+        const chk = assembleSplitDate(dm[1], dm[2], dm[3]);
+        if (chk.ok) expiryDate = chk.iso;
+      }
+    }
+
+    const code = String(raw.code || raw.voucherCode || '').trim().slice(0, 80);
+    const notes = String(raw.notes || '').trim().slice(0, 200);
+    const hasAny = Boolean(merchant || title || initialAmount > 0 || code || expiryDate || notes);
+    if (!hasAny) return null;
+    return { merchant, title, initialAmount, remainingAmount, redeemedAmount, code, expiryDate, notes };
+  };
+
+  const callGeminiVisionVoucher = async (apiKey, dataUrl, prompt) => {
+    const m = String(dataUrl || '').match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+    if (!m) throw new Error('bad_image');
+    const mimeType = m[1], base64Data = m[2];
+
+    const queue = [];
+    const tried = new Set();
+    const enqueue = (id) => {
+      const c = String(id || '').replace(/^models\//, '').trim();
+      if (!c || c === 'auto' || /^gemma-/i.test(c) || tried.has(c) || queue.includes(c) || GeminiAIEngine.isZeroQuota(c, apiKey)) return;
+      queue.push(c);
+    };
+    const stored = GeminiAIEngine.loadStoredModels();
+    stored.forEach(x => enqueue(x.id));
+    ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-flash-latest', 'gemini-1.5-flash'].forEach(enqueue);
+
+    let lastErr = null;
+    for (let attempt = 0; attempt < 6 && queue.length; attempt++) {
+      const model = queue.shift();
+      if (tried.has(model)) continue;
+      tried.add(model);
+      const sendReq = async (useJsonMime) => {
+        const genCfg = { temperature: 0.1 };
+        if (useJsonMime) genCfg.responseMimeType = 'application/json';
+        const res = await fetchWithTimeout(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{
+                role: 'user',
+                parts: [
+                  { text: prompt },
+                  { inline_data: { mime_type: mimeType, data: base64Data } }
+                ]
+              }],
+              generationConfig: genCfg
+            })
+          },
+          18000
+        );
+        if (!res.ok) {
+          let detail = '';
+          try { detail = (await res.json())?.error?.message || ''; } catch {}
+          if (res.status === 400 && useJsonMime && /(json mode|responsemimetype|mime)/i.test(detail)) {
+            return await sendReq(false);
+          }
+          const err = new Error(detail || `HTTP ${res.status}`);
+          err.status = res.status;
+          if (res.status === 429 && /limit:\s*0\b/i.test(detail)) GeminiAIEngine.markZeroQuota(model, apiKey);
+          throw err;
+        }
+        const data = await res.json();
+        const txt = (data?.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('\n').trim();
+        return { parsed: GeminiAIEngine.extractJSON(txt), providerLabel: 'Gemini', modelUsed: model };
+      };
+      try {
+        return await sendReq(true);
+      } catch (err) {
+        lastErr = err;
+        if (err.status === 401 || err.status === 403) throw err;
+      }
+    }
+    throw lastErr || new Error('Gemini Vision failed');
+  };
+
+  const callOpenAICompatVisionVoucher = async (provider, apiKey, dataUrl, prompt) => {
+    const cfg = AI_PROVIDERS[provider];
+    if (!cfg?.endpoint) throw new Error('no_endpoint');
+    const models = provider === 'groq'
+      ? ['meta-llama/llama-4-scout-17b-16e-instruct', 'meta-llama/llama-4-maverick-17b-128e-instruct']
+      : ['google/gemini-2.0-flash-exp:free', 'meta-llama/llama-4-scout:free', 'openrouter/free'];
+    let lastErr = null;
+    for (const model of models) {
+      const sendReq = async (useJsonFmt) => {
+        const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` };
+        if (provider === 'openrouter') {
+          headers['HTTP-Referer'] = window.location.origin || 'https://tabakman2-rgb.github.io';
+          headers['X-Title'] = 'Pulse Duo';
+        }
+        const body = {
+          model,
+          temperature: 0.1,
+          max_tokens: 450,
+          messages: [{
+            role: 'user',
+            content: [
+              { type: 'text', text: prompt },
+              { type: 'image_url', image_url: { url: dataUrl } }
+            ]
+          }]
+        };
+        if (useJsonFmt) body.response_format = { type: 'json_object' };
+        const res = await fetchWithTimeout(cfg.endpoint, { method: 'POST', headers, body: JSON.stringify(body) }, 16000);
+        if (!res.ok) {
+          let detail = '';
+          try { const ej = await res.json(); detail = ej?.error?.message || ej?.message || ''; } catch {}
+          if (res.status === 400 && useJsonFmt && /(response_format|json_object|json mode|not supported)/i.test(detail)) {
+            return await sendReq(false);
+          }
+          const err = new Error(detail || `HTTP ${res.status}`);
+          err.status = res.status;
+          throw err;
+        }
+        const data = await res.json();
+        const txt = String(data?.choices?.[0]?.message?.content || '').trim().replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+        return { parsed: GeminiAIEngine.extractJSON(txt), providerLabel: cfg.name, modelUsed: model };
+      };
+      try {
+        return await sendReq(true);
+      } catch (err) {
+        lastErr = err;
+        if (err.status === 401 || err.status === 403) throw err;
+      }
+    }
+    throw lastErr || new Error(`${cfg.name} Vision failed`);
+  };
+
+  // Smart Vision Routing: Gemini first (best Hebrew OCR), automatic fallback to Groq Vision, then OpenRouter
+  const scanVoucherImageWithAI = async (dataUrl) => {
+    const keys = getAllSavedAIKeys();
+    const order = [];
+    if (keys.gemini) order.push({ provider: 'gemini', key: keys.gemini });
+    if (keys.groq) order.push({ provider: 'groq', key: keys.groq });
+    if (keys.openrouter) order.push({ provider: 'openrouter', key: keys.openrouter });
+    if (!order.length) return { status: 'no_key', data: null, providerLabel: '' };
+
+    const prompt = buildVoucherVisionPrompt();
+    let lastErr = null;
+    for (const item of order) {
+      try {
+        const res = item.provider === 'gemini'
+          ? await callGeminiVisionVoucher(item.key, dataUrl, prompt)
+          : await callOpenAICompatVisionVoucher(item.provider, item.key, dataUrl, prompt);
+        const clean = normalizeScannedVoucherJSON(res.parsed);
+        if (clean) return { status: 'ok', data: clean, providerLabel: res.providerLabel, modelUsed: res.modelUsed };
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    return { status: 'error', data: null, error: String(lastErr?.message || 'שגיאת סריקה'), providerLabel: '' };
+  };
 
   // In-memory LRU map + Cache API + Firebase sibling `/_media` store
   const mediaMemCache = new Map();
@@ -5490,7 +5772,6 @@ export function applyV65Hardening(app) {
     return synced;
   };
 
-  // Auto-flush pending screenshots quietly after cloud connect succeeds
   const origConnectForMedia = CloudSyncEngine.prototype.connect;
   CloudSyncEngine.prototype.connect = async function (...args) {
     const out = await origConnectForMedia.apply(this, args);
@@ -5500,7 +5781,6 @@ export function applyV65Hardening(app) {
     return out;
   };
 
-  // Browser-side Canvas Image Compression (iOS Safari & Desktop compatible, crisp for barcodes/QR!)
   const compressVoucherImage = (file) => new Promise((resolve, reject) => {
     if (!file) return reject(new Error('no_file'));
     const reader = new FileReader();
@@ -5538,7 +5818,6 @@ export function applyV65Hardening(app) {
     reader.readAsDataURL(file);
   });
 
-  // Voucher Expiry Helper
   const getVoucherExpiryInfo = (expiryDate) => {
     if (!expiryDate) return { status: 'none', label: '', daysLeft: 9999 };
     const t0 = parseLocalDate(todayISO(0));
@@ -5554,6 +5833,134 @@ export function applyV65Hardening(app) {
     return { status: 'ok', label: `📅 עד ${dStr}`, daysLeft };
   };
 
+  // Sync live draft from Voucher Form inputs before re-render or AI scan
+  const captureVoucherFormDraftFromDOM = () => {
+    const d = app.voucherDraft;
+    if (!d) return;
+    const read = (id, cur) => {
+      const el = document.getElementById(id);
+      return el ? el.value : cur;
+    };
+    d.merchant = read('vch-merchant', d.merchant);
+    d.title = read('vch-title', d.title);
+    d.amountStr = read('vch-amount', d.amountStr);
+    d.redeemedStr = read('vch-redeemed', d.redeemedStr);
+    d.expDay = read('vch-exp-day', d.expDay);
+    d.expMonth = read('vch-exp-month', d.expMonth);
+    d.expYear = read('vch-exp-year', d.expYear);
+    d.code = read('vch-code', d.code);
+    d.notes = read('vch-notes', d.notes);
+  };
+
+  const updateVoucherFormRemainingPreview = () => {
+    const box = document.getElementById('vch-form-rem-preview');
+    if (!box) return;
+    const initVal = Math.max(0, parseFloat(document.getElementById('vch-amount')?.value || '0') || 0);
+    const redVal = Math.max(0, parseFloat(document.getElementById('vch-redeemed')?.value || '0') || 0);
+    if (initVal > 0 && redVal > 0) {
+      const remAg = Math.max(0, Math.round((initVal - redVal) * 100));
+      const redAg = Math.min(Math.round(initVal * 100), Math.round(redVal * 100));
+      box.classList.remove('hidden');
+      box.textContent = remAg > 0
+        ? `💰 נותרו למימוש: ${formatILS(remAg)} (מומשו ${formatILS(redAg)} מתוך ${formatILS(Math.round(initVal * 100))})`
+        : `✅ יתרה ₪0 — השובר יישמר כנוצל במלואו`;
+    } else {
+      box.classList.add('hidden');
+    }
+  };
+
+  const updateVoucherBalanceLivePreview = () => {
+    const v = app.voucherBalanceId ? app.vouchersMap?.[app.voucherBalanceId] : null;
+    if (!v) return;
+    const curAg = v.amountAgorot || 0;
+    const rawNew = String(document.getElementById('vch-bal-new')?.value ?? '').trim();
+    const newNum = rawNew === '' ? NaN : Math.max(0, parseFloat(rawNew));
+    const nextAg = Number.isFinite(newNum) ? Math.round(newNum * 100) : curAg;
+    const diffAg = Math.max(0, curAg - nextAg);
+    const preview = document.getElementById('vch-bal-live-preview');
+    const btn = document.getElementById('vch-bal-submit-btn');
+    if (preview) {
+      if (diffAg > 0 && nextAg > 0) {
+        preview.textContent = `💸 מומש ${formatILS(diffAg)} ← נותרו ${formatILS(nextAg)} למימוש`;
+        preview.style.background = 'rgba(13,148,136,0.14)';
+        preview.style.color = 'var(--teal)';
+      } else if (nextAg === 0 && curAg > 0) {
+        preview.textContent = `✅ השובר מומש במלואו (${formatILS(curAg)}) — יעבור לשוברים שנוצלו`;
+        preview.style.background = 'var(--emerald-soft)';
+        preview.style.color = 'var(--emerald)';
+      } else {
+        preview.textContent = `יתרה נוכחית: ${formatILS(curAg)}${v.initialAmountAgorot > curAg ? ` (מתוך ${formatILS(v.initialAmountAgorot)})` : ''}`;
+        preview.style.background = '';
+        preview.style.color = '';
+      }
+    }
+    if (btn) {
+      if (nextAg === 0 && curAg > 0) btn.textContent = '✅ סמן שמומש במלואו (₪0)';
+      else if (diffAg > 0) btn.textContent = `💸 רשום מימוש ${formatILS(diffAg)} (נותרו ${formatILS(nextAg)})`;
+      else btn.textContent = `💾 שמור יתרה (${formatILS(nextAg)})`;
+    }
+  };
+
+  const runVoucherAIScanOnDraft = async (dataUrl, overwriteExisting = false) => {
+    if (!dataUrl || !app.voucherDraft) return;
+    const seq = ++app._vchScanSeq;
+    app.voucherDraft.aiStatus = 'scanning';
+    app.voucherDraft.aiMessage = '✨ AI סורק את צילום המסך וממלא פרטים...';
+    if (app.sheet === 'v681-voucher-form') app.renderSheet();
+
+    const res = await scanVoucherImageWithAI(dataUrl);
+    if (seq !== app._vchScanSeq || !app.voucherDraft) return;
+
+    captureVoucherFormDraftFromDOM();
+    const d = app.voucherDraft;
+    if (res.status === 'ok' && res.data) {
+      const s = res.data;
+      let filledCount = 0;
+      const setIf = (key, val) => {
+        if (!val) return;
+        if (overwriteExisting || !String(d[key] || '').trim()) {
+          d[key] = String(val);
+          filledCount++;
+        }
+      };
+      setIf('merchant', s.merchant);
+      setIf('title', s.title);
+      if (s.initialAmount > 0 && (overwriteExisting || !String(d.amountStr || '').trim())) {
+        d.amountStr = String(s.initialAmount);
+        filledCount++;
+      }
+      if (s.redeemedAmount > 0 && (overwriteExisting || !String(d.redeemedStr || '').trim())) {
+        d.redeemedStr = String(s.redeemedAmount);
+        filledCount++;
+      }
+      setIf('code', s.code);
+      setIf('notes', s.notes);
+      if (s.expiryDate && (overwriteExisting || (!d.expDay && !d.expMonth && !d.expYear))) {
+        const parts = splitIsoDateParts(s.expiryDate);
+        d.expDay = parts.d;
+        d.expMonth = parts.m;
+        d.expYear = parts.y;
+        filledCount++;
+      }
+      d.aiStatus = 'ok';
+      d.aiProvider = res.providerLabel || 'AI';
+      d.aiMessage = filledCount
+        ? `✨ מולאו ${filledCount} שדות אוטומטית (${d.aiProvider}) — בדוק ואשר`
+        : `✨ נסרק (${d.aiProvider}) — השדות הקיימים נשמרו`;
+      FeedbackEngine.play('pop', app.settings.soundEnabled);
+    } else if (res.status === 'no_key') {
+      d.aiStatus = 'no_key';
+      d.aiMessage = 'לסריקה אוטומטית של שוברים הגדר מפתח AI ב-⚙️ מתקדם';
+    } else {
+      d.aiStatus = 'error';
+      d.aiMessage = 'לא הצלחתי לפענח אוטומטית — אפשר למלא ידנית או לסרוק שוב';
+    }
+    if (app.sheet === 'v681-voucher-form') {
+      app.renderSheet();
+      updateVoucherFormRemainingPreview();
+    }
+  };
+
   // CRUD Methods on Prototype
   Proto.saveVoucher = function (rawVoucher, verb = 'עדכן/ה שובר') {
     const clean = normVoucher({ ...rawVoucher, updatedAt: new Date().toISOString() }, this.user);
@@ -5561,7 +5968,7 @@ export function applyV65Hardening(app) {
     this.vouchersMap[clean.id] = clean;
     this.renderMainPreservingFocus();
     this.refreshPeekIfOpen();
-    if (verb) this.logAudit(verb, clean.title);
+    if (verb) this.logAudit(verb, getVoucherFullLabel(clean));
     this.saveLocal('vouchers', 'audit');
     this.cloud.atomicWrite('vouchers', clean.id, clean);
     return clean;
@@ -5576,13 +5983,12 @@ export function applyV65Hardening(app) {
     this.renderMainPreservingFocus();
     this.refreshPeekIfOpen();
 
-    // Delay cloud media deletion by 7.5s so Undo can restore the screenshot cleanly!
     let undone = false;
     const mediaTimer = (alsoDeleteMedia && prev.imageId)
       ? setTimeout(() => { if (!undone) deleteVoucherMedia(prev.imageId); }, 7500)
       : null;
 
-    this.toast(`🗑️ השובר "${prev.title}" נמחק`, 'dark', {
+    this.toast(`🗑️ השובר "${getVoucherFullLabel(prev)}" נמחק`, 'dark', {
       label: '↩️ בטל',
       onClick: () => {
         undone = true;
@@ -5604,53 +6010,109 @@ export function applyV65Hardening(app) {
     const nextUsed = !v.used;
     this.saveVoucher({ ...v, used: nextUsed, usedAt: nextUsed ? new Date().toISOString() : '' }, nextUsed ? 'סימן/ה שובר כנוצל' : 'החזיר/ה שובר לפעילים');
     FeedbackEngine.play(nextUsed ? 'complete' : 'pop', this.settings.soundEnabled);
-    this.toast(nextUsed ? `✅ "${v.title}" סומן כנוצל` : `↺ "${v.title}" הוחזר לפעילים`, nextUsed ? 'emerald' : 'indigo', {
+    this.toast(nextUsed ? `✅ "${getVoucherFullLabel(v)}" סומן כנוצל` : `↺ "${getVoucherFullLabel(v)}" הוחזר לפעילים`, nextUsed ? 'emerald' : 'indigo', {
       label: '↩️ בטל',
       onClick: () => { this.saveVoucher(prev, ''); }
     }, 6000);
   };
 
-  // --- C. Full Vouchers View (`tab === 'vouchers'`) ---
+  // --- C. Full Vouchers View (`tab === 'vouchers'`) with Always-Visible Search, Merchant & Expiry Filters + Sort ---
   Proto.buildVouchersView = function () {
     const all = this.vouchersList;
     const activeAll = all.filter(v => !v.used);
     const usedAll = all.filter(v => v.used);
+
+    // Build dynamic merchant counts from active vouchers (case-insensitive grouping, preserving nicest casing)
+    const merchantMap = new Map();
+    for (const v of activeAll) {
+      const mk = getVoucherMerchantKey(v);
+      if (!mk) continue;
+      const low = mk.toLowerCase();
+      const cur = merchantMap.get(low);
+      if (cur) cur.count++;
+      else merchantMap.set(low, { key: low, label: mk, count: 1 });
+    }
+    const merchants = Array.from(merchantMap.values()).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'he'));
+
+    // Reset stale merchant filter if all vouchers of that merchant were deleted/used
+    if (this.voucherFilterMerchant !== 'all' && !merchantMap.has(this.voucherFilterMerchant)) {
+      this.voucherFilterMerchant = 'all';
+    }
+
     const q = (this.voucherSearch || '').trim().toLowerCase();
-    const filterFn = (v) => !q || `${v.title} ${v.code} ${v.notes}`.toLowerCase().includes(q);
-    const active = activeAll.filter(filterFn);
-    const used = usedAll.filter(filterFn);
+    const expFilter = this.voucherFilterExpiry || 'all';
+    const merFilter = this.voucherFilterMerchant || 'all';
+    const sortMode = this.voucherSort || 'expiry';
+
+    const matchesSearch = (v) => !q || `${v.merchant} ${v.title} ${v.code} ${v.notes}`.toLowerCase().includes(q);
+    const matchesMerchant = (v) => merFilter === 'all' || getVoucherMerchantKey(v).toLowerCase() === merFilter;
+    const matchesExpiry = (v) => {
+      if (expFilter === 'all') return true;
+      if (expFilter === 'has_img') return Boolean(v.imageId);
+      const info = getVoucherExpiryInfo(v.expiryDate);
+      if (expFilter === 'expiring') return info.status === 'expiring';
+      if (expFilter === 'expired') return info.status === 'expired';
+      if (expFilter === 'has_expiry') return Boolean(v.expiryDate);
+      return true;
+    };
+
+    const sortVouchers = (arr) => [...arr].sort((a, b) => {
+      if (sortMode === 'amount') {
+        if ((b.amountAgorot || 0) !== (a.amountAgorot || 0)) return (b.amountAgorot || 0) - (a.amountAgorot || 0);
+      } else if (sortMode === 'recent') {
+        return (b.updatedAt || '').localeCompare(a.updatedAt || '');
+      }
+      const ae = a.expiryDate || '9999-99-99', be = b.expiryDate || '9999-99-99';
+      if (ae !== be) return ae.localeCompare(be);
+      return (b.updatedAt || '').localeCompare(a.updatedAt || '');
+    });
+
+    const active = sortVouchers(activeAll.filter(v => matchesSearch(v) && matchesMerchant(v) && matchesExpiry(v)));
+    const used = usedAll.filter(v => matchesSearch(v) && matchesMerchant(v));
 
     const totalValAg = activeAll.reduce((acc, v) => acc + (v.amountAgorot || 0), 0);
-    const expiringCnt = activeAll.filter(v => {
-      const st = getVoucherExpiryInfo(v.expiryDate).status;
-      return st === 'expiring' || st === 'expired';
-    }).length;
+    const filteredValAg = active.reduce((acc, v) => acc + (v.amountAgorot || 0), 0);
+    const expiringOnlyCnt = activeAll.filter(v => getVoucherExpiryInfo(v.expiryDate).status === 'expiring').length;
+    const expiredOnlyCnt = activeAll.filter(v => getVoucherExpiryInfo(v.expiryDate).status === 'expired').length;
+    const expiringCnt = expiringOnlyCnt + expiredOnlyCnt;
     const pendingMediaCnt = loadPendingMediaSet().size;
+    const isFiltered = Boolean(q || expFilter !== 'all' || merFilter !== 'all');
 
     const renderRow = (v) => {
       const exp = getVoucherExpiryInfo(v.expiryDate);
       const hasImg = Boolean(v.imageId);
+      const primary = getVoucherPrimaryName(v);
+      const desc = getVoucherDesc(v);
+      const initAg = Math.max(v.initialAmountAgorot || 0, v.amountAgorot || 0);
+      const usedAg = Math.max(0, initAg - (v.amountAgorot || 0));
+      const isPartial = !v.used && initAg > 0 && usedAg > 0 && v.amountAgorot > 0;
+      const remPct = initAg > 0 ? Math.max(4, Math.min(100, Math.round((v.amountAgorot / initAg) * 100))) : 100;
+
       const valHtml = v.amountAgorot > 0
-        ? `<div class="mono" style="font-size:15px;font-weight:900;color:${v.used ? 'var(--text-3)' : 'var(--indigo)'}">${formatILS(v.amountAgorot)}</div>${(v.initialAmountAgorot > v.amountAgorot && !v.used) ? `<div class="mono" style="font-size:10px;color:var(--text-3)">מתוך ${formatILS(v.initialAmountAgorot)}</div>` : ''}`
-        : '';
+        ? `<div class="mono" style="font-size:15.5px;font-weight:900;color:${v.used ? 'var(--text-3)' : 'var(--indigo)'}">${formatILS(v.amountAgorot)}</div>${isPartial ? `<div class="mono" style="font-size:10px;color:var(--teal);font-weight:800">מומש ${formatILS(usedAg)} / ${formatILS(initAg)}</div>` : ''}`
+        : (initAg > 0 && v.used ? `<div class="mono" style="font-size:12px;color:var(--text-3);text-decoration:line-through">${formatILS(initAg)}</div>` : '');
+
       const rowCls = v.used ? 'is-used' : (exp.status === 'expired' ? 'is-expired' : exp.status === 'expiring' ? 'is-expiring' : '');
       return `
         <article class="card vch-row ${rowCls}">
           <div class="vch-row-main" data-act="v681-open-voucher" data-id="${esc(v.id)}" role="button" tabindex="0">
             <div class="vch-ico-badge ${hasImg ? 'has-img' : ''}" title="${hasImg ? 'יש צילום מסך — לחץ לפתיחה' : 'שובר מלל'}">${hasImg ? '🖼️' : '🎟️'}</div>
             <div style="min-width:0;flex:1">
-              <div class="truncate" style="font-size:14.5px;font-weight:900;${v.used ? 'text-decoration:line-through;color:var(--text-3)' : ''}">${esc(v.title)}</div>
+              <div class="truncate vch-merchant-line" style="${v.used ? 'text-decoration:line-through;color:var(--text-3)' : ''}">${esc(primary)}</div>
+              ${desc ? `<div class="truncate vch-desc-line">${esc(desc)}</div>` : ''}
               <div class="vch-row-meta">
-                ${hasImg ? '<span class="vch-img-tag">🖼️ צילום מסך</span>' : ''}
+                ${hasImg ? '<span class="vch-img-tag">🖼️ צילום</span>' : ''}
                 ${exp.label ? `<span class="badge ${exp.status === 'expired' ? 'badge-overdue' : exp.status === 'expiring' ? 'badge-today' : ''}">${esc(exp.label)}</span>` : ''}
                 ${v.code ? `<span class="mono" style="font-size:10.5px;opacity:.85" dir="ltr">${esc(v.code.slice(0, 18))}</span>` : ''}
                 ${(!hasImg && !exp.label && !v.code && v.notes) ? `<span class="truncate">${esc(v.notes)}</span>` : ''}
               </div>
+              ${isPartial ? `<div class="vch-progress" title="נותרו ${remPct}% למימוש"><div class="vch-progress-fill" style="width:${remPct}%"></div></div>` : ''}
             </div>
           </div>
           <div class="vch-row-side">
             ${valHtml}
             <div class="vch-row-acts">
+              ${(!v.used && v.amountAgorot > 0) ? `<button type="button" data-act="v681-open-balance" data-id="${esc(v.id)}" class="vch-redeem-btn" title="רשום מימוש חלקי או עדכן יתרה">💸 מומש</button>` : ''}
               <button type="button" data-act="v681-edit-voucher" data-id="${esc(v.id)}" class="peek-act-btn" title="ערוך שובר">✏️</button>
               <button type="button" data-act="v681-toggle-voucher-used" data-id="${esc(v.id)}" class="peek-act-btn is-check" title="${v.used ? 'החזר לפעילים' : 'סמן נוצל'}">${v.used ? '↺' : '✓'}</button>
             </div>
@@ -5658,6 +6120,8 @@ export function applyV65Hardening(app) {
         </article>
       `;
     };
+
+    const sortLabels = { expiry: '📅 תוקף קרוב', amount: '💰 יתרה גבוהה', recent: '🕒 חדש ביותר' };
 
     return `
       <section class="vch-hero">
@@ -5668,13 +6132,13 @@ export function applyV65Hardening(app) {
               ${activeAll.length ? `${activeAll.length} פעילים${totalValAg > 0 ? ` • ${formatILS(totalValAg)}` : ''}` : 'אין שוברים עדיין ✨'}
             </div>
             <div style="font-size:11.5px;opacity:.90;margin-top:3px">
-              ${expiringCnt ? `⚠️ ${expiringCnt} ${expiringCnt === 1 ? 'שובר עומד לפוג' : 'שוברים עומדים לפוג'}` : 'לחץ על שורה כדי לפתוח צילום מסך לסריקה בקופה'}
+              ${expiringCnt ? `⚠️ ${expiringCnt} ${expiringCnt === 1 ? 'שובר עומד לפוג / פג' : 'שוברים עומדים לפוג / פגו'}` : 'צילום מסך נסרק אוטומטית עם AI ונפתח בגדול בקופה'}
             </div>
           </div>
           <button type="button" data-act="tab" data-tab="hub" class="vch-back-btn">→ בית</button>
         </div>
         <div class="vch-hero-actions">
-          <button type="button" data-act="v681-open-add-voucher" class="vch-add-hero-btn">📷 הוסף שובר / צילום מסך</button>
+          <button type="button" data-act="v681-open-add-voucher" class="vch-add-hero-btn">📷 הוסף שובר / צילום מסך (AI)</button>
         </div>
       </section>
 
@@ -5692,17 +6156,47 @@ export function applyV65Hardening(app) {
         </section>
       ` : ''}
 
-      ${all.length > 3 ? `
-        <input type="search" id="vch-search-input" value="${esc(this.voucherSearch)}" placeholder="🔍 חפש שובר לפי שם עסק, קוד או הערה..." class="field field-sm" />
-      ` : ''}
+      <section class="vch-controls-stack">
+        <div class="vch-search-wrap">
+          <input type="search" id="vch-search-input" value="${esc(this.voucherSearch)}" placeholder="🔍 חפש לפי בית עסק, תיאור, קוד או הערה..." class="field field-sm" autocomplete="off" />
+          ${q ? '<button type="button" data-act="v683-vch-clear-search" class="vch-search-clear" title="נקה חיפוש">✕</button>' : ''}
+        </div>
+
+        <div class="vch-filter-row" aria-label="סינון לפי תוקף וצילום">
+          <button type="button" data-act="v683-vch-filter-exp" data-val="all" class="vch-chip ${expFilter === 'all' ? 'is-active' : ''}">הכל <span class="vch-chip-cnt">${activeAll.length}</span></button>
+          <button type="button" data-act="v683-vch-filter-exp" data-val="expiring" class="vch-chip ${expFilter === 'expiring' ? 'is-active' : ''}">⏳ עומד לפוג${expiringOnlyCnt ? ` <span class="vch-chip-cnt">${expiringOnlyCnt}</span>` : ''}</button>
+          ${expiredOnlyCnt > 0 || expFilter === 'expired' ? `<button type="button" data-act="v683-vch-filter-exp" data-val="expired" class="vch-chip ${expFilter === 'expired' ? 'is-active' : ''}">⚠️ פג תוקף <span class="vch-chip-cnt">${expiredOnlyCnt}</span></button>` : ''}
+          <button type="button" data-act="v683-vch-filter-exp" data-val="has_expiry" class="vch-chip ${expFilter === 'has_expiry' ? 'is-active' : ''}">📅 עם תוקף</button>
+          <button type="button" data-act="v683-vch-filter-exp" data-val="has_img" class="vch-chip ${expFilter === 'has_img' ? 'is-active' : ''}">🖼️ עם צילום</button>
+        </div>
+
+        ${merchants.length >= 2 || merFilter !== 'all' ? `
+          <div class="vch-filter-row" aria-label="סינון לפי בית עסק">
+            <button type="button" data-act="v683-vch-filter-merchant" data-val="all" class="vch-chip is-merchant ${merFilter === 'all' ? 'is-active' : ''}">🏪 כל בתי העסק</button>
+            ${merchants.map(m => `<button type="button" data-act="v683-vch-filter-merchant" data-val="${esc(m.key)}" class="vch-chip is-merchant ${merFilter === m.key ? 'is-active' : ''}">${esc(m.label)} <span class="vch-chip-cnt">${m.count}</span></button>`).join('')}
+          </div>
+        ` : ''}
+
+        ${activeAll.length > 0 ? `
+          <div class="vch-sort-row">
+            <span>${isFiltered ? `מוצגים ${active.length} מתוך ${activeAll.length}${filteredValAg > 0 ? ` (${formatILS(filteredValAg)})` : ''}` : `סה״כ ${activeAll.length} שוברים פעילים`}</span>
+            <div style="display:flex;align-items:center;gap:6px">
+              ${isFiltered ? '<button type="button" data-act="v683-vch-reset-filters" class="mini-act rose">✕ נקה סינון</button>' : ''}
+              <button type="button" data-act="v683-vch-cycle-sort" class="mini-act indigo" title="החלף סדר מיון">מיון: ${sortLabels[sortMode] || sortLabels.expiry}</button>
+            </div>
+          </div>
+        ` : ''}
+      </section>
 
       <section class="stack-sm">
         ${active.length ? active.map(renderRow).join('') : `
           <div class="card empty-box">
             <div style="font-size:34px">🎟️</div>
-            <strong style="font-size:15px">${q ? 'לא נמצאו שוברים תואמים' : 'האוסף מוכן לשובר הראשון!'}</strong>
-            <span style="font-size:12px;color:var(--text-2);line-height:1.45">בחר צילום מסך מהגלריה, תן שם לשורה — ובקופה לחיצה אחת פותחת את השובר בגדול לסריקה.</span>
-            ${!q ? '<button type="button" data-act="v681-open-add-voucher" class="btn-primary" style="margin-top:8px">📷 הוסף שובר עכשיו</button>' : ''}
+            <strong style="font-size:15px">${isFiltered ? 'לא נמצאו שוברים תואמים לסינון' : 'האוסף מוכן לשובר הראשון!'}</strong>
+            <span style="font-size:12px;color:var(--text-2);line-height:1.45">${isFiltered ? 'נסה לשנות מילת חיפוש או לנקות את הסינון.' : 'בחר צילום מסך מהגלריה — ה-AI יזהה בית עסק, סכום, קוד ותוקף אוטומטית, ובקופה נגיעה אחת פותחת אותו בגדול.'}</span>
+            ${isFiltered
+              ? '<button type="button" data-act="v683-vch-reset-filters" class="btn-soft" style="margin-top:8px">✕ נקה סינון</button>'
+              : '<button type="button" data-act="v681-open-add-voucher" class="btn-primary" style="margin-top:8px">📷 הוסף שובר עכשיו</button>'}
           </div>
         `}
       </section>
@@ -5723,7 +6217,6 @@ export function applyV65Hardening(app) {
   const buildVouchersHubTileHtml = () => {
     const active = app.vouchersList.filter(v => !v.used);
     const totalValAg = active.reduce((acc, v) => acc + (v.amountAgorot || 0), 0);
-    const imgCnt = active.filter(v => Boolean(v.imageId)).length;
     const expiring = active.filter(v => {
       const st = getVoucherExpiryInfo(v.expiryDate).status;
       return st === 'expiring' || st === 'expired';
@@ -5732,9 +6225,9 @@ export function applyV65Hardening(app) {
       ? (totalValAg > 0 ? `${active.length} • ${formatILS(totalValAg)}` : `${active.length} פעילים`)
       : 'אין שוברים';
     const sub = expiring.length
-      ? `⚠️ ${expiring.length} עומד לפוג • ${expiring[0].title}`
+      ? `⚠️ ${expiring.length} עומד לפוג • ${getVoucherPrimaryName(expiring[0])}`
       : active.length
-        ? `${active.slice(0, 2).map(v => `${v.imageId ? '🖼️ ' : ''}${v.title}`).join(' • ')}${imgCnt ? '' : ''}`
+        ? active.slice(0, 2).map(v => `${v.imageId ? '🖼️ ' : ''}${getVoucherPrimaryName(v)}`).join(' • ')
         : 'צילומי מסך לשליפה בקופה';
 
     return `
@@ -5760,8 +6253,6 @@ export function applyV65Hardening(app) {
     let html = prevBuildHubV681.apply(this, args);
     if (this.hubTiles.vouchers !== false) {
       const vchTile = buildVouchersHubTileHtml();
-      // Insert right before the Calendar tile (or at end of hub-grid if Calendar is hidden)
-      // Strip 'all tiles hidden' empty-box if Vouchers is the sole enabled tile
       html = html.replace(/<div class="card empty-box" style="grid-column:span 2">[\s\S]*?<\/div>/, '');
       if (html.includes('<div class="hub-tile span-2 hub-cal-compact')) {
         html = html.replace('<div class="hub-tile span-2 hub-cal-compact', `${vchTile}<div class="hub-tile span-2 hub-cal-compact`);
@@ -5771,7 +6262,6 @@ export function applyV65Hardening(app) {
           html = html.slice(0, lastSecIdx) + vchTile + html.slice(lastSecIdx);
         }
       }
-      // Recalculate span-2 on regular tiles (excluding calendar) so grid stays balanced 2x2 without orphans!
       html = html.replace(/<div class="hub-tile span-2(?=(?: (?!hub-cal-compact)|"))/g, '<div class="hub-tile');
       const nonCalMatches = [...html.matchAll(/<div class="hub-tile(?=(?: (?!span-2 hub-cal-compact)(?!hub-cal-compact)|"))/g)];
       const count = nonCalMatches.length;
@@ -5786,7 +6276,6 @@ export function applyV65Hardening(app) {
     return html;
   };
 
-  // Route `tab === 'vouchers'` in renderMain, renderHeader, renderNav, and openPeek
   const prevRenderMainV681 = Proto.renderMain;
   Proto.renderMain = function (...args) {
     if (this.tab === 'vouchers') {
@@ -5845,9 +6334,10 @@ export function applyV65Hardening(app) {
       const rows = active.slice(0, 8).map(v => `
         <div class="peek-item">
           <div style="min-width:0;flex:1;cursor:pointer" data-act="v681-peek-open-voucher" data-id="${esc(v.id)}">
-            <div class="truncate" style="font-weight:800">${v.imageId ? '🖼️ ' : '🎟️ '}${esc(v.title)}</div>
+            <div class="truncate" style="font-weight:800">${v.imageId ? '🖼️ ' : '🎟️ '}${esc(getVoucherFullLabel(v))}</div>
             <div style="font-size:11px;color:var(--text-2)">${v.amountAgorot > 0 ? formatILS(v.amountAgorot) + ' • ' : ''}${v.imageId ? 'גע לפתיחת צילום מסך' : (v.code || 'גע לפרטים')}</div>
           </div>
+          ${v.amountAgorot > 0 ? `<button type="button" data-act="v683-peek-redeem-voucher" data-id="${esc(v.id)}" class="vch-redeem-btn" title="מימוש חלקי">💸</button>` : ''}
           <button type="button" data-act="v681-toggle-voucher-used" data-id="${esc(v.id)}" class="peek-act-btn is-check" title="סמן נוצל">✓</button>
         </div>
       `);
@@ -5878,41 +6368,62 @@ export function applyV65Hardening(app) {
     return prevOpenPeekV681.call(this, key, opts);
   };
 
-  // --- E. Voucher Sheets: Add/Edit Sheet, Detail Sheet (No Photo), Quick Balance Sheet & Full-Screen Lightbox ---
+  // --- E. Voucher Sheets: Add/Edit (AI Vision + Merchant/Desc + Split Date + Partial Redeemed), Detail, Partial Balance & Lightbox ---
   Proto.openVoucherFormSheet = function (voucherId = null) {
     this.stopVoiceRecognition(true);
     const existing = voucherId ? this.vouchersMap?.[voucherId] : null;
     this.editingVoucherId = existing ? existing.id : null;
+    const expParts = splitIsoDateParts(existing?.expiryDate || '');
+    const initAg = existing ? Math.max(existing.initialAmountAgorot || 0, existing.amountAgorot || 0) : 0;
+    const redAg = existing ? Math.max(0, initAg - (existing.amountAgorot || 0)) : 0;
     this.voucherDraft = existing ? {
-      title: existing.title,
-      amountStr: existing.amountAgorot > 0 ? String(+(existing.amountAgorot / 100).toFixed(2)) : '',
-      expiryDate: existing.expiryDate || '',
+      merchant: existing.merchant || existing.title || '',
+      title: existing.merchant ? (existing.title || '') : '',
+      amountStr: initAg > 0 ? String(+(initAg / 100).toFixed(2)) : '',
+      redeemedStr: redAg > 0 ? String(+(redAg / 100).toFixed(2)) : '',
+      expDay: expParts.d,
+      expMonth: expParts.m,
+      expYear: expParts.y,
       code: existing.code || '',
       notes: existing.notes || '',
       imageId: existing.imageId || '',
       newImageDataUrl: '',
       newImageKb: 0,
-      removeExistingImage: false
+      removeExistingImage: false,
+      aiStatus: 'idle',
+      aiMessage: '',
+      aiProvider: ''
     } : {
+      merchant: '',
       title: '',
       amountStr: '',
-      expiryDate: '',
+      redeemedStr: '',
+      expDay: '',
+      expMonth: '',
+      expYear: '',
       code: '',
       notes: '',
       imageId: '',
       newImageDataUrl: '',
       newImageKb: 0,
-      removeExistingImage: false
+      removeExistingImage: false,
+      aiStatus: 'idle',
+      aiMessage: '',
+      aiProvider: ''
     };
     this.sheet = 'v681-voucher-form';
     this.renderSheet();
     this.renderNav();
+    updateVoucherFormRemainingPreview();
     if (existing && existing.imageId) {
       loadVoucherImage(existing.imageId).then(r => {
         const imgEl = document.getElementById('vch-form-existing-img');
         if (imgEl && r.dataUrl) {
           imgEl.src = r.dataUrl;
           imgEl.classList.remove('hidden');
+          if (this.voucherDraft && !this.voucherDraft.existingImageDataUrl) {
+            this.voucherDraft.existingImageDataUrl = r.dataUrl;
+          }
         }
       });
     }
@@ -5924,21 +6435,48 @@ export function applyV65Hardening(app) {
     const isEdit = Boolean(this.editingVoucherId);
     const hasNewImg = Boolean(d.newImageDataUrl);
     const hasExistingImg = Boolean(d.imageId && !d.removeExistingImage && !hasNewImg);
+    const hasDateVal = Boolean(d.expDay || d.expMonth || d.expYear);
+    const canClipPaste = Boolean(navigator.clipboard && typeof navigator.clipboard.read === 'function');
+
+    // Autocomplete merchant list from all existing vouchers
+    const uniqueMerchants = [...new Set(this.vouchersList.map(v => getVoucherMerchantKey(v)).filter(Boolean))].slice(0, 30);
+
+    const aiBarHtml = d.aiStatus === 'scanning' ? `
+      <div class="vch-ai-bar"><span>⏳ ${esc(d.aiMessage || 'AI סורק שובר...')}</span></div>
+    ` : d.aiStatus === 'ok' ? `
+      <div class="vch-ai-bar is-ok">
+        <span>${esc(d.aiMessage)}</span>
+        <button type="button" data-act="v683-vch-rescan-ai" class="mini-act indigo" style="flex-shrink:0">🔄 סרוק שוב</button>
+      </div>
+    ` : d.aiStatus === 'error' ? `
+      <div class="vch-ai-bar is-warn">
+        <span>⚠️ ${esc(d.aiMessage)}</span>
+        <button type="button" data-act="v683-vch-rescan-ai" class="mini-act indigo" style="flex-shrink:0">🔄 נסה שוב</button>
+      </div>
+    ` : d.aiStatus === 'no_key' ? `
+      <div class="vch-ai-bar is-warn"><span>💡 ${esc(d.aiMessage)}</span></div>
+    ` : (hasNewImg || hasExistingImg) ? `
+      <div class="vch-ai-bar">
+        <span>✨ רוצה שה-AI ימלא פרטים מהצילום?</span>
+        <button type="button" data-act="v683-vch-rescan-ai" class="mini-act indigo" style="flex-shrink:0">✨ סרוק עם AI</button>
+      </div>
+    ` : '';
 
     const photoSection = hasNewImg ? `
       <div class="vch-preview-wrap">
         <img src="${d.newImageDataUrl}" alt="תצוגה מקדימה" class="vch-preview-img" />
         <div class="vch-preview-bar">
-          <span style="color:var(--emerald)">✓ צילום נדחס (${d.newImageKb}KB) — מוכן לשמירה</span>
+          <span style="color:var(--emerald)">✓ צילום נדחס (${d.newImageKb}KB)</span>
           <div style="display:flex;gap:5px">
             <label class="mini-act indigo" style="cursor:pointer">🔄 החלף<input type="file" id="vch-photo-input" accept="image/*" class="hidden" /></label>
             <button type="button" data-act="v681-vch-clear-photo" class="mini-act rose">✕ הסר</button>
           </div>
         </div>
+        ${aiBarHtml}
       </div>
     ` : hasExistingImg ? `
       <div class="vch-preview-wrap">
-        <img id="vch-form-existing-img" src="" alt="צילום שובר קיים" class="vch-preview-img hidden" />
+        <img id="vch-form-existing-img" src="${d.existingImageDataUrl || ''}" alt="צילום שובר קיים" class="vch-preview-img ${d.existingImageDataUrl ? '' : 'hidden'}" />
         <div class="vch-preview-bar">
           <span style="color:var(--indigo)">🖼️ קיים צילום מסך מצורף</span>
           <div style="display:flex;gap:5px">
@@ -5946,14 +6484,18 @@ export function applyV65Hardening(app) {
             <button type="button" data-act="v681-vch-clear-photo" class="mini-act rose">✕ הסר</button>
           </div>
         </div>
+        ${aiBarHtml}
       </div>
     ` : `
-      <label class="vch-photo-drop">
-        <span style="font-size:28px;line-height:1">📷</span>
-        <strong style="font-size:13.5px;color:var(--indigo)">בחר צילום מסך מהגלריה (אופציונלי)</strong>
-        <span style="font-size:11px;color:var(--text-2)">נדחס אוטומטית (~90KB) וחד לסריקת ברקוד / QR בקופה</span>
-        <input type="file" id="vch-photo-input" accept="image/*" class="hidden" />
-      </label>
+      <div class="vch-photo-actions">
+        <label class="vch-photo-drop">
+          <span style="font-size:28px;line-height:1">📷</span>
+          <strong style="font-size:13.5px;color:var(--indigo)">בחר צילום מסך מהגלריה</strong>
+          <span style="font-size:11px;color:var(--text-2)">ה-AI ימלא אוטומטית בית עסק, סכום, קוד ותוקף • נדחס ל-~90KB</span>
+          <input type="file" id="vch-photo-input" accept="image/*" class="hidden" />
+        </label>
+        ${canClipPaste ? '<button type="button" data-act="v683-vch-paste-photo" class="vch-paste-btn">📋 או הדבק צילום מסך מהלוח</button>' : ''}
+      </div>
     `;
 
     return `
@@ -5964,19 +6506,39 @@ export function applyV65Hardening(app) {
       <form id="v681-voucher-form" class="stack-sm">
         ${photoSection}
 
-        <div>
-          <span class="lbl">שם השובר / בית העסק *</span>
-          <input type="text" id="vch-title" required value="${esc(d.title)}" placeholder='למשל: "BuyMe מסעדות", "גולף 200 ש״ח", "קפה מאפה"' class="field" style="font-weight:800" autocomplete="off" />
+        <div class="grid-2">
+          <label>
+            <span class="lbl">בית עסק *</span>
+            <input type="text" id="vch-merchant" list="vch-merchants-list" required value="${esc(d.merchant)}" placeholder='BuyMe / ארומה / גולף' class="field field-sm" style="font-weight:900" autocomplete="off" />
+          </label>
+          <label>
+            <span class="lbl">תיאור השובר (אופ׳)</span>
+            <input type="text" id="vch-title" value="${esc(d.title)}" placeholder='מסעדות שף / ארוחת בוקר' class="field field-sm" autocomplete="off" />
+          </label>
         </div>
+        <datalist id="vch-merchants-list">
+          ${uniqueMerchants.map(m => `<option value="${esc(m)}"></option>`).join('')}
+        </datalist>
 
         <div class="grid-2">
-          <label><span class="lbl">סכום / יתרה (₪)</span><input type="number" step="0.01" min="0" inputmode="decimal" id="vch-amount" value="${esc(d.amountStr)}" placeholder="אופציונלי" class="field field-sm mono" style="font-weight:800" /></label>
-          <label><span class="lbl">תאריך תוקף (אופ׳)</span><input type="date" id="vch-expiry" value="${esc(d.expiryDate)}" class="field field-sm" /></label>
+          <label><span class="lbl">שווי השובר (₪)</span><input type="number" step="0.01" min="0" inputmode="decimal" id="vch-amount" value="${esc(d.amountStr)}" placeholder="למשל: 200" class="field field-sm mono" style="font-weight:900" /></label>
+          <label><span class="lbl">כבר מומש (₪) (אופ׳)</span><input type="number" step="0.01" min="0" inputmode="decimal" id="vch-redeemed" value="${esc(d.redeemedStr)}" placeholder="0" class="field field-sm mono" style="font-weight:800" /></label>
+        </div>
+        <div id="vch-form-rem-preview" class="vch-form-rem-preview hidden"></div>
+
+        <div>
+          <span class="lbl">תאריך תוקף (ידני או ממולא ע״י AI)</span>
+          <div class="vch-date-split">
+            <label><span class="lbl" style="font-size:10px;text-align:center">יום</span><input type="text" inputmode="numeric" maxlength="2" id="vch-exp-day" value="${esc(d.expDay)}" placeholder="31" class="field field-sm mono" autocomplete="off" /></label>
+            <label><span class="lbl" style="font-size:10px;text-align:center">חודש</span><input type="text" inputmode="numeric" maxlength="2" id="vch-exp-month" value="${esc(d.expMonth)}" placeholder="12" class="field field-sm mono" autocomplete="off" /></label>
+            <label><span class="lbl" style="font-size:10px;text-align:center">שנה</span><input type="text" inputmode="numeric" maxlength="4" id="vch-exp-year" value="${esc(d.expYear)}" placeholder="2026" class="field field-sm mono" autocomplete="off" /></label>
+            ${hasDateVal ? '<button type="button" data-act="v683-vch-clear-date" class="vch-date-clear-btn" title="נקה תאריך">✕</button>' : '<span></span>'}
+          </div>
         </div>
 
         <div class="grid-2">
           <label><span class="lbl">קוד שובר (אופ׳)</span><input type="text" id="vch-code" value="${esc(d.code)}" placeholder="להעתקה מהירה" class="field field-sm mono" dir="ltr" autocomplete="off" /></label>
-          <label><span class="lbl">הערות (אופ׳)</span><input type="text" id="vch-notes" value="${esc(d.notes)}" placeholder="סניפים / תנאים..." class="field field-sm" autocomplete="off" /></label>
+          <label><span class="lbl">הערות / תנאים (אופ׳)</span><input type="text" id="vch-notes" value="${esc(d.notes)}" placeholder="סניפים / אמצע שבוע..." class="field field-sm" autocomplete="off" /></label>
         </div>
 
         <button type="submit" id="vch-submit-btn" class="btn-primary" style="width:100%;padding:13px;font-size:14px;background:linear-gradient(135deg,#7c3aed,#4f46e5)">
@@ -5994,13 +6556,19 @@ export function applyV65Hardening(app) {
     const v = this.vouchersMap?.[this.activeVoucherDetailId];
     if (!v) return '';
     const exp = getVoucherExpiryInfo(v.expiryDate);
+    const primary = getVoucherPrimaryName(v);
+    const desc = getVoucherDesc(v);
+    const initAg = Math.max(v.initialAmountAgorot || 0, v.amountAgorot || 0);
+    const usedAg = Math.max(0, initAg - (v.amountAgorot || 0));
     return `
       <div class="sheet-head">
-        <strong style="font-size:16px">🎟️ ${esc(v.title)}</strong>
+        <strong style="font-size:16px">🎟️ ${esc(primary)}</strong>
         <button type="button" data-act="close-sheet" class="close-btn">✕</button>
       </div>
+      ${desc ? `<div style="font-size:13px;font-weight:800;color:var(--text-2)">${esc(desc)}</div>` : ''}
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-        ${v.amountAgorot > 0 ? `<span class="badge badge-indigo mono" style="font-size:13px;padding:4px 10px">יתרה: ${formatILS(v.amountAgorot)}</span>` : ''}
+        ${v.amountAgorot > 0 ? `<span class="badge badge-indigo mono" style="font-size:13px;padding:4px 10px">נותרו: ${formatILS(v.amountAgorot)}</span>` : ''}
+        ${usedAg > 0 ? `<span class="badge badge-emerald mono" style="font-size:11.5px;padding:3px 9px">מומש ${formatILS(usedAg)} מתוך ${formatILS(initAg)}</span>` : ''}
         ${exp.label ? `<span class="badge ${exp.status === 'expired' ? 'badge-overdue' : exp.status === 'expiring' ? 'badge-today' : ''}">${esc(exp.label)}</span>` : ''}
         ${v.used ? '<span class="badge badge-emerald">✅ נוצל</span>' : ''}
       </div>
@@ -6020,7 +6588,7 @@ export function applyV65Hardening(app) {
       </label>
 
       <div class="grid-2">
-        <button type="button" data-act="v681-open-balance" data-id="${esc(v.id)}" class="btn-soft">💰 עדכן יתרה</button>
+        <button type="button" data-act="v681-open-balance" data-id="${esc(v.id)}" class="btn-teal">💸 מומש חלקית / יתרה</button>
         <button type="button" data-act="v681-edit-voucher" data-id="${esc(v.id)}" class="btn-soft">✏️ ערוך פרטים</button>
       </div>
       <div class="grid-2">
@@ -6033,29 +6601,52 @@ export function applyV65Hardening(app) {
   Proto.buildVoucherBalanceSheet = function () {
     const v = this.vouchersMap?.[this.voucherBalanceId];
     if (!v) return '';
-    const curStr = +(v.amountAgorot / 100).toFixed(2);
+    const curAg = v.amountAgorot || 0;
+    const initAg = Math.max(v.initialAmountAgorot || 0, curAg);
+    const prevUsedAg = Math.max(0, initAg - curAg);
+    const curStr = +(curAg / 100).toFixed(2);
+    const presets = [20, 50, 100, 150, 200].filter(n => n * 100 < curAg);
+    const hist = Array.isArray(v.redemptions) ? [...v.redemptions].reverse().slice(0, 5) : [];
+
     return `
       <div class="sheet-head">
-        <strong style="font-size:16px">💰 עדכון יתרה — ${esc(v.title)}</strong>
+        <strong style="font-size:16px">💸 מימוש חלקי — ${esc(getVoucherPrimaryName(v))}</strong>
         <button type="button" data-act="close-sheet" class="close-btn">✕</button>
       </div>
-      <div class="impact-box">יתרה נוכחית: <strong class="mono">${formatILS(v.amountAgorot)}</strong></div>
+      <div id="vch-bal-live-preview" class="impact-box">
+        יתרה נוכחית: <strong class="mono">${formatILS(curAg)}</strong>${prevUsedAg > 0 ? ` (מומשו ${formatILS(prevUsedAg)} מתוך ${formatILS(initAg)})` : ''}
+      </div>
       <form id="v681-voucher-bal-form" class="stack-sm">
-        ${v.amountAgorot > 0 ? `
-          <label><span class="lbl">כמה השתמשת עכשיו? (יורד אוטומטית מהיתרה)</span>
-            <input type="number" step="0.01" min="0" inputmode="decimal" id="vch-bal-spent" placeholder="למשל: 80" class="field mono" style="font-weight:900" />
-          </label>
+        ${curAg > 0 ? `
+          <div>
+            <span class="lbl">כמה מומש עכשיו? (₪) — יורד אוטומטית מהיתרה</span>
+            <input type="number" step="0.01" min="0" inputmode="decimal" id="vch-bal-spent" placeholder="למשל: 60" class="field mono" style="font-weight:900;font-size:18px" />
+          </div>
+          <div class="vch-bal-presets">
+            ${presets.map(n => `<button type="button" data-act="v683-bal-preset" data-val="${n}" class="vch-bal-preset-btn">−₪${n}</button>`).join('')}
+            <button type="button" data-act="v683-bal-preset" data-val="${curStr}" class="vch-bal-preset-btn is-all">✅ מומש הכל (${formatILS(curAg)})</button>
+          </div>
           <div style="text-align:center;font-size:11px;font-weight:800;color:var(--text-3)">— או הזן ישירות יתרה שנותרה —</div>
         ` : ''}
         <label><span class="lbl">יתרה חדשה שנותרה בשובר (₪)</span>
           <input type="number" step="0.01" min="0" inputmode="decimal" id="vch-bal-new" value="${curStr}" class="field mono" style="font-weight:900" />
         </label>
-        <button type="submit" class="btn-emerald" style="width:100%;padding:13px;font-size:14px">💾 שמור יתרה מעודכנת</button>
+        <button type="submit" id="vch-bal-submit-btn" class="btn-emerald" style="width:100%;padding:13px;font-size:14px">💾 שמור יתרה מעודכנת</button>
       </form>
+      ${hist.length ? `
+        <div class="stack-sm" style="margin-top:4px">
+          <span class="lbl">היסטוריית מימושים (${hist.length})</span>
+          ${hist.map(h => `
+            <div class="peek-item" style="padding:7px 10px">
+              <span style="font-size:12px;font-weight:700">${USERS[h.by]?.avatar || ''} מומש חלקית • ${esc(formatShortHebDate(String(h.at || '').slice(0, 10)))}</span>
+              <strong class="mono" style="color:var(--teal)">−${formatILS(h.amountAgorot)}</strong>
+            </div>
+          `).join('')}
+        </div>
+      ` : ''}
     `;
   };
 
-  // Full-Screen Screenshot Lightbox (instant display for checkout / barcode scanner!)
   Proto.openVoucherLightbox = function (voucherId) {
     const v = this.vouchersMap?.[voucherId];
     if (!v) return;
@@ -6077,7 +6668,7 @@ export function applyV65Hardening(app) {
       const stage = document.getElementById('vch-lb-stage');
       if (!stage) return;
       if (dataUrl) {
-        stage.innerHTML = `<img id="vch-lb-img" src="${dataUrl}" data-act="v681-lb-toggle-zoom" alt="${esc(v.title)}" class="vch-lb-img" />`;
+        stage.innerHTML = `<img id="vch-lb-img" src="${dataUrl}" data-act="v681-lb-toggle-zoom" alt="${esc(getVoucherFullLabel(v))}" class="vch-lb-img" />`;
       } else if (error === 'auth') {
         stage.innerHTML = `
           <div class="vch-lb-status">
@@ -6103,13 +6694,17 @@ export function applyV65Hardening(app) {
     const v = this.vouchersMap?.[this.activeVoucherLightboxId];
     if (!v) return '';
     const exp = getVoucherExpiryInfo(v.expiryDate);
+    const primary = getVoucherPrimaryName(v);
+    const desc = getVoucherDesc(v);
+    const initAg = Math.max(v.initialAmountAgorot || 0, v.amountAgorot || 0);
+    const usedAg = Math.max(0, initAg - (v.amountAgorot || 0));
     return `
       <div id="vch-lightbox-backdrop" class="vch-lightbox-backdrop">
         <div class="vch-lb-top">
           <div style="min-width:0;flex:1">
-            <div class="truncate" style="font-size:15.5px;font-weight:900">🎟️ ${esc(v.title)}</div>
+            <div class="truncate" style="font-size:15.5px;font-weight:900">🎟️ ${esc(primary)}${desc ? ` • ${esc(desc)}` : ''}</div>
             <div style="font-size:11.5px;color:#cbd5e1;margin-top:1px">
-              ${v.amountAgorot > 0 ? `יתרה: <strong class="mono" style="color:#ffffff">${formatILS(v.amountAgorot)}</strong>` : 'גע בתמונה להגדלה (זום לברקוד)'}
+              ${v.amountAgorot > 0 ? `נותרו: <strong class="mono" style="color:#ffffff">${formatILS(v.amountAgorot)}</strong>${usedAg > 0 ? ` (מומש ${formatILS(usedAg)})` : ''}` : 'גע בתמונה להגדלה (זום לברקוד)'}
               ${exp.label ? ` • ${esc(exp.label)}` : ''}
             </div>
           </div>
@@ -6131,7 +6726,7 @@ export function applyV65Hardening(app) {
         </div>
 
         <div class="vch-lb-bottom">
-          <button type="button" data-act="v681-open-balance" data-id="${esc(v.id)}" class="vch-lb-btn"><span>💰</span><span>עדכן יתרה</span></button>
+          <button type="button" data-act="v681-open-balance" data-id="${esc(v.id)}" class="vch-lb-btn"><span>💸</span><span>מומש חלקית</span></button>
           <button type="button" data-act="v681-edit-voucher" data-id="${esc(v.id)}" class="vch-lb-btn"><span>✏️</span><span>ערוך</span></button>
           <button type="button" data-act="v681-lb-mark-used" data-id="${esc(v.id)}" class="vch-lb-btn is-emerald"><span>${v.used ? '↺' : '✅'}</span><span>${v.used ? 'החזר' : 'נוצל'}</span></button>
           <button type="button" data-act="v681-del-voucher" data-id="${esc(v.id)}" class="vch-lb-btn is-rose"><span>🗑️</span><span>מחק</span></button>
@@ -6140,7 +6735,6 @@ export function applyV65Hardening(app) {
     `;
   };
 
-  // Synchronous 0ms renderSheet hook for all 4 Voucher sheets/lightbox
   const prevRenderSheetV681 = Proto.renderSheet;
   Proto.renderSheet = function (...args) {
     const root = document.getElementById('sheet-root');
@@ -6154,6 +6748,7 @@ export function applyV65Hardening(app) {
       if (root) root.innerHTML = `<div id="sheet-backdrop" class="sheet-backdrop"><div class="sheet-panel">${this.buildVoucherFormSheet()}</div></div>`;
       this.syncBodyScrollLock();
       document.documentElement.classList.remove('is-peeking-hold');
+      updateVoucherFormRemainingPreview();
       return;
     }
     if (this.sheet === 'v681-voucher-detail') {
@@ -6166,6 +6761,7 @@ export function applyV65Hardening(app) {
       if (root) root.innerHTML = `<div id="sheet-backdrop" class="sheet-backdrop"><div class="sheet-panel">${this.buildVoucherBalanceSheet()}</div></div>`;
       this.syncBodyScrollLock();
       document.documentElement.classList.remove('is-peeking-hold');
+      updateVoucherBalanceLivePreview();
       setTimeout(() => { try { document.getElementById('vch-bal-spent')?.focus() || document.getElementById('vch-bal-new')?.focus(); } catch {} }, 40);
       return;
     }
@@ -6356,7 +6952,126 @@ export function applyV65Hardening(app) {
       return;
     }
 
-    // 4. Vouchers Actions
+    // 4. Vouchers Actions (v6.8.1 + v6.8.3 Filters, AI Scan, Split Date & Partial Redemption)
+    if (act === 'v683-vch-clear-search') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      app.voucherSearch = '';
+      app.renderMain();
+      return;
+    }
+    if (act === 'v683-vch-filter-exp') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      app.voucherFilterExpiry = btn.dataset.val || 'all';
+      app.renderMain();
+      return;
+    }
+    if (act === 'v683-vch-filter-merchant') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      app.voucherFilterMerchant = btn.dataset.val || 'all';
+      app.renderMain();
+      return;
+    }
+    if (act === 'v683-vch-cycle-sort') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const order = ['expiry', 'amount', 'recent'];
+      const curIdx = order.indexOf(app.voucherSort || 'expiry');
+      app.voucherSort = order[(curIdx + 1) % order.length];
+      app.renderMain();
+      return;
+    }
+    if (act === 'v683-vch-reset-filters') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      app.voucherSearch = '';
+      app.voucherFilterExpiry = 'all';
+      app.voucherFilterMerchant = 'all';
+      app.renderMain();
+      return;
+    }
+    if (act === 'v683-vch-clear-date' && app.voucherDraft) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      captureVoucherFormDraftFromDOM();
+      app.voucherDraft.expDay = '';
+      app.voucherDraft.expMonth = '';
+      app.voucherDraft.expYear = '';
+      app.renderSheet();
+      return;
+    }
+    if (act === 'v683-vch-rescan-ai' && app.voucherDraft) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      captureVoucherFormDraftFromDOM();
+      const d = app.voucherDraft;
+      const src = d.newImageDataUrl || d.existingImageDataUrl || '';
+      if (src) {
+        runVoucherAIScanOnDraft(src, true);
+      } else if (d.imageId) {
+        loadVoucherImage(d.imageId).then(r => {
+          if (r.dataUrl && app.voucherDraft) {
+            app.voucherDraft.existingImageDataUrl = r.dataUrl;
+            runVoucherAIScanOnDraft(r.dataUrl, true);
+          } else {
+            app.toast('לא ניתן לטעון את התמונה לסריקה', 'amber');
+          }
+        });
+      }
+      return;
+    }
+    if (act === 'v683-vch-paste-photo' && app.voucherDraft) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      captureVoucherFormDraftFromDOM();
+      (async () => {
+        try {
+          if (!navigator.clipboard || typeof navigator.clipboard.read !== 'function') {
+            app.toast('הדפדפן לא תומך בהדבקת תמונה מהלוח — בחר מהגלריה', 'amber');
+            return;
+          }
+          const items = await navigator.clipboard.read();
+          let imgBlob = null;
+          for (const it of items) {
+            const imgType = it.types.find(t => t.startsWith('image/'));
+            if (imgType) { imgBlob = await it.getType(imgType); break; }
+          }
+          if (!imgBlob) {
+            app.toast('אין צילום מסך בלוח ההעתקה — העתק תמונה קודם או בחר מהגלריה', 'amber');
+            return;
+          }
+          const comp = await compressVoucherImage(imgBlob);
+          app.voucherDraft.newImageDataUrl = comp.dataUrl;
+          app.voucherDraft.newImageKb = comp.kb;
+          app.voucherDraft.removeExistingImage = false;
+          app.renderSheet();
+          app.toast(`📋 צילום הודבק ונדחס (${comp.kb}KB)`, 'emerald');
+          runVoucherAIScanOnDraft(comp.dataUrl, false);
+        } catch {
+          app.toast('אין הרשאה לקרוא מהלוח — בחר מהגלריה', 'amber');
+        }
+      })();
+      return;
+    }
+    if (act === 'v683-bal-preset' && app.voucherBalanceId) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const v = app.vouchersMap?.[app.voucherBalanceId];
+      if (!v) return;
+      const spent = Math.max(0, parseFloat(btn.dataset.val || '0') || 0);
+      const spIn = document.getElementById('vch-bal-spent');
+      const nwIn = document.getElementById('vch-bal-new');
+      if (spIn) spIn.value = String(spent);
+      if (nwIn) nwIn.value = String(Math.max(0, +((v.amountAgorot / 100) - spent).toFixed(2)));
+      updateVoucherBalanceLivePreview();
+      FeedbackEngine.play('pop', app.settings.soundEnabled);
+      return;
+    }
+    if (act === 'v683-peek-redeem-voucher') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const id = btn.dataset.id;
+      app.closePeek();
+      if (id && app.vouchersMap?.[id]) {
+        app.voucherBalanceId = id;
+        app.sheet = 'v681-voucher-balance';
+        app.renderSheet();
+        app.renderNav();
+      }
+      return;
+    }
     if (act === 'v681-open-add-voucher') {
       e.preventDefault(); e.stopImmediatePropagation();
       app.openVoucherFormSheet(null);
@@ -6439,15 +7154,14 @@ export function applyV65Hardening(app) {
     }
     if (act === 'v681-vch-clear-photo' && app.voucherDraft) {
       e.preventDefault(); e.stopImmediatePropagation();
+      app._vchScanSeq++;
+      captureVoucherFormDraftFromDOM();
       app.voucherDraft.newImageDataUrl = '';
       app.voucherDraft.newImageKb = 0;
+      app.voucherDraft.existingImageDataUrl = '';
       app.voucherDraft.removeExistingImage = true;
-      // Preserve typed fields before re-rendering sheet
-      app.voucherDraft.title = document.getElementById('vch-title')?.value ?? app.voucherDraft.title;
-      app.voucherDraft.amountStr = document.getElementById('vch-amount')?.value ?? app.voucherDraft.amountStr;
-      app.voucherDraft.expiryDate = document.getElementById('vch-expiry')?.value ?? app.voucherDraft.expiryDate;
-      app.voucherDraft.code = document.getElementById('vch-code')?.value ?? app.voucherDraft.code;
-      app.voucherDraft.notes = document.getElementById('vch-notes')?.value ?? app.voucherDraft.notes;
+      app.voucherDraft.aiStatus = 'idle';
+      app.voucherDraft.aiMessage = '';
       app.renderSheet();
       return;
     }
@@ -6483,12 +7197,39 @@ export function applyV65Hardening(app) {
     }
   }, true);
 
-  // Input Handlers (Search Vouchers & Live Balance Deduction)
+  // Input Handlers (Search Vouchers, Split Date Auto-Advance, Form Partial Preview & 2-Way Balance Sync)
   document.addEventListener('input', (e) => {
     const el = e.target;
     if (el?.id === 'vch-search-input') {
       app.voucherSearch = el.value;
       app.renderMainPreservingFocus();
+      return;
+    }
+    if (el?.id === 'vch-exp-day') {
+      const clean = el.value.replace(/\D/g, '').slice(0, 2);
+      if (el.value !== clean) el.value = clean;
+      if (clean.length === 2) {
+        const dNum = parseInt(clean, 10);
+        if (dNum >= 1 && dNum <= 31) document.getElementById('vch-exp-month')?.focus();
+      }
+      return;
+    }
+    if (el?.id === 'vch-exp-month') {
+      const clean = el.value.replace(/\D/g, '').slice(0, 2);
+      if (el.value !== clean) el.value = clean;
+      if (clean.length === 2) {
+        const mNum = parseInt(clean, 10);
+        if (mNum >= 1 && mNum <= 12) document.getElementById('vch-exp-year')?.focus();
+      }
+      return;
+    }
+    if (el?.id === 'vch-exp-year') {
+      const clean = el.value.replace(/\D/g, '').slice(0, 4);
+      if (el.value !== clean) el.value = clean;
+      return;
+    }
+    if (el?.id === 'vch-amount' || el?.id === 'vch-redeemed') {
+      updateVoucherFormRemainingPreview();
       return;
     }
     if (el?.id === 'vch-bal-spent' && app.voucherBalanceId) {
@@ -6499,21 +7240,32 @@ export function applyV65Hardening(app) {
         const rem = Math.max(0, +((v.amountAgorot / 100) - spent).toFixed(2));
         newIn.value = String(rem);
       }
+      updateVoucherBalanceLivePreview();
+      return;
+    }
+    if (el?.id === 'vch-bal-new' && app.voucherBalanceId) {
+      const v = app.vouchersMap?.[app.voucherBalanceId];
+      const spIn = document.getElementById('vch-bal-spent');
+      if (v && spIn) {
+        const nw = parseFloat(el.value);
+        if (Number.isFinite(nw) && nw >= 0 && nw <= (v.amountAgorot / 100)) {
+          const sp = +((v.amountAgorot / 100) - nw).toFixed(2);
+          spIn.value = sp > 0 ? String(sp) : '';
+        } else {
+          spIn.value = '';
+        }
+      }
+      updateVoucherBalanceLivePreview();
       return;
     }
   });
 
-  // File Input Handlers (Add/Edit Voucher Photo + Direct Attach from Detail Sheet)
+  // File Input Handlers (Add/Edit Voucher Photo + Auto AI Vision Scan + Direct Attach from Detail Sheet)
   document.addEventListener('change', async (e) => {
     const el = e.target;
     if (el?.id === 'vch-photo-input' && el.files?.[0] && app.voucherDraft) {
       const file = el.files[0];
-      // Preserve form text before re-rendering preview
-      app.voucherDraft.title = document.getElementById('vch-title')?.value ?? app.voucherDraft.title;
-      app.voucherDraft.amountStr = document.getElementById('vch-amount')?.value ?? app.voucherDraft.amountStr;
-      app.voucherDraft.expiryDate = document.getElementById('vch-expiry')?.value ?? app.voucherDraft.expiryDate;
-      app.voucherDraft.code = document.getElementById('vch-code')?.value ?? app.voucherDraft.code;
-      app.voucherDraft.notes = document.getElementById('vch-notes')?.value ?? app.voucherDraft.notes;
+      captureVoucherFormDraftFromDOM();
       try {
         const comp = await compressVoucherImage(file);
         app.voucherDraft.newImageDataUrl = comp.dataUrl;
@@ -6521,6 +7273,7 @@ export function applyV65Hardening(app) {
         app.voucherDraft.removeExistingImage = false;
         app.renderSheet();
         app.toast(`📷 צילום נטען ונדחס (${comp.kb}KB)`, 'emerald');
+        runVoucherAIScanOnDraft(comp.dataUrl, false);
       } catch {
         app.toast('לא הצלחתי לקרוא את התמונה — נסה תמונה אחרת', 'rose');
       }
@@ -6551,7 +7304,7 @@ export function applyV65Hardening(app) {
     }
   });
 
-  // Submit Handlers (Quick Expense To-Joint Default Title, Add/Edit Voucher & Quick Balance Update)
+  // Submit Handlers (Quick Expense To-Joint Default Title, Add/Edit Voucher & Partial Redemption)
   document.addEventListener('submit', async (e) => {
     const form = e.target;
     if (form?.id === 'quick-expense-form' && app.quickExpenseDraft?.splitType === 'to_joint') {
@@ -6565,11 +7318,32 @@ export function applyV65Hardening(app) {
     if (form?.id === 'v681-voucher-form' && app.voucherDraft) {
       e.preventDefault();
       e.stopImmediatePropagation();
+      const merchant = (document.getElementById('vch-merchant')?.value || '').trim();
       const title = (document.getElementById('vch-title')?.value || '').trim();
-      if (!title) { app.toast('הזן שם לשובר', 'amber'); return; }
-      const amtNum = Math.max(0, parseFloat(document.getElementById('vch-amount')?.value || '0') || 0);
-      const amountAgorot = Math.round(amtNum * 100);
-      const expiryDate = document.getElementById('vch-expiry')?.value || '';
+      if (!merchant && !title) {
+        app.toast('הזן שם בית עסק לשובר', 'amber');
+        document.getElementById('vch-merchant')?.focus();
+        return;
+      }
+
+      const dateRes = assembleSplitDate(
+        document.getElementById('vch-exp-day')?.value,
+        document.getElementById('vch-exp-month')?.value,
+        document.getElementById('vch-exp-year')?.value
+      );
+      if (!dateRes.ok) {
+        app.toast(dateRes.error, 'amber');
+        return;
+      }
+      const expiryDate = dateRes.iso;
+
+      const initNum = Math.max(0, parseFloat(document.getElementById('vch-amount')?.value || '0') || 0);
+      const redNum = Math.max(0, parseFloat(document.getElementById('vch-redeemed')?.value || '0') || 0);
+      const initialAmountAgorot = Math.round(initNum * 100);
+      const redeemedAgorot = Math.min(initialAmountAgorot, Math.round(redNum * 100));
+      const amountAgorot = Math.max(0, initialAmountAgorot - redeemedAgorot);
+      const autoMarkUsed = initialAmountAgorot > 0 && amountAgorot === 0;
+
       const code = (document.getElementById('vch-code')?.value || '').trim();
       const notes = (document.getElementById('vch-notes')?.value || '').trim();
 
@@ -6593,23 +7367,23 @@ export function applyV65Hardening(app) {
         finalImageId = '';
       }
 
-      const initialAmountAgorot = existing
-        ? Math.max(existing.initialAmountAgorot || 0, amountAgorot)
-        : amountAgorot;
-
-      app.saveVoucher({
+      const saved = app.saveVoucher({
         ...(existing || {}),
+        merchant,
         title,
         amountAgorot,
         initialAmountAgorot,
         expiryDate,
         code,
         notes,
-        imageId: finalImageId
+        imageId: finalImageId,
+        used: autoMarkUsed ? true : (existing ? existing.used : false),
+        usedAt: autoMarkUsed ? new Date().toISOString() : (existing ? existing.usedAt : '')
       }, existing ? 'ערך/ה שובר' : 'הוסיף/ה שובר');
 
       if (oldImageToDelete) deleteVoucherMedia(oldImageToDelete);
 
+      app._vchScanSeq++;
       app.sheet = null;
       app.editingVoucherId = null;
       app.voucherDraft = null;
@@ -6617,13 +7391,14 @@ export function applyV65Hardening(app) {
       app.renderNav();
       FeedbackEngine.play('complete', app.settings.soundEnabled);
 
+      const label = getVoucherFullLabel(saved);
       if (uploadAuthWarn) {
-        app.toast(`🎟️ "${title}" נשמר! יש לעדכן Firebase Rules (_media) לסנכרון התמונה לעדי`, 'amber', {
+        app.toast(`🎟️ "${label}" נשמר! יש לעדכן Firebase Rules (_media) לסנכרון התמונה לעדי`, 'amber', {
           label: '📋 העתק Rules',
           onClick: () => app.copyText(buildV681FirebaseRules(app.cloudSecret))
         }, 8500);
       } else {
-        app.toast(`🎟️ ${existing ? 'עודכן' : 'נשמר'}: "${title}"${finalImageId ? ' 🖼️' : ''}`, 'emerald');
+        app.toast(`🎟️ ${existing ? 'עודכן' : 'נשמר'}: "${label}"${finalImageId ? ' 🖼️' : ''}`, 'emerald');
       }
       return;
     }
@@ -6638,22 +7413,42 @@ export function applyV65Hardening(app) {
         app.toast('הזן יתרה תקינה (או 0 לאיפוס השובר)', 'amber');
         return;
       }
+      const prevCopy = JSON.parse(JSON.stringify(v));
       const newVal = Math.max(0, parseFloat(rawNew));
       const nextAg = Math.round(newVal * 100);
-      const markUsed = nextAg === 0 && v.amountAgorot > 0;
+      const spentAg = Math.max(0, (v.amountAgorot || 0) - nextAg);
+      const markUsed = nextAg === 0 && (v.amountAgorot || 0) > 0;
+      const nextRedemptions = Array.isArray(v.redemptions) ? [...v.redemptions] : [];
+      if (spentAg > 0) {
+        nextRedemptions.push({
+          amountAgorot: spentAg,
+          at: new Date().toISOString(),
+          by: app.user === 'adi' ? 'adi' : 'ronen'
+        });
+      }
       app.saveVoucher({
         ...v,
         amountAgorot: nextAg,
-        initialAmountAgorot: Math.max(v.initialAmountAgorot || 0, nextAg),
-        used: markUsed ? true : v.used,
-        usedAt: markUsed ? new Date().toISOString() : v.usedAt
-      }, 'עדכן/ה יתרת שובר');
+        initialAmountAgorot: Math.max(v.initialAmountAgorot || 0, v.amountAgorot || 0, nextAg),
+        redemptions: nextRedemptions.slice(-25),
+        used: markUsed ? true : (nextAg > 0 ? false : v.used),
+        usedAt: markUsed ? new Date().toISOString() : (nextAg > 0 ? '' : v.usedAt)
+      }, spentAg > 0 ? `מימוש חלקי (${formatILS(spentAg)})` : 'עדכן/ה יתרת שובר');
       app.sheet = null;
       app.voucherBalanceId = null;
       app.renderSheet();
       app.renderNav();
       FeedbackEngine.play('complete', app.settings.soundEnabled);
-      app.toast(markUsed ? `✅ היתרה התאפסה — "${v.title}" סומן כנוצל!` : `💰 יתרת "${v.title}" עודכנה ל-${formatILS(nextAg)}`, 'emerald');
+      const label = getVoucherPrimaryName(v);
+      const msg = markUsed
+        ? `✅ היתרה התאפסה — "${label}" סומן כנוצל!`
+        : spentAg > 0
+          ? `💸 מומשו ${formatILS(spentAg)} מ-"${label}" — נותרו ${formatILS(nextAg)}`
+          : `💰 יתרת "${label}" עודכנה ל-${formatILS(nextAg)}`;
+      app.toast(msg, 'emerald', {
+        label: '↩️ בטל',
+        onClick: () => { app.saveVoucher(prevCopy, ''); }
+      }, 6500);
       return;
     }
   }, true);
