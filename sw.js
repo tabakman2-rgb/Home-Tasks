@@ -1,5 +1,5 @@
-// Pulse Duo v6.8.3 Turbo Service Worker — Content-Verified SWR (Zero False Update Toasts)
-const CACHE_NAME = 'pulse-duo-v6.8.3';
+// Pulse Duo v6.8.5 Turbo Service Worker — Strict Waiting-Lifecycle & Content-Verified SWR
+const CACHE_NAME = 'pulse-duo-v6.8.5';
 const CORE_ASSETS = [
   './index.html',
   './manifest.json',
@@ -70,7 +70,12 @@ async function refreshAllCoreAssets(cache, alreadyConfirmedChange = false) {
   if (atomicRefreshPromise) return atomicRefreshPromise;
   atomicRefreshPromise = (async () => {
     try {
+      // If a newer Service Worker is already installing or waiting, let its official waiting lifecycle notify the client
+      if (self.registration && (self.registration.installing || self.registration.waiting)) {
+        return;
+      }
       let anyRealChange = Boolean(alreadyConfirmedChange);
+      let okCount = 0;
       await Promise.all(
         CORE_ASSETS.map(async asset => {
           try {
@@ -78,6 +83,7 @@ async function refreshAllCoreAssets(cache, alreadyConfirmedChange = false) {
             const k = canonicalUrlFor(u);
             const res = await fetch(k, { cache: 'no-cache' });
             if (res && res.status === 200) {
+              okCount++;
               if (!anyRealChange && /\.(?:html|js|css|json)$/i.test(u.pathname)) {
                 const prev = await cache.match(k);
                 if (prev && await isTextContentDifferent(prev, res)) {
@@ -89,9 +95,13 @@ async function refreshAllCoreAssets(cache, alreadyConfirmedChange = false) {
           } catch {}
         })
       );
-      if (anyRealChange && !notifiedUpdateThisSession) {
+      if (self.registration && (self.registration.installing || self.registration.waiting)) {
+        return;
+      }
+      // Only notify after ALL core assets finished downloading cleanly
+      if (anyRealChange && okCount >= CORE_ASSETS.length - 3 && !notifiedUpdateThisSession) {
         notifiedUpdateThisSession = true;
-        await notifyClients({ type: 'PD_UPDATE_READY', version: '6.8.3' });
+        await notifyClients({ type: 'PD_UPDATE_READY', version: '6.8.5', ready: true });
       }
     } finally {
       atomicRefreshPromise = null;
@@ -100,22 +110,28 @@ async function refreshAllCoreAssets(cache, alreadyConfirmedChange = false) {
   return atomicRefreshPromise;
 }
 
+// Install: download ALL core assets into the new versioned cache, then PAUSE in 'waiting'
+// (do NOT call skipWaiting() automatically — user's click on "רענן עכשיו" triggers SKIP_WAITING cleanly!)
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME)
       .then(cache => Promise.all(
         CORE_ASSETS.map(async asset => {
+          const isCritical = /\.(?:html|js|css|json)$/i.test(asset);
+          const u = new URL(asset, self.location.href);
+          const k = canonicalUrlFor(u);
           try {
-            const u = new URL(asset, self.location.href);
-            const k = canonicalUrlFor(u);
             const res = await fetch(k, { cache: 'no-cache' });
             if (res && res.status === 200) {
               await putCanonical(cache, k, res);
+            } else if (isCritical) {
+              throw new Error(`Critical asset HTTP ${res ? res.status : 'ERR'}: ${asset}`);
             }
-          } catch {}
+          } catch (err) {
+            if (isCritical) throw err;
+          }
         })
       ))
-      .then(() => self.skipWaiting())
   );
 });
 
@@ -124,7 +140,7 @@ self.addEventListener('activate', event => {
     caches.keys()
       .then(keys => Promise.all(keys.filter(k => k !== CACHE_NAME && !k.startsWith('pulse-duo-media')).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
-      .then(() => notifyClients({ type: 'PD_SW_ACTIVATED', version: '6.8.3' }))
+      .then(() => notifyClients({ type: 'PD_SW_ACTIVATED', version: '6.8.5' }))
   );
 });
 
@@ -155,13 +171,15 @@ self.addEventListener('fetch', event => {
   const isFont = url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
   if (!isSameOrigin && !isFont) return;
 
+  // Never serve sw.js itself from cache so update checks always see the latest GitHub commit
+  if (isSameOrigin && /\/sw\.js$/i.test(url.pathname)) return;
+
   const isNav = isSameOrigin && req.mode === 'navigate';
   const isAppAsset = isSameOrigin && /\.(?:html|js|css|json)$/i.test(url.pathname);
   const forceNet = isSameOrigin && (url.searchParams.has('r') || url.searchParams.has('force'));
 
   const indexCanonical = canonicalUrlFor(new URL('./index.html', self.location.href));
   const cacheKey = isNav ? indexCanonical : (isSameOrigin ? canonicalUrlFor(url) : req);
-  // Always fetch the canonical URL (no ?v= or ?cloud= query params) for static app files so CDN ETag stays stable
   const netTarget = isNav ? indexCanonical : (isAppAsset ? canonicalUrlFor(url) : req);
 
   if (forceNet) {
@@ -179,7 +197,7 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // Instant Stale-While-Revalidate with Byte-Level Content Verification before notifying
+  // Instant Stale-While-Revalidate; never fire early update toast while a newer SW is installing
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
     const cached = (await cache.match(cacheKey)) || (isSameOrigin ? await cache.match(req, { ignoreSearch: true }) : null);
@@ -191,7 +209,6 @@ self.addEventListener('fetch', event => {
           if (cached && (isNav || isAppAsset)) {
             const oldTag = normTag(cached);
             const newTag = normTag(res);
-            // Only read & compare response text if ETag/Last-Modified actually differs (or is missing)
             if (!oldTag || !newTag || oldTag !== newTag) {
               realChange = await isTextContentDifferent(cached, res);
             }

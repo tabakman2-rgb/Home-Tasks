@@ -1,4 +1,4 @@
-// Pulse Duo v6.8.3 — Data Integrity Hardening (P0/P1/P2) & Visual Polish Runtime
+// Pulse Duo v6.8.5 — Data Integrity Hardening (P0/P1/P2) & Visual Polish Runtime
 import {
   KEYS, USERS, DEFAULT_WORK_SCHEDULES, HEB_MONTHS, HEB_DOW_FULL, HEB_DOW_SHORT, CAL_CATEGORIES,
   isoFromDate, todayISO, addDaysISO, parseLocalDate, formatShortHebDate, timeToMin, minToTime,
@@ -7,10 +7,10 @@ import {
   evalMathExpr, formatILS, esc, uid
 } from './constants.js';
 import { CalendarEngine } from './calendar.js';
-import { CloudSyncEngine, FinanceEngine, FxEngine, FeedbackEngine } from './engines.js';
+import { AlertEngine, CloudSyncEngine, FinanceEngine, FxEngine, FeedbackEngine } from './engines.js';
 import { GeminiAIEngine, AI_PROVIDERS } from './nlp-ai.js';
 
-const V65_VERSION = '6.8.3';
+const V65_VERSION = '6.8.5';
 const SNAPSHOT_TS_KEY = 'ra_v65_last_snapshot_day';
 const HEB_MONTHS_SHORT = ['ינו׳', 'פבר׳', 'מרץ', 'אפר׳', 'מאי', 'יוני', 'יולי', 'אוג׳', 'ספט׳', 'אוק׳', 'נוב׳', 'דצמ׳'];
 const SEED_IDS = new Set(['welcome_rabbi', 'welcome_tami4']);
@@ -19,6 +19,7 @@ const VOUCHERS_LS_KEY = 'ra_v68_vouchers';
 const PENDING_MEDIA_LS_KEY = 'ra_v68_pending_media';
 const HUB_VOUCHERS_MIG_KEY = 'ra_v681_vouchers_hub_migrated';
 const MEDIA_CACHE_NAME = 'pulse-duo-media-v1';
+const VOUCHER_ARCHIVE_RETENTION_DAYS = 30;
 
 export function normVoucher(raw = {}, actor = 'ronen') {
   const nowIso = new Date().toISOString();
@@ -1839,7 +1840,7 @@ export function applyV65Hardening(app) {
 
 
   // =========================================================================
-  // 2.10 Pulse Duo v6.8.3 — Calendar 2.0: Day Studio (44px/hr, Live Events,
+  // 2.10 Pulse Duo v6.8.5 — Calendar 2.0: Day Studio (44px/hr, Live Events,
   //      Mutual Free Time, Double-Tap Bite, Copy-to-Days, Undo, Friday Work & Hub Heat-Map)
   // =========================================================================
   const V67_START_MIN = 420;  // 07:00
@@ -3968,7 +3969,7 @@ export function applyV65Hardening(app) {
 
 
   // =========================================================================
-  // 2.13 Pulse Duo v6.8.3 — לוז משותף (חד-פעמי בנגיעה + לוז משותף קבוע חוזר)
+  // 2.13 Pulse Duo v6.8.5 — לוז משותף (חד-פעמי בנגיעה + לוז משותף קבוע חוזר)
   // =========================================================================
   if (!app.workSchedules.shared) {
     app.workSchedules.shared = decodeSharedSchedule({});
@@ -4796,7 +4797,7 @@ export function applyV65Hardening(app) {
   }, true);
 
   // =========================================================================
-  // 2.14 Pulse Duo v6.8.3 — iPhone 15 Pro visualViewport & Compact Event Sheet
+  // 2.14 Pulse Duo v6.8.5 — iPhone 15 Pro visualViewport & Compact Event Sheet
   //      + Crystal-Clear "להעביר למשותף" Unified Sheet & Quick Access (Option A)
   // =========================================================================
 
@@ -4924,22 +4925,32 @@ export function applyV65Hardening(app) {
   // --- C. Clear Personal Hebrew Copy + Unified Sheet for "להעביר למשותף" (Option A) ---
   app._v68ToJointWho = app.user === 'adi' ? 'adi' : 'ronen';
 
-  // Option A: Shown ONLY when owedToJointTotalAgorot > 0 (disappears cleanly at ₪0), with clear personal Hebrew
+  // Option A: Shown ONLY when owedToJointTotalAgorot > 0 (disappears cleanly at ₪0), compact & zero-truncation
   Proto.formatToJointBadgeText = function (fin) {
     if (!fin || !fin.owedToJointTotalAgorot) return '';
     const r = fin.owedToJointRonenAgorot || 0;
     const a = fin.owedToJointAdiAgorot || 0;
-    if (r > 0 && a > 0) {
-      return `🏦 להעביר למשותף: רונן ${formatILS(r)} • עדי ${formatILS(a)}`;
+    const parts = [];
+    if (a > 0) parts.push(`עדי ${formatILS(a)}`);
+    if (r > 0) parts.push(`רונן ${formatILS(r)}`);
+    return `🏦 למשותף: ${parts.join(' • ')}`;
+  };
+
+  // High-contrast frosted capsule with pink badge for Adi and blue badge for Ronen (never truncates amount!)
+  const buildRichToJointPillHtml = (fin, compact = false) => {
+    if (!fin || !fin.owedToJointTotalAgorot) return '';
+    const a = fin.owedToJointAdiAgorot || 0;
+    const r = fin.owedToJointRonenAgorot || 0;
+    const both = a > 0 && r > 0;
+    const chips = [];
+    if (a > 0) {
+      chips.push(`<span class="tj-amt is-adi">${compact ? '🩷' : '🩷 עדי'} ${formatILS(a)}</span>`);
     }
     if (r > 0) {
-      return this.user === 'ronen'
-        ? `🏦 עליך להעביר למשותף: ${formatILS(r)}`
-        : `🏦 רונן צריך להעביר למשותף: ${formatILS(r)}`;
+      chips.push(`<span class="tj-amt is-ronen">${compact ? '🔵' : '🔵 רונן'} ${formatILS(r)}</span>`);
     }
-    return this.user === 'adi'
-      ? `🏦 עלייך להעביר למשותף: ${formatILS(a)}`
-      : `🏦 עדי צריכה להעביר למשותף: ${formatILS(a)}`;
+    const lbl = compact ? (both ? '🏦' : '🏦 למשותף') : '🏦 למשותף';
+    return `<button type="button" data-act="v68-open-tojoint" class="to-joint-pill is-rich ${compact ? 'is-compact' : ''}" title="לחץ לניהול או איפוס העברה למשותף"><span class="tj-lbl">${lbl}</span>${chips.join('')}${compact ? '' : '<span class="tj-arrow">›</span>'}</button>`;
   };
 
   // Unified "To Joint" Sheet: 1-tap reset (when > 0) + fast 2-sec quick-add right inside the same sheet!
@@ -5041,6 +5052,10 @@ export function applyV65Hardening(app) {
     let html = prevBuildWalletV68.apply(this, args);
     const fin = FinanceEngine.computeSummary(this.expensesList);
     const hasOpen = fin.owedToJointTotalAgorot > 0;
+    if (hasOpen) {
+      const richFull = buildRichToJointPillHtml(fin, false);
+      html = html.replace(/<button[^>]*class="to-joint-pill[^"]*"[^>]*>[\s\S]*?<\/button>/, richFull);
+    }
     const quickJointBtn = `
       <button type="button" data-act="v68-open-tojoint" class="v68-wallet-joint-btn">
         <span>🏦</span>
@@ -5160,7 +5175,7 @@ export function applyV65Hardening(app) {
   }, true);
 
   // =========================================================================
-  // 2.15 Pulse Duo v6.8.3 — Simple 4-Pill "למשותף" in Quick Expense
+  // 2.15 Pulse Duo v6.8.5 — Simple 4-Pill "למשותף" in Quick Expense
   //      + Full Vouchers Module (🎟️ שוברים) with Compressed Screenshots,
   //        Separated Firebase Media Path (/_media), Cache API & Lightbox
   // =========================================================================
@@ -5750,6 +5765,45 @@ export function applyV65Hardening(app) {
     } catch {}
   };
 
+  const getUsedVoucherDaysLeft = (v) => {
+    if (!v || !v.used) return VOUCHER_ARCHIVE_RETENTION_DAYS;
+    const ts = Date.parse(v.usedAt || v.updatedAt || v.createdAt || '');
+    if (!Number.isFinite(ts) || ts <= 0) return VOUCHER_ARCHIVE_RETENTION_DAYS;
+    const elapsedDays = Math.floor((Date.now() - ts) / 86400000);
+    return Math.max(0, VOUCHER_ARCHIVE_RETENTION_DAYS - elapsedDays);
+  };
+
+  let lastVoucherPruneTs = 0;
+  const pruneExpiredUsedVouchers = (force = false) => {
+    const now = Date.now();
+    if (!force && (now - lastVoucherPruneTs) < 3600000) return 0;
+    lastVoucherPruneTs = now;
+    const cutoffMs = VOUCHER_ARCHIVE_RETENTION_DAYS * 86400000;
+    const expired = Object.values(app.vouchersMap || {}).filter(v => {
+      if (!v || !v.used) return false;
+      const ts = Date.parse(v.usedAt || v.updatedAt || v.createdAt || '');
+      return Number.isFinite(ts) && ts > 0 && (now - ts) >= cutoffMs;
+    });
+    if (!expired.length) return 0;
+    for (const v of expired) {
+      delete app.vouchersMap[v.id];
+      app.cloud.atomicWrite('vouchers', v.id, null);
+      if (v.imageId) deleteVoucherMedia(v.imageId);
+    }
+    app.logAudit('ניקוי אוטומטי ארכיון שוברים', `${expired.length} שוברים (>${VOUCHER_ARCHIVE_RETENTION_DAYS} יום)`);
+    app.saveLocal('vouchers', 'audit');
+    if (app.tab === 'vouchers') app.renderMainPreservingFocus();
+    return expired.length;
+  };
+
+  // Run automatic 30-day archive cleanup after cloud hydration (force=true so freshly synced records are never skipped)
+  const prevHydrateForPrune = Proto.hydrateFromCloudRoot;
+  Proto.hydrateFromCloudRoot = function (...args) {
+    const out = prevHydrateForPrune.apply(this, args);
+    setTimeout(() => pruneExpiredUsedVouchers(true), 1200);
+    return out;
+  };
+
   const flushPendingVoucherMedia = async (silent = true) => {
     const pset = loadPendingMediaSet();
     if (!pset.size || !getMediaBaseUrl()) return 0;
@@ -6102,6 +6156,7 @@ export function applyV65Hardening(app) {
               ${desc ? `<div class="truncate vch-desc-line">${esc(desc)}</div>` : ''}
               <div class="vch-row-meta">
                 ${hasImg ? '<span class="vch-img-tag">🖼️ צילום</span>' : ''}
+                ${v.used ? (() => { const dl = getUsedVoucherDaysLeft(v); return `<span class="vch-prune-tag">${dl <= 1 ? '🧹 יימחק בקרוב' : `🧹 יימחק בעוד ${dl} ימים`}</span>`; })() : ''}
                 ${exp.label ? `<span class="badge ${exp.status === 'expired' ? 'badge-overdue' : exp.status === 'expiring' ? 'badge-today' : ''}">${esc(exp.label)}</span>` : ''}
                 ${v.code ? `<span class="mono" style="font-size:10.5px;opacity:.85" dir="ltr">${esc(v.code.slice(0, 18))}</span>` : ''}
                 ${(!hasImg && !exp.label && !v.code && v.notes) ? `<span class="truncate">${esc(v.notes)}</span>` : ''}
@@ -6203,11 +6258,14 @@ export function applyV65Hardening(app) {
 
       ${used.length ? `
         <section style="margin-top:4px">
-          <button type="button" data-act="v681-toggle-used-vouchers" style="font-size:12px;font-weight:800;color:var(--text-3);margin-bottom:8px;display:flex;align-items:center;gap:6px">
-            <span>${this.showUsedVouchers ? '▾' : '◂'}</span>
-            <span>✅ שוברים שנוצלו (${used.length})</span>
-          </button>
-          ${this.showUsedVouchers ? `<div class="stack-sm">${used.map(renderRow).join('')}</div>` : ''}
+          <div class="vch-used-bar">
+            <button type="button" data-act="v681-toggle-used-vouchers" style="font-size:12px;font-weight:800;color:var(--text-3);display:flex;align-items:center;gap:6px">
+              <span>${this.showUsedVouchers ? '▾' : '◂'}</span>
+              <span>✅ שוברים שנוצלו (${used.length})</span>
+            </button>
+            ${this.showUsedVouchers ? `<button type="button" data-act="v684-clear-used-vouchers" class="mini-act rose" title="מחק את כל השוברים המנוצלים והתמונות שלהם">🧹 נקה ארכיון (${usedAll.length})</button>` : ''}
+          </div>
+          ${this.showUsedVouchers ? `<div class="vch-prune-note">🧹 שוברים שנוצלו (כולל צילום המסך בענן) נמחקים אוטומטית אחרי ${VOUCHER_ARCHIVE_RETENTION_DAYS} יום.</div><div class="stack-sm">${used.map(renderRow).join('')}</div>` : ''}
         </section>
       ` : ''}
     `;
@@ -6251,6 +6309,11 @@ export function applyV65Hardening(app) {
   const prevBuildHubV681 = Proto.buildHubView;
   Proto.buildHubView = function (...args) {
     let html = prevBuildHubV681.apply(this, args);
+    const finHub = FinanceEngine.computeSummary(this.expensesList);
+    if (finHub.owedToJointTotalAgorot > 0) {
+      const richCompact = buildRichToJointPillHtml(finHub, true);
+      html = html.replace(/<button[^>]*class="to-joint-pill[^"]*"[^>]*>[\s\S]*?<\/button>/, richCompact);
+    }
     if (this.hubTiles.vouchers !== false) {
       const vchTile = buildVouchersHubTileHtml();
       html = html.replace(/<div class="card empty-box" style="grid-column:span 2">[\s\S]*?<\/div>/, '');
@@ -6365,7 +6428,27 @@ export function applyV65Hardening(app) {
       this.syncBodyScrollLock();
       return;
     }
-    return prevOpenPeekV681.call(this, key, opts);
+    const out = prevOpenPeekV681.call(this, key, opts);
+    if (key === 'wallet') {
+      try {
+        const finPk = FinanceEngine.computeSummary(this.expensesList);
+        if (finPk.owedToJointTotalAgorot > 0) {
+          const stack = document.querySelector('#peek-root .peek-card .stack-sm');
+          if (stack && !stack.querySelector('.v685-peek-tj')) {
+            const parts = [];
+            if (finPk.owedToJointAdiAgorot > 0) parts.push(`<span class="tj-amt is-adi">🩷 עדי ${formatILS(finPk.owedToJointAdiAgorot)}</span>`);
+            if (finPk.owedToJointRonenAgorot > 0) parts.push(`<span class="tj-amt is-ronen">🔵 רונן ${formatILS(finPk.owedToJointRonenAgorot)}</span>`);
+            const tjRow = document.createElement('div');
+            tjRow.className = 'peek-item v685-peek-tj';
+            tjRow.style.cssText = 'cursor:pointer;border-right:3px solid var(--teal);gap:6px;flex-wrap:wrap';
+            tjRow.dataset.act = 'v685-peek-open-tojoint';
+            tjRow.innerHTML = `<span style="font-weight:900;font-size:12px">🏦 למשותף:</span><span style="display:inline-flex;gap:4px;flex-wrap:wrap;flex:1">${parts.join('')}</span><span style="font-size:11px;font-weight:800;color:var(--teal)">אפס ›</span>`;
+            stack.prepend(tjRow);
+          }
+        }
+      } catch {}
+    }
+    return out;
   };
 
   // --- E. Voucher Sheets: Add/Edit (AI Vision + Merchant/Desc + Split Date + Partial Redeemed), Detail, Partial Balance & Lightbox ---
@@ -6937,18 +7020,100 @@ export function applyV65Hardening(app) {
       return;
     }
 
-    // 3b. Version-accurate PWA update check & ntfy test (overrides legacy v6.4.0 string in app.js)
+    // 3b. Strict Waiting-Only PWA update check (never prompts refresh while still downloading!)
     if (act === 'check-app-update') {
       e.preventDefault(); e.stopImmediatePropagation();
       if (!('serviceWorker' in navigator)) { app.toast('מרענן את הדף...', 'indigo'); setTimeout(() => location.reload(), 300); return; }
       app.toast('בודק עדכונים מול GitHub... 🔄', 'indigo');
       navigator.serviceWorker.getRegistration().then(reg => {
         if (!reg) { location.reload(); return; }
+        app._swReg = reg;
+        const watchInstalling = (worker) => {
+          if (!worker) return;
+          app.toast('⏳ מוריד גרסה חדשה ברקע — המתן רגע...', 'indigo', null, 4500);
+          worker.addEventListener('statechange', () => {
+            if (worker.state === 'installed' && navigator.serviceWorker.controller) {
+              app._swUpdateNotified = false;
+              app.notifyUpdateReady(true);
+            }
+          });
+        };
+        if (reg.waiting) {
+          app._swUpdateNotified = false;
+          app.notifyUpdateReady(true);
+          return;
+        }
+        if (reg.installing) {
+          watchInstalling(reg.installing);
+          return;
+        }
         return reg.update().then(() => {
-          if (reg.waiting || reg.installing) app.notifyUpdateReady();
-          else app.toast(`אתה על הגרסה העדכנית (v${V65_VERSION}) ✅`, 'emerald');
+          if (reg.waiting) {
+            app._swUpdateNotified = false;
+            app.notifyUpdateReady(true);
+          } else if (reg.installing) {
+            watchInstalling(reg.installing);
+          } else {
+            app.toast(`אתה על הגרסה העדכנית (v${V65_VERSION}) ✅`, 'emerald');
+          }
         });
       }).catch(() => app.toast('לא ניתן לבדוק עדכון באופליין', 'amber'));
+      return;
+    }
+
+    if (act === 'test-ntfy') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const topic = document.getElementById('hub-ntfy-topic')?.value.trim() || app.settings.ntfyTopic;
+      if (!topic) { app.toast('הזן קודם שם ערוץ סודי', 'amber'); return; }
+      AlertEngine.sendNtfyPush(topic, `⚡ בדיקת Push מ-Pulse Duo v${V65_VERSION}!`).then(ok => app.toast(ok ? 'הודעת בדיקה נשלחה! 📱' : 'שגיאה בשליחה ל-ntfy', ok ? 'emerald' : 'rose'));
+      return;
+    }
+
+    if (act === 'v685-peek-open-tojoint') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      app.closePeek({ keepScrollLock: true });
+      app._v68ToJointWho = app.user === 'adi' ? 'adi' : 'ronen';
+      app.sheet = 'settle-joint';
+      app.renderSheet();
+      app.renderNav();
+      return;
+    }
+
+    if (act === 'v684-clear-used-vouchers') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const usedList = app.vouchersList.filter(v => v.used);
+      if (!usedList.length) return;
+      const backups = usedList.map(v => JSON.parse(JSON.stringify(v)));
+      for (const v of backups) {
+        delete app.vouchersMap[v.id];
+        app.cloud.atomicWrite('vouchers', v.id, null);
+      }
+      app.showUsedVouchers = false;
+      app.logAudit('ניקה/תה ארכיון שוברים', `${backups.length} שוברים`);
+      app.saveLocal('vouchers', 'audit');
+      app.renderMainPreservingFocus();
+      app.refreshPeekIfOpen();
+      let undone = false;
+      const mediaTimer = setTimeout(() => {
+        if (undone) return;
+        for (const v of backups) {
+          if (v.imageId) deleteVoucherMedia(v.imageId);
+        }
+      }, 7500);
+      app.toast(`🧹 נוקו ${backups.length} שוברים מהארכיון (כולל צילומי מסך)`, 'emerald', {
+        label: '↩️ בטל',
+        onClick: () => {
+          undone = true;
+          clearTimeout(mediaTimer);
+          for (const v of backups) {
+            app.vouchersMap[v.id] = v;
+            app.cloud.atomicWrite('vouchers', v.id, v);
+          }
+          app.saveLocal('vouchers');
+          app.renderMainPreservingFocus();
+          app.toast('ארכיון השוברים שוחזר ✨', 'indigo');
+        }
+      }, 7000);
       return;
     }
 
@@ -7452,6 +7617,85 @@ export function applyV65Hardening(app) {
       return;
     }
   }, true);
+
+  // --- 2.16 Pulse Duo v6.8.5 — Strict SW Waiting-Only Refresh & Startup Auto-Prune ---
+  Proto.notifyUpdateReady = function (confirmedReady = false) {
+    if (this._swUpdateNotified) return;
+    const reg = this._swReg;
+    // If a new SW is still actively downloading (installing) and not yet waiting, wait for it to finish!
+    if (!confirmedReady && reg && reg.installing && !reg.waiting) {
+      const nw = reg.installing;
+      if (!nw._v684Watched) {
+        nw._v684Watched = true;
+        nw.addEventListener('statechange', () => {
+          if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+            this.notifyUpdateReady(true);
+          }
+        });
+      }
+      return;
+    }
+    this._swUpdateNotified = true;
+    this.toast('✨ גרסה חדשה ירדה ומוכנה!', 'indigo', {
+      label: '🔄 רענן עכשיו',
+      onClick: () => {
+        this.toast('⏳ מחיל עדכון ומרענן...', 'indigo', null, 3000);
+        const applyAndReload = (r) => {
+          if (!('serviceWorker' in navigator) || !r) { location.reload(); return; }
+          let reloaded = false;
+          const doReload = () => {
+            if (reloaded) return;
+            reloaded = true;
+            location.reload();
+          };
+          const activateWaiting = (w) => {
+            navigator.serviceWorker.addEventListener('controllerchange', doReload, { once: true });
+            w.postMessage({ type: 'SKIP_WAITING' });
+            // Generous 2500ms fallback so iOS Safari always completes controllerchange first!
+            setTimeout(doReload, 2500);
+          };
+          if (r.waiting) {
+            activateWaiting(r.waiting);
+          } else if (r.installing) {
+            r.installing.addEventListener('statechange', () => {
+              if (r.waiting) activateWaiting(r.waiting);
+              else if (r.installing?.state === 'activated') doReload();
+            });
+            setTimeout(doReload, 4000);
+          } else {
+            doReload();
+          }
+        };
+        if ('serviceWorker' in navigator) {
+          navigator.serviceWorker.getRegistration().then(r => applyAndReload(r || this._swReg)).catch(() => location.reload());
+        } else {
+          location.reload();
+        }
+      }
+    }, 15000);
+  };
+
+  // Detect an already-waiting OR already-installing SW on boot (handles browser auto-update before postPaint!)
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.getRegistration().then(reg => {
+      if (!reg) return;
+      app._swReg = reg;
+      if (reg.waiting && navigator.serviceWorker.controller) {
+        app.notifyUpdateReady(true);
+      } else if (reg.installing && !reg.installing._v684Watched) {
+        const nw = reg.installing;
+        nw._v684Watched = true;
+        nw.addEventListener('statechange', () => {
+          if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+            app.notifyUpdateReady(true);
+          }
+        });
+      }
+    }).catch(() => {});
+  }
+
+  // Run 30-day used voucher archive prune gently after startup
+  setTimeout(() => pruneExpiredUsedVouchers(false), 3500);
 
   // Honor ?tab=vouchers deep link if requested on launch
   if (window.__v682RequestedVouchersTab) {
