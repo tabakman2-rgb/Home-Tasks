@@ -1,6 +1,16 @@
-// Pulse Duo v6.8.1 Pre-Init Guard — Runs deterministically BEFORE app.js
+// Pulse Duo v6.8.2 Pre-Init Guard — Runs deterministically BEFORE app.js
 import { KEYS, formatILS, todayISO } from './constants.js';
 import { CloudSyncEngine, FinanceEngine } from './engines.js';
+
+// Capture ?tab=vouchers before app.js checkUrlParams() strips unrecognized tab params
+(function captureVouchersDeepLinkBeforeBoot() {
+  try {
+    const sp = new URLSearchParams(window.location.search);
+    if (sp.get('tab') === 'vouchers') {
+      window.__v682RequestedVouchersTab = true;
+    }
+  } catch {}
+})();
 
 // P1-4: Protect KEYS.QUEUE against corrupted localStorage JSON before CloudSyncEngine constructs
 (function sanitizeOfflineQueueBeforeBoot() {

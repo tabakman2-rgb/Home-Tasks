@@ -1,4 +1,4 @@
-// Pulse Duo v6.8.1 — Data Integrity Hardening (P0/P1/P2) & Visual Polish Runtime
+// Pulse Duo v6.8.2 — Data Integrity Hardening (P0/P1/P2) & Visual Polish Runtime
 import {
   KEYS, USERS, DEFAULT_WORK_SCHEDULES, HEB_MONTHS, HEB_DOW_FULL, HEB_DOW_SHORT, CAL_CATEGORIES,
   isoFromDate, todayISO, addDaysISO, parseLocalDate, formatShortHebDate, timeToMin, minToTime,
@@ -9,7 +9,7 @@ import {
 import { CalendarEngine } from './calendar.js';
 import { CloudSyncEngine, FinanceEngine, FxEngine, FeedbackEngine } from './engines.js';
 
-const V65_VERSION = '6.8.1';
+const V65_VERSION = '6.8.2';
 const SNAPSHOT_TS_KEY = 'ra_v65_last_snapshot_day';
 const HEB_MONTHS_SHORT = ['ינו׳', 'פבר׳', 'מרץ', 'אפר׳', 'מאי', 'יוני', 'יולי', 'אוג׳', 'ספט׳', 'אוק׳', 'נוב׳', 'דצמ׳'];
 const SEED_IDS = new Set(['welcome_rabbi', 'welcome_tami4']);
@@ -1189,7 +1189,7 @@ export function applyV65Hardening(app) {
       tasks.push(navigator.serviceWorker.getRegistrations().then(rs => Promise.all(rs.map(r => r.unregister()))));
     }
     if ('caches' in window) {
-      tasks.push(caches.keys().then(ks => Promise.all(ks.map(k => caches.delete(k)))));
+      tasks.push(caches.keys().then(ks => Promise.all(ks.filter(k => !k.startsWith('pulse-duo-media')).map(k => caches.delete(k)))));
     }
     Promise.all(tasks).then(go, go);
   }, true);
@@ -1249,7 +1249,7 @@ export function applyV65Hardening(app) {
 
     const addSecretToLink = (txt, secret) => {
       if (!secret || !txt) return txt;
-      return txt.replace(/(\?cloud=[^\s&]+)/g, `$1&secret=${encodeURIComponent(secret)}`);
+      return txt.replace(/(\?cloud=[^\s&]+)(?!&secret=)/g, `$1&secret=${encodeURIComponent(secret)}`);
     };
 
     if (Proto.composeWaShareMsg) {
@@ -1823,7 +1823,7 @@ export function applyV65Hardening(app) {
 
 
   // =========================================================================
-  // 2.10 Pulse Duo v6.8.1 — Calendar 2.0: Day Studio (44px/hr, Live Events,
+  // 2.10 Pulse Duo v6.8.2 — Calendar 2.0: Day Studio (44px/hr, Live Events,
   //      Mutual Free Time, Double-Tap Bite, Copy-to-Days, Undo, Friday Work & Hub Heat-Map)
   // =========================================================================
   const V67_START_MIN = 420;  // 07:00
@@ -3952,7 +3952,7 @@ export function applyV65Hardening(app) {
 
 
   // =========================================================================
-  // 2.13 Pulse Duo v6.8.1 — לוז משותף (חד-פעמי בנגיעה + לוז משותף קבוע חוזר)
+  // 2.13 Pulse Duo v6.8.2 — לוז משותף (חד-פעמי בנגיעה + לוז משותף קבוע חוזר)
   // =========================================================================
   if (!app.workSchedules.shared) {
     app.workSchedules.shared = decodeSharedSchedule({});
@@ -4412,6 +4412,28 @@ export function applyV65Hardening(app) {
     }
   }, true);
 
+  // Track single-day vs multi-day before #ce-date changes so moving date earlier never creates an accidental multi-day span
+  document.addEventListener('change', (e) => {
+    const el = e.target;
+    if (el?.id === 'ce-date' && app.calEventDraft) {
+      const prevDate = app.calEventDraft.date;
+      const prevEnd = app.calEventDraft.endDate;
+      const wasSingleDay = !prevEnd || prevEnd === prevDate;
+      const nextDate = el.value || todayISO(0);
+      const moreOpen = Boolean(document.querySelector('.v68-ce-more')?.open);
+      if (wasSingleDay && !moreOpen) {
+        app.calEventDraft.endDate = nextDate;
+        const edIn = document.getElementById('ce-endDate');
+        if (edIn) edIn.value = nextDate;
+      }
+      const dObj = parseLocalDate(nextDate);
+      const recLbl = document.getElementById('ce-shared-rec-lbl');
+      if (dObj && recLbl) {
+        recLbl.textContent = `🔁 קבע כלוז משותף שבועי (כל יום ${HEB_DOW_FULL[dObj.getDay()]})`;
+      }
+    }
+  }, true);
+
   document.addEventListener('change', (e) => {
     const el = e.target;
     if (el?.id === 'ce-shared-recurring' && app.calEventDraft) {
@@ -4758,7 +4780,7 @@ export function applyV65Hardening(app) {
   }, true);
 
   // =========================================================================
-  // 2.14 Pulse Duo v6.8.1 — iPhone 15 Pro visualViewport & Compact Event Sheet
+  // 2.14 Pulse Duo v6.8.2 — iPhone 15 Pro visualViewport & Compact Event Sheet
   //      + Crystal-Clear "להעביר למשותף" Unified Sheet & Quick Access (Option A)
   // =========================================================================
 
@@ -4815,7 +4837,7 @@ export function applyV65Hardening(app) {
     const recBlock = !isEdit ? `
       <label class="v67-ce-rec-box">
         <input type="checkbox" id="ce-shared-recurring" ${d.sharedRecurring ? 'checked' : ''} style="width:18px;height:18px;accent-color:#7c3aed" />
-        <span>🔁 קבע כלוז משותף שבועי (כל יום ${dowName})</span>
+        <span id="ce-shared-rec-lbl">🔁 קבע כלוז משותף שבועי (כל יום ${dowName})</span>
       </label>
     ` : '';
 
@@ -4905,7 +4927,7 @@ export function applyV65Hardening(app) {
   };
 
   // Unified "To Joint" Sheet: 1-tap reset (when > 0) + fast 2-sec quick-add right inside the same sheet!
-  Proto.buildSettleJointSheet = function () {
+  const buildV68SettleJointSheet = function () {
     const fin = FinanceEngine.computeSummary(this.expensesList);
     const rOwed = fin.owedToJointRonenAgorot || 0;
     const aOwed = fin.owedToJointAdiAgorot || 0;
@@ -4980,6 +5002,8 @@ export function applyV65Hardening(app) {
     `;
   };
 
+  Proto.buildSettleJointSheet = buildV68SettleJointSheet;
+
   // Render `settle-joint` synchronously (0ms) even before sheets.js finishes loading!
   const prevRenderSheetV68 = Proto.renderSheet;
   Proto.renderSheet = function (...args) {
@@ -5024,6 +5048,7 @@ export function applyV65Hardening(app) {
   Proto._installV64SheetWrappers = function () {
     const out = prevInstallV68Sheets ? prevInstallV68Sheets.call(this) : undefined;
     Proto.buildCalEventSheet = buildV68CalEventSheet;
+    Proto.buildSettleJointSheet = buildV68SettleJointSheet;
     if (Proto.buildQuickAddSheet && !Proto.buildQuickAddSheet._v68Wrapped) {
       const w = wrapQuickAddForV68(Proto.buildQuickAddSheet);
       w._v68Wrapped = true;
@@ -5033,6 +5058,7 @@ export function applyV65Hardening(app) {
   };
   if (app._sheetsLoaded) {
     Proto.buildCalEventSheet = buildV68CalEventSheet;
+    Proto.buildSettleJointSheet = buildV68SettleJointSheet;
     if (Proto.buildQuickAddSheet && !Proto.buildQuickAddSheet._v68Wrapped) {
       const w = wrapQuickAddForV68(Proto.buildQuickAddSheet);
       w._v68Wrapped = true;
@@ -5118,7 +5144,7 @@ export function applyV65Hardening(app) {
   }, true);
 
   // =========================================================================
-  // 2.15 Pulse Duo v6.8.1 — Simple 4-Pill "למשותף" in Quick Expense
+  // 2.15 Pulse Duo v6.8.2 — Simple 4-Pill "למשותף" in Quick Expense
   //      + Full Vouchers Module (🎟️ שוברים) with Compressed Screenshots,
   //        Separated Firebase Media Path (/_media), Cache API & Lightbox
   // =========================================================================
@@ -5735,10 +5761,11 @@ export function applyV65Hardening(app) {
     if (this.hubTiles.vouchers !== false) {
       const vchTile = buildVouchersHubTileHtml();
       // Insert right before the Calendar tile (or at end of hub-grid if Calendar is hidden)
+      // Strip 'all tiles hidden' empty-box if Vouchers is the sole enabled tile
+      html = html.replace(/<div class="card empty-box" style="grid-column:span 2">[\s\S]*?<\/div>/, '');
       if (html.includes('<div class="hub-tile span-2 hub-cal-compact')) {
         html = html.replace('<div class="hub-tile span-2 hub-cal-compact', `${vchTile}<div class="hub-tile span-2 hub-cal-compact`);
-      } else if (html.includes('</section>
-    `;') || html.includes('<section class="hub-grid">')) {
+      } else if (html.includes('<section class="hub-grid">')) {
         const lastSecIdx = html.lastIndexOf('</section>');
         if (lastSecIdx !== -1) {
           html = html.slice(0, lastSecIdx) + vchTile + html.slice(lastSecIdx);
@@ -6284,17 +6311,48 @@ export function applyV65Hardening(app) {
         work_schedule: app.workSchedules,
         vouchers: app.vouchersList
       }, null, 2);
-      const blob = new Blob([payload], { type: 'application/json;charset=utf-8' });
       const fname = `pulse-duo-backup-${todayISO(0)}.json`;
-      const a = document.createElement('a');
-      const u = URL.createObjectURL(blob);
-      a.href = u;
-      a.download = fname;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(u), 2000);
-      app.toast(`קובץ גיבוי v${V65_VERSION} ירד (כולל שוברים) 💾`, 'emerald');
+      const mime = 'application/json;charset=utf-8';
+      const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const fallbackDownload = () => {
+        const blob = new Blob([payload], { type: mime });
+        const a = document.createElement('a');
+        const u = URL.createObjectURL(blob);
+        a.href = u;
+        a.download = fname;
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => { URL.revokeObjectURL(u); a.remove(); }, 5000);
+        app.toast(`קובץ גיבוי v${V65_VERSION} ירד (כולל שוברים) 💾`, 'emerald');
+      };
+      if (isIOS && typeof File !== 'undefined' && navigator.share && navigator.canShare) {
+        try {
+          const file = new File([payload], fname, { type: mime });
+          if (navigator.canShare({ files: [file] })) {
+            navigator.share({ files: [file], title: `גיבוי Pulse Duo v${V65_VERSION}` }).catch(err => {
+              if (!err || err.name !== 'AbortError') fallbackDownload();
+            });
+            return;
+          }
+        } catch {}
+      }
+      fallbackDownload();
+      return;
+    }
+
+    // 3b. Version-accurate PWA update check & ntfy test (overrides legacy v6.4.0 string in app.js)
+    if (act === 'check-app-update') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (!('serviceWorker' in navigator)) { app.toast('מרענן את הדף...', 'indigo'); setTimeout(() => location.reload(), 300); return; }
+      app.toast('בודק עדכונים מול GitHub... 🔄', 'indigo');
+      navigator.serviceWorker.getRegistration().then(reg => {
+        if (!reg) { location.reload(); return; }
+        return reg.update().then(() => {
+          if (reg.waiting || reg.installing) app.notifyUpdateReady();
+          else app.toast(`אתה על הגרסה העדכנית (v${V65_VERSION}) ✅`, 'emerald');
+        });
+      }).catch(() => app.toast('לא ניתן לבדוק עדכון באופליין', 'amber'));
       return;
     }
 
@@ -6493,9 +6551,17 @@ export function applyV65Hardening(app) {
     }
   });
 
-  // Submit Handlers (Add/Edit Voucher & Quick Balance Update)
+  // Submit Handlers (Quick Expense To-Joint Default Title, Add/Edit Voucher & Quick Balance Update)
   document.addEventListener('submit', async (e) => {
     const form = e.target;
+    if (form?.id === 'quick-expense-form' && app.quickExpenseDraft?.splitType === 'to_joint') {
+      const tIn = document.getElementById('qa-exp-title');
+      if (tIn && !tIn.value.trim()) {
+        tIn.value = 'כסף להעברה למשותף';
+        app.quickExpenseDraft.title = 'כסף להעברה למשותף';
+      }
+      return;
+    }
     if (form?.id === 'v681-voucher-form' && app.voucherDraft) {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -6567,7 +6633,12 @@ export function applyV65Hardening(app) {
       e.stopImmediatePropagation();
       const v = app.vouchersMap?.[app.voucherBalanceId];
       if (!v) return;
-      const newVal = Math.max(0, parseFloat(document.getElementById('vch-bal-new')?.value || '0') || 0);
+      const rawNew = String(document.getElementById('vch-bal-new')?.value ?? '').trim();
+      if (rawNew === '' || !Number.isFinite(parseFloat(rawNew))) {
+        app.toast('הזן יתרה תקינה (או 0 לאיפוס השובר)', 'amber');
+        return;
+      }
+      const newVal = Math.max(0, parseFloat(rawNew));
       const nextAg = Math.round(newVal * 100);
       const markUsed = nextAg === 0 && v.amountAgorot > 0;
       app.saveVoucher({
@@ -6586,6 +6657,14 @@ export function applyV65Hardening(app) {
       return;
     }
   }, true);
+
+  // Honor ?tab=vouchers deep link if requested on launch
+  if (window.__v682RequestedVouchersTab) {
+    window.__v682RequestedVouchersTab = false;
+    app.tab = 'vouchers';
+    app.explicitTabFromUrl = true;
+    app.renderNav();
+  }
 
   // Apply updated theme-color & initial UI immediately
   app.applyTheme();
