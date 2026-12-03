@@ -1,4 +1,4 @@
-// Pulse Duo v7.0.4
+// Pulse Duo v7.0.5
 import {
 KEYS, USERS, isoFromDate, todayISO, addDaysISO, parseLocalDate, formatShortHebDate,
 formatILS, esc, uid
@@ -1547,7 +1547,7 @@ return null;
 }
 if (_imgWorker) return _imgWorker;
 try {
-const wUrl = new URL('./img-compress-worker.js?v=7.0.4', import.meta.url);
+const wUrl = new URL('./img-compress-worker.js?v=7.0.5', import.meta.url);
 const w = new Worker(wUrl);
 w.onmessage = (ev) => {
 const { id, ok, result, error } = ev.data || {};

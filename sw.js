@@ -1,5 +1,5 @@
-// Pulse Duo v7.0.4
-const CACHE_NAME = 'pulse-duo-v7.0.4';
+// Pulse Duo v7.0.5
+const CACHE_NAME = 'pulse-duo-v7.0.5';
 const MEDIA_CACHE_PREFIX = 'pulse-duo-media';
 const CODE_ASSETS = [
 './index.html',
@@ -138,7 +138,7 @@ return;
 }
 if (anyRealChange && okCount >= CODE_ASSETS.length - 1 && !notifiedUpdateThisSession) {
 notifiedUpdateThisSession = true;
-await notifyClients({ type: 'PD_UPDATE_READY', version: '7.0.4', ready: true });
+await notifyClients({ type: 'PD_UPDATE_READY', version: '7.0.5', ready: true });
 }
 } finally {
 atomicRefreshPromise = null;
@@ -180,7 +180,7 @@ await self.registration.navigationPreload.enable();
 } catch {}
 })
 .then(() => self.clients.claim())
-.then(() => notifyClients({ type: 'PD_SW_ACTIVATED', version: '7.0.4' }))
+.then(() => notifyClients({ type: 'PD_SW_ACTIVATED', version: '7.0.5' }))
 );
 });
 self.addEventListener('message', event => {

@@ -1,4 +1,4 @@
-// Pulse Duo v7.0.4
+// Pulse Duo v7.0.5
 import {
 KEYS, USERS, DEFAULT_WORK_SCHEDULES, HEB_MONTHS, HEB_DOW_FULL, HEB_DOW_SHORT, CAL_CATEGORIES,
 isoFromDate, todayISO, addDaysISO, parseLocalDate, formatShortHebDate, timeToMin, minToTime,
@@ -9,7 +9,7 @@ evalMathExpr, formatILS, esc, uid
 import { CalendarEngine } from './calendar.js';
 import { AlertEngine, CloudSyncEngine, FinanceEngine, FxEngine, FeedbackEngine } from './engines.js';
 import { GeminiAIEngine, AI_PROVIDERS } from './nlp-ai.js';
-const V65_VERSION = '7.0.4';
+const V65_VERSION = '7.0.5';
 const SNAPSHOT_TS_KEY = 'ra_v65_last_snapshot_day';
 const HEB_MONTHS_SHORT = ['ינו׳', 'פבר׳', 'מרץ', 'אפר׳', 'מאי', 'יוני', 'יולי', 'אוג׳', 'ספט׳', 'אוק׳', 'נוב׳', 'דצמ׳'];
 const SEED_IDS = new Set(['welcome_rabbi', 'welcome_tami4']);
@@ -1977,7 +1977,7 @@ return true;
 })
 .catch(err => {
 _lazyVouchersPromise = null;
-console.warn('[PulseDuo v7.0.4] lazy-vouchers load error:', err);
+console.warn('[PulseDuo v7.0.5] lazy-vouchers load error:', err);
 return false;
 });
 return _lazyVouchersPromise;
@@ -2000,7 +2000,7 @@ return true;
 })
 .catch(err => {
 _lazyDayStudioPromise = null;
-console.warn('[PulseDuo v7.0.4] lazy-day-studio load error:', err);
+console.warn('[PulseDuo v7.0.5] lazy-day-studio load error:', err);
 return false;
 });
 return _lazyDayStudioPromise;
