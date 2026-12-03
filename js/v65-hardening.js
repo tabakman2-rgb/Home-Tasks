@@ -1,4 +1,4 @@
-// Pulse Duo v6.8.8 — Data Integrity Hardening (P0/P1/P2) & Visual Polish Runtime
+// Pulse Duo v6.8.9 — Data Integrity Hardening (P0/P1/P2) & Visual Polish Runtime
 import {
   KEYS, USERS, DEFAULT_WORK_SCHEDULES, HEB_MONTHS, HEB_DOW_FULL, HEB_DOW_SHORT, CAL_CATEGORIES,
   isoFromDate, todayISO, addDaysISO, parseLocalDate, formatShortHebDate, timeToMin, minToTime,
@@ -10,7 +10,7 @@ import { CalendarEngine } from './calendar.js';
 import { AlertEngine, CloudSyncEngine, FinanceEngine, FxEngine, FeedbackEngine } from './engines.js';
 import { GeminiAIEngine, AI_PROVIDERS } from './nlp-ai.js';
 
-const V65_VERSION = '6.8.8';
+const V65_VERSION = '6.8.9';
 const SNAPSHOT_TS_KEY = 'ra_v65_last_snapshot_day';
 const HEB_MONTHS_SHORT = ['ינו׳', 'פבר׳', 'מרץ', 'אפר׳', 'מאי', 'יוני', 'יולי', 'אוג׳', 'ספט׳', 'אוק׳', 'נוב׳', 'דצמ׳'];
 const SEED_IDS = new Set(['welcome_rabbi', 'welcome_tami4']);
@@ -1840,7 +1840,7 @@ export function applyV65Hardening(app) {
 
 
   // =========================================================================
-  // 2.10 Pulse Duo v6.8.8 — Calendar 2.0: Day Studio (44px/hr, Live Events,
+  // 2.10 Pulse Duo v6.8.9 — Calendar 2.0: Day Studio (44px/hr, Live Events,
   //      Mutual Free Time, Double-Tap Bite, Copy-to-Days, Undo, Friday Work & Hub Heat-Map)
   // =========================================================================
   const V67_START_MIN = 420;  // 07:00
@@ -3969,7 +3969,7 @@ export function applyV65Hardening(app) {
 
 
   // =========================================================================
-  // 2.13 Pulse Duo v6.8.8 — לוז משותף (חד-פעמי בנגיעה + לוז משותף קבוע חוזר)
+  // 2.13 Pulse Duo v6.8.9 — לוז משותף (חד-פעמי בנגיעה + לוז משותף קבוע חוזר)
   // =========================================================================
   if (!app.workSchedules.shared) {
     app.workSchedules.shared = decodeSharedSchedule({});
@@ -4797,7 +4797,7 @@ export function applyV65Hardening(app) {
   }, true);
 
   // =========================================================================
-  // 2.14 Pulse Duo v6.8.8 — iPhone 15 Pro visualViewport & Compact Event Sheet
+  // 2.14 Pulse Duo v6.8.9 — iPhone 15 Pro visualViewport & Compact Event Sheet
   //      + Crystal-Clear "להעביר למשותף" Unified Sheet & Quick Access (Option A)
   // =========================================================================
 
@@ -5175,7 +5175,7 @@ export function applyV65Hardening(app) {
   }, true);
 
   // =========================================================================
-  // 2.15 Pulse Duo v6.8.8 — Simple 4-Pill "למשותף" in Quick Expense
+  // 2.15 Pulse Duo v6.8.9 — Simple 4-Pill "למשותף" in Quick Expense
   //      + Full Vouchers Module (🎟️ שוברים) with Compressed Screenshots,
   //        Separated Firebase Media Path (/_media), Cache API & Lightbox
   // =========================================================================
@@ -5928,38 +5928,34 @@ export function applyV65Hardening(app) {
     });
   };
 
-  const buildVoucherVisionPrompt = () => `אתה מנוע OCR מומחה לשוברים, גיפט קארדס וקופונים בישראל.
-החזר אובייקט JSON תקני אחד בלבד (בלי Markdown, בלי הסברים) בסדר השדות המדויק הבא:
-{
-  "merchant": "שם בית העסק / הרשת / המסעדה שבה מממשים את השובר בלבד (למשל ארומה, מאפה נאמן, רולדין, גולף, רמי לוי, שופרסל, סינמה סיטי). רק אם זה כרטיס רב-מותגי ללא חנות אחת (כגון BuyMe Chef, BuyMe All, תו הזהב, Dream Card) כתוב אותו כאן.",
-  "platform": "שם מועדון הצרכנות/המנפיק אם מופיע בנפרד (כגון ביחד בשבילך, מועדון טוב, הייטקזון, חבר, בהצדעה, מקס, כאל, BuyMe) — אחרת ריק",
-  "voucherKind": "monetary או item — כתוב monetary רק לשובר כספי/גיפט קארד עם יתרה בשקלים למימוש; כתוב item לשובר מוצר/חוויה (מארז סופגניות, ארוחת בוקר, כרטיסי קולנוע, קפה ומאפה, עיסוי)",
-  "title": "תיאור קצר של המוצר או מה מקבלים בשובר ללא חזרה על שם בית העסק (למשל מארז 6 סופגניות מיני פרימיום, ארוחת בוקר זוגית, 2 כרטיסי קולנוע)",
-  "initialAmount": 0,
-  "remainingAmount": 0,
-  "paidAmount": 0,
-  "code": "קוד שובר / מספר קופון / הספרות שמתחת לברקוד (ללא רווחים מיותרים)",
-  "purchaseOrIssueDate": "YYYY-MM-DD — תאריך רכישה/הזמנה/הנפקה/חשבונית אם מופיע בתמונה (לסיווג פנימי בלבד, אחרת ריק)",
-  "purchaseOrIssueRaw": "הציטוט המדויק של תאריך הרכישה/ההזמנה אם קיים (למשל 'תאריך רכישה 03/12/26')",
-  "expiryRaw": "הציטוט המדויק של תאריך התוקף המפורש בלבד (למשל 'בתוקף עד 31.12.26', 'למימוש עד 06/2027', או 'ללא תוקף'). אם אין תוקף מפורש השאר ריק!",
-  "expiryDate": "YYYY-MM-DD — אך ורק אם כתוב במפורש תאריך תוקף/תפוגה! אחרת השאר ריק \"\"",
-  "relativeValidity": "ביטוי תוקף יחסי אם כתוב בתמונה (למשל '5 שנים מיום הרכישה', '60 יום מיום ההנפקה') — אחרת ריק",
-  "notes": "תנאי שימוש חשובים בקצרה עד 90 תווים (או ריק)",
-  "rawText": "תמלול קצר של שורות הטקסט המרכזיות שעל השובר בלבד עד 380 תווים (דלג על סטטוס-בר ודפדפן)"
-}
-כללים קריטיים — הקפד במיוחד על הפרדת תאריכים וסכומים:
-1. הפרדה מוחלטת בין תאריך רכישה לתאריך תוקף (קריטי!):
-   - תאריך רכישה / הזמנה / קנייה / הנפקה / קבלה / חשבונית / שליחה ("תאריך רכישה 03/12/26", "הוזמן ב-", "הופק ב-") -> כתוב אך ורק ב-purchaseOrIssueDate ו-purchaseOrIssueRaw, ולעולם לא ב-expiryDate או expiryRaw!
-   - סטטוס כמו "זמין למימוש" או "מוכן למימוש" אינו תאריך תוקף! תאריך תוקף הוא רק מה שמופיע ליד "בתוקף עד", "תוקף", "למימוש עד", "פג תוקף", "עד תאריך", "Valid until", "Expires".
-   - אל תבלבל עם "ניתן לביטול עד" / "החזר עד" (מועד ביטול עסקה) או "תקף מ-" / "החל מ-" (תאריך התחלה — אם יש טווח "מ-... עד ..." קח רק את התאריך שאחרי "עד").
-   - אם אין תאריך תוקף בתמונה — חובה להשאיר expiryDate="" ו-expiryRaw=""!
-   - סדר התאריך בישראל הוא תמיד יום/חודש/שנה (DD/MM/YYYY): 03/12/26 = 2026-12-03. אם מופיע רק חודש/שנה (06/2027) החזר היום האחרון בחודש (2027-06-30).
-   - אם כתוב תוקף יחסי ("בתוקף ל-5 שנים מיום הרכישה") כתוב אותו ב-relativeValidity.
-2. שובר כספי מול שובר מוצר (voucherKind):
-   - אם זה שובר מוצר/חוויה (item, למשל טבלת הזמנה: שם המוצר "מארז סופגניות", כמות 1, סה"כ 55 ₪) — אל תשים את עלות הקנייה ב-initialAmount! השאר initialAmount=0 ושים 55 ב-paidAmount.
-   - אם זה שובר כספי/גיפט קארד (monetary, למשל "שווי 300 ₪, שילמת 220 ₪") — שים initialAmount=300 (שווי המימוש) ו-paidAmount=220. אם יש גם יתרה ("נותרו 140 מתוך 200") שים initialAmount=200 ו-remainingAmount=140.
-3. בית עסק מול מועדון: אם השובר נקנה דרך מועדון עבור חנות/רשת — כתוב את שם החנות הנקי (בלי המילה "רשת") ב-merchant ואת המועדון ב-platform.
-4. קוד/ברקוד: אם יש מספר מתחת לברקוד (למשל 553108867) כתוב אותו ב-code. אל תמציא נתונים שלא נראים בבירור בתמונה.`;
+  const VOUCHER_GEMINI_SCHEMA = {
+    type: 'OBJECT',
+    properties: {
+      merchant: { type: 'STRING' },
+      platform: { type: 'STRING' },
+      voucherKind: { type: 'STRING', enum: ['monetary', 'item'] },
+      title: { type: 'STRING' },
+      initialAmount: { type: 'NUMBER' },
+      remainingAmount: { type: 'NUMBER' },
+      paidAmount: { type: 'NUMBER' },
+      code: { type: 'STRING' },
+      purchaseOrIssueDate: { type: 'STRING' },
+      purchaseOrIssueRaw: { type: 'STRING' },
+      expiryRaw: { type: 'STRING' },
+      expiryDate: { type: 'STRING' },
+      relativeValidity: { type: 'STRING' },
+      notes: { type: 'STRING' }
+    },
+    required: ['merchant', 'voucherKind']
+  };
+
+  const buildVoucherVisionPrompt = () => `Extract Israeli voucher as 1 compact JSON (no markdown, omit empty fields, values in Hebrew):
+Keys: merchant, platform, voucherKind("monetary"|"item"), title, initialAmount, remainingAmount, paidAmount, code, purchaseOrIssueDate("YYYY-MM-DD"), purchaseOrIssueRaw, expiryRaw, expiryDate("YYYY-MM-DD"), relativeValidity, notes(<=80ch).
+Rules:
+1. merchant: store/chain without "רשת". Put club/issuer (ביחד בשבילך, הייטקזון, חבר, בהצדעה, מקס, מועדון טוב) in platform; multi-brand (BuyMe, תו הזהב, Dream Card) only if no single store.
+2. Dates (DD/MM/YYYY! 03/12/26=2026-12-03; MM/YYYY=month end): purchase/order/issue/SMS dates ("תאריך רכישה","הוזמן ב") go ONLY in purchaseOrIssueDate+Raw, NEVER expiryDate. Ignore "זמין למימוש", cancel ("ניתן לביטול עד"), start ("תקף מ-"). Ranges: end date only. Fill expiryDate ONLY if explicit expiry ("בתוקף עד","למימוש עד","תוקף:","Valid until"), else "". Put relative ("5 שנים מיום הרכישה") in relativeValidity.
+3. Amounts: voucherKind="item" for product/meal/ticket/order-table -> initialAmount=0, cost in paidAmount. voucherKind="monetary" for giftcard/credit -> initialAmount=redeemable value, remainingAmount=balance, paidAmount=cost.
+4. code: barcode/coupon digits (no spaces). Never invent unseen data.`;
 
   const buildVoucherPlainTextPrompt = () =>
     `תמלל שורה-אחר-שורה רק את הטקסט שעל השובר שבתמונה: שם העסק, שם המוצר/תיאור השובר, סכום/שווי, קוד או מספר מתחת לברקוד, תאריך רכישה ותאריך תוקף אם קיים. דלג על שעת הטלפון וכפתורי הדפדפן. החזר טקסט פשוט בלבד ללא JSON וללא הסברים.`;
@@ -6037,7 +6033,7 @@ export function applyV65Hardening(app) {
     }
     const redeemedAmount = initialAmount > remainingAmount ? Math.round(((initialAmount - remainingAmount) + Number.EPSILON) * 100) / 100 : 0;
 
-    // --- Strict Date Disambiguation + Relative Validity Calculation (v6.8.8) ---
+    // --- Strict Date Disambiguation + Relative Validity Calculation (v6.8.9) ---
     const { nonExpiryDates, purchaseOrIssueDate: rawPurchaseDate } = extractNonExpiryDatesFromRawText(rawText);
     const aiPurchaseDate = parseFlexibleIsraeliDate(raw.purchaseOrIssueRaw || '', false)
       || parseFlexibleIsraeliDate(raw.purchaseOrIssueDate || raw.purchaseDate || raw.issueDate || '', false);
@@ -6121,15 +6117,19 @@ export function applyV65Hardening(app) {
     return { merchant, title, initialAmount, remainingAmount, redeemedAmount, paidAmount, voucherKind: isItemVoucher ? 'item' : 'monetary', code, expiryDate, expiryRaw, notes, rawText };
   };
 
-  // --- Live Vision Model Discovery Cache (v6.8.8) — Eliminates stale HTTP 404 model IDs ---
+  // --- Live Vision Model Discovery, Sticky Fast Winner, Cooldown & Cold-Socket Guard (v6.8.9) ---
   const VCH_MODEL_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+  const VCH_COOLDOWN_MS = 15 * 60 * 1000;
   const vchKeyFingerprint = (key = '') => {
     const s = String(key || '').trim();
     let h = 5381;
     for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
     return `${s.slice(0, 3)}_${h.toString(36)}`;
   };
-  const vchModelCacheKey = (provider, apiKey) => `ra_v687_vmodels_${provider}_${vchKeyFingerprint(apiKey)}`;
+  const vchModelCacheKey = (provider, apiKey) => `ra_v689_vmodels_${provider}_${vchKeyFingerprint(apiKey)}`;
+  const vchWinnerKey = (provider, apiKey) => `ra_v689_vwin_${provider}_${vchKeyFingerprint(apiKey)}`;
+  const vchCooldownKey = (provider, apiKey) => `ra_v689_vcd_${provider}_${vchKeyFingerprint(apiKey)}`;
+
   const readVisionModelCache = (provider, apiKey) => {
     try {
       const obj = JSON.parse(localStorage.getItem(vchModelCacheKey(provider, apiKey)) || 'null');
@@ -6149,69 +6149,127 @@ export function applyV65Hardening(app) {
     } catch {}
   };
 
-  const scoreGeminiVisionModel = (id = '') => {
+  const readStickyVisionWinner = (provider, apiKey) => {
+    try {
+      const obj = JSON.parse(localStorage.getItem(vchWinnerKey(provider, apiKey)) || 'null');
+      if (obj && obj.model && (Date.now() - (obj.ts || 0)) < VCH_MODEL_CACHE_TTL_MS) return String(obj.model);
+    } catch {}
+    return '';
+  };
+  const saveStickyVisionWinner = (provider, apiKey, model) => {
+    if (!model) return;
+    try { localStorage.setItem(vchWinnerKey(provider, apiKey), JSON.stringify({ model, ts: Date.now() })); } catch {}
+  };
+
+  const readVisionCooldownMap = (provider, apiKey) => {
+    try {
+      const raw = JSON.parse(localStorage.getItem(vchCooldownKey(provider, apiKey)) || 'null');
+      if (!raw || typeof raw !== 'object') return {};
+      const now = Date.now();
+      const out = {};
+      for (const [m, until] of Object.entries(raw)) {
+        if (Number(until) > now) out[m] = Number(until);
+      }
+      return out;
+    } catch { return {}; }
+  };
+  const markVisionModelCooldown = (provider, apiKey, model, ms = VCH_COOLDOWN_MS) => {
+    if (!model) return;
+    try {
+      const map = readVisionCooldownMap(provider, apiKey);
+      map[model] = Date.now() + ms;
+      localStorage.setItem(vchCooldownKey(provider, apiKey), JSON.stringify(map));
+    } catch {}
+  };
+
+  // Fast-First scoring for initial scan (flash-lite first = 2-3x faster + higher free RPM);
+  // Strong-First scoring when user manually clicks "סרוק שוב (HD)"
+  const scoreGeminiVisionModel = (id = '', preferStrong = false) => {
     const c = String(id || '').replace(/^models\//, '').trim().toLowerCase();
     if (!c || c === 'auto' || !c.startsWith('gemini-')) return -1;
     if (/(gemma-|embedding|imagen|veo|tts|audio|live|aqa|bison|gecko|learnlm|robotics|computer-use|deep-research|nano-banana|gemini-1\.0|gemini-1\.5|vision-pro)/i.test(c)) return -1;
-    if (c === 'gemini-2.5-flash') return 100;
-    if (/^gemini-2\.5-flash-(preview|00)/.test(c)) return 96;
-    if (/^gemini-3(\.\d+)?-flash/.test(c) && !c.includes('lite')) return 94;
-    if (c === 'gemini-flash-latest') return 90;
-    if (/^gemini-2\.5-flash-lite/.test(c)) return 85;
-    if (/^gemini-3(\.\d+)?-flash-lite/.test(c)) return 83;
-    if (/^gemini-(2\.5|3(\.\d+)?)-pro/.test(c) || c === 'gemini-pro-latest') return 78;
+    if (preferStrong) {
+      if (c === 'gemini-2.5-flash') return 100;
+      if (/^gemini-2\.5-flash-(preview|00)/.test(c)) return 96;
+      if (/^gemini-3(\.\d+)?-flash/.test(c) && !c.includes('lite')) return 94;
+      if (c === 'gemini-flash-latest') return 90;
+      if (/^gemini-2\.5-flash-lite/.test(c)) return 85;
+      if (/^gemini-3(\.\d+)?-flash-lite/.test(c)) return 83;
+      if (/^gemini-(2\.5|3(\.\d+)?)-pro/.test(c) || c === 'gemini-pro-latest') return 78;
+      if (c === 'gemini-2.0-flash' || c === 'gemini-2.0-flash-001') return 68;
+      if (/^gemini-2\.0-flash-lite/.test(c)) return 58;
+      if (c.includes('flash')) return 48;
+      return 25;
+    }
+    if (c === 'gemini-2.5-flash-lite') return 100;
+    if (/^gemini-2\.5-flash-lite/.test(c)) return 96;
+    if (/^gemini-3(\.\d+)?-flash-lite/.test(c)) return 94;
+    if (c === 'gemini-2.5-flash') return 90;
+    if (/^gemini-2\.5-flash-(preview|00)/.test(c)) return 86;
+    if (c === 'gemini-flash-latest') return 84;
+    if (/^gemini-3(\.\d+)?-flash/.test(c)) return 80;
+    if (/^gemini-2\.0-flash-lite/.test(c)) return 74;
     if (c === 'gemini-2.0-flash' || c === 'gemini-2.0-flash-001') return 68;
-    if (/^gemini-2\.0-flash-lite/.test(c)) return 58;
+    if (/^gemini-(2\.5|3(\.\d+)?)-pro/.test(c) || c === 'gemini-pro-latest') return 55;
     if (c.includes('flash')) return 48;
     return 25;
   };
 
+  let _vchGeminiDiscInFlight = null;
   const discoverGeminiVisionModels = async (apiKey, forceRefresh = false) => {
     if (!forceRefresh) {
       const cached = readVisionModelCache('gemini', apiKey);
       if (cached && cached.models.length) {
         return { models: cached.models, fromCache: true, liveOk: true };
       }
+      if (_vchGeminiDiscInFlight) return _vchGeminiDiscInFlight;
     }
-    try {
-      const res = await fetchWithTimeout(
-        `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}&pageSize=100`,
-        { method: 'GET' },
-        10000
-      );
-      if (!res.ok) {
-        let detail = '';
-        try { detail = (await res.json())?.error?.message || ''; } catch {}
-        if (res.status === 401 || res.status === 403) {
-          const authErr = new Error(detail || `HTTP ${res.status}`);
-          authErr.status = res.status;
-          throw authErr;
+    const job = (async () => {
+      try {
+        const res = await fetchWithTimeout(
+          `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}&pageSize=100`,
+          { method: 'GET' },
+          5500
+        );
+        if (!res.ok) {
+          let detail = '';
+          try { detail = (await res.json())?.error?.message || ''; } catch {}
+          if (res.status === 401 || res.status === 403) {
+            const authErr = new Error(detail || `HTTP ${res.status}`);
+            authErr.status = res.status;
+            throw authErr;
+          }
+          throw new Error(detail || `HTTP ${res.status}`);
         }
-        throw new Error(detail || `HTTP ${res.status}`);
+        const data = await res.json();
+        const rawModels = Array.isArray(data?.models) ? data.models : [];
+        const ranked = rawModels
+          .filter(m => Array.isArray(m?.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+          .map(m => String(m?.name || '').replace(/^models\//, '').trim())
+          .map(id => ({ id, score: scoreGeminiVisionModel(id, false) }))
+          .filter(x => x.score > 0)
+          .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+        const unique = [...new Set(ranked.map(x => x.id))];
+        if (unique.length) {
+          writeVisionModelCache('gemini', apiKey, unique);
+          return { models: unique, fromCache: false, liveOk: true };
+        }
+      } catch (err) {
+        if (err?.status === 401 || err?.status === 403) throw err;
       }
-      const data = await res.json();
-      const rawModels = Array.isArray(data?.models) ? data.models : [];
-      const ranked = rawModels
-        .filter(m => Array.isArray(m?.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
-        .map(m => String(m?.name || '').replace(/^models\//, '').trim())
-        .map(id => ({ id, score: scoreGeminiVisionModel(id) }))
-        .filter(x => x.score > 0)
-        .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
-      const unique = [...new Set(ranked.map(x => x.id))];
-      if (unique.length) {
-        writeVisionModelCache('gemini', apiKey, unique);
-        return { models: unique, fromCache: false, liveOk: true };
-      }
-    } catch (err) {
-      if (err?.status === 401 || err?.status === 403) throw err;
+      // Fast modern fallback ONLY if discovery network call failed (never includes dead gemini-1.5!)
+      const stored = (GeminiAIEngine.loadStoredModels?.() || [])
+        .map(x => String(x?.id || '').replace(/^models\//, '').trim())
+        .filter(id => scoreGeminiVisionModel(id, false) > 0);
+      const seed = ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.0-flash'];
+      const merged = [...new Set([...seed, ...stored])].sort((a, b) => scoreGeminiVisionModel(b, false) - scoreGeminiVisionModel(a, false));
+      return { models: merged, fromCache: false, liveOk: false };
+    })();
+    if (!forceRefresh) {
+      _vchGeminiDiscInFlight = job;
+      job.finally(() => { if (_vchGeminiDiscInFlight === job) _vchGeminiDiscInFlight = null; });
     }
-    // Safe modern fallback ONLY if discovery network call failed (never includes dead gemini-1.5!)
-    const stored = (GeminiAIEngine.loadStoredModels?.() || [])
-      .map(x => String(x?.id || '').replace(/^models\//, '').trim())
-      .filter(id => scoreGeminiVisionModel(id) > 0);
-    const seed = ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
-    const merged = [...new Set([...seed, ...stored])].sort((a, b) => scoreGeminiVisionModel(b) - scoreGeminiVisionModel(a));
-    return { models: merged, fromCache: false, liveOk: false };
+    return job;
   };
 
   const scoreGroqVisionModel = (id = '') => {
@@ -6226,48 +6284,69 @@ export function applyV65Hardening(app) {
     return 70;
   };
 
+  let _vchGroqDiscInFlight = null;
   const discoverGroqVisionModels = async (apiKey, forceRefresh = false) => {
     if (!forceRefresh) {
       const cached = readVisionModelCache('groq', apiKey);
       if (cached) {
         return { models: cached.models, fromCache: true, liveOk: true, noVisionModels: cached.models.length === 0 };
       }
+      if (_vchGroqDiscInFlight) return _vchGroqDiscInFlight;
     }
-    try {
-      const res = await fetchWithTimeout(
-        'https://api.groq.com/openai/v1/models',
-        { method: 'GET', headers: { Authorization: `Bearer ${apiKey}` } },
-        10000
-      );
-      if (!res.ok) {
-        let detail = '';
-        try { const ej = await res.json(); detail = ej?.error?.message || ej?.message || ''; } catch {}
-        if (res.status === 401 || res.status === 403) {
-          const authErr = new Error(detail || `HTTP ${res.status}`);
-          authErr.status = res.status;
-          throw authErr;
+    const job = (async () => {
+      try {
+        const res = await fetchWithTimeout(
+          'https://api.groq.com/openai/v1/models',
+          { method: 'GET', headers: { Authorization: `Bearer ${apiKey}` } },
+          5500
+        );
+        if (!res.ok) {
+          let detail = '';
+          try { const ej = await res.json(); detail = ej?.error?.message || ej?.message || ''; } catch {}
+          if (res.status === 401 || res.status === 403) {
+            const authErr = new Error(detail || `HTTP ${res.status}`);
+            authErr.status = res.status;
+            throw authErr;
+          }
+          throw new Error(detail || `HTTP ${res.status}`);
         }
-        throw new Error(detail || `HTTP ${res.status}`);
+        const data = await res.json();
+        const rawModels = Array.isArray(data?.data) ? data.data : [];
+        const ranked = rawModels
+          .filter(m => m && m.active !== false && m.id)
+          .map(m => ({ id: String(m.id).trim(), score: scoreGroqVisionModel(m.id) }))
+          .filter(x => x.score > 0)
+          .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+        const unique = [...new Set(ranked.map(x => x.id))];
+        writeVisionModelCache('groq', apiKey, unique);
+        return { models: unique, fromCache: false, liveOk: true, noVisionModels: unique.length === 0 };
+      } catch (err) {
+        if (err?.status === 401 || err?.status === 403) throw err;
       }
-      const data = await res.json();
-      const rawModels = Array.isArray(data?.data) ? data.data : [];
-      const ranked = rawModels
-        .filter(m => m && m.active !== false && m.id)
-        .map(m => ({ id: String(m.id).trim(), score: scoreGroqVisionModel(m.id) }))
-        .filter(x => x.score > 0)
-        .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
-      const unique = [...new Set(ranked.map(x => x.id))];
-      writeVisionModelCache('groq', apiKey, unique);
-      return { models: unique, fromCache: false, liveOk: true, noVisionModels: unique.length === 0 };
-    } catch (err) {
-      if (err?.status === 401 || err?.status === 403) throw err;
+      return {
+        models: ['meta-llama/llama-4-scout-17b-16e-instruct', 'meta-llama/llama-4-maverick-17b-16e-instruct'],
+        fromCache: false,
+        liveOk: false,
+        noVisionModels: false
+      };
+    })();
+    if (!forceRefresh) {
+      _vchGroqDiscInFlight = job;
+      job.finally(() => { if (_vchGroqDiscInFlight === job) _vchGroqDiscInFlight = null; });
     }
-    return {
-      models: ['meta-llama/llama-4-scout-17b-16e-instruct', 'meta-llama/llama-4-maverick-17b-16e-instruct'],
-      fromCache: false,
-      liveOk: false,
-      noVisionModels: false
-    };
+    return job;
+  };
+
+  // Silent Pre-Warming while user browses iOS Photo Library (zero extra quota, 100% free metadata GET)
+  const prewarmVoucherVision = () => {
+    try {
+      const keys = getAllSavedAIKeys();
+      if (keys.gemini && !readVisionModelCache('gemini', keys.gemini)) {
+        discoverGeminiVisionModels(keys.gemini, false).catch(() => {});
+      } else if (!keys.gemini && keys.groq && !readVisionModelCache('groq', keys.groq)) {
+        discoverGroqVisionModels(keys.groq, false).catch(() => {});
+      }
+    } catch {}
   };
 
   const shortVisionModelName = (id = '') =>
@@ -6304,37 +6383,66 @@ export function applyV65Hardening(app) {
     return String(err.message || 'err').replace(/\s+/g, ' ').slice(0, 40);
   };
 
+  // iOS Safari Photo-Picker Resume Guard: silently retries ONCE after 280ms on fast cold-socket TypeError
+  const fetchVisionResilient = async (url, options, timeoutMs) => {
+    const t0 = Date.now();
+    try {
+      return await fetchWithTimeout(url, options, timeoutMs);
+    } catch (err) {
+      const elapsed = Date.now() - t0;
+      const isColdNetDrop = err && err.name !== 'AbortError' && elapsed < 2600 &&
+        (err instanceof TypeError || /load failed|failed to fetch|network/i.test(String(err.message || '')));
+      if (!isColdNetDrop) throw err;
+      await new Promise(r => setTimeout(r, 280));
+      return await fetchWithTimeout(url, options, timeoutMs);
+    }
+  };
+
   const callGeminiVisionVoucher = async (apiKey, dataUrl, prompt, opts = {}) => {
     const m = String(dataUrl || '').match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
     if (!m) throw new Error('bad_image');
     const mimeType = m[1], base64Data = m[2];
+    const preferStrong = Boolean(opts.preferStrong);
+    const reqTimeoutMs = preferStrong ? 14000 : 9500;
 
     const disc = await discoverGeminiVisionModels(apiKey, Boolean(opts.forceRefresh));
-    const queue = [];
-    const tried = new Set();
-    const enqueue = (id) => {
+    const cooldowns = readVisionCooldownMap('gemini', apiKey);
+    const stickyWin = !preferStrong ? readStickyVisionWinner('gemini', apiKey) : '';
+
+    const rankedAll = [...disc.models].sort((a, b) => scoreGeminiVisionModel(b, preferStrong) - scoreGeminiVisionModel(a, preferStrong));
+    const healthy = [];
+    const cooled = [];
+    const seen = new Set();
+    const pushModel = (id) => {
       const c = String(id || '').replace(/^models\//, '').trim();
-      if (!c || tried.has(c) || queue.includes(c) || scoreGeminiVisionModel(c) <= 0 || GeminiAIEngine.isZeroQuota(c, apiKey)) return;
-      queue.push(c);
+      if (!c || seen.has(c) || scoreGeminiVisionModel(c, preferStrong) <= 0 || GeminiAIEngine.isZeroQuota(c, apiKey)) return;
+      seen.add(c);
+      if (cooldowns[c]) cooled.push(c);
+      else healthy.push(c);
     };
-    disc.models.forEach(enqueue);
-    if (!queue.length && disc.models.length) {
-      // If all were marked zero-quota earlier, allow top 2 fresh attempts
-      disc.models.slice(0, 2).forEach(c => { if (!queue.includes(c)) queue.push(c); });
+    if (stickyWin && !cooldowns[stickyWin] && rankedAll.includes(stickyWin)) pushModel(stickyWin);
+    rankedAll.forEach(pushModel);
+    const queue = [...healthy, ...cooled];
+    if (!queue.length && rankedAll.length) {
+      rankedAll.slice(0, 2).forEach(c => { if (!queue.includes(c)) queue.push(c); });
     }
     if (!queue.length) throw new Error('no active Gemini models');
 
+    const tried = new Set();
     let refreshedOn404 = !disc.fromCache;
     let firstReachableModel = '';
     const attemptLogs = [];
 
-    const executeGeminiReq = async (model, textPrompt, useJsonMime, useThinkingZero) => {
-      const genCfg = { temperature: 0.05, maxOutputTokens: 2048 };
+    const executeGeminiReq = async (model, textPrompt, useSchema, useJsonMime, thinkMode) => {
+      const genCfg = { temperature: 0.05, maxOutputTokens: useJsonMime ? 560 : 700 };
       if (useJsonMime) genCfg.responseMimeType = 'application/json';
-      if (useThinkingZero && /^gemini-(2\.5|3)/i.test(model)) {
+      if (useJsonMime && useSchema) genCfg.responseSchema = VOUCHER_GEMINI_SCHEMA;
+      if (thinkMode === 'budget0' && /^gemini-(2\.5|3)/i.test(model)) {
         genCfg.thinkingConfig = { thinkingBudget: 0 };
+      } else if (thinkMode === 'minimal' && /^gemini-3/i.test(model)) {
+        genCfg.thinkingConfig = { thinkingLevel: 'minimal' };
       }
-      const res = await fetchWithTimeout(
+      const res = await fetchVisionResilient(
         `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
         {
           method: 'POST',
@@ -6350,16 +6458,23 @@ export function applyV65Hardening(app) {
             generationConfig: genCfg
           })
         },
-        24000
+        reqTimeoutMs
       );
       if (!res.ok) {
         let detail = '';
         try { detail = (await res.json())?.error?.message || ''; } catch {}
-        if (res.status === 400 && useThinkingZero && /(thinking|unknown name|budget)/i.test(detail)) {
-          return await executeGeminiReq(model, textPrompt, useJsonMime, false);
+        if (res.status === 400 && thinkMode === 'budget0' && /(thinking|unknown name|budget)/i.test(detail)) {
+          const nextThink = /^gemini-3/i.test(model) ? 'minimal' : 'none';
+          return await executeGeminiReq(model, textPrompt, useSchema, useJsonMime, nextThink);
+        }
+        if (res.status === 400 && thinkMode === 'minimal' && /(thinking|unknown name|level)/i.test(detail)) {
+          return await executeGeminiReq(model, textPrompt, useSchema, useJsonMime, 'none');
+        }
+        if (res.status === 400 && useSchema && /(schema|responseSchema|enum)/i.test(detail)) {
+          return await executeGeminiReq(model, textPrompt, false, useJsonMime, thinkMode);
         }
         if (res.status === 400 && useJsonMime) {
-          return await executeGeminiReq(model, textPrompt, false, useThinkingZero);
+          return await executeGeminiReq(model, textPrompt, false, false, thinkMode);
         }
         const err = new Error(detail || `HTTP ${res.status}`);
         err.status = res.status;
@@ -6371,36 +6486,44 @@ export function applyV65Hardening(app) {
       return parts.map(p => p.text).join('\n').trim();
     };
 
-    for (let attempt = 0; attempt < 6 && queue.length; attempt++) {
+    for (let attempt = 0; attempt < 4 && queue.length; attempt++) {
       const model = queue.shift();
       if (tried.has(model)) continue;
       tried.add(model);
       try {
-        const txt = await executeGeminiReq(model, prompt, true, true);
+        const txt = await executeGeminiReq(model, prompt, true, true, 'budget0');
         if (!firstReachableModel) firstReachableModel = model;
         const clean = parseModelTextToVoucher(txt);
         if (clean) {
+          if (!preferStrong) saveStickyVisionWinner('gemini', apiKey, model);
           return { data: clean, providerLabel: 'Gemini', modelUsed: model, attemptLogs };
         }
         attemptLogs.push(`${shortVisionModelName(model)}: empty`);
       } catch (err) {
-        attemptLogs.push(`${shortVisionModelName(model)}: ${formatShortScanErr(err)}`);
+        const shortErr = formatShortScanErr(err);
+        attemptLogs.push(`${shortVisionModelName(model)}: ${shortErr}`);
         if (err.status === 401 || err.status === 403) {
           err.attemptLogs = attemptLogs;
           throw err;
         }
+        if (err.status === 429 || err.status === 503 || shortErr === 'timeout') {
+          markVisionModelCooldown('gemini', apiKey, model);
+        }
         if (err.status === 404 && !refreshedOn404) {
           refreshedOn404 = true;
           const fresh = await discoverGeminiVisionModels(apiKey, true);
-          fresh.models.forEach(enqueue);
+          fresh.models.forEach(id => {
+            const c = String(id || '').replace(/^models\//, '').trim();
+            if (c && !tried.has(c) && !queue.includes(c)) queue.push(c);
+          });
         }
       }
     }
 
-    // Automatic Plain-Text OCR Fallback on the first reachable Gemini model if JSON parsing failed
+    // Automatic Plain-Text OCR Fallback ONLY on the first reachable Gemini model if JSON parsing failed
     if (firstReachableModel) {
       try {
-        const plainTxt = await executeGeminiReq(firstReachableModel, buildVoucherPlainTextPrompt(), false, true);
+        const plainTxt = await executeGeminiReq(firstReachableModel, buildVoucherPlainTextPrompt(), false, false, 'budget0');
         const cleanPlain = parseVoucherFromFreeText(plainTxt);
         if (cleanPlain) {
           attemptLogs.push(`${shortVisionModelName(firstReachableModel)}: plain-OCR ok`);
@@ -6419,6 +6542,7 @@ export function applyV65Hardening(app) {
   const callOpenAICompatVisionVoucher = async (provider, apiKey, dataUrl, prompt, opts = {}) => {
     const cfg = AI_PROVIDERS[provider];
     if (!cfg?.endpoint) throw new Error('no_endpoint');
+    const reqTimeoutMs = opts.preferStrong ? 14000 : 10000;
 
     let models = [];
     let refreshedOn404 = true;
@@ -6441,7 +6565,19 @@ export function applyV65Hardening(app) {
       ];
     }
 
-    const queue = [...models];
+    const cooldowns = readVisionCooldownMap(provider, apiKey);
+    const stickyWin = readStickyVisionWinner(provider, apiKey);
+    const healthy = [], cooled = [], seen = new Set();
+    const pushM = (id) => {
+      if (!id || seen.has(id)) return;
+      seen.add(id);
+      if (cooldowns[id]) cooled.push(id);
+      else healthy.push(id);
+    };
+    if (stickyWin && !cooldowns[stickyWin] && models.includes(stickyWin)) pushM(stickyWin);
+    models.forEach(pushM);
+    const queue = [...healthy, ...cooled];
+
     const tried = new Set();
     const attemptLogs = [];
     let firstReachableModel = '';
@@ -6455,7 +6591,7 @@ export function applyV65Hardening(app) {
       const body = {
         model,
         temperature: 0.05,
-        max_tokens: 1400,
+        max_tokens: 560,
         messages: [{
           role: 'user',
           content: [
@@ -6465,7 +6601,7 @@ export function applyV65Hardening(app) {
         }]
       };
       if (useJsonFmt) body.response_format = { type: 'json_object' };
-      const res = await fetchWithTimeout(cfg.endpoint, { method: 'POST', headers, body: JSON.stringify(body) }, 22000);
+      const res = await fetchVisionResilient(cfg.endpoint, { method: 'POST', headers, body: JSON.stringify(body) }, reqTimeoutMs);
       if (!res.ok) {
         let detail = '';
         try { const ej = await res.json(); detail = ej?.error?.message || ej?.message || ''; } catch {}
@@ -6480,7 +6616,7 @@ export function applyV65Hardening(app) {
       return String(data?.choices?.[0]?.message?.content || '').trim();
     };
 
-    for (let attempt = 0; attempt < 5 && queue.length; attempt++) {
+    for (let attempt = 0; attempt < 4 && queue.length; attempt++) {
       const model = queue.shift();
       if (!model || tried.has(model)) continue;
       tried.add(model);
@@ -6489,14 +6625,19 @@ export function applyV65Hardening(app) {
         if (!firstReachableModel) firstReachableModel = model;
         const clean = parseModelTextToVoucher(txt);
         if (clean) {
+          saveStickyVisionWinner(provider, apiKey, model);
           return { data: clean, providerLabel: cfg.name, modelUsed: model, attemptLogs };
         }
         attemptLogs.push(`${shortVisionModelName(model)}: empty`);
       } catch (err) {
-        attemptLogs.push(`${shortVisionModelName(model)}: ${formatShortScanErr(err)}`);
+        const shortErr = formatShortScanErr(err);
+        attemptLogs.push(`${shortVisionModelName(model)}: ${shortErr}`);
         if (err.status === 401 || err.status === 403) {
           err.attemptLogs = attemptLogs;
           throw err;
+        }
+        if (err.status === 429 || err.status === 503 || shortErr === 'timeout') {
+          markVisionModelCooldown(provider, apiKey, model);
         }
         if (provider === 'groq' && err.status === 404 && !refreshedOn404) {
           refreshedOn404 = true;
@@ -6524,15 +6665,16 @@ export function applyV65Hardening(app) {
     throw outErr;
   };
 
-  // Smart Vision Routing: Gemini first (live discovery, best Hebrew OCR), automatic fallback to Groq Vision, then OpenRouter
+  // Strict Sequential Quota-Saving Vision Routing: Gemini Fast-First -> Groq Fallback -> OpenRouter
   const scanVoucherImageWithAI = async (dataUrl, opts = {}) => {
     const keys = getAllSavedAIKeys();
     const order = [];
     if (keys.gemini) order.push({ provider: 'gemini', key: keys.gemini });
     if (keys.groq) order.push({ provider: 'groq', key: keys.groq });
     if (keys.openrouter) order.push({ provider: 'openrouter', key: keys.openrouter });
-    if (!order.length) return { status: 'no_key', data: null, providerLabel: '', modelUsed: '', fallbackNote: '' };
+    if (!order.length) return { status: 'no_key', data: null, providerLabel: '', modelUsed: '', fallbackNote: '', durationMs: 0 };
 
+    const tStart = Date.now();
     const prompt = buildVoucherVisionPrompt();
     const failedNotes = [];
     for (const item of order) {
@@ -6547,7 +6689,8 @@ export function applyV65Hardening(app) {
             data: res.data,
             providerLabel: res.providerLabel,
             modelUsed: res.modelUsed || '',
-            fallbackNote: allNotes.join(' | ')
+            fallbackNote: allNotes.join(' | '),
+            durationMs: Date.now() - tStart
           };
         }
         failedNotes.push(`${item.provider}: empty`);
@@ -6566,7 +6709,8 @@ export function applyV65Hardening(app) {
       error: errSummary,
       providerLabel: '',
       modelUsed: '',
-      fallbackNote: errSummary
+      fallbackNote: errSummary,
+      durationMs: Date.now() - tStart
     };
   };
 
@@ -6761,12 +6905,13 @@ export function applyV65Hardening(app) {
   };
 
   const detectBrightCardCrop = (img, origW, origH) => {
+    let c = null;
     try {
-      const sampleMax = 160;
+      const sampleMax = 144;
       const sc = Math.min(1, sampleMax / Math.max(origW, origH));
       const sw = Math.max(16, Math.round(origW * sc));
       const sh = Math.max(16, Math.round(origH * sc));
-      const c = document.createElement('canvas');
+      c = document.createElement('canvas');
       c.width = sw;
       c.height = sh;
       const ctx = c.getContext('2d', { willReadFrequently: true });
@@ -6826,7 +6971,6 @@ export function applyV65Hardening(app) {
       const areaRatio = ((maxX - minX) * (maxY - minY)) / (sw * sh);
       if (areaRatio < 0.08 || areaRatio > 0.78) return null;
 
-      // Map back to original image pixels with 5% padding
       const padX = Math.round(origW * 0.045);
       const padY = Math.round(origH * 0.04);
       const sx = Math.max(0, Math.round(minX / sc) - padX);
@@ -6839,72 +6983,125 @@ export function applyV65Hardening(app) {
       return { sx, sy, cw, ch };
     } catch {
       return null;
+    } finally {
+      if (c) { c.width = 0; c.height = 0; }
     }
   };
 
-  const compressVoucherImage = (file) => new Promise((resolve, reject) => {
-    if (!file) return reject(new Error('no_file'));
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('read_failed'));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('decode_failed'));
-      img.onload = () => {
-        try {
-          const origW = img.naturalWidth || img.width || 800;
-          const origH = img.naturalHeight || img.height || 800;
-          const renderRegion = (sx, sy, sw, sh, maxDim, qHigh, qLow, maxLen) => {
-            const scale = Math.min(1, maxDim / Math.max(sw, sh));
-            const w = Math.max(1, Math.round(sw * scale));
-            const h = Math.max(1, Math.round(sh * scale));
-            const canvas = document.createElement('canvas');
-            canvas.width = w;
-            canvas.height = h;
-            const ctx = canvas.getContext('2d');
-            ctx.imageSmoothingEnabled = true;
-            ctx.imageSmoothingQuality = 'high';
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(0, 0, w, h);
-            ctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
-            let url = canvas.toDataURL('image/jpeg', qHigh);
-            if (maxLen && url.length > maxLen) {
-              url = canvas.toDataURL('image/jpeg', qLow);
-            }
-            return { url, w, h };
-          };
-          // 1. Compact storage image (~70-120KB) for Firebase /_media & offline cache (full original)
-          const storeRes = renderRegion(0, 0, origW, origH, 1280, 0.80, 0.66, 320000);
-
-          // 2. Fast LTE-friendly HD scan image (up to 1600px, ~150-350KB) with automatic phone-chrome trim on tall screenshots
-          const isTallScreenshot = (origH / Math.max(1, origW)) >= 1.75 && origH >= 900;
-          const trimTop = isTallScreenshot ? Math.round(origH * 0.055) : 0;
-          const trimBot = isTallScreenshot ? Math.round(origH * 0.075) : 0;
-          const scanRes = renderRegion(0, trimTop, origW, Math.max(120, origH - trimTop - trimBot), 1600, 0.86, 0.76, 760000);
-
-          // 3. Optional Bright-Card Auto-Crop (popup voucher over dimmed screen) for Smart Retry
-          const cardBox = detectBrightCardCrop(img, origW, origH);
-          const cropRes = cardBox
-            ? renderRegion(cardBox.sx, cardBox.sy, cardBox.cw, cardBox.ch, 1600, 0.90, 0.80, 760000)
-            : null;
-
-          const kb = Math.max(1, Math.round((storeRes.url.length * 0.75) / 1024));
-          resolve({
-            dataUrl: storeRes.url,
-            scanDataUrl: scanRes.url,
-            cropDataUrl: cropRes ? cropRes.url : '',
-            hasBrightCrop: Boolean(cropRes),
-            width: storeRes.w,
-            height: storeRes.h,
-            kb
-          });
-        } catch (err) {
-          reject(err);
-        }
+  // Low-RAM iOS-Safe Image Decoder & Compressor (ObjectURL + createImageBitmap + explicit canvas release)
+  const loadImageSourceLowRam = async (file) => {
+    if (typeof createImageBitmap === 'function') {
+      try {
+        const bmp = await createImageBitmap(file);
+        return {
+          src: bmp,
+          w: bmp.width || 800,
+          h: bmp.height || 800,
+          release: () => { try { bmp.close?.(); } catch {} }
+        };
+      } catch {}
+    }
+    const objUrl = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((resolve, reject) => {
+        const el = new Image();
+        el.decoding = 'async';
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('decode_failed'));
+        el.src = objUrl;
+      });
+      return {
+        src: img,
+        w: img.naturalWidth || img.width || 800,
+        h: img.naturalHeight || img.height || 800,
+        release: () => { try { img.src = ''; URL.revokeObjectURL(objUrl); } catch {} }
       };
-      img.src = String(reader.result || '');
-    };
-    reader.readAsDataURL(file);
-  });
+    } catch (err) {
+      try { URL.revokeObjectURL(objUrl); } catch {}
+      throw err;
+    }
+  };
+
+  const renderVoucherCanvasRegion = (imgSrc, sx, sy, sw, sh, maxDim, qHigh, qLow, maxLen) => {
+    const scale = Math.min(1, maxDim / Math.max(sw, sh));
+    const w = Math.max(1, Math.round(sw * scale));
+    const h = Math.max(1, Math.round(sh * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    try {
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(imgSrc, sx, sy, sw, sh, 0, 0, w, h);
+      let url = canvas.toDataURL('image/jpeg', qHigh);
+      if (maxLen && url.length > maxLen) {
+        url = canvas.toDataURL('image/jpeg', qLow);
+      }
+      const kb = Math.max(1, Math.round((url.length * 0.75) / 1024));
+      return { url, w, h, kb };
+    } finally {
+      // Immediately release WebKit GPU backing store to prevent iOS Jetsam crashes!
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+  };
+
+  const compressVoucherImage = async (file, opts = {}) => {
+    if (!file) throw new Error('no_file');
+    const hdMode = Boolean(opts.hdMode);
+    const loaded = await loadImageSourceLowRam(file);
+    try {
+      const origW = loaded.w;
+      const origH = loaded.h;
+
+      // Detect bright popup card over dimmed backdrop ONCE on a tiny 144px canvas
+      const cardBox = detectBrightCardCrop(loaded.src, origW, origH);
+
+      // 1. Storage image (skipped when re-rendering HD retry only)
+      const storeRes = opts.scanOnly
+        ? null
+        : renderVoucherCanvasRegion(loaded.src, 0, 0, origW, origH, 1280, 0.78, 0.66, 300000);
+
+      // 2. Optimal AI Scan image:
+      //    - Fast initial scan: 1024px Q=0.76 (~35-75KB, 1-2 Gemini tiles -> 2x faster upload & Vision prefill!)
+      //    - If a bright voucher card popup was detected, crop directly to it on attempt 1!
+      //    - Manual HD retry: 1536px Q=0.86 (~110-220KB) for tiny/dense receipts
+      const scanMaxDim = hdMode ? 1536 : 1024;
+      const scanQHigh = hdMode ? 0.86 : 0.76;
+      const scanQLow = hdMode ? 0.76 : 0.66;
+      const scanMaxLen = hdMode ? 480000 : 185000;
+
+      let sx = 0, sy = 0, sw = origW, sh = origH;
+      if (cardBox && !opts.ignoreCrop) {
+        sx = cardBox.sx; sy = cardBox.sy; sw = cardBox.cw; sh = cardBox.ch;
+      } else {
+        const isTallScreenshot = (origH / Math.max(1, origW)) >= 1.75 && origH >= 900;
+        if (isTallScreenshot) {
+          const trimTop = Math.round(origH * 0.055);
+          const trimBot = Math.round(origH * 0.075);
+          sy = trimTop;
+          sh = Math.max(120, origH - trimTop - trimBot);
+        }
+      }
+      const scanRes = renderVoucherCanvasRegion(loaded.src, sx, sy, sw, sh, scanMaxDim, scanQHigh, scanQLow, scanMaxLen);
+
+      return {
+        dataUrl: storeRes ? storeRes.url : '',
+        scanDataUrl: scanRes.url,
+        scanKb: scanRes.kb,
+        scanDims: `${scanRes.w}×${scanRes.h}`,
+        hasBrightCrop: Boolean(cardBox),
+        width: storeRes ? storeRes.w : scanRes.w,
+        height: storeRes ? storeRes.h : scanRes.h,
+        kb: storeRes ? storeRes.kb : scanRes.kb
+      };
+    } finally {
+      loaded.release();
+    }
+  };
 
   const getVoucherExpiryInfo = (expiryDate) => {
     if (!expiryDate) return { status: 'none', label: '', daysLeft: 9999 };
@@ -6990,7 +7187,7 @@ export function applyV65Hardening(app) {
     }
   };
 
-  const applyParsedVoucherToDraft = (s, { overwriteExisting = false, providerLabel = 'AI', modelUsed = '', fallbackNote = '', modeTag = '' } = {}) => {
+  const applyParsedVoucherToDraft = (s, { overwriteExisting = false, providerLabel = 'AI', modelUsed = '', fallbackNote = '', modeTag = '', durationMs = 0 } = {}) => {
     const d = app.voucherDraft;
     if (!d || !s) return 0;
     let filledCount = 0;
@@ -7023,9 +7220,11 @@ export function applyV65Hardening(app) {
     d.aiStatus = 'ok';
     d.aiProvider = providerLabel || 'AI';
     d.aiModel = shortVisionModelName(modelUsed || '');
+    d.aiDurationMs = Math.max(0, Math.round(Number(durationMs) || 0));
     d.aiRawText = s.rawText || '';
     d.aiFallbackNote = fallbackNote || '';
-    const suffixParts = [d.aiProvider, d.aiModel, modeTag].filter(Boolean).join(' • ');
+    const secStr = d.aiDurationMs > 0 ? `${(d.aiDurationMs / 1000).toFixed(1)} שנ׳` : '';
+    const suffixParts = [d.aiProvider, d.aiModel, secStr, modeTag].filter(Boolean).join(' • ');
     d.aiMessage = filledCount
       ? `✨ מולאו ${filledCount} שדות (${suffixParts}) — בדוק ואשר`
       : `✨ נסרק (${suffixParts}) — השדות הקיימים נשמרו`;
@@ -7037,12 +7236,15 @@ export function applyV65Hardening(app) {
     if (!dataUrl || !app.voucherDraft) return;
     const seq = ++app._vchScanSeq;
     app.voucherDraft.aiStatus = 'scanning';
-    app.voucherDraft.aiMessage = opts.usingCrop
-      ? '🔍 סורק שוב בזום ממוקד על כרטיס השובר...'
-      : (opts.forceRefresh ? '🔄 מרענן מודלים חיים וסורק שוב...' : '✨ AI סורק את צילום המסך וממלא פרטים...');
-    if (app.sheet === 'v681-voucher-form') app.renderSheet();
+    app.voucherDraft.aiMessage = opts.hdRetry
+      ? '🔍 סורק שוב באיכות HD ובמודל חזק...'
+      : (opts.forceRefresh ? '🔄 מרענן מודלים חיים וסורק שוב...' : '⚡ AI סורק את השובר...');
+    if (!opts.skipPreRender && app.sheet === 'v681-voucher-form') app.renderSheet();
 
-    const res = await scanVoucherImageWithAI(dataUrl, { forceRefresh: Boolean(opts.forceRefresh) });
+    const res = await scanVoucherImageWithAI(dataUrl, {
+      forceRefresh: Boolean(opts.forceRefresh),
+      preferStrong: Boolean(opts.hdRetry)
+    });
     if (seq !== app._vchScanSeq || !app.voucherDraft) return;
 
     captureVoucherFormDraftFromDOM();
@@ -7053,18 +7255,21 @@ export function applyV65Hardening(app) {
         providerLabel: res.providerLabel || 'AI',
         modelUsed: res.modelUsed || '',
         fallbackNote: res.fallbackNote || '',
-        modeTag: opts.usingCrop ? 'זום כרטיס' : ''
+        modeTag: opts.hdRetry ? 'HD' : (d.hasBrightCrop ? 'זום כרטיס' : ''),
+        durationMs: res.durationMs || 0
       });
     } else if (res.status === 'no_key') {
       d.aiStatus = 'no_key';
+      d.aiDurationMs = 0;
       d.aiRawText = '';
       d.aiFallbackNote = '';
       d.aiMessage = 'לסריקה אוטומטית של שוברים הגדר מפתח AI ב-⚙️ מתקדם (או הדבק טקסט למטה)';
     } else {
       d.aiStatus = 'error';
+      d.aiDurationMs = res.durationMs || 0;
       d.aiRawText = '';
       d.aiFallbackNote = res.error || '';
-      d.aiMessage = 'לא הצלחתי לפענח אוטומטית — אפשר לנסות שוב, להדביק טקסט או למלא ידנית';
+      d.aiMessage = 'לא הצלחתי לפענח אוטומטית — אפשר לנסות שוב (HD), להדביק טקסט או למלא ידנית';
     }
     if (app.sheet === 'v681-voucher-form') {
       app.renderSheet();
@@ -7519,19 +7724,24 @@ export function applyV65Hardening(app) {
     const baseExtra = {
       newImageDataUrl: '',
       scanImageDataUrl: '',
-      cropImageDataUrl: '',
-      retryUseCrop: false,
+      scanKb: 0,
+      scanDims: '',
+      hasBrightCrop: false,
+      hdRetryUsed: false,
+      _rawFile: null,
       newImageKb: 0,
       removeExistingImage: false,
       aiStatus: 'idle',
       aiMessage: '',
       aiProvider: '',
       aiModel: '',
+      aiDurationMs: 0,
       aiRawText: '',
       aiFallbackNote: '',
       showTextPaste: false,
       pasteTextDraft: ''
     };
+    prewarmVoucherVision();
     this.voucherDraft = existing ? {
       merchant: existing.merchant || existing.title || '',
       title: existing.merchant ? (existing.title || '') : '',
@@ -7587,11 +7797,11 @@ export function applyV65Hardening(app) {
     // Autocomplete merchant list from all existing vouchers
     const uniqueMerchants = [...new Set(this.vouchersList.map(v => getVoucherMerchantKey(v)).filter(Boolean))].slice(0, 30);
 
-    const retryLabel = (d.cropImageDataUrl && !d.retryUseCrop) ? '🔍 נסה שוב (זום)' : '🔄 נסה שוב';
-    const rescanLabel = (d.cropImageDataUrl && !d.retryUseCrop) ? '🔍 סרוק בזום' : '🔄 סרוק שוב';
+    const retryLabel = d._rawFile ? '🔍 נסה שוב (HD)' : '🔄 נסה שוב';
+    const rescanLabel = d._rawFile ? '🔍 סרוק HD' : '🔄 סרוק שוב';
 
     const aiBarHtml = d.aiStatus === 'scanning' ? `
-      <div class="vch-ai-bar"><span>⏳ ${esc(d.aiMessage || 'AI סורק שובר...')}</span></div>
+      <div class="vch-ai-bar"><span>⚡ ${esc(d.aiMessage || 'AI סורק שובר...')}</span></div>
     ` : d.aiStatus === 'ok' ? `
       <div class="vch-ai-bar is-ok">
         <span>${esc(d.aiMessage)}</span>
@@ -7611,19 +7821,21 @@ export function applyV65Hardening(app) {
       </div>
     ` : '';
 
-    const aiDiagHtml = (d.aiRawText || d.aiFallbackNote) ? `
+    const diagDurTxt = d.aiDurationMs > 0 ? `${(d.aiDurationMs / 1000).toFixed(1)} שנ׳` : '';
+    const diagImgTxt = d.scanKb > 0 ? `${d.scanKb}KB${d.scanDims ? ` (${d.scanDims})` : ''}` : '';
+    const showAiDiag = Boolean(d.aiStatus === 'ok' || d.aiStatus === 'error' || d.aiRawText || d.aiFallbackNote);
+    const aiDiagHtml = showAiDiag ? `
       <details class="vch-ai-diag" ${d.aiStatus === 'error' ? 'open' : ''}>
         <summary>
-          <span>🔎 מה ה-AI קרא מהתמונה?</span>
-          <span style="font-size:10px;opacity:.8">${esc(d.aiProvider || '')}${d.aiFallbackNote ? ' • ⚠️ פירוט' : ''}</span>
+          <span>🔎 פרטי סריקת AI</span>
+          <span style="font-size:10px;opacity:.82">${esc([d.aiProvider, d.aiModel, diagDurTxt].filter(Boolean).join(' • '))}${d.aiFallbackNote ? ' • ⚠️ פירוט' : ''}</span>
         </summary>
         <div class="vch-ai-diag-body">
-          ${d.aiFallbackNote ? `
-            <div class="vch-ai-diag-meta">
-              <div class="vch-ai-diag-err">${esc(d.aiFallbackNote)}</div>
-              <button type="button" data-act="v687-vch-copy-diag" class="mini-act" style="flex-shrink:0">📋 העתק</button>
-            </div>
-          ` : ''}
+          <div class="vch-ai-diag-stats">
+            <span>${esc([d.aiProvider ? `${d.aiProvider}${d.aiModel ? ` (${d.aiModel})` : ''}` : 'ללא ספק פעיל', diagDurTxt ? `⏱️ ${diagDurTxt}` : '', diagImgTxt ? `🖼️ ${diagImgTxt}` : ''].filter(Boolean).join(' • '))}</span>
+            <button type="button" data-act="v687-vch-copy-diag" class="mini-act" style="flex-shrink:0">📋 העתק</button>
+          </div>
+          ${d.aiFallbackNote ? `<div class="vch-ai-diag-err">${esc(d.aiFallbackNote)}</div>` : ''}
           ${d.aiRawText ? `<pre class="vch-ai-diag-pre">${esc(d.aiRawText)}</pre>` : ''}
         </div>
       </details>
@@ -7648,7 +7860,7 @@ export function applyV65Hardening(app) {
       <div class="vch-preview-wrap">
         <img src="${d.newImageDataUrl}" alt="תצוגה מקדימה" class="vch-preview-img" />
         <div class="vch-preview-bar">
-          <span style="color:var(--emerald)">✓ צילום נדחס (${d.newImageKb}KB)${d.cropImageDataUrl ? ' • 🎯 זוהה כרטיס' : ''}</span>
+          <span style="color:var(--emerald)">✓ צילום נדחס (${d.newImageKb}KB)${d.hasBrightCrop ? ' • 🎯 זום כרטיס' : ''}</span>
           <div style="display:flex;gap:5px">
             <label class="mini-act indigo" style="cursor:pointer">🔄 החלף<input type="file" id="vch-photo-input" accept="image/*" class="hidden" /></label>
             <button type="button" data-act="v681-vch-clear-photo" class="mini-act rose">✕ הסר</button>
@@ -8264,24 +8476,35 @@ export function applyV65Hardening(app) {
       e.preventDefault(); e.stopImmediatePropagation();
       captureVoucherFormDraftFromDOM();
       const d = app.voucherDraft;
-      const canUseCrop = Boolean(d.cropImageDataUrl);
-      const useCropNow = canUseCrop && !d.retryUseCrop;
-      if (canUseCrop) d.retryUseCrop = !d.retryUseCrop;
-      const src = useCropNow
-        ? d.cropImageDataUrl
-        : (d.scanImageDataUrl || d.newImageDataUrl || d.existingImageDataUrl || '');
-      if (src) {
-        runVoucherAIScanOnDraft(src, true, { forceRefresh: true, usingCrop: useCropNow });
-      } else if (d.imageId) {
-        loadVoucherImage(d.imageId).then(r => {
-          if (r.dataUrl && app.voucherDraft) {
-            app.voucherDraft.existingImageDataUrl = r.dataUrl;
-            runVoucherAIScanOnDraft(r.dataUrl, true, { forceRefresh: true, usingCrop: false });
-          } else {
-            app.toast('לא ניתן לטעון את התמונה לסריקה', 'amber');
-          }
-        });
-      }
+      (async () => {
+        let src = d.scanImageDataUrl || d.newImageDataUrl || d.existingImageDataUrl || '';
+        const useHd = Boolean(d._rawFile);
+        if (useHd) {
+          try {
+            d.aiStatus = 'scanning';
+            d.aiMessage = '🔍 מכין גרסת HD וסורק במודל חזק...';
+            if (app.sheet === 'v681-voucher-form') app.renderSheet();
+            const hdComp = await compressVoucherImage(d._rawFile, { hdMode: true, scanOnly: true, ignoreCrop: Boolean(d.hdRetryUsed) });
+            d.hdRetryUsed = !d.hdRetryUsed;
+            d.scanImageDataUrl = hdComp.scanDataUrl;
+            d.scanKb = hdComp.scanKb;
+            d.scanDims = hdComp.scanDims;
+            src = hdComp.scanDataUrl;
+          } catch {}
+        }
+        if (src) {
+          runVoucherAIScanOnDraft(src, true, { forceRefresh: true, hdRetry: true, skipPreRender: useHd });
+        } else if (d.imageId) {
+          loadVoucherImage(d.imageId).then(r => {
+            if (r.dataUrl && app.voucherDraft) {
+              app.voucherDraft.existingImageDataUrl = r.dataUrl;
+              runVoucherAIScanOnDraft(r.dataUrl, true, { forceRefresh: true, hdRetry: true });
+            } else {
+              app.toast('לא ניתן לטעון את התמונה לסריקה', 'amber');
+            }
+          });
+        }
+      })();
       return;
     }
     if (act === 'v687-vch-copy-diag' && app.voucherDraft) {
@@ -8290,6 +8513,8 @@ export function applyV65Hardening(app) {
       const payload = [
         `Pulse Duo v${V65_VERSION} Vision Diag`,
         d.aiProvider ? `Provider: ${d.aiProvider}${d.aiModel ? ` (${d.aiModel})` : ''}` : '',
+        d.aiDurationMs > 0 ? `Duration: ${(d.aiDurationMs / 1000).toFixed(2)}s` : '',
+        d.scanKb > 0 ? `ScanImg: ${d.scanKb}KB (${d.scanDims || ''})${d.hasBrightCrop ? ' [bright-crop]' : ''}` : '',
         d.aiFallbackNote ? `Log: ${d.aiFallbackNote}` : '',
         d.aiRawText ? `OCR:\n${d.aiRawText}` : ''
       ].filter(Boolean).join('\n');
@@ -8399,15 +8624,24 @@ export function applyV65Hardening(app) {
             return;
           }
           const comp = await compressVoucherImage(imgBlob);
-          app.voucherDraft.newImageDataUrl = comp.dataUrl;
-          app.voucherDraft.scanImageDataUrl = comp.scanDataUrl || comp.dataUrl;
-          app.voucherDraft.cropImageDataUrl = comp.cropDataUrl || '';
-          app.voucherDraft.retryUseCrop = false;
-          app.voucherDraft.newImageKb = comp.kb;
-          app.voucherDraft.removeExistingImage = false;
+          const d = app.voucherDraft;
+          d.newImageDataUrl = comp.dataUrl;
+          d.scanImageDataUrl = comp.scanDataUrl || comp.dataUrl;
+          d.scanKb = comp.scanKb || comp.kb;
+          d.scanDims = comp.scanDims || '';
+          d.hasBrightCrop = Boolean(comp.hasBrightCrop);
+          d.hdRetryUsed = false;
+          d._rawFile = imgBlob;
+          d.newImageKb = comp.kb;
+          d.removeExistingImage = false;
+          d.aiStatus = 'scanning';
+          d.aiDurationMs = 0;
+          d.aiRawText = '';
+          d.aiFallbackNote = '';
+          d.aiMessage = '⚡ AI סורק את השובר...';
           app.renderSheet();
           app.toast(`📋 צילום הודבק (${comp.kb}KB) — סורק...`, 'emerald');
-          runVoucherAIScanOnDraft(app.voucherDraft.scanImageDataUrl, false);
+          runVoucherAIScanOnDraft(d.scanImageDataUrl, false, { skipPreRender: true });
         } catch {
           app.toast('אין הרשאה לקרוא מהלוח — בחר מהגלריה', 'amber');
         }
@@ -8525,8 +8759,11 @@ export function applyV65Hardening(app) {
       captureVoucherFormDraftFromDOM();
       app.voucherDraft.newImageDataUrl = '';
       app.voucherDraft.scanImageDataUrl = '';
-      app.voucherDraft.cropImageDataUrl = '';
-      app.voucherDraft.retryUseCrop = false;
+      app.voucherDraft.scanKb = 0;
+      app.voucherDraft.scanDims = '';
+      app.voucherDraft.hasBrightCrop = false;
+      app.voucherDraft.hdRetryUsed = false;
+      app.voucherDraft._rawFile = null;
       app.voucherDraft.newImageKb = 0;
       app.voucherDraft.existingImageDataUrl = '';
       app.voucherDraft.removeExistingImage = true;
@@ -8534,6 +8771,7 @@ export function applyV65Hardening(app) {
       app.voucherDraft.aiMessage = '';
       app.voucherDraft.aiProvider = '';
       app.voucherDraft.aiModel = '';
+      app.voucherDraft.aiDurationMs = 0;
       app.voucherDraft.aiRawText = '';
       app.voucherDraft.aiFallbackNote = '';
       app.renderSheet();
@@ -8642,15 +8880,25 @@ export function applyV65Hardening(app) {
       captureVoucherFormDraftFromDOM();
       try {
         const comp = await compressVoucherImage(file);
-        app.voucherDraft.newImageDataUrl = comp.dataUrl;
-        app.voucherDraft.scanImageDataUrl = comp.scanDataUrl || comp.dataUrl;
-        app.voucherDraft.cropImageDataUrl = comp.cropDataUrl || '';
-        app.voucherDraft.retryUseCrop = false;
-        app.voucherDraft.newImageKb = comp.kb;
-        app.voucherDraft.removeExistingImage = false;
+        const d = app.voucherDraft;
+        if (!d) return;
+        d.newImageDataUrl = comp.dataUrl;
+        d.scanImageDataUrl = comp.scanDataUrl || comp.dataUrl;
+        d.scanKb = comp.scanKb || comp.kb;
+        d.scanDims = comp.scanDims || '';
+        d.hasBrightCrop = Boolean(comp.hasBrightCrop);
+        d.hdRetryUsed = false;
+        d._rawFile = file;
+        d.newImageKb = comp.kb;
+        d.removeExistingImage = false;
+        d.aiStatus = 'scanning';
+        d.aiDurationMs = 0;
+        d.aiRawText = '';
+        d.aiFallbackNote = '';
+        d.aiMessage = '⚡ AI סורק את השובר...';
         app.renderSheet();
         app.toast(`📷 צילום נטען (${comp.kb}KB) — סורק...`, 'emerald');
-        runVoucherAIScanOnDraft(app.voucherDraft.scanImageDataUrl, false);
+        runVoucherAIScanOnDraft(d.scanImageDataUrl, false, { skipPreRender: true });
       } catch {
         app.toast('לא הצלחתי לקרוא את התמונה — נסה תמונה אחרת', 'rose');
       }
@@ -8830,7 +9078,7 @@ export function applyV65Hardening(app) {
     }
   }, true);
 
-  // --- 2.16 Pulse Duo v6.8.8 — Strict SW Waiting-Only Refresh & Startup Auto-Prune ---
+  // --- 2.16 Pulse Duo v6.8.9 — Strict SW Waiting-Only Refresh & Startup Auto-Prune ---
   Proto.notifyUpdateReady = function (confirmedReady = false) {
     if (this._swUpdateNotified) return;
     const reg = this._swReg;
