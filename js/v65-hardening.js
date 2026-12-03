@@ -1,4 +1,4 @@
-// Pulse Duo v6.8.6 — Data Integrity Hardening (P0/P1/P2) & Visual Polish Runtime
+// Pulse Duo v6.8.7 — Data Integrity Hardening (P0/P1/P2) & Visual Polish Runtime
 import {
   KEYS, USERS, DEFAULT_WORK_SCHEDULES, HEB_MONTHS, HEB_DOW_FULL, HEB_DOW_SHORT, CAL_CATEGORIES,
   isoFromDate, todayISO, addDaysISO, parseLocalDate, formatShortHebDate, timeToMin, minToTime,
@@ -10,7 +10,7 @@ import { CalendarEngine } from './calendar.js';
 import { AlertEngine, CloudSyncEngine, FinanceEngine, FxEngine, FeedbackEngine } from './engines.js';
 import { GeminiAIEngine, AI_PROVIDERS } from './nlp-ai.js';
 
-const V65_VERSION = '6.8.6';
+const V65_VERSION = '6.8.7';
 const SNAPSHOT_TS_KEY = 'ra_v65_last_snapshot_day';
 const HEB_MONTHS_SHORT = ['ינו׳', 'פבר׳', 'מרץ', 'אפר׳', 'מאי', 'יוני', 'יולי', 'אוג׳', 'ספט׳', 'אוק׳', 'נוב׳', 'דצמ׳'];
 const SEED_IDS = new Set(['welcome_rabbi', 'welcome_tami4']);
@@ -1840,7 +1840,7 @@ export function applyV65Hardening(app) {
 
 
   // =========================================================================
-  // 2.10 Pulse Duo v6.8.6 — Calendar 2.0: Day Studio (44px/hr, Live Events,
+  // 2.10 Pulse Duo v6.8.7 — Calendar 2.0: Day Studio (44px/hr, Live Events,
   //      Mutual Free Time, Double-Tap Bite, Copy-to-Days, Undo, Friday Work & Hub Heat-Map)
   // =========================================================================
   const V67_START_MIN = 420;  // 07:00
@@ -3969,7 +3969,7 @@ export function applyV65Hardening(app) {
 
 
   // =========================================================================
-  // 2.13 Pulse Duo v6.8.6 — לוז משותף (חד-פעמי בנגיעה + לוז משותף קבוע חוזר)
+  // 2.13 Pulse Duo v6.8.7 — לוז משותף (חד-פעמי בנגיעה + לוז משותף קבוע חוזר)
   // =========================================================================
   if (!app.workSchedules.shared) {
     app.workSchedules.shared = decodeSharedSchedule({});
@@ -4797,7 +4797,7 @@ export function applyV65Hardening(app) {
   }, true);
 
   // =========================================================================
-  // 2.14 Pulse Duo v6.8.6 — iPhone 15 Pro visualViewport & Compact Event Sheet
+  // 2.14 Pulse Duo v6.8.7 — iPhone 15 Pro visualViewport & Compact Event Sheet
   //      + Crystal-Clear "להעביר למשותף" Unified Sheet & Quick Access (Option A)
   // =========================================================================
 
@@ -5175,7 +5175,7 @@ export function applyV65Hardening(app) {
   }, true);
 
   // =========================================================================
-  // 2.15 Pulse Duo v6.8.6 — Simple 4-Pill "למשותף" in Quick Expense
+  // 2.15 Pulse Duo v6.8.7 — Simple 4-Pill "למשותף" in Quick Expense
   //      + Full Vouchers Module (🎟️ שוברים) with Compressed Screenshots,
   //        Separated Firebase Media Path (/_media), Cache API & Lightbox
   // =========================================================================
@@ -5483,7 +5483,7 @@ export function applyV65Hardening(app) {
     'מקדונלדס', 'McDonald', 'בורגר ראנץ', 'BBB', 'מוזס', 'Moses', 'בלאק', 'Black',
     'ג׳פניקה', 'גפניקה', 'Japanika', 'ריבר', 'River', 'ג׳ירף', 'Giraffe', 'מינה טומיי',
     'דומינוס', 'Domino', 'פיצה האט', 'Pizza Hut', 'קפה גרג', 'גרג', 'קפה קפה', 'לנדוור', 'ארקפה', 'בנדיקט',
-    'גולדה', 'Golda', 'אניטה', 'ריבר', 'רביבה וסיליה', 'לחמים', 'מאפה נאמן',
+    'גולדה', 'Golda', 'אניטה', 'רביבה וסיליה', 'לחמים', 'מאפה נאמן',
     'איקאה', 'IKEA', 'הום סנטר', 'ACE', 'אייס', 'KSP', 'אייבורי', 'Ivory', 'באג', 'Bug',
     'מחסני חשמל', 'שקם אלקטריק', 'א.ל.מ', 'המשביר', 'סטימצקי', 'צומת ספרים', 'מגנוליה', 'פנדורה',
     'מגה ספורט', 'דקטלון', 'Decathlon', 'נייקי', 'Nike', 'אדידס', 'Adidas', 'פוט לוקר',
@@ -5569,7 +5569,6 @@ export function applyV65Hardening(app) {
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
       if (!EXP_RE.test(line)) continue;
-      // Extract the slice starting from the expiry keyword to avoid an issue date earlier on the same line
       const kIdx = line.search(EXP_RE);
       const tail = line.slice(Math.max(0, kIdx));
       const d1 = parseFlexibleIsraeliDate(tail);
@@ -5599,6 +5598,22 @@ export function applyV65Hardening(app) {
     const low = cleanVoucherTextNoise(name).toLowerCase();
     if (!low) return false;
     return VOUCHER_CLUB_PLATFORMS.some(c => low === c.toLowerCase() || (low.includes(c.toLowerCase()) && low.length <= c.length + 6));
+  };
+
+  const rescueClubFromText = (text = '') => {
+    const low = cleanVoucherTextNoise(text).toLowerCase();
+    if (!low) return '';
+    for (const club of VOUCHER_CLUB_PLATFORMS) {
+      const cLow = club.toLowerCase();
+      if (cLow.length <= 3) {
+        if (new RegExp(`(?:^|[\\s\\-–—:/("'״])${cLow.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|[\\s\\-–—:/)"'״,.])`, 'i').test(text)) {
+          return club;
+        }
+      } else if (low.includes(cLow)) {
+        return club;
+      }
+    }
+    return '';
   };
 
   const rescueMerchantFromText = (text = '') => {
@@ -5638,46 +5653,162 @@ export function applyV65Hardening(app) {
     return Math.round((found[0].num + Number.EPSILON) * 100) / 100;
   };
 
+  const isPhoneOrDateLike = (token = '') => {
+    const t = String(token || '').trim();
+    if (!t) return true;
+    if (/^\d{1,2}[./-]\d{1,2}[./-]\d{2,4}$/.test(t)) return true;
+    if (/^20\d{2}[./-]\d{1,2}[./-]\d{1,2}$/.test(t)) return true;
+    const digits = t.replace(/\D/g, '');
+    // Reject Israeli mobile/landline/toll-free numbers
+    if (/^05\d{8}$/.test(digits)) return true;
+    if (/^0[234789]\d{7,8}$/.test(digits)) return true;
+    if (/^9725\d{8}$/.test(digits)) return true;
+    if (/^1[789]00\d{6}$/.test(digits)) return true;
+    return false;
+  };
+
   const rescueCodeFromRawText = (rawText = '') => {
     const lines = String(rawText || '').split(/\r?\n/).map(cleanVoucherTextNoise).filter(Boolean);
-    const CODE_RE = /(?:קוד(?:\s*(?:שובר|קופון|מימוש|מתנה))?|מספר\s*(?:שובר|קופון|כרטיס)|ברקוד|pin|code|voucher\s*#?)\s*[:#\-]?\s*([A-Z0-9][A-Z0-9\- ]{4,24})/i;
+    const CODE_LABEL_RE = /(?:קוד(?:\s*(?:שובר|קופון|מימוש|מתנה))?|מספר\s*(?:שובר|קופון|כרטיס)|ברקוד|pin|code|voucher\s*#?)\s*[:#\-]?\s*([A-Z0-9][A-Z0-9\- ]{3,26})/i;
+    const LABEL_ONLY_RE = /^(?:קוד(?:\s*(?:שובר|קופון|מימוש|מתנה))?|מספר\s*(?:שובר|קופון|כרטיס)|ברקוד|pin|code|voucher\s*#?)\s*[:#\-]?$/i;
+    const NOISE_LINE_RE = /(טלפון|נייד|פקס|שירות\s*לקוחות|ח\.?פ\.?|ע\.?מ\.?|הזמנה|קבלה|חשבונית|phone|tel\b|support)/i;
+
+    // Pass 1: Explicitly labeled code (same line or immediate next line)
     for (let i = 0; i < lines.length; i++) {
-      const m = lines[i].match(CODE_RE);
+      const m = lines[i].match(CODE_LABEL_RE);
       if (m && m[1]) {
         const cleaned = m[1].trim().replace(/\s+/g, '');
-        if (/\d{4,}/.test(cleaned) && !/^\d{1,2}[./-]\d{1,2}[./-]\d{2,4}$/.test(cleaned)) {
+        if (/\d{4,}/.test(cleaned) && !isPhoneOrDateLike(cleaned)) {
           return cleaned.slice(0, 40);
         }
+      }
+      if (LABEL_ONLY_RE.test(lines[i]) && i + 1 < lines.length) {
+        const nextTok = lines[i + 1].replace(/\s+/g, '');
+        if (/^[A-Z0-9\-]{5,26}$/i.test(nextTok) && /\d{4,}/.test(nextTok) && !isPhoneOrDateLike(nextTok)) {
+          return nextTok.slice(0, 40);
+        }
+      }
+    }
+
+    // Pass 2: Standalone barcode/coupon line (e.g. "553108867" or "4829-1938-4421")
+    for (const line of lines) {
+      if (NOISE_LINE_RE.test(line)) continue;
+      if (/(₪|ש"ח|ש״ח|שקל|https?:|www\.)/i.test(line)) continue;
+      const compact = line.replace(/\s+/g, '');
+      if (/^[A-Z0-9\-]{6,24}$/i.test(compact) && /\d{6,}/.test(compact) && !isPhoneOrDateLike(compact)) {
+        return compact.slice(0, 40);
       }
     }
     return '';
   };
 
+  const salvagePartialVoucherJSON = (txt = '') => {
+    const s = String(txt || '').trim();
+    if (!s || !s.includes('{')) return null;
+    const pickStr = (key) => {
+      const re = new RegExp(`"${key}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"`, 'i');
+      const m = s.match(re);
+      if (!m) return '';
+      try { return JSON.parse(`"${m[1]}"`); } catch { return m[1].replace(/\\n/g, '\n').replace(/\\"/g, '"'); }
+    };
+    const pickNum = (key) => {
+      const re = new RegExp(`"${key}"\\s*:\\s*"?(\\d+(?:\\.\\d{1,2})?)"?`, 'i');
+      const m = s.match(re);
+      return m ? parseFloat(m[1]) : 0;
+    };
+    const out = {
+      merchant: pickStr('merchant') || pickStr('business') || pickStr('store'),
+      platform: pickStr('platform') || pickStr('issuer'),
+      title: pickStr('title') || pickStr('description'),
+      initialAmount: pickNum('initialAmount') || pickNum('amount') || pickNum('value'),
+      remainingAmount: pickNum('remainingAmount') || pickNum('balance'),
+      code: pickStr('code') || pickStr('voucherCode') || pickStr('barcode'),
+      expiryRaw: pickStr('expiryRaw') || pickStr('validUntil'),
+      expiryDate: pickStr('expiryDate') || pickStr('expiry'),
+      notes: pickStr('notes') || pickStr('terms'),
+      rawText: pickStr('rawText') || pickStr('text')
+    };
+    const hasAny = Boolean(out.merchant || out.platform || out.title || out.initialAmount || out.remainingAmount || out.code || out.expiryRaw || out.expiryDate || out.rawText);
+    return hasAny ? out : null;
+  };
+
+  const parseVoucherFromFreeText = (rawText = '') => {
+    const cleanedBlock = String(rawText || '').trim();
+    if (!cleanedBlock) return null;
+    const lines = cleanedBlock.split(/\r?\n/).map(cleanVoucherTextNoise).filter(Boolean);
+    if (!lines.length) return null;
+
+    const platform = rescueClubFromText(cleanedBlock);
+    let merchant = rescueMerchantFromText(cleanedBlock);
+    const code = rescueCodeFromRawText(cleanedBlock);
+    const expiryDate = rescueExpiryFromRawText(cleanedBlock);
+    let initialAmount = rescueAmountFromRawText(cleanedBlock);
+    let remainingAmount = 0;
+
+    // Detect "נותרו X מתוך Y" or "יתרה: X"
+    const remMatch = cleanedBlock.match(/(?:נותרו?|יתרה(?:\s*למימוש)?)\s*[:\-]?\s*₪?\s*([\d,]+(?:\.\d{1,2})?)\s*(?:₪|ש["״]?ח|שקל(?:ים)?)?\s*(?:מתוך\s*₪?\s*([\d,]+(?:\.\d{1,2})?))?/i);
+    if (remMatch) {
+      const rVal = parseFloat((remMatch[1] || '').replace(/,/g, ''));
+      const iVal = parseFloat((remMatch[2] || '').replace(/,/g, ''));
+      if (Number.isFinite(rVal) && rVal > 0) remainingAmount = rVal;
+      if (Number.isFinite(iVal) && iVal > 0) initialAmount = iVal;
+    }
+
+    // Heuristic merchant / title from clean descriptive lines if brand wasn't in dictionary
+    const SKIP_LINE_RE = /^(?:https?:\/\/|www\.|בתוקף|תוקף|קוד|מספר|ברקוד|סכום|שווי|יתרה|טלפון|\d[\d\s./:\-]*$|LTE|5G|Wi-Fi)/i;
+    const goodLines = lines.filter(l => l.length >= 3 && l.length <= 75 && !SKIP_LINE_RE.test(l) && (!code || !l.includes(code)));
+    let title = '';
+    if (!merchant && goodLines.length) {
+      const nonClub = goodLines.find(l => !isClubPlatformName(l));
+      if (nonClub) merchant = nonClub.slice(0, 48);
+    }
+    for (const l of goodLines) {
+      if (merchant && l.toLowerCase() === merchant.toLowerCase()) continue;
+      if (platform && l.toLowerCase() === platform.toLowerCase()) continue;
+      if (/(תוקף|למימוש עד|valid until|exp)/i.test(l)) continue;
+      title = l.slice(0, 80);
+      break;
+    }
+
+    return normalizeScannedVoucherJSON({
+      merchant,
+      platform,
+      title,
+      initialAmount,
+      remainingAmount,
+      code,
+      expiryDate,
+      rawText: cleanedBlock.slice(0, 1200)
+    });
+  };
+
   const buildVoucherVisionPrompt = () => `אתה מנוע OCR מומחה לשוברים, גיפט קארדס וקופונים בישראל.
-בצע חילוץ ב-2 שלבים בתוך JSON תקני אחד בלבד (ללא Markdown וללא הסברים):
-שלב 1: תמלל ב-rawText את כל שורות הטקסט הגלויות בשובר (לוגו/שם עסק, כותרת, סכומים, קוד/ברקוד, תוקף ותנאים — התעלם משעת הסטטוס-בר של הטלפון).
-שלב 2: פרק לשדות המדויקים הבאים:
+החזר אובייקט JSON תקני אחד בלבד (בלי Markdown, בלי הסברים) בסדר השדות המדויק הבא:
 {
-  "rawText": "תמלול שורה-אחר-שורה של הטקסט הגלוי בשובר",
   "merchant": "שם בית העסק / הרשת / המסעדה שבה מממשים את השובר (למשל ארומה, רולדין, גולף, רמי לוי, שופרסל, מקדונלדס, קסטרו, BBB). רק אם זה כרטיס רב-מותגי ללא חנות אחת (כגון BuyMe Chef, BuyMe All, תו הזהב, Dream Card) כתוב אותו כאן.",
   "platform": "שם מועדון הצרכנות/המנפיק אם מופיע בנפרד (כגון ביחד בשבילך, מועדון טוב, הייטקזון, חבר, בהצדעה, מקס, כאל, BuyMe) — אחרת ריק",
-  "title": "תיאור קצר של מה מקבלים בשובר ללא חזרה על שם בית העסק (למשל ארוחת בוקר זוגית, שובר 200 ש״ח, קפה ומאפה, מסעדות שף)",
+  "title": "תיאור קצר של מה מקבלים בשובר ללא חזרה על שם בית העסק (למשל ארוחת בוקר זוגית, שובר 200 ש״ח, קפה ומאפה, 2 כרטיסי קולנוע)",
   "initialAmount": 0,
   "remainingAmount": 0,
-  "code": "קוד שובר / מספר קופון / ספרות מתחת לברקוד (ללא רווחים מיותרים)",
+  "code": "קוד שובר / מספר קופון / הספרות שמתחת לברקוד (ללא רווחים מיותרים)",
   "expiryRaw": "הציטוט המדויק של התוקף כפי שכתוב בתמונה (למשל 'בתוקף עד 31.12.26' או '06/2027')",
   "expiryDate": "YYYY-MM-DD",
-  "notes": "תנאי שימוש חשובים בקצרה עד 90 תווים (או ריק)"
+  "notes": "תנאי שימוש חשובים בקצרה עד 90 תווים (או ריק)",
+  "rawText": "תמלול קצר של שורות הטקסט המרכזיות שעל השובר בלבד עד 350 תווים (דלג על סטטוס-בר ודפדפן)"
 }
 כללים קריטיים:
-1. בית עסק מול מועדון: אם השובר נקנה דרך מועדון (ביחד בשבילך, מועדון טוב, הייטקזון, מקס, חבר, בהצדעה, פועלים, לאומי) עבור חנות/מסעדה (כמו ארומה או גולף) — כתוב את שם החנות ב-merchant ואת המועדון ב-platform!
+1. בית עסק מול מועדון: אם השובר נקנה דרך מועדון (ביחד בשבילך, מועדון טוב, הייטקזון, מקס, חבר, בהצדעה, פועלים, לאומי) עבור חנות/מסעדה — כתוב את שם החנות ב-merchant ואת המועדון ב-platform.
 2. תאריך תוקף בישראל (DD/MM/YYYY):
-   - התעלם מתאריך שליחת ה-SMS/וואטסאפ ומתאריך הרכישה/ההנפקה ("נרכש ב-", "תאריך הנפקה"). קח רק את תאריך התוקף ("בתוקף עד", "תוקף", "למימוש עד", "Valid until").
-   - סדר התאריך בישראל הוא תמיד יום/חודש/שנה! דוגמה: 05/06/2026 = 2026-06-05 (5 ביוני). 31.12.26 = 2026-12-31.
+   - התעלם מתאריך שליחת SMS/וואטסאפ ומתאריך רכישה/הנפקה. קח רק תאריך תוקף ("בתוקף עד", "תוקף", "למימוש עד", "Valid until").
+   - סדר התאריך בישראל הוא תמיד יום/חודש/שנה! דוגמה: 05/06/2026 = 2026-06-05. 31.12.26 = 2026-12-31.
    - אם מופיע רק חודש/שנה (כגון 06/2027) החזר את היום האחרון בחודש (2027-06-30).
-   - העתק את הטקסט המקורי של התוקף לתוך expiryRaw. אם אין תוקף בתמונה השאר ריק.
-3. סכומים בשקלים (מספרים בלבד): אם מופיע מחיר רכישה בהנחה מול שווי השובר ("שווי 300 ₪, שילמת 220 ₪") קח תמיד את שווי המימוש (300). אם מופיעה גם יתרה נותרת וגם סכום מקורי ("נותרו 140 מתוך 200") מלא initialAmount=200 ו-remainingAmount=140.
-4. אל תמציא נתונים שלא נראים בבירור בתמונה.`;
+   - העתק את הטקסט המקורי של התוקף לתוך expiryRaw. אם אין תוקף השאר ריק.
+3. סכומים בשקלים (מספרים בלבד): אם מופיע מחיר הנחה מול שווי ("שווי 300 ₪, שילמת 220 ₪") קח תמיד את שווי המימוש (300). אם מופיעה גם יתרה וגם סכום מקורי ("נותרו 140 מתוך 200") מלא initialAmount=200 ו-remainingAmount=140.
+4. קוד/ברקוד: אם יש מספר מתחת לברקוד (למשל 553108867) כתוב אותו ב-code.
+5. אל תמציא נתונים שלא נראים בבירור בתמונה.`;
+
+  const buildVoucherPlainTextPrompt = () =>
+    `תמלל שורה-אחר-שורה רק את הטקסט שעל השובר שבתמונה: שם העסק, תיאור השובר, סכום/שווי, קוד או מספר מתחת לברקוד, ותאריך תוקף. דלג על שעת הטלפון וכפתורי הדפדפן. החזר טקסט פשוט בלבד ללא JSON וללא הסברים.`;
 
   const normalizeScannedVoucherJSON = (raw = {}) => {
     if (!raw || typeof raw !== 'object') return null;
@@ -5740,7 +5871,8 @@ export function applyV65Hardening(app) {
       expiryDate = rescueExpiryFromRawText(rawText);
     }
 
-    let code = cleanVoucherTextNoise(raw.code || raw.voucherCode || raw.barcode || '').slice(0, 80);
+    let code = cleanVoucherTextNoise(raw.code || raw.voucherCode || raw.barcode || '').replace(/\s+/g, '').slice(0, 80);
+    if (code && isPhoneOrDateLike(code)) code = '';
     if (!code && rawText) {
       code = rescueCodeFromRawText(rawText);
     }
@@ -5754,129 +5886,411 @@ export function applyV65Hardening(app) {
     return { merchant, title, initialAmount, remainingAmount, redeemedAmount, code, expiryDate, expiryRaw, notes, rawText };
   };
 
-  const callGeminiVisionVoucher = async (apiKey, dataUrl, prompt) => {
+  // --- Live Vision Model Discovery Cache (v6.8.7) — Eliminates stale HTTP 404 model IDs ---
+  const VCH_MODEL_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+  const vchKeyFingerprint = (key = '') => {
+    const s = String(key || '').trim();
+    let h = 5381;
+    for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
+    return `${s.slice(0, 3)}_${h.toString(36)}`;
+  };
+  const vchModelCacheKey = (provider, apiKey) => `ra_v687_vmodels_${provider}_${vchKeyFingerprint(apiKey)}`;
+  const readVisionModelCache = (provider, apiKey) => {
+    try {
+      const obj = JSON.parse(localStorage.getItem(vchModelCacheKey(provider, apiKey)) || 'null');
+      if (obj && Array.isArray(obj.models) && (Date.now() - (obj.ts || 0)) < VCH_MODEL_CACHE_TTL_MS) {
+        return obj;
+      }
+    } catch {}
+    return null;
+  };
+  const writeVisionModelCache = (provider, apiKey, models, extra = {}) => {
+    try {
+      localStorage.setItem(vchModelCacheKey(provider, apiKey), JSON.stringify({
+        ts: Date.now(),
+        models: Array.isArray(models) ? models.slice(0, 16) : [],
+        ...extra
+      }));
+    } catch {}
+  };
+
+  const scoreGeminiVisionModel = (id = '') => {
+    const c = String(id || '').replace(/^models\//, '').trim().toLowerCase();
+    if (!c || c === 'auto' || !c.startsWith('gemini-')) return -1;
+    if (/(gemma-|embedding|imagen|veo|tts|audio|live|aqa|bison|gecko|learnlm|robotics|computer-use|deep-research|nano-banana|gemini-1\.0|gemini-1\.5|vision-pro)/i.test(c)) return -1;
+    if (c === 'gemini-2.5-flash') return 100;
+    if (/^gemini-2\.5-flash-(preview|00)/.test(c)) return 96;
+    if (/^gemini-3(\.\d+)?-flash/.test(c) && !c.includes('lite')) return 94;
+    if (c === 'gemini-flash-latest') return 90;
+    if (/^gemini-2\.5-flash-lite/.test(c)) return 85;
+    if (/^gemini-3(\.\d+)?-flash-lite/.test(c)) return 83;
+    if (/^gemini-(2\.5|3(\.\d+)?)-pro/.test(c) || c === 'gemini-pro-latest') return 78;
+    if (c === 'gemini-2.0-flash' || c === 'gemini-2.0-flash-001') return 68;
+    if (/^gemini-2\.0-flash-lite/.test(c)) return 58;
+    if (c.includes('flash')) return 48;
+    return 25;
+  };
+
+  const discoverGeminiVisionModels = async (apiKey, forceRefresh = false) => {
+    if (!forceRefresh) {
+      const cached = readVisionModelCache('gemini', apiKey);
+      if (cached && cached.models.length) {
+        return { models: cached.models, fromCache: true, liveOk: true };
+      }
+    }
+    try {
+      const res = await fetchWithTimeout(
+        `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}&pageSize=100`,
+        { method: 'GET' },
+        10000
+      );
+      if (!res.ok) {
+        let detail = '';
+        try { detail = (await res.json())?.error?.message || ''; } catch {}
+        if (res.status === 401 || res.status === 403) {
+          const authErr = new Error(detail || `HTTP ${res.status}`);
+          authErr.status = res.status;
+          throw authErr;
+        }
+        throw new Error(detail || `HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      const rawModels = Array.isArray(data?.models) ? data.models : [];
+      const ranked = rawModels
+        .filter(m => Array.isArray(m?.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+        .map(m => String(m?.name || '').replace(/^models\//, '').trim())
+        .map(id => ({ id, score: scoreGeminiVisionModel(id) }))
+        .filter(x => x.score > 0)
+        .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+      const unique = [...new Set(ranked.map(x => x.id))];
+      if (unique.length) {
+        writeVisionModelCache('gemini', apiKey, unique);
+        return { models: unique, fromCache: false, liveOk: true };
+      }
+    } catch (err) {
+      if (err?.status === 401 || err?.status === 403) throw err;
+    }
+    // Safe modern fallback ONLY if discovery network call failed (never includes dead gemini-1.5!)
+    const stored = (GeminiAIEngine.loadStoredModels?.() || [])
+      .map(x => String(x?.id || '').replace(/^models\//, '').trim())
+      .filter(id => scoreGeminiVisionModel(id) > 0);
+    const seed = ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+    const merged = [...new Set([...seed, ...stored])].sort((a, b) => scoreGeminiVisionModel(b) - scoreGeminiVisionModel(a));
+    return { models: merged, fromCache: false, liveOk: false };
+  };
+
+  const scoreGroqVisionModel = (id = '') => {
+    const c = String(id || '').trim().toLowerCase();
+    if (!c) return -1;
+    if (/(whisper|tts|playai|guard|embed|distil|orpheus|compound|allam|deepseek|qwq)/i.test(c)) return -1;
+    if (!/(llama-4-(scout|maverick)|vision|llava|pixtral|qwen.*vl|gemma-3|multimodal)/i.test(c)) return -1;
+    if (c.includes('llama-4-scout')) return 100;
+    if (c.includes('llama-4-maverick')) return 94;
+    if (c.includes('qwen') && c.includes('vl')) return 86;
+    if (c.includes('pixtral') || c.includes('vision') || c.includes('multimodal')) return 78;
+    return 70;
+  };
+
+  const discoverGroqVisionModels = async (apiKey, forceRefresh = false) => {
+    if (!forceRefresh) {
+      const cached = readVisionModelCache('groq', apiKey);
+      if (cached) {
+        return { models: cached.models, fromCache: true, liveOk: true, noVisionModels: cached.models.length === 0 };
+      }
+    }
+    try {
+      const res = await fetchWithTimeout(
+        'https://api.groq.com/openai/v1/models',
+        { method: 'GET', headers: { Authorization: `Bearer ${apiKey}` } },
+        10000
+      );
+      if (!res.ok) {
+        let detail = '';
+        try { const ej = await res.json(); detail = ej?.error?.message || ej?.message || ''; } catch {}
+        if (res.status === 401 || res.status === 403) {
+          const authErr = new Error(detail || `HTTP ${res.status}`);
+          authErr.status = res.status;
+          throw authErr;
+        }
+        throw new Error(detail || `HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      const rawModels = Array.isArray(data?.data) ? data.data : [];
+      const ranked = rawModels
+        .filter(m => m && m.active !== false && m.id)
+        .map(m => ({ id: String(m.id).trim(), score: scoreGroqVisionModel(m.id) }))
+        .filter(x => x.score > 0)
+        .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+      const unique = [...new Set(ranked.map(x => x.id))];
+      writeVisionModelCache('groq', apiKey, unique);
+      return { models: unique, fromCache: false, liveOk: true, noVisionModels: unique.length === 0 };
+    } catch (err) {
+      if (err?.status === 401 || err?.status === 403) throw err;
+    }
+    return {
+      models: ['meta-llama/llama-4-scout-17b-16e-instruct', 'meta-llama/llama-4-maverick-17b-16e-instruct'],
+      fromCache: false,
+      liveOk: false,
+      noVisionModels: false
+    };
+  };
+
+  const shortVisionModelName = (id = '') =>
+    String(id || '')
+      .replace(/^models\//, '')
+      .replace(/^meta-llama\//i, '')
+      .replace(/^google\//i, '')
+      .replace(/-17b-16e-instruct/i, '')
+      .slice(0, 32);
+
+  const parseModelTextToVoucher = (txt = '') => {
+    const cleanTxt = String(txt || '').trim().replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+    if (!cleanTxt) return null;
+    const direct = GeminiAIEngine.extractJSON(cleanTxt);
+    if (direct) {
+      const norm = normalizeScannedVoucherJSON(direct);
+      if (norm) return norm;
+    }
+    const salvaged = salvagePartialVoucherJSON(cleanTxt);
+    if (salvaged) {
+      const norm = normalizeScannedVoucherJSON(salvaged);
+      if (norm) return norm;
+    }
+    if (cleanTxt.length >= 6) {
+      return parseVoucherFromFreeText(cleanTxt);
+    }
+    return null;
+  };
+
+  const formatShortScanErr = (err) => {
+    if (!err) return 'err';
+    if (err.name === 'AbortError' || /abort|timeout/i.test(String(err.message || ''))) return 'timeout';
+    if (err.status) return `HTTP ${err.status}`;
+    return String(err.message || 'err').replace(/\s+/g, ' ').slice(0, 40);
+  };
+
+  const callGeminiVisionVoucher = async (apiKey, dataUrl, prompt, opts = {}) => {
     const m = String(dataUrl || '').match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
     if (!m) throw new Error('bad_image');
     const mimeType = m[1], base64Data = m[2];
 
+    const disc = await discoverGeminiVisionModels(apiKey, Boolean(opts.forceRefresh));
     const queue = [];
     const tried = new Set();
     const enqueue = (id) => {
       const c = String(id || '').replace(/^models\//, '').trim();
-      if (!c || c === 'auto' || /(gemma-|embedding|imagen|veo|tts|audio|live)/i.test(c) || tried.has(c) || queue.includes(c) || GeminiAIEngine.isZeroQuota(c, apiKey)) return;
+      if (!c || tried.has(c) || queue.includes(c) || scoreGeminiVisionModel(c) <= 0 || GeminiAIEngine.isZeroQuota(c, apiKey)) return;
       queue.push(c);
     };
-    // Prioritize FULL multimodal Flash models BEFORE flash-lite for crisp Hebrew OCR!
-    ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-flash-latest', 'gemini-2.5-flash-lite', 'gemini-1.5-flash'].forEach(enqueue);
-    const stored = GeminiAIEngine.loadStoredModels();
-    stored.forEach(x => enqueue(x.id));
+    disc.models.forEach(enqueue);
+    if (!queue.length && disc.models.length) {
+      // If all were marked zero-quota earlier, allow top 2 fresh attempts
+      disc.models.slice(0, 2).forEach(c => { if (!queue.includes(c)) queue.push(c); });
+    }
+    if (!queue.length) throw new Error('no active Gemini models');
 
-    let lastErr = null;
+    let refreshedOn404 = !disc.fromCache;
+    let firstReachableModel = '';
+    const attemptLogs = [];
+
+    const executeGeminiReq = async (model, textPrompt, useJsonMime, useThinkingZero) => {
+      const genCfg = { temperature: 0.05, maxOutputTokens: 2048 };
+      if (useJsonMime) genCfg.responseMimeType = 'application/json';
+      if (useThinkingZero && /^gemini-(2\.5|3)/i.test(model)) {
+        genCfg.thinkingConfig = { thinkingBudget: 0 };
+      }
+      const res = await fetchWithTimeout(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{
+              role: 'user',
+              parts: [
+                { inline_data: { mime_type: mimeType, data: base64Data } },
+                { text: textPrompt }
+              ]
+            }],
+            generationConfig: genCfg
+          })
+        },
+        24000
+      );
+      if (!res.ok) {
+        let detail = '';
+        try { detail = (await res.json())?.error?.message || ''; } catch {}
+        if (res.status === 400 && useThinkingZero && /(thinking|unknown name|budget)/i.test(detail)) {
+          return await executeGeminiReq(model, textPrompt, useJsonMime, false);
+        }
+        if (res.status === 400 && useJsonMime) {
+          return await executeGeminiReq(model, textPrompt, false, useThinkingZero);
+        }
+        const err = new Error(detail || `HTTP ${res.status}`);
+        err.status = res.status;
+        if (res.status === 429 && /limit:\s*0\b/i.test(detail)) GeminiAIEngine.markZeroQuota(model, apiKey);
+        throw err;
+      }
+      const data = await res.json();
+      const parts = (data?.candidates?.[0]?.content?.parts || []).filter(p => p && !p.thought && typeof p.text === 'string');
+      return parts.map(p => p.text).join('\n').trim();
+    };
+
     for (let attempt = 0; attempt < 6 && queue.length; attempt++) {
       const model = queue.shift();
       if (tried.has(model)) continue;
       tried.add(model);
-      const sendReq = async (useJsonMime) => {
-        const genCfg = { temperature: 0.05, maxOutputTokens: 1200 };
-        if (useJsonMime) genCfg.responseMimeType = 'application/json';
-        const res = await fetchWithTimeout(
-          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [{
-                role: 'user',
-                parts: [
-                  { inline_data: { mime_type: mimeType, data: base64Data } },
-                  { text: prompt }
-                ]
-              }],
-              generationConfig: genCfg
-            })
-          },
-          26000
-        );
-        if (!res.ok) {
-          let detail = '';
-          try { detail = (await res.json())?.error?.message || ''; } catch {}
-          if (res.status === 400 && useJsonMime && /(json mode|responsemimetype|mime)/i.test(detail)) {
-            return await sendReq(false);
-          }
-          const err = new Error(detail || `HTTP ${res.status}`);
-          err.status = res.status;
-          if (res.status === 429 && /limit:\s*0\b/i.test(detail)) GeminiAIEngine.markZeroQuota(model, apiKey);
+      try {
+        const txt = await executeGeminiReq(model, prompt, true, true);
+        if (!firstReachableModel) firstReachableModel = model;
+        const clean = parseModelTextToVoucher(txt);
+        if (clean) {
+          return { data: clean, providerLabel: 'Gemini', modelUsed: model, attemptLogs };
+        }
+        attemptLogs.push(`${shortVisionModelName(model)}: empty`);
+      } catch (err) {
+        attemptLogs.push(`${shortVisionModelName(model)}: ${formatShortScanErr(err)}`);
+        if (err.status === 401 || err.status === 403) {
+          err.attemptLogs = attemptLogs;
           throw err;
         }
-        const data = await res.json();
-        const parts = (data?.candidates?.[0]?.content?.parts || []).filter(p => p && !p.thought && typeof p.text === 'string');
-        const txt = parts.map(p => p.text).join('\n').trim();
-        return { parsed: GeminiAIEngine.extractJSON(txt), providerLabel: 'Gemini', modelUsed: model };
-      };
-      try {
-        return await sendReq(true);
-      } catch (err) {
-        lastErr = err;
-        if (err.status === 401 || err.status === 403) throw err;
+        if (err.status === 404 && !refreshedOn404) {
+          refreshedOn404 = true;
+          const fresh = await discoverGeminiVisionModels(apiKey, true);
+          fresh.models.forEach(enqueue);
+        }
       }
     }
-    throw lastErr || new Error('Gemini Vision failed');
+
+    // Automatic Plain-Text OCR Fallback on the first reachable Gemini model if JSON parsing failed
+    if (firstReachableModel) {
+      try {
+        const plainTxt = await executeGeminiReq(firstReachableModel, buildVoucherPlainTextPrompt(), false, true);
+        const cleanPlain = parseVoucherFromFreeText(plainTxt);
+        if (cleanPlain) {
+          attemptLogs.push(`${shortVisionModelName(firstReachableModel)}: plain-OCR ok`);
+          return { data: cleanPlain, providerLabel: 'Gemini (OCR)', modelUsed: firstReachableModel, attemptLogs };
+        }
+      } catch (err) {
+        attemptLogs.push(`${shortVisionModelName(firstReachableModel)}(plain): ${formatShortScanErr(err)}`);
+      }
+    }
+
+    const outErr = new Error(attemptLogs.join(', ') || 'Gemini Vision failed');
+    outErr.attemptLogs = attemptLogs;
+    throw outErr;
   };
 
-  const callOpenAICompatVisionVoucher = async (provider, apiKey, dataUrl, prompt) => {
+  const callOpenAICompatVisionVoucher = async (provider, apiKey, dataUrl, prompt, opts = {}) => {
     const cfg = AI_PROVIDERS[provider];
     if (!cfg?.endpoint) throw new Error('no_endpoint');
-    const models = provider === 'groq'
-      ? ['meta-llama/llama-4-maverick-17b-16e-instruct', 'meta-llama/llama-4-scout-17b-16e-instruct']
-      : ['google/gemini-2.0-flash-exp:free', 'meta-llama/llama-4-maverick:free', 'meta-llama/llama-4-scout:free', 'openrouter/free'];
-    let lastErr = null;
-    for (const model of models) {
-      const sendReq = async (useJsonFmt) => {
-        const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` };
-        if (provider === 'openrouter') {
-          headers['HTTP-Referer'] = window.location.origin || 'https://tabakman2-rgb.github.io';
-          headers['X-Title'] = 'Pulse Duo';
+
+    let models = [];
+    let refreshedOn404 = true;
+    if (provider === 'groq') {
+      const disc = await discoverGroqVisionModels(apiKey, Boolean(opts.forceRefresh));
+      if (disc.noVisionModels) {
+        const err = new Error('no active vision models');
+        err.attemptLogs = ['groq: no active vision models'];
+        throw err;
+      }
+      models = [...disc.models];
+      refreshedOn404 = !disc.fromCache;
+    } else {
+      models = [
+        'google/gemini-2.5-flash:free',
+        'google/gemini-2.0-flash-exp:free',
+        'meta-llama/llama-4-scout:free',
+        'qwen/qwen2.5-vl-72b-instruct:free',
+        'openrouter/free'
+      ];
+    }
+
+    const queue = [...models];
+    const tried = new Set();
+    const attemptLogs = [];
+    let firstReachableModel = '';
+
+    const executeCompatReq = async (model, textPrompt, useJsonFmt) => {
+      const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` };
+      if (provider === 'openrouter') {
+        headers['HTTP-Referer'] = window.location.origin || 'https://tabakman2-rgb.github.io';
+        headers['X-Title'] = 'Pulse Duo';
+      }
+      const body = {
+        model,
+        temperature: 0.05,
+        max_tokens: 1400,
+        messages: [{
+          role: 'user',
+          content: [
+            { type: 'text', text: textPrompt },
+            { type: 'image_url', image_url: { url: dataUrl } }
+          ]
+        }]
+      };
+      if (useJsonFmt) body.response_format = { type: 'json_object' };
+      const res = await fetchWithTimeout(cfg.endpoint, { method: 'POST', headers, body: JSON.stringify(body) }, 22000);
+      if (!res.ok) {
+        let detail = '';
+        try { const ej = await res.json(); detail = ej?.error?.message || ej?.message || ''; } catch {}
+        if (res.status === 400 && useJsonFmt) {
+          return await executeCompatReq(model, textPrompt, false);
         }
-        const body = {
-          model,
-          temperature: 0.05,
-          max_tokens: 900,
-          messages: [{
-            role: 'user',
-            content: [
-              { type: 'text', text: prompt },
-              { type: 'image_url', image_url: { url: dataUrl } }
-            ]
-          }]
-        };
-        if (useJsonFmt) body.response_format = { type: 'json_object' };
-        const res = await fetchWithTimeout(cfg.endpoint, { method: 'POST', headers, body: JSON.stringify(body) }, 22000);
-        if (!res.ok) {
-          let detail = '';
-          try { const ej = await res.json(); detail = ej?.error?.message || ej?.message || ''; } catch {}
-          if (res.status === 400 && useJsonFmt && /(response_format|json_object|json mode|not supported)/i.test(detail)) {
-            return await sendReq(false);
-          }
-          const err = new Error(detail || `HTTP ${res.status}`);
-          err.status = res.status;
+        const err = new Error(detail || `HTTP ${res.status}`);
+        err.status = res.status;
+        throw err;
+      }
+      const data = await res.json();
+      return String(data?.choices?.[0]?.message?.content || '').trim();
+    };
+
+    for (let attempt = 0; attempt < 5 && queue.length; attempt++) {
+      const model = queue.shift();
+      if (!model || tried.has(model)) continue;
+      tried.add(model);
+      try {
+        const txt = await executeCompatReq(model, prompt, true);
+        if (!firstReachableModel) firstReachableModel = model;
+        const clean = parseModelTextToVoucher(txt);
+        if (clean) {
+          return { data: clean, providerLabel: cfg.name, modelUsed: model, attemptLogs };
+        }
+        attemptLogs.push(`${shortVisionModelName(model)}: empty`);
+      } catch (err) {
+        attemptLogs.push(`${shortVisionModelName(model)}: ${formatShortScanErr(err)}`);
+        if (err.status === 401 || err.status === 403) {
+          err.attemptLogs = attemptLogs;
           throw err;
         }
-        const data = await res.json();
-        const txt = String(data?.choices?.[0]?.message?.content || '').trim().replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
-        return { parsed: GeminiAIEngine.extractJSON(txt), providerLabel: cfg.name, modelUsed: model };
-      };
-      try {
-        return await sendReq(true);
-      } catch (err) {
-        lastErr = err;
-        if (err.status === 401 || err.status === 403) throw err;
+        if (provider === 'groq' && err.status === 404 && !refreshedOn404) {
+          refreshedOn404 = true;
+          const fresh = await discoverGroqVisionModels(apiKey, true);
+          fresh.models.forEach(m => { if (!tried.has(m) && !queue.includes(m)) queue.push(m); });
+        }
       }
     }
-    throw lastErr || new Error(`${cfg.name} Vision failed`);
+
+    if (firstReachableModel) {
+      try {
+        const plainTxt = await executeCompatReq(firstReachableModel, buildVoucherPlainTextPrompt(), false);
+        const cleanPlain = parseVoucherFromFreeText(plainTxt);
+        if (cleanPlain) {
+          attemptLogs.push(`${shortVisionModelName(firstReachableModel)}: plain-OCR ok`);
+          return { data: cleanPlain, providerLabel: `${cfg.name} (OCR)`, modelUsed: firstReachableModel, attemptLogs };
+        }
+      } catch (err) {
+        attemptLogs.push(`${shortVisionModelName(firstReachableModel)}(plain): ${formatShortScanErr(err)}`);
+      }
+    }
+
+    const outErr = new Error(attemptLogs.join(', ') || `${cfg.name} Vision failed`);
+    outErr.attemptLogs = attemptLogs;
+    throw outErr;
   };
 
-  // Smart Vision Routing: Gemini first (best Hebrew OCR), automatic fallback to Groq Vision, then OpenRouter
-  const scanVoucherImageWithAI = async (dataUrl) => {
+  // Smart Vision Routing: Gemini first (live discovery, best Hebrew OCR), automatic fallback to Groq Vision, then OpenRouter
+  const scanVoucherImageWithAI = async (dataUrl, opts = {}) => {
     const keys = getAllSavedAIKeys();
     const order = [];
     if (keys.gemini) order.push({ provider: 'gemini', key: keys.gemini });
@@ -5885,37 +6299,39 @@ export function applyV65Hardening(app) {
     if (!order.length) return { status: 'no_key', data: null, providerLabel: '', modelUsed: '', fallbackNote: '' };
 
     const prompt = buildVoucherVisionPrompt();
-    let lastErr = null;
     const failedNotes = [];
     for (const item of order) {
       try {
         const res = item.provider === 'gemini'
-          ? await callGeminiVisionVoucher(item.key, dataUrl, prompt)
-          : await callOpenAICompatVisionVoucher(item.provider, item.key, dataUrl, prompt);
-        const clean = normalizeScannedVoucherJSON(res.parsed);
-        if (clean) {
+          ? await callGeminiVisionVoucher(item.key, dataUrl, prompt, opts)
+          : await callOpenAICompatVisionVoucher(item.provider, item.key, dataUrl, prompt, opts);
+        if (res?.data) {
+          const allNotes = [...failedNotes, ...(res.attemptLogs || [])].filter(Boolean);
           return {
             status: 'ok',
-            data: clean,
+            data: res.data,
             providerLabel: res.providerLabel,
             modelUsed: res.modelUsed || '',
-            fallbackNote: failedNotes.join(' | ')
+            fallbackNote: allNotes.join(' | ')
           };
         }
         failedNotes.push(`${item.provider}: empty`);
       } catch (err) {
-        lastErr = err;
-        const shortMsg = String(err?.status ? `HTTP ${err.status}` : (err?.message || 'err')).slice(0, 60);
-        failedNotes.push(`${item.provider}: ${shortMsg}`);
+        if (Array.isArray(err?.attemptLogs) && err.attemptLogs.length) {
+          failedNotes.push(`${item.provider}[${err.attemptLogs.slice(0, 4).join(', ')}]`);
+        } else {
+          failedNotes.push(`${item.provider}: ${formatShortScanErr(err)}`);
+        }
       }
     }
+    const errSummary = failedNotes.join(' | ') || 'שגיאת סריקה';
     return {
       status: 'error',
       data: null,
-      error: failedNotes.join(' | ') || String(lastErr?.message || 'שגיאת סריקה'),
+      error: errSummary,
       providerLabel: '',
       modelUsed: '',
-      fallbackNote: failedNotes.join(' | ')
+      fallbackNote: errSummary
     };
   };
 
@@ -6109,6 +6525,88 @@ export function applyV65Hardening(app) {
     return out;
   };
 
+  const detectBrightCardCrop = (img, origW, origH) => {
+    try {
+      const sampleMax = 160;
+      const sc = Math.min(1, sampleMax / Math.max(origW, origH));
+      const sw = Math.max(16, Math.round(origW * sc));
+      const sh = Math.max(16, Math.round(origH * sc));
+      const c = document.createElement('canvas');
+      c.width = sw;
+      c.height = sh;
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0, sw, sh);
+      const { data } = ctx.getImageData(0, 0, sw, sh);
+
+      // Ignore top 7% / bottom 10% phone chrome when analyzing modal backdrop
+      const yStart = Math.floor(sh * 0.07);
+      const yEnd = Math.ceil(sh * 0.90);
+      const isBright = new Uint8Array(sw * sh);
+      let borderSum = 0, borderCnt = 0;
+
+      for (let y = yStart; y < yEnd; y++) {
+        for (let x = 0; x < sw; x++) {
+          const idx = (y * sw + x) * 4;
+          const r = data[idx], g = data[idx + 1], b = data[idx + 2];
+          const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+          const spread = Math.max(r, g, b) - Math.min(r, g, b);
+          if (luma >= 210 && spread <= 55) isBright[y * sw + x] = 1;
+          if (x < Math.max(3, Math.floor(sw * 0.06)) || x >= sw - Math.max(3, Math.floor(sw * 0.06))) {
+            borderSum += luma;
+            borderCnt++;
+          }
+        }
+      }
+      // Require a dimmed/darker backdrop around the bright card
+      const borderAvg = borderCnt ? (borderSum / borderCnt) : 255;
+      if (borderAvg > 188) return null;
+
+      const rowBright = new Int32Array(sh);
+      const colBright = new Int32Array(sw);
+      for (let y = yStart; y < yEnd; y++) {
+        for (let x = 0; x < sw; x++) {
+          if (isBright[y * sw + x]) {
+            rowBright[y]++;
+            colBright[x]++;
+          }
+        }
+      }
+      const minRowPx = Math.max(6, Math.floor(sw * 0.22));
+      const minColPx = Math.max(6, Math.floor((yEnd - yStart) * 0.14));
+      let minY = -1, maxY = -1, minX = -1, maxX = -1;
+      for (let y = yStart; y < yEnd; y++) {
+        if (rowBright[y] >= minRowPx) {
+          if (minY === -1) minY = y;
+          maxY = y;
+        }
+      }
+      for (let x = 0; x < sw; x++) {
+        if (colBright[x] >= minColPx) {
+          if (minX === -1) minX = x;
+          maxX = x;
+        }
+      }
+      if (minX === -1 || minY === -1 || maxX <= minX || maxY <= minY) return null;
+
+      const areaRatio = ((maxX - minX) * (maxY - minY)) / (sw * sh);
+      if (areaRatio < 0.08 || areaRatio > 0.78) return null;
+
+      // Map back to original image pixels with 5% padding
+      const padX = Math.round(origW * 0.045);
+      const padY = Math.round(origH * 0.04);
+      const sx = Math.max(0, Math.round(minX / sc) - padX);
+      const sy = Math.max(0, Math.round(minY / sc) - padY);
+      const ex = Math.min(origW, Math.round((maxX + 1) / sc) + padX);
+      const ey = Math.min(origH, Math.round((maxY + 1) / sc) + padY);
+      const cw = ex - sx;
+      const ch = ey - sy;
+      if (cw < 120 || ch < 120) return null;
+      return { sx, sy, cw, ch };
+    } catch {
+      return null;
+    }
+  };
+
   const compressVoucherImage = (file) => new Promise((resolve, reject) => {
     if (!file) return reject(new Error('no_file'));
     const reader = new FileReader();
@@ -6120,10 +6618,10 @@ export function applyV65Hardening(app) {
         try {
           const origW = img.naturalWidth || img.width || 800;
           const origH = img.naturalHeight || img.height || 800;
-          const renderScaled = (maxDim, qHigh, qLow, maxLen) => {
-            const scale = Math.min(1, maxDim / Math.max(origW, origH));
-            const w = Math.max(1, Math.round(origW * scale));
-            const h = Math.max(1, Math.round(origH * scale));
+          const renderRegion = (sx, sy, sw, sh, maxDim, qHigh, qLow, maxLen) => {
+            const scale = Math.min(1, maxDim / Math.max(sw, sh));
+            const w = Math.max(1, Math.round(sw * scale));
+            const h = Math.max(1, Math.round(sh * scale));
             const canvas = document.createElement('canvas');
             canvas.width = w;
             canvas.height = h;
@@ -6132,19 +6630,38 @@ export function applyV65Hardening(app) {
             ctx.imageSmoothingQuality = 'high';
             ctx.fillStyle = '#ffffff';
             ctx.fillRect(0, 0, w, h);
-            ctx.drawImage(img, 0, 0, w, h);
+            ctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
             let url = canvas.toDataURL('image/jpeg', qHigh);
             if (maxLen && url.length > maxLen) {
               url = canvas.toDataURL('image/jpeg', qLow);
             }
             return { url, w, h };
           };
-          // 1. Compact storage image (~70-120KB) for Firebase /_media & offline cache
-          const storeRes = renderScaled(1280, 0.80, 0.66, 320000);
-          // 2. Crisp HD image (up to 2048px, JPEG 0.94) kept in memory ONLY for AI Vision OCR
-          const scanRes = renderScaled(2048, 0.94, 0.85, 1600000);
+          // 1. Compact storage image (~70-120KB) for Firebase /_media & offline cache (full original)
+          const storeRes = renderRegion(0, 0, origW, origH, 1280, 0.80, 0.66, 320000);
+
+          // 2. Fast LTE-friendly HD scan image (up to 1600px, ~150-350KB) with automatic phone-chrome trim on tall screenshots
+          const isTallScreenshot = (origH / Math.max(1, origW)) >= 1.75 && origH >= 900;
+          const trimTop = isTallScreenshot ? Math.round(origH * 0.055) : 0;
+          const trimBot = isTallScreenshot ? Math.round(origH * 0.075) : 0;
+          const scanRes = renderRegion(0, trimTop, origW, Math.max(120, origH - trimTop - trimBot), 1600, 0.86, 0.76, 760000);
+
+          // 3. Optional Bright-Card Auto-Crop (popup voucher over dimmed screen) for Smart Retry
+          const cardBox = detectBrightCardCrop(img, origW, origH);
+          const cropRes = cardBox
+            ? renderRegion(cardBox.sx, cardBox.sy, cardBox.cw, cardBox.ch, 1600, 0.90, 0.80, 760000)
+            : null;
+
           const kb = Math.max(1, Math.round((storeRes.url.length * 0.75) / 1024));
-          resolve({ dataUrl: storeRes.url, scanDataUrl: scanRes.url, width: storeRes.w, height: storeRes.h, kb });
+          resolve({
+            dataUrl: storeRes.url,
+            scanDataUrl: scanRes.url,
+            cropDataUrl: cropRes ? cropRes.url : '',
+            hasBrightCrop: Boolean(cropRes),
+            width: storeRes.w,
+            height: storeRes.h,
+            kb
+          });
         } catch (err) {
           reject(err);
         }
@@ -6237,67 +6754,81 @@ export function applyV65Hardening(app) {
     }
   };
 
-  const runVoucherAIScanOnDraft = async (dataUrl, overwriteExisting = false) => {
+  const applyParsedVoucherToDraft = (s, { overwriteExisting = false, providerLabel = 'AI', modelUsed = '', fallbackNote = '', modeTag = '' } = {}) => {
+    const d = app.voucherDraft;
+    if (!d || !s) return 0;
+    let filledCount = 0;
+    const setIf = (key, val) => {
+      if (!val) return;
+      if (overwriteExisting || !String(d[key] || '').trim()) {
+        d[key] = String(val);
+        filledCount++;
+      }
+    };
+    setIf('merchant', s.merchant);
+    setIf('title', s.title);
+    if (s.initialAmount > 0 && (overwriteExisting || !String(d.amountStr || '').trim())) {
+      d.amountStr = String(s.initialAmount);
+      filledCount++;
+    }
+    if (s.redeemedAmount > 0 && (overwriteExisting || !String(d.redeemedStr || '').trim())) {
+      d.redeemedStr = String(s.redeemedAmount);
+      filledCount++;
+    }
+    setIf('code', s.code);
+    setIf('notes', s.notes);
+    if (s.expiryDate && (overwriteExisting || (!d.expDay && !d.expMonth && !d.expYear))) {
+      const parts = splitIsoDateParts(s.expiryDate);
+      d.expDay = parts.d;
+      d.expMonth = parts.m;
+      d.expYear = parts.y;
+      filledCount++;
+    }
+    d.aiStatus = 'ok';
+    d.aiProvider = providerLabel || 'AI';
+    d.aiModel = shortVisionModelName(modelUsed || '');
+    d.aiRawText = s.rawText || '';
+    d.aiFallbackNote = fallbackNote || '';
+    const suffixParts = [d.aiProvider, d.aiModel, modeTag].filter(Boolean).join(' • ');
+    d.aiMessage = filledCount
+      ? `✨ מולאו ${filledCount} שדות (${suffixParts}) — בדוק ואשר`
+      : `✨ נסרק (${suffixParts}) — השדות הקיימים נשמרו`;
+    FeedbackEngine.play('pop', app.settings.soundEnabled);
+    return filledCount;
+  };
+
+  const runVoucherAIScanOnDraft = async (dataUrl, overwriteExisting = false, opts = {}) => {
     if (!dataUrl || !app.voucherDraft) return;
     const seq = ++app._vchScanSeq;
     app.voucherDraft.aiStatus = 'scanning';
-    app.voucherDraft.aiMessage = '✨ AI סורק את צילום המסך וממלא פרטים...';
+    app.voucherDraft.aiMessage = opts.usingCrop
+      ? '🔍 סורק שוב בזום ממוקד על כרטיס השובר...'
+      : (opts.forceRefresh ? '🔄 מרענן מודלים חיים וסורק שוב...' : '✨ AI סורק את צילום המסך וממלא פרטים...');
     if (app.sheet === 'v681-voucher-form') app.renderSheet();
 
-    const res = await scanVoucherImageWithAI(dataUrl);
+    const res = await scanVoucherImageWithAI(dataUrl, { forceRefresh: Boolean(opts.forceRefresh) });
     if (seq !== app._vchScanSeq || !app.voucherDraft) return;
 
     captureVoucherFormDraftFromDOM();
     const d = app.voucherDraft;
     if (res.status === 'ok' && res.data) {
-      const s = res.data;
-      let filledCount = 0;
-      const setIf = (key, val) => {
-        if (!val) return;
-        if (overwriteExisting || !String(d[key] || '').trim()) {
-          d[key] = String(val);
-          filledCount++;
-        }
-      };
-      setIf('merchant', s.merchant);
-      setIf('title', s.title);
-      if (s.initialAmount > 0 && (overwriteExisting || !String(d.amountStr || '').trim())) {
-        d.amountStr = String(s.initialAmount);
-        filledCount++;
-      }
-      if (s.redeemedAmount > 0 && (overwriteExisting || !String(d.redeemedStr || '').trim())) {
-        d.redeemedStr = String(s.redeemedAmount);
-        filledCount++;
-      }
-      setIf('code', s.code);
-      setIf('notes', s.notes);
-      if (s.expiryDate && (overwriteExisting || (!d.expDay && !d.expMonth && !d.expYear))) {
-        const parts = splitIsoDateParts(s.expiryDate);
-        d.expDay = parts.d;
-        d.expMonth = parts.m;
-        d.expYear = parts.y;
-        filledCount++;
-      }
-      d.aiStatus = 'ok';
-      d.aiProvider = res.providerLabel || 'AI';
-      d.aiModel = String(res.modelUsed || '').replace(/^meta-llama\//i, '');
-      d.aiRawText = s.rawText || '';
-      d.aiFallbackNote = res.fallbackNote || '';
-      const shortModel = d.aiModel ? ` • ${d.aiModel.replace(/-17b-16e-instruct/i, '')}` : '';
-      d.aiMessage = filledCount
-        ? `✨ מולאו ${filledCount} שדות (${d.aiProvider}${shortModel}) — בדוק ואשר`
-        : `✨ נסרק (${d.aiProvider}${shortModel}) — השדות הקיימים נשמרו`;
-      FeedbackEngine.play('pop', app.settings.soundEnabled);
+      applyParsedVoucherToDraft(res.data, {
+        overwriteExisting,
+        providerLabel: res.providerLabel || 'AI',
+        modelUsed: res.modelUsed || '',
+        fallbackNote: res.fallbackNote || '',
+        modeTag: opts.usingCrop ? 'זום כרטיס' : ''
+      });
     } else if (res.status === 'no_key') {
       d.aiStatus = 'no_key';
       d.aiRawText = '';
       d.aiFallbackNote = '';
-      d.aiMessage = 'לסריקה אוטומטית של שוברים הגדר מפתח AI ב-⚙️ מתקדם';
+      d.aiMessage = 'לסריקה אוטומטית של שוברים הגדר מפתח AI ב-⚙️ מתקדם (או הדבק טקסט למטה)';
     } else {
       d.aiStatus = 'error';
       d.aiRawText = '';
       d.aiFallbackNote = res.error || '';
-      d.aiMessage = 'לא הצלחתי לפענח אוטומטית — אפשר למלא ידנית או לסרוק שוב';
+      d.aiMessage = 'לא הצלחתי לפענח אוטומטית — אפשר לנסות שוב, להדביק טקסט או למלא ידנית';
     }
     if (app.sheet === 'v681-voucher-form') {
       app.renderSheet();
@@ -6749,6 +7280,22 @@ export function applyV65Hardening(app) {
     const expParts = splitIsoDateParts(existing?.expiryDate || '');
     const initAg = existing ? Math.max(existing.initialAmountAgorot || 0, existing.amountAgorot || 0) : 0;
     const redAg = existing ? Math.max(0, initAg - (existing.amountAgorot || 0)) : 0;
+    const baseExtra = {
+      newImageDataUrl: '',
+      scanImageDataUrl: '',
+      cropImageDataUrl: '',
+      retryUseCrop: false,
+      newImageKb: 0,
+      removeExistingImage: false,
+      aiStatus: 'idle',
+      aiMessage: '',
+      aiProvider: '',
+      aiModel: '',
+      aiRawText: '',
+      aiFallbackNote: '',
+      showTextPaste: false,
+      pasteTextDraft: ''
+    };
     this.voucherDraft = existing ? {
       merchant: existing.merchant || existing.title || '',
       title: existing.merchant ? (existing.title || '') : '',
@@ -6760,12 +7307,7 @@ export function applyV65Hardening(app) {
       code: existing.code || '',
       notes: existing.notes || '',
       imageId: existing.imageId || '',
-      newImageDataUrl: '',
-      newImageKb: 0,
-      removeExistingImage: false,
-      aiStatus: 'idle',
-      aiMessage: '',
-      aiProvider: ''
+      ...baseExtra
     } : {
       merchant: '',
       title: '',
@@ -6777,12 +7319,7 @@ export function applyV65Hardening(app) {
       code: '',
       notes: '',
       imageId: '',
-      newImageDataUrl: '',
-      newImageKb: 0,
-      removeExistingImage: false,
-      aiStatus: 'idle',
-      aiMessage: '',
-      aiProvider: ''
+      ...baseExtra
     };
     this.sheet = 'v681-voucher-form';
     this.renderSheet();
@@ -6814,17 +7351,20 @@ export function applyV65Hardening(app) {
     // Autocomplete merchant list from all existing vouchers
     const uniqueMerchants = [...new Set(this.vouchersList.map(v => getVoucherMerchantKey(v)).filter(Boolean))].slice(0, 30);
 
+    const retryLabel = (d.cropImageDataUrl && !d.retryUseCrop) ? '🔍 נסה שוב (זום)' : '🔄 נסה שוב';
+    const rescanLabel = (d.cropImageDataUrl && !d.retryUseCrop) ? '🔍 סרוק בזום' : '🔄 סרוק שוב';
+
     const aiBarHtml = d.aiStatus === 'scanning' ? `
       <div class="vch-ai-bar"><span>⏳ ${esc(d.aiMessage || 'AI סורק שובר...')}</span></div>
     ` : d.aiStatus === 'ok' ? `
       <div class="vch-ai-bar is-ok">
         <span>${esc(d.aiMessage)}</span>
-        <button type="button" data-act="v683-vch-rescan-ai" class="mini-act indigo" style="flex-shrink:0">🔄 סרוק שוב</button>
+        <button type="button" data-act="v683-vch-rescan-ai" class="mini-act indigo" style="flex-shrink:0">${rescanLabel}</button>
       </div>
     ` : d.aiStatus === 'error' ? `
       <div class="vch-ai-bar is-warn">
         <span>⚠️ ${esc(d.aiMessage)}</span>
-        <button type="button" data-act="v683-vch-rescan-ai" class="mini-act indigo" style="flex-shrink:0">🔄 נסה שוב</button>
+        <button type="button" data-act="v683-vch-rescan-ai" class="mini-act indigo" style="flex-shrink:0">${retryLabel}</button>
       </div>
     ` : d.aiStatus === 'no_key' ? `
       <div class="vch-ai-bar is-warn"><span>💡 ${esc(d.aiMessage)}</span></div>
@@ -6836,23 +7376,43 @@ export function applyV65Hardening(app) {
     ` : '';
 
     const aiDiagHtml = (d.aiRawText || d.aiFallbackNote) ? `
-      <details class="vch-ai-diag">
+      <details class="vch-ai-diag" ${d.aiStatus === 'error' ? 'open' : ''}>
         <summary>
           <span>🔎 מה ה-AI קרא מהתמונה?</span>
-          <span style="font-size:10px;opacity:.8">${esc(d.aiProvider || '')}${d.aiFallbackNote ? ' • ⚠️ גיבוי' : ''}</span>
+          <span style="font-size:10px;opacity:.8">${esc(d.aiProvider || '')}${d.aiFallbackNote ? ' • ⚠️ פירוט' : ''}</span>
         </summary>
         <div class="vch-ai-diag-body">
-          ${d.aiFallbackNote ? `<div style="color:var(--amber);font-weight:800;direction:ltr;text-align:left">Fallback: ${esc(d.aiFallbackNote)}</div>` : ''}
+          ${d.aiFallbackNote ? `
+            <div class="vch-ai-diag-meta">
+              <div class="vch-ai-diag-err">${esc(d.aiFallbackNote)}</div>
+              <button type="button" data-act="v687-vch-copy-diag" class="mini-act" style="flex-shrink:0">📋 העתק</button>
+            </div>
+          ` : ''}
           ${d.aiRawText ? `<pre class="vch-ai-diag-pre">${esc(d.aiRawText)}</pre>` : ''}
         </div>
       </details>
     ` : '';
 
-    const photoSection = hasNewImg ? `
+    const textPasteSection = d.showTextPaste ? `
+      <div class="vch-text-paste-box">
+        <span style="font-size:11.5px;font-weight:900;color:var(--indigo)">📝 הדבק טקסט שובר (SMS / וואטסאפ / העתקת טקסט מתמונה באייפון)</span>
+        <textarea id="vch-paste-text-input" class="vch-text-paste-area" placeholder="הדבק כאן את הודעת השובר או טקסט שהעתקת מהתמונה...">${esc(d.pasteTextDraft || '')}</textarea>
+        <div class="vch-text-paste-actions">
+          <button type="button" data-act="v687-vch-close-text-paste" class="mini-act rose">✕ סגור</button>
+          <button type="button" data-act="v687-vch-parse-text" class="mini-act indigo" style="padding:5px 12px">✨ פענח ומלא שדות (אופליין)</button>
+        </div>
+      </div>
+    ` : `
+      <div class="vch-text-paste-bar">
+        <button type="button" data-act="v687-vch-toggle-text-paste" class="vch-text-paste-trigger">📝 או הדבק טקסט שובר (SMS / וואטסאפ / טקסט מתמונה — אופליין)</button>
+      </div>
+    `;
+
+    const photoSection = (hasNewImg ? `
       <div class="vch-preview-wrap">
         <img src="${d.newImageDataUrl}" alt="תצוגה מקדימה" class="vch-preview-img" />
         <div class="vch-preview-bar">
-          <span style="color:var(--emerald)">✓ צילום נדחס (${d.newImageKb}KB)</span>
+          <span style="color:var(--emerald)">✓ צילום נדחס (${d.newImageKb}KB)${d.cropImageDataUrl ? ' • 🎯 זוהה כרטיס' : ''}</span>
           <div style="display:flex;gap:5px">
             <label class="mini-act indigo" style="cursor:pointer">🔄 החלף<input type="file" id="vch-photo-input" accept="image/*" class="hidden" /></label>
             <button type="button" data-act="v681-vch-clear-photo" class="mini-act rose">✕ הסר</button>
@@ -6882,7 +7442,7 @@ export function applyV65Hardening(app) {
         </label>
         ${canClipPaste ? '<button type="button" data-act="v683-vch-paste-photo" class="vch-paste-btn">📋 או הדבק צילום מסך מהלוח</button>' : ''}
       </div>
-    `;
+    `) + textPasteSection;
 
     return `
       <div class="sheet-head">
@@ -7468,19 +8028,119 @@ export function applyV65Hardening(app) {
       e.preventDefault(); e.stopImmediatePropagation();
       captureVoucherFormDraftFromDOM();
       const d = app.voucherDraft;
-      const src = d.scanImageDataUrl || d.newImageDataUrl || d.existingImageDataUrl || '';
+      const canUseCrop = Boolean(d.cropImageDataUrl);
+      const useCropNow = canUseCrop && !d.retryUseCrop;
+      if (canUseCrop) d.retryUseCrop = !d.retryUseCrop;
+      const src = useCropNow
+        ? d.cropImageDataUrl
+        : (d.scanImageDataUrl || d.newImageDataUrl || d.existingImageDataUrl || '');
       if (src) {
-        runVoucherAIScanOnDraft(src, true);
+        runVoucherAIScanOnDraft(src, true, { forceRefresh: true, usingCrop: useCropNow });
       } else if (d.imageId) {
         loadVoucherImage(d.imageId).then(r => {
           if (r.dataUrl && app.voucherDraft) {
             app.voucherDraft.existingImageDataUrl = r.dataUrl;
-            runVoucherAIScanOnDraft(r.dataUrl, true);
+            runVoucherAIScanOnDraft(r.dataUrl, true, { forceRefresh: true, usingCrop: false });
           } else {
             app.toast('לא ניתן לטעון את התמונה לסריקה', 'amber');
           }
         });
       }
+      return;
+    }
+    if (act === 'v687-vch-copy-diag' && app.voucherDraft) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const d = app.voucherDraft;
+      const payload = [
+        `Pulse Duo v${V65_VERSION} Vision Diag`,
+        d.aiProvider ? `Provider: ${d.aiProvider}${d.aiModel ? ` (${d.aiModel})` : ''}` : '',
+        d.aiFallbackNote ? `Log: ${d.aiFallbackNote}` : '',
+        d.aiRawText ? `OCR:\n${d.aiRawText}` : ''
+      ].filter(Boolean).join('\n');
+      const doneCopy = () => app.toast('📋 הדיאגנוסטיקה הועתקה ללוח', 'emerald');
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(payload).then(doneCopy).catch(() => {
+          try {
+            const ta = document.createElement('textarea');
+            ta.value = payload;
+            ta.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            ta.remove();
+            doneCopy();
+          } catch { app.toast('לא ניתן להעתיק אוטומטית', 'amber'); }
+        });
+      } else {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = payload;
+          ta.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+          doneCopy();
+        } catch { app.toast('לא ניתן להעתיק אוטומטית', 'amber'); }
+      }
+      return;
+    }
+    if (act === 'v687-vch-toggle-text-paste' && app.voucherDraft) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      captureVoucherFormDraftFromDOM();
+      app.voucherDraft.showTextPaste = true;
+      app.renderSheet();
+      const focusBox = () => {
+        const ta = document.getElementById('vch-paste-text-input');
+        if (ta) ta.focus();
+      };
+      if (navigator.clipboard && typeof navigator.clipboard.readText === 'function') {
+        navigator.clipboard.readText().then(txt => {
+          const clean = String(txt || '').trim();
+          if (clean && clean.length >= 6 && app.voucherDraft && app.voucherDraft.showTextPaste && !app.voucherDraft.pasteTextDraft) {
+            app.voucherDraft.pasteTextDraft = clean.slice(0, 1500);
+            const ta = document.getElementById('vch-paste-text-input');
+            if (ta) ta.value = app.voucherDraft.pasteTextDraft;
+          }
+          focusBox();
+        }).catch(focusBox);
+      } else {
+        setTimeout(focusBox, 40);
+      }
+      return;
+    }
+    if (act === 'v687-vch-close-text-paste' && app.voucherDraft) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      captureVoucherFormDraftFromDOM();
+      app.voucherDraft.showTextPaste = false;
+      app.renderSheet();
+      return;
+    }
+    if (act === 'v687-vch-parse-text' && app.voucherDraft) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      captureVoucherFormDraftFromDOM();
+      const ta = document.getElementById('vch-paste-text-input');
+      const rawTxt = String(ta?.value || app.voucherDraft.pasteTextDraft || '').trim();
+      if (!rawTxt) {
+        app.toast('הדבק קודם את טקסט השובר בתיבה', 'amber');
+        return;
+      }
+      const parsed = parseVoucherFromFreeText(rawTxt);
+      if (!parsed) {
+        app.toast('לא זוהו פרטי שובר בטקסט — נסה להדביק הודעה מלאה יותר', 'amber');
+        return;
+      }
+      app.voucherDraft.pasteTextDraft = rawTxt;
+      app.voucherDraft.showTextPaste = false;
+      const cnt = applyParsedVoucherToDraft(parsed, {
+        overwriteExisting: true,
+        providerLabel: 'פיענוח מקומי',
+        modelUsed: 'אופליין',
+        fallbackNote: ''
+      });
+      app.renderSheet();
+      updateVoucherFormRemainingPreview();
+      app.toast(cnt ? `✨ מולאו ${cnt} שדות מטקסט השובר (אופליין)` : 'הטקסט נקרא — השלם פרטים חסרים', 'emerald');
       return;
     }
     if (act === 'v683-vch-paste-photo' && app.voucherDraft) {
@@ -7505,10 +8165,12 @@ export function applyV65Hardening(app) {
           const comp = await compressVoucherImage(imgBlob);
           app.voucherDraft.newImageDataUrl = comp.dataUrl;
           app.voucherDraft.scanImageDataUrl = comp.scanDataUrl || comp.dataUrl;
+          app.voucherDraft.cropImageDataUrl = comp.cropDataUrl || '';
+          app.voucherDraft.retryUseCrop = false;
           app.voucherDraft.newImageKb = comp.kb;
           app.voucherDraft.removeExistingImage = false;
           app.renderSheet();
-          app.toast(`📋 צילום הודבק (${comp.kb}KB) — סורק ב-HD...`, 'emerald');
+          app.toast(`📋 צילום הודבק (${comp.kb}KB) — סורק...`, 'emerald');
           runVoucherAIScanOnDraft(app.voucherDraft.scanImageDataUrl, false);
         } catch {
           app.toast('אין הרשאה לקרוא מהלוח — בחר מהגלריה', 'amber');
@@ -7627,11 +8289,15 @@ export function applyV65Hardening(app) {
       captureVoucherFormDraftFromDOM();
       app.voucherDraft.newImageDataUrl = '';
       app.voucherDraft.scanImageDataUrl = '';
+      app.voucherDraft.cropImageDataUrl = '';
+      app.voucherDraft.retryUseCrop = false;
       app.voucherDraft.newImageKb = 0;
       app.voucherDraft.existingImageDataUrl = '';
       app.voucherDraft.removeExistingImage = true;
       app.voucherDraft.aiStatus = 'idle';
       app.voucherDraft.aiMessage = '';
+      app.voucherDraft.aiProvider = '';
+      app.voucherDraft.aiModel = '';
       app.voucherDraft.aiRawText = '';
       app.voucherDraft.aiFallbackNote = '';
       app.renderSheet();
@@ -7742,10 +8408,12 @@ export function applyV65Hardening(app) {
         const comp = await compressVoucherImage(file);
         app.voucherDraft.newImageDataUrl = comp.dataUrl;
         app.voucherDraft.scanImageDataUrl = comp.scanDataUrl || comp.dataUrl;
+        app.voucherDraft.cropImageDataUrl = comp.cropDataUrl || '';
+        app.voucherDraft.retryUseCrop = false;
         app.voucherDraft.newImageKb = comp.kb;
         app.voucherDraft.removeExistingImage = false;
         app.renderSheet();
-        app.toast(`📷 צילום נטען (${comp.kb}KB) — סורק ב-HD...`, 'emerald');
+        app.toast(`📷 צילום נטען (${comp.kb}KB) — סורק...`, 'emerald');
         runVoucherAIScanOnDraft(app.voucherDraft.scanImageDataUrl, false);
       } catch {
         app.toast('לא הצלחתי לקרוא את התמונה — נסה תמונה אחרת', 'rose');
@@ -7926,7 +8594,7 @@ export function applyV65Hardening(app) {
     }
   }, true);
 
-  // --- 2.16 Pulse Duo v6.8.6 — Strict SW Waiting-Only Refresh & Startup Auto-Prune ---
+  // --- 2.16 Pulse Duo v6.8.7 — Strict SW Waiting-Only Refresh & Startup Auto-Prune ---
   Proto.notifyUpdateReady = function (confirmedReady = false) {
     if (this._swUpdateNotified) return;
     const reg = this._swReg;
