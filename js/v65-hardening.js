@@ -1,4 +1,4 @@
-// Pulse Duo v6.8.5 — Data Integrity Hardening (P0/P1/P2) & Visual Polish Runtime
+// Pulse Duo v6.8.6 — Data Integrity Hardening (P0/P1/P2) & Visual Polish Runtime
 import {
   KEYS, USERS, DEFAULT_WORK_SCHEDULES, HEB_MONTHS, HEB_DOW_FULL, HEB_DOW_SHORT, CAL_CATEGORIES,
   isoFromDate, todayISO, addDaysISO, parseLocalDate, formatShortHebDate, timeToMin, minToTime,
@@ -10,7 +10,7 @@ import { CalendarEngine } from './calendar.js';
 import { AlertEngine, CloudSyncEngine, FinanceEngine, FxEngine, FeedbackEngine } from './engines.js';
 import { GeminiAIEngine, AI_PROVIDERS } from './nlp-ai.js';
 
-const V65_VERSION = '6.8.5';
+const V65_VERSION = '6.8.6';
 const SNAPSHOT_TS_KEY = 'ra_v65_last_snapshot_day';
 const HEB_MONTHS_SHORT = ['ינו׳', 'פבר׳', 'מרץ', 'אפר׳', 'מאי', 'יוני', 'יולי', 'אוג׳', 'ספט׳', 'אוק׳', 'נוב׳', 'דצמ׳'];
 const SEED_IDS = new Set(['welcome_rabbi', 'welcome_tami4']);
@@ -1840,7 +1840,7 @@ export function applyV65Hardening(app) {
 
 
   // =========================================================================
-  // 2.10 Pulse Duo v6.8.5 — Calendar 2.0: Day Studio (44px/hr, Live Events,
+  // 2.10 Pulse Duo v6.8.6 — Calendar 2.0: Day Studio (44px/hr, Live Events,
   //      Mutual Free Time, Double-Tap Bite, Copy-to-Days, Undo, Friday Work & Hub Heat-Map)
   // =========================================================================
   const V67_START_MIN = 420;  // 07:00
@@ -3969,7 +3969,7 @@ export function applyV65Hardening(app) {
 
 
   // =========================================================================
-  // 2.13 Pulse Duo v6.8.5 — לוז משותף (חד-פעמי בנגיעה + לוז משותף קבוע חוזר)
+  // 2.13 Pulse Duo v6.8.6 — לוז משותף (חד-פעמי בנגיעה + לוז משותף קבוע חוזר)
   // =========================================================================
   if (!app.workSchedules.shared) {
     app.workSchedules.shared = decodeSharedSchedule({});
@@ -4797,7 +4797,7 @@ export function applyV65Hardening(app) {
   }, true);
 
   // =========================================================================
-  // 2.14 Pulse Duo v6.8.5 — iPhone 15 Pro visualViewport & Compact Event Sheet
+  // 2.14 Pulse Duo v6.8.6 — iPhone 15 Pro visualViewport & Compact Event Sheet
   //      + Crystal-Clear "להעביר למשותף" Unified Sheet & Quick Access (Option A)
   // =========================================================================
 
@@ -5175,7 +5175,7 @@ export function applyV65Hardening(app) {
   }, true);
 
   // =========================================================================
-  // 2.15 Pulse Duo v6.8.5 — Simple 4-Pill "למשותף" in Quick Expense
+  // 2.15 Pulse Duo v6.8.6 — Simple 4-Pill "למשותף" in Quick Expense
   //      + Full Vouchers Module (🎟️ שוברים) with Compressed Screenshots,
   //        Separated Firebase Media Path (/_media), Cache API & Lightbox
   // =========================================================================
@@ -5449,56 +5449,309 @@ export function applyV65Hardening(app) {
     };
   };
 
-  const buildVoucherVisionPrompt = () => `אתה מנוע OCR חכם ומדויק לשוברים, גיפט קארדס וקופונים בישראל (BuyMe, שופרסל, ארומה, גולף, רמי לוי, וולט, תן ביס, מסעדות וחנויות).
-נתח את צילום המסך והחזר JSON תקני בלבד ללא הסברים וללא Markdown:
+  const HEB_MONTH_MAP = {
+    'ינואר': 1, 'ינו': 1, 'january': 1, 'jan': 1,
+    'פברואר': 2, 'פבר': 2, 'february': 2, 'feb': 2,
+    'מרץ': 3, 'מרס': 3, 'march': 3, 'mar': 3,
+    'אפריל': 4, 'אפר': 4, 'april': 4, 'apr': 4,
+    'מאי': 5, 'may': 5,
+    'יוני': 6, 'יונ': 6, 'june': 6, 'jun': 6,
+    'יולי': 7, 'יול': 7, 'july': 7, 'jul': 7,
+    'אוגוסט': 8, 'אוג': 8, 'august': 8, 'aug': 8,
+    'ספטמבר': 9, 'ספט': 9, 'september': 9, 'sep': 9, 'sept': 9,
+    'אוקטובר': 10, 'אוק': 10, 'october': 10, 'oct': 10,
+    'נובמבר': 11, 'נוב': 11, 'november': 11, 'nov': 11,
+    'דצמבר': 12, 'דצמ': 12, 'december': 12, 'dec': 12
+  };
+
+  const VOUCHER_CLUB_PLATFORMS = [
+    'ביחד בשבילך', 'מועדון טוב', 'הייטקזון', 'hitechzone', 'htzone',
+    'בהצדעה', 'מועדון חבר', 'הסתדרות המורים', 'אשמורת', 'הוט צרכנות',
+    'לאומי גודיז', 'goodies', 'פיס פלוס', 'פועלים וונדר', 'wonder',
+    'ישראכרט', 'כאל', 'cal', 'מקס', 'max', 'אמריקן אקספרס',
+    'נופשונית', 'אקסטרה', 'easy2give', 'הסתדרות', 'מועדון שלך', 'שלך'
+  ];
+
+  const KNOWN_IL_MERCHANTS = [
+    'BuyMe', 'ביי מי', 'תו הזהב', 'Dream Card', 'דרים קארד', 'LoveCard', 'LoveGift', 'Multipass',
+    'ארומה', 'Aroma', 'רולדין', 'Roladin', 'גולף', 'Golf', 'פוקס', 'Fox', 'פוקס הום', 'Fox Home',
+    'קסטרו', 'Castro', 'זארה', 'Zara', 'טרמינל X', 'Terminal X', 'רנואר', 'Renuar', 'הודיז', 'Hoodies',
+    'אמריקן איגל', 'American Eagle', 'תמנון', 'שילב', 'ללין', 'Laline', 'סבון', 'Sabon',
+    'סופר פארם', 'Super-Pharm', 'Be', 'שופרסל', 'רמי לוי', 'יוחננוף', 'אושר עד', 'קרפור', 'Carrefour',
+    'ויקטורי', 'חצי חינם', 'טיב טעם', 'AM:PM', 'אלונית', 'מנטה', 'ילו', 'Yellow',
+    'וולט', 'Wolt', 'תן ביס', '10bis', 'סיבוס', 'Cibus',
+    'מקדונלדס', 'McDonald', 'בורגר ראנץ', 'BBB', 'מוזס', 'Moses', 'בלאק', 'Black',
+    'ג׳פניקה', 'גפניקה', 'Japanika', 'ריבר', 'River', 'ג׳ירף', 'Giraffe', 'מינה טומיי',
+    'דומינוס', 'Domino', 'פיצה האט', 'Pizza Hut', 'קפה גרג', 'גרג', 'קפה קפה', 'לנדוור', 'ארקפה', 'בנדיקט',
+    'גולדה', 'Golda', 'אניטה', 'ריבר', 'רביבה וסיליה', 'לחמים', 'מאפה נאמן',
+    'איקאה', 'IKEA', 'הום סנטר', 'ACE', 'אייס', 'KSP', 'אייבורי', 'Ivory', 'באג', 'Bug',
+    'מחסני חשמל', 'שקם אלקטריק', 'א.ל.מ', 'המשביר', 'סטימצקי', 'צומת ספרים', 'מגנוליה', 'פנדורה',
+    'מגה ספורט', 'דקטלון', 'Decathlon', 'נייקי', 'Nike', 'אדידס', 'Adidas', 'פוט לוקר',
+    'סינמה סיטי', 'פלאנט', 'יס פלאנט', 'מובילנד', 'הוט סינמה', 'לב',
+    'ישרוטל', 'פתאל', 'דן', 'בראון', 'ספא'
+  ];
+
+  const cleanVoucherTextNoise = (s = '') =>
+    String(s || '').replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim();
+
+  const lastDayOfMonth = (y, m) => new Date(y, m, 0).getDate();
+
+  const parseFlexibleIsraeliDate = (rawInput = '', allowShortMY = true) => {
+    const s = cleanVoucherTextNoise(rawInput);
+    if (!s) return '';
+
+    // 1. Strict ISO YYYY-MM-DD / YYYY/MM/DD / YYYY.MM.DD
+    let m = s.match(/(?:^|\D)(20\d{2})[./-](\d{1,2})[./-](\d{1,2})(?:\D|$)/);
+    if (m) {
+      let [, y, mo, d] = m;
+      if (Number(mo) > 12 && Number(d) <= 12) [mo, d] = [d, mo];
+      const chk = assembleSplitDate(d, mo, y);
+      if (chk.ok && chk.iso) return chk.iso;
+    }
+
+    // 2. Israeli DD/MM/YYYY or DD.MM.YY or DD-MM-YY (supports spaces around dots/slashes)
+    m = s.match(/(?:^|\D)(\d{1,2})\s*[./-]\s*(\d{1,2})\s*[./-]\s*(\d{2,4})(?:\D|$)/);
+    if (m) {
+      let [, d, mo, y] = m;
+      if (Number(mo) > 12 && Number(d) <= 12) [d, mo] = [mo, d];
+      const chk = assembleSplitDate(d, mo, y);
+      if (chk.ok && chk.iso) return chk.iso;
+    }
+
+    // 3. Hebrew or English month name: "31 בדצמבר 2026" / "31 Dec 2026" / "Dec 31, 2026" / "דצמבר 2026"
+    const low = s.toLowerCase();
+    for (const [monName, monNum] of Object.entries(HEB_MONTH_MAP)) {
+      if (!low.includes(monName)) continue;
+      const escMon = monName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const r1 = new RegExp(`(\\d{1,2})\\s*(?:ב)?${escMon}[׳'.,]*\\s*(20\\d{2}|\\d{2})`, 'i');
+      const r2 = new RegExp(`${escMon}[׳'.,]*\\s*(\\d{1,2})[,\\s]+(20\\d{2}|\\d{2})`, 'i');
+      const r3 = new RegExp(`(?:ב)?${escMon}[׳'.,]*\\s*(20\\d{2})`, 'i');
+      const m1 = low.match(r1);
+      if (m1) {
+        const chk = assembleSplitDate(m1[1], String(monNum), m1[2]);
+        if (chk.ok && chk.iso) return chk.iso;
+      }
+      const m2 = low.match(r2);
+      if (m2) {
+        const chk = assembleSplitDate(m2[1], String(monNum), m2[2]);
+        if (chk.ok && chk.iso) return chk.iso;
+      }
+      const m3 = low.match(r3);
+      if (m3) {
+        const yNum = Number(m3[1]);
+        const chk = assembleSplitDate(String(lastDayOfMonth(yNum, monNum)), String(monNum), String(yNum));
+        if (chk.ok && chk.iso) return chk.iso;
+      }
+    }
+
+    // 4. Month/Year only: "06/2027" (always), "06/27" or "12.26" (only when expiry context confirmed, never decimal prices!)
+    m = s.match(/(?:^|\D)(\d{1,2})\s*[./-]\s*(20\d{2})(?:\D|$)/) ||
+        (allowShortMY ? s.match(/(?:^|\D)(\d{1,2})\s*[./-]\s*(\d{2})(?!\s*(?:₪|ש["״]?ח|שקל))(?:\D|$)/) : s.match(/(?:^|\D)(\d{1,2})\s*[/\-]\s*(\d{2})(?!\s*(?:₪|ש["״]?ח|שקל))(?:\D|$)/));
+    if (m) {
+      const moNum = parseInt(m[1], 10);
+      let yNum = parseInt(m[2], 10);
+      if (m[2].length === 2) yNum += 2000;
+      if (moNum >= 1 && moNum <= 12 && yNum >= 2024 && yNum <= 2045) {
+        const chk = assembleSplitDate(String(lastDayOfMonth(yNum, moNum)), String(moNum), String(yNum));
+        if (chk.ok && chk.iso) return chk.iso;
+      }
+    }
+    return '';
+  };
+
+  const rescueExpiryFromRawText = (rawText = '') => {
+    const lines = String(rawText || '').split(/\r?\n/).map(cleanVoucherTextNoise).filter(Boolean);
+    if (!lines.length) return '';
+    const EXP_RE = /(תוקף|בתוקף|תקף|למימוש\s*עד|עד\s*תאריך|פג\s*תוקף|פג\s*ב|valid|expir|exp\.?\s*[:\-]?|use\s*by)/i;
+    const ISSUE_RE = /(תאריך\s*(?:הנפקה|רכישה|הזמנה|שליחה|קבלה)|נרכש\s*ב|הופק\s*ב|נשלח\s*ב|הוזמן\s*ב|purchased|issued|order\s*date)/i;
+
+    // Pass 1: Lines explicitly mentioning expiry (or the line right after a standalone "תוקף:" label)
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (!EXP_RE.test(line)) continue;
+      // Extract the slice starting from the expiry keyword to avoid an issue date earlier on the same line
+      const kIdx = line.search(EXP_RE);
+      const tail = line.slice(Math.max(0, kIdx));
+      const d1 = parseFlexibleIsraeliDate(tail);
+      if (d1) return d1;
+      if (i + 1 < lines.length && !ISSUE_RE.test(lines[i + 1])) {
+        const dNext = parseFlexibleIsraeliDate(lines[i + 1]);
+        if (dNext) return dNext;
+      }
+    }
+
+    // Pass 2: Any plausible future/recent date on non-issue lines (pick latest valid voucher date 2025..2038)
+    const today = todayISO(0);
+    const candidates = [];
+    for (const line of lines) {
+      if (ISSUE_RE.test(line)) continue;
+      const d = parseFlexibleIsraeliDate(line, false);
+      if (d && d >= '2025-01-01' && d <= '2038-12-31') {
+        candidates.push(d);
+      }
+    }
+    const future = candidates.filter(d => d >= today).sort();
+    if (future.length) return future[future.length - 1];
+    return candidates.sort()[candidates.length - 1] || '';
+  };
+
+  const isClubPlatformName = (name = '') => {
+    const low = cleanVoucherTextNoise(name).toLowerCase();
+    if (!low) return false;
+    return VOUCHER_CLUB_PLATFORMS.some(c => low === c.toLowerCase() || (low.includes(c.toLowerCase()) && low.length <= c.length + 6));
+  };
+
+  const rescueMerchantFromText = (text = '') => {
+    const clean = cleanVoucherTextNoise(text);
+    if (!clean) return '';
+    const low = clean.toLowerCase();
+    for (const brand of KNOWN_IL_MERCHANTS) {
+      const bLow = brand.toLowerCase();
+      if (bLow.length <= 3) {
+        if (new RegExp(`(?:^|[\\s\\-–—:/("'״])${bLow.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|[\\s\\-–—:/)"'״,.])`, 'i').test(clean)) {
+          return brand;
+        }
+      } else if (low.includes(bLow)) {
+        return brand;
+      }
+    }
+    return '';
+  };
+
+  const rescueAmountFromRawText = (rawText = '') => {
+    const lines = String(rawText || '').split(/\r?\n/).map(cleanVoucherTextNoise).filter(Boolean);
+    const PAID_RE = /(שילמת|מחיר\s*מועדון|עלות\s*רכישה|במחיר|במקום\s*\d)/i;
+    const VAL_RE = /(שווי|סכום|יתרה|מתנה|שובר|למימוש|ערך)/i;
+    const found = [];
+    for (const line of lines) {
+      const isPaidOnly = PAID_RE.test(line) && !VAL_RE.test(line);
+      const matches = [...line.matchAll(/(?:₪\s*([\d,]+(?:\.\d{1,2})?)|([\d,]+(?:\.\d{1,2})?)\s*(?:₪|ש"ח|ש״ח|שח|שקלים|שקל))/g)];
+      for (const m of matches) {
+        const num = parseFloat((m[1] || m[2] || '').replace(/,/g, ''));
+        if (Number.isFinite(num) && num >= 5 && num <= 20000) {
+          found.push({ num, score: (VAL_RE.test(line) ? 3 : 1) - (isPaidOnly ? 2 : 0) });
+        }
+      }
+    }
+    if (!found.length) return 0;
+    found.sort((a, b) => b.score - a.score || b.num - a.num);
+    return Math.round((found[0].num + Number.EPSILON) * 100) / 100;
+  };
+
+  const rescueCodeFromRawText = (rawText = '') => {
+    const lines = String(rawText || '').split(/\r?\n/).map(cleanVoucherTextNoise).filter(Boolean);
+    const CODE_RE = /(?:קוד(?:\s*(?:שובר|קופון|מימוש|מתנה))?|מספר\s*(?:שובר|קופון|כרטיס)|ברקוד|pin|code|voucher\s*#?)\s*[:#\-]?\s*([A-Z0-9][A-Z0-9\- ]{4,24})/i;
+    for (let i = 0; i < lines.length; i++) {
+      const m = lines[i].match(CODE_RE);
+      if (m && m[1]) {
+        const cleaned = m[1].trim().replace(/\s+/g, '');
+        if (/\d{4,}/.test(cleaned) && !/^\d{1,2}[./-]\d{1,2}[./-]\d{2,4}$/.test(cleaned)) {
+          return cleaned.slice(0, 40);
+        }
+      }
+    }
+    return '';
+  };
+
+  const buildVoucherVisionPrompt = () => `אתה מנוע OCR מומחה לשוברים, גיפט קארדס וקופונים בישראל.
+בצע חילוץ ב-2 שלבים בתוך JSON תקני אחד בלבד (ללא Markdown וללא הסברים):
+שלב 1: תמלל ב-rawText את כל שורות הטקסט הגלויות בשובר (לוגו/שם עסק, כותרת, סכומים, קוד/ברקוד, תוקף ותנאים — התעלם משעת הסטטוס-בר של הטלפון).
+שלב 2: פרק לשדות המדויקים הבאים:
 {
-  "merchant": "שם בית העסק או המותג בקצרה (למשל BuyMe, ארומה, גולף, רמי לוי). אם זה BuyMe לחנות ספציפית, כתוב את שם החנות או BuyMe",
-  "title": "תיאור קצר של השובר ללא חזרה על שם העסק (למשל ארוחת בוקר זוגית, מסעדות שף, שובר מתנה, קפה ומאפה)",
+  "rawText": "תמלול שורה-אחר-שורה של הטקסט הגלוי בשובר",
+  "merchant": "שם בית העסק / הרשת / המסעדה שבה מממשים את השובר (למשל ארומה, רולדין, גולף, רמי לוי, שופרסל, מקדונלדס, קסטרו, BBB). רק אם זה כרטיס רב-מותגי ללא חנות אחת (כגון BuyMe Chef, BuyMe All, תו הזהב, Dream Card) כתוב אותו כאן.",
+  "platform": "שם מועדון הצרכנות/המנפיק אם מופיע בנפרד (כגון ביחד בשבילך, מועדון טוב, הייטקזון, חבר, בהצדעה, מקס, כאל, BuyMe) — אחרת ריק",
+  "title": "תיאור קצר של מה מקבלים בשובר ללא חזרה על שם בית העסק (למשל ארוחת בוקר זוגית, שובר 200 ש״ח, קפה ומאפה, מסעדות שף)",
   "initialAmount": 0,
   "remainingAmount": 0,
-  "code": "קוד שובר / מספר קופון / ספרות שמתחת לברקוד (ללא רווחים מיותרים, ריק אם אין)",
+  "code": "קוד שובר / מספר קופון / ספרות מתחת לברקוד (ללא רווחים מיותרים)",
+  "expiryRaw": "הציטוט המדויק של התוקף כפי שכתוב בתמונה (למשל 'בתוקף עד 31.12.26' או '06/2027')",
   "expiryDate": "YYYY-MM-DD",
-  "notes": "תנאי שימוש חשובים בקצרה עד 80 תווים אם יש (למשל תקף באמצע שבוע בלבד / ללא כפל מבצעים)"
+  "notes": "תנאי שימוש חשובים בקצרה עד 90 תווים (או ריק)"
 }
 כללים קריטיים:
-1. תאריכים בישראל הם בפורמט יום/חודש/שנה (DD/MM/YYYY)! לדוגמה: 05/06/2026 פירושו 2026-06-05 (5 ביוני). אם מופיע רק חודש/שנה (כגון 06/2026) החזר את היום האחרון בחודש (2026-06-30). אם אין תוקף החזר "".
-2. סכומים בשקלים (מספרים בלבד, 0 אם לא מופיע). אם מופיע גם שווי מקורי וגם יתרה שנותרה (למשל "נותרו 140 מתוך 200") מלא initialAmount=200 ו-remainingAmount=140. אם מופיע סכום שווי השובר מול מחיר רכישה בהנחה ("שובר בשווי 300 ₪, שילמת 220 ₪") קח תמיד את שווי המימוש (300).
-3. אל תמציא פרטים שלא מופיעים בתמונה — השאר ריק או 0.`;
+1. בית עסק מול מועדון: אם השובר נקנה דרך מועדון (ביחד בשבילך, מועדון טוב, הייטקזון, מקס, חבר, בהצדעה, פועלים, לאומי) עבור חנות/מסעדה (כמו ארומה או גולף) — כתוב את שם החנות ב-merchant ואת המועדון ב-platform!
+2. תאריך תוקף בישראל (DD/MM/YYYY):
+   - התעלם מתאריך שליחת ה-SMS/וואטסאפ ומתאריך הרכישה/ההנפקה ("נרכש ב-", "תאריך הנפקה"). קח רק את תאריך התוקף ("בתוקף עד", "תוקף", "למימוש עד", "Valid until").
+   - סדר התאריך בישראל הוא תמיד יום/חודש/שנה! דוגמה: 05/06/2026 = 2026-06-05 (5 ביוני). 31.12.26 = 2026-12-31.
+   - אם מופיע רק חודש/שנה (כגון 06/2027) החזר את היום האחרון בחודש (2027-06-30).
+   - העתק את הטקסט המקורי של התוקף לתוך expiryRaw. אם אין תוקף בתמונה השאר ריק.
+3. סכומים בשקלים (מספרים בלבד): אם מופיע מחיר רכישה בהנחה מול שווי השובר ("שווי 300 ₪, שילמת 220 ₪") קח תמיד את שווי המימוש (300). אם מופיעה גם יתרה נותרת וגם סכום מקורי ("נותרו 140 מתוך 200") מלא initialAmount=200 ו-remainingAmount=140.
+4. אל תמציא נתונים שלא נראים בבירור בתמונה.`;
 
   const normalizeScannedVoucherJSON = (raw = {}) => {
     if (!raw || typeof raw !== 'object') return null;
-    const merchant = String(raw.merchant || '').trim().slice(0, 60);
-    let title = String(raw.title || '').trim().slice(0, 90);
+    const rawText = String(raw.rawText || raw.text || '').trim().slice(0, 1400);
+    const platform = cleanVoucherTextNoise(raw.platform || raw.issuer || '').slice(0, 50);
+    let merchant = cleanVoucherTextNoise(raw.merchant || raw.business || raw.store || raw.brand || '').slice(0, 60);
+    let title = cleanVoucherTextNoise(raw.title || raw.description || '').slice(0, 90);
+
+    // Separate "Club - Merchant" patterns (e.g. "ביחד בשבילך - ארומה")
+    if (merchant) {
+      const splitM = merchant.match(/^(.+?)\s*[-–—|:]\s*(.+)$/);
+      if (splitM && isClubPlatformName(splitM[1]) && splitM[2].trim().length >= 2) {
+        merchant = splitM[2].trim();
+      }
+    }
+
+    // If AI put a consumer club in merchant while real store appears in title or rawText, promote the real store!
+    if (isClubPlatformName(merchant)) {
+      const fromTitle = rescueMerchantFromText(title);
+      const fromRaw = rescueMerchantFromText(rawText);
+      const better = fromTitle || fromRaw;
+      if (better && !isClubPlatformName(better)) {
+        merchant = better;
+      } else if (title && !isClubPlatformName(title) && title.length <= 34) {
+        merchant = title;
+        title = '';
+      }
+    }
+    if (!merchant) {
+      merchant = rescueMerchantFromText(title) || rescueMerchantFromText(rawText) || platform;
+    }
     if (merchant && title && merchant.toLowerCase() === title.toLowerCase()) title = '';
+
     const parseNum = (v) => {
-      const n = parseFloat(String(v ?? '').replace(/[^\d.]/g, ''));
+      const n = parseFloat(String(v ?? '').replace(/,/g, '').replace(/[^\d.]/g, ''));
       return Number.isFinite(n) && n > 0 ? Math.round((n + Number.EPSILON) * 100) / 100 : 0;
     };
     let initialAmount = parseNum(raw.initialAmount ?? raw.amount ?? raw.value);
     let remainingAmount = parseNum(raw.remainingAmount ?? raw.balance);
+    if (initialAmount === 0 && remainingAmount === 0 && rawText) {
+      const rescuedAmt = rescueAmountFromRawText(rawText);
+      if (rescuedAmt > 0) initialAmount = rescuedAmt;
+    }
     if (initialAmount > 0 && remainingAmount === 0) remainingAmount = initialAmount;
     if (remainingAmount > 0 && initialAmount === 0) initialAmount = remainingAmount;
     if (remainingAmount > initialAmount) initialAmount = remainingAmount;
     const redeemedAmount = initialAmount > remainingAmount ? Math.round(((initialAmount - remainingAmount) + Number.EPSILON) * 100) / 100 : 0;
 
+    // Israeli DD/MM/YYYY priority: prefer deterministic parse of expiryRaw over AI's expiryDate (prevents US MM/DD flip!)
+    const expiryRaw = cleanVoucherTextNoise(raw.expiryRaw || raw.validUntil || '');
+    const rawExpIso = cleanVoucherTextNoise(raw.expiryDate || raw.expiry || '');
     let expiryDate = '';
-    const rawExp = String(raw.expiryDate || raw.expiry || '').trim();
-    if (/^\d{4}-\d{2}-\d{2}$/.test(rawExp)) {
-      const chk = assembleSplitDate(rawExp.slice(8, 10), rawExp.slice(5, 7), rawExp.slice(0, 4));
-      if (chk.ok) expiryDate = chk.iso;
-    } else {
-      const dm = rawExp.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})$/);
-      if (dm) {
-        const chk = assembleSplitDate(dm[1], dm[2], dm[3]);
-        if (chk.ok) expiryDate = chk.iso;
-      }
+    const parsedFromRaw = parseFlexibleIsraeliDate(expiryRaw);
+    const parsedFromIso = parseFlexibleIsraeliDate(rawExpIso);
+    if (parsedFromRaw) {
+      expiryDate = parsedFromRaw;
+    } else if (parsedFromIso) {
+      expiryDate = parsedFromIso;
+    } else if (rawText) {
+      expiryDate = rescueExpiryFromRawText(rawText);
     }
 
-    const code = String(raw.code || raw.voucherCode || '').trim().slice(0, 80);
-    const notes = String(raw.notes || '').trim().slice(0, 200);
-    const hasAny = Boolean(merchant || title || initialAmount > 0 || code || expiryDate || notes);
+    let code = cleanVoucherTextNoise(raw.code || raw.voucherCode || raw.barcode || '').slice(0, 80);
+    if (!code && rawText) {
+      code = rescueCodeFromRawText(rawText);
+    }
+    let notes = cleanVoucherTextNoise(raw.notes || raw.terms || '').slice(0, 200);
+    if (platform && merchant && !merchant.toLowerCase().includes(platform.toLowerCase()) && !notes.toLowerCase().includes(platform.toLowerCase())) {
+      notes = notes ? `${platform} • ${notes}`.slice(0, 200) : `דרך ${platform}`;
+    }
+
+    const hasAny = Boolean(merchant || title || initialAmount > 0 || code || expiryDate || notes || rawText);
     if (!hasAny) return null;
-    return { merchant, title, initialAmount, remainingAmount, redeemedAmount, code, expiryDate, notes };
+    return { merchant, title, initialAmount, remainingAmount, redeemedAmount, code, expiryDate, expiryRaw, notes, rawText };
   };
 
   const callGeminiVisionVoucher = async (apiKey, dataUrl, prompt) => {
@@ -5510,12 +5763,13 @@ export function applyV65Hardening(app) {
     const tried = new Set();
     const enqueue = (id) => {
       const c = String(id || '').replace(/^models\//, '').trim();
-      if (!c || c === 'auto' || /^gemma-/i.test(c) || tried.has(c) || queue.includes(c) || GeminiAIEngine.isZeroQuota(c, apiKey)) return;
+      if (!c || c === 'auto' || /(gemma-|embedding|imagen|veo|tts|audio|live)/i.test(c) || tried.has(c) || queue.includes(c) || GeminiAIEngine.isZeroQuota(c, apiKey)) return;
       queue.push(c);
     };
+    // Prioritize FULL multimodal Flash models BEFORE flash-lite for crisp Hebrew OCR!
+    ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-flash-latest', 'gemini-2.5-flash-lite', 'gemini-1.5-flash'].forEach(enqueue);
     const stored = GeminiAIEngine.loadStoredModels();
     stored.forEach(x => enqueue(x.id));
-    ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-flash-latest', 'gemini-1.5-flash'].forEach(enqueue);
 
     let lastErr = null;
     for (let attempt = 0; attempt < 6 && queue.length; attempt++) {
@@ -5523,7 +5777,7 @@ export function applyV65Hardening(app) {
       if (tried.has(model)) continue;
       tried.add(model);
       const sendReq = async (useJsonMime) => {
-        const genCfg = { temperature: 0.1 };
+        const genCfg = { temperature: 0.05, maxOutputTokens: 1200 };
         if (useJsonMime) genCfg.responseMimeType = 'application/json';
         const res = await fetchWithTimeout(
           `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
@@ -5534,14 +5788,14 @@ export function applyV65Hardening(app) {
               contents: [{
                 role: 'user',
                 parts: [
-                  { text: prompt },
-                  { inline_data: { mime_type: mimeType, data: base64Data } }
+                  { inline_data: { mime_type: mimeType, data: base64Data } },
+                  { text: prompt }
                 ]
               }],
               generationConfig: genCfg
             })
           },
-          18000
+          26000
         );
         if (!res.ok) {
           let detail = '';
@@ -5555,7 +5809,8 @@ export function applyV65Hardening(app) {
           throw err;
         }
         const data = await res.json();
-        const txt = (data?.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('\n').trim();
+        const parts = (data?.candidates?.[0]?.content?.parts || []).filter(p => p && !p.thought && typeof p.text === 'string');
+        const txt = parts.map(p => p.text).join('\n').trim();
         return { parsed: GeminiAIEngine.extractJSON(txt), providerLabel: 'Gemini', modelUsed: model };
       };
       try {
@@ -5572,8 +5827,8 @@ export function applyV65Hardening(app) {
     const cfg = AI_PROVIDERS[provider];
     if (!cfg?.endpoint) throw new Error('no_endpoint');
     const models = provider === 'groq'
-      ? ['meta-llama/llama-4-scout-17b-16e-instruct', 'meta-llama/llama-4-maverick-17b-128e-instruct']
-      : ['google/gemini-2.0-flash-exp:free', 'meta-llama/llama-4-scout:free', 'openrouter/free'];
+      ? ['meta-llama/llama-4-maverick-17b-16e-instruct', 'meta-llama/llama-4-scout-17b-16e-instruct']
+      : ['google/gemini-2.0-flash-exp:free', 'meta-llama/llama-4-maverick:free', 'meta-llama/llama-4-scout:free', 'openrouter/free'];
     let lastErr = null;
     for (const model of models) {
       const sendReq = async (useJsonFmt) => {
@@ -5584,8 +5839,8 @@ export function applyV65Hardening(app) {
         }
         const body = {
           model,
-          temperature: 0.1,
-          max_tokens: 450,
+          temperature: 0.05,
+          max_tokens: 900,
           messages: [{
             role: 'user',
             content: [
@@ -5595,7 +5850,7 @@ export function applyV65Hardening(app) {
           }]
         };
         if (useJsonFmt) body.response_format = { type: 'json_object' };
-        const res = await fetchWithTimeout(cfg.endpoint, { method: 'POST', headers, body: JSON.stringify(body) }, 16000);
+        const res = await fetchWithTimeout(cfg.endpoint, { method: 'POST', headers, body: JSON.stringify(body) }, 22000);
         if (!res.ok) {
           let detail = '';
           try { const ej = await res.json(); detail = ej?.error?.message || ej?.message || ''; } catch {}
@@ -5627,22 +5882,41 @@ export function applyV65Hardening(app) {
     if (keys.gemini) order.push({ provider: 'gemini', key: keys.gemini });
     if (keys.groq) order.push({ provider: 'groq', key: keys.groq });
     if (keys.openrouter) order.push({ provider: 'openrouter', key: keys.openrouter });
-    if (!order.length) return { status: 'no_key', data: null, providerLabel: '' };
+    if (!order.length) return { status: 'no_key', data: null, providerLabel: '', modelUsed: '', fallbackNote: '' };
 
     const prompt = buildVoucherVisionPrompt();
     let lastErr = null;
+    const failedNotes = [];
     for (const item of order) {
       try {
         const res = item.provider === 'gemini'
           ? await callGeminiVisionVoucher(item.key, dataUrl, prompt)
           : await callOpenAICompatVisionVoucher(item.provider, item.key, dataUrl, prompt);
         const clean = normalizeScannedVoucherJSON(res.parsed);
-        if (clean) return { status: 'ok', data: clean, providerLabel: res.providerLabel, modelUsed: res.modelUsed };
+        if (clean) {
+          return {
+            status: 'ok',
+            data: clean,
+            providerLabel: res.providerLabel,
+            modelUsed: res.modelUsed || '',
+            fallbackNote: failedNotes.join(' | ')
+          };
+        }
+        failedNotes.push(`${item.provider}: empty`);
       } catch (err) {
         lastErr = err;
+        const shortMsg = String(err?.status ? `HTTP ${err.status}` : (err?.message || 'err')).slice(0, 60);
+        failedNotes.push(`${item.provider}: ${shortMsg}`);
       }
     }
-    return { status: 'error', data: null, error: String(lastErr?.message || 'שגיאת סריקה'), providerLabel: '' };
+    return {
+      status: 'error',
+      data: null,
+      error: failedNotes.join(' | ') || String(lastErr?.message || 'שגיאת סריקה'),
+      providerLabel: '',
+      modelUsed: '',
+      fallbackNote: failedNotes.join(' | ')
+    };
   };
 
   // In-memory LRU map + Cache API + Firebase sibling `/_media` store
@@ -5844,25 +6118,33 @@ export function applyV65Hardening(app) {
       img.onerror = () => reject(new Error('decode_failed'));
       img.onload = () => {
         try {
-          const MAX_DIM = 1280;
-          let w = img.naturalWidth || img.width || 800;
-          let h = img.naturalHeight || img.height || 800;
-          const scale = Math.min(1, MAX_DIM / Math.max(w, h));
-          w = Math.max(1, Math.round(w * scale));
-          h = Math.max(1, Math.round(h * scale));
-          const canvas = document.createElement('canvas');
-          canvas.width = w;
-          canvas.height = h;
-          const ctx = canvas.getContext('2d');
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(0, 0, w, h);
-          ctx.drawImage(img, 0, 0, w, h);
-          let dataUrl = canvas.toDataURL('image/jpeg', 0.80);
-          if (dataUrl.length > 320000) {
-            dataUrl = canvas.toDataURL('image/jpeg', 0.66);
-          }
-          const kb = Math.max(1, Math.round((dataUrl.length * 0.75) / 1024));
-          resolve({ dataUrl, width: w, height: h, kb });
+          const origW = img.naturalWidth || img.width || 800;
+          const origH = img.naturalHeight || img.height || 800;
+          const renderScaled = (maxDim, qHigh, qLow, maxLen) => {
+            const scale = Math.min(1, maxDim / Math.max(origW, origH));
+            const w = Math.max(1, Math.round(origW * scale));
+            const h = Math.max(1, Math.round(origH * scale));
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            let url = canvas.toDataURL('image/jpeg', qHigh);
+            if (maxLen && url.length > maxLen) {
+              url = canvas.toDataURL('image/jpeg', qLow);
+            }
+            return { url, w, h };
+          };
+          // 1. Compact storage image (~70-120KB) for Firebase /_media & offline cache
+          const storeRes = renderScaled(1280, 0.80, 0.66, 320000);
+          // 2. Crisp HD image (up to 2048px, JPEG 0.94) kept in memory ONLY for AI Vision OCR
+          const scanRes = renderScaled(2048, 0.94, 0.85, 1600000);
+          const kb = Math.max(1, Math.round((storeRes.url.length * 0.75) / 1024));
+          resolve({ dataUrl: storeRes.url, scanDataUrl: scanRes.url, width: storeRes.w, height: storeRes.h, kb });
         } catch (err) {
           reject(err);
         }
@@ -5998,15 +6280,23 @@ export function applyV65Hardening(app) {
       }
       d.aiStatus = 'ok';
       d.aiProvider = res.providerLabel || 'AI';
+      d.aiModel = String(res.modelUsed || '').replace(/^meta-llama\//i, '');
+      d.aiRawText = s.rawText || '';
+      d.aiFallbackNote = res.fallbackNote || '';
+      const shortModel = d.aiModel ? ` • ${d.aiModel.replace(/-17b-16e-instruct/i, '')}` : '';
       d.aiMessage = filledCount
-        ? `✨ מולאו ${filledCount} שדות אוטומטית (${d.aiProvider}) — בדוק ואשר`
-        : `✨ נסרק (${d.aiProvider}) — השדות הקיימים נשמרו`;
+        ? `✨ מולאו ${filledCount} שדות (${d.aiProvider}${shortModel}) — בדוק ואשר`
+        : `✨ נסרק (${d.aiProvider}${shortModel}) — השדות הקיימים נשמרו`;
       FeedbackEngine.play('pop', app.settings.soundEnabled);
     } else if (res.status === 'no_key') {
       d.aiStatus = 'no_key';
+      d.aiRawText = '';
+      d.aiFallbackNote = '';
       d.aiMessage = 'לסריקה אוטומטית של שוברים הגדר מפתח AI ב-⚙️ מתקדם';
     } else {
       d.aiStatus = 'error';
+      d.aiRawText = '';
+      d.aiFallbackNote = res.error || '';
       d.aiMessage = 'לא הצלחתי לפענח אוטומטית — אפשר למלא ידנית או לסרוק שוב';
     }
     if (app.sheet === 'v681-voucher-form') {
@@ -6545,6 +6835,19 @@ export function applyV65Hardening(app) {
       </div>
     ` : '';
 
+    const aiDiagHtml = (d.aiRawText || d.aiFallbackNote) ? `
+      <details class="vch-ai-diag">
+        <summary>
+          <span>🔎 מה ה-AI קרא מהתמונה?</span>
+          <span style="font-size:10px;opacity:.8">${esc(d.aiProvider || '')}${d.aiFallbackNote ? ' • ⚠️ גיבוי' : ''}</span>
+        </summary>
+        <div class="vch-ai-diag-body">
+          ${d.aiFallbackNote ? `<div style="color:var(--amber);font-weight:800;direction:ltr;text-align:left">Fallback: ${esc(d.aiFallbackNote)}</div>` : ''}
+          ${d.aiRawText ? `<pre class="vch-ai-diag-pre">${esc(d.aiRawText)}</pre>` : ''}
+        </div>
+      </details>
+    ` : '';
+
     const photoSection = hasNewImg ? `
       <div class="vch-preview-wrap">
         <img src="${d.newImageDataUrl}" alt="תצוגה מקדימה" class="vch-preview-img" />
@@ -6555,7 +6858,7 @@ export function applyV65Hardening(app) {
             <button type="button" data-act="v681-vch-clear-photo" class="mini-act rose">✕ הסר</button>
           </div>
         </div>
-        ${aiBarHtml}
+        ${aiBarHtml}${aiDiagHtml}
       </div>
     ` : hasExistingImg ? `
       <div class="vch-preview-wrap">
@@ -6567,7 +6870,7 @@ export function applyV65Hardening(app) {
             <button type="button" data-act="v681-vch-clear-photo" class="mini-act rose">✕ הסר</button>
           </div>
         </div>
-        ${aiBarHtml}
+        ${aiBarHtml}${aiDiagHtml}
       </div>
     ` : `
       <div class="vch-photo-actions">
@@ -7165,7 +7468,7 @@ export function applyV65Hardening(app) {
       e.preventDefault(); e.stopImmediatePropagation();
       captureVoucherFormDraftFromDOM();
       const d = app.voucherDraft;
-      const src = d.newImageDataUrl || d.existingImageDataUrl || '';
+      const src = d.scanImageDataUrl || d.newImageDataUrl || d.existingImageDataUrl || '';
       if (src) {
         runVoucherAIScanOnDraft(src, true);
       } else if (d.imageId) {
@@ -7201,11 +7504,12 @@ export function applyV65Hardening(app) {
           }
           const comp = await compressVoucherImage(imgBlob);
           app.voucherDraft.newImageDataUrl = comp.dataUrl;
+          app.voucherDraft.scanImageDataUrl = comp.scanDataUrl || comp.dataUrl;
           app.voucherDraft.newImageKb = comp.kb;
           app.voucherDraft.removeExistingImage = false;
           app.renderSheet();
-          app.toast(`📋 צילום הודבק ונדחס (${comp.kb}KB)`, 'emerald');
-          runVoucherAIScanOnDraft(comp.dataUrl, false);
+          app.toast(`📋 צילום הודבק (${comp.kb}KB) — סורק ב-HD...`, 'emerald');
+          runVoucherAIScanOnDraft(app.voucherDraft.scanImageDataUrl, false);
         } catch {
           app.toast('אין הרשאה לקרוא מהלוח — בחר מהגלריה', 'amber');
         }
@@ -7322,11 +7626,14 @@ export function applyV65Hardening(app) {
       app._vchScanSeq++;
       captureVoucherFormDraftFromDOM();
       app.voucherDraft.newImageDataUrl = '';
+      app.voucherDraft.scanImageDataUrl = '';
       app.voucherDraft.newImageKb = 0;
       app.voucherDraft.existingImageDataUrl = '';
       app.voucherDraft.removeExistingImage = true;
       app.voucherDraft.aiStatus = 'idle';
       app.voucherDraft.aiMessage = '';
+      app.voucherDraft.aiRawText = '';
+      app.voucherDraft.aiFallbackNote = '';
       app.renderSheet();
       return;
     }
@@ -7434,11 +7741,12 @@ export function applyV65Hardening(app) {
       try {
         const comp = await compressVoucherImage(file);
         app.voucherDraft.newImageDataUrl = comp.dataUrl;
+        app.voucherDraft.scanImageDataUrl = comp.scanDataUrl || comp.dataUrl;
         app.voucherDraft.newImageKb = comp.kb;
         app.voucherDraft.removeExistingImage = false;
         app.renderSheet();
-        app.toast(`📷 צילום נטען ונדחס (${comp.kb}KB)`, 'emerald');
-        runVoucherAIScanOnDraft(comp.dataUrl, false);
+        app.toast(`📷 צילום נטען (${comp.kb}KB) — סורק ב-HD...`, 'emerald');
+        runVoucherAIScanOnDraft(app.voucherDraft.scanImageDataUrl, false);
       } catch {
         app.toast('לא הצלחתי לקרוא את התמונה — נסה תמונה אחרת', 'rose');
       }
@@ -7618,7 +7926,7 @@ export function applyV65Hardening(app) {
     }
   }, true);
 
-  // --- 2.16 Pulse Duo v6.8.5 — Strict SW Waiting-Only Refresh & Startup Auto-Prune ---
+  // --- 2.16 Pulse Duo v6.8.6 — Strict SW Waiting-Only Refresh & Startup Auto-Prune ---
   Proto.notifyUpdateReady = function (confirmedReady = false) {
     if (this._swUpdateNotified) return;
     const reg = this._swReg;
