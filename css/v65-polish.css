@@ -1,5 +1,5 @@
 /* =========================================================================
-   Pulse Duo v6.8.7 Visual Polish — Fixed iOS Header (No Pull-Down Gap),
+   Pulse Duo v6.8.8 Visual Polish — Fixed iOS Header (No Pull-Down Gap),
    Frosted-Glass Elevated Deadline Tile & Lively GPU Tile Micro-Motion
    ========================================================================= */
 
@@ -242,7 +242,7 @@ html.amb-anim:not(.amb-paused) .hub-tile.tile-travel .hub-ico {
 
 
 /* =========================================================================
-   4. Fast Flexible Split-Shift Visual Hour Bar (v6.8.7 — Tap & Drag Paint)
+   4. Fast Flexible Split-Shift Visual Hour Bar (v6.8.8 — Tap & Drag Paint)
    ========================================================================= */
 .hub-cal-shifts-btn {
   display: inline-flex;
@@ -404,7 +404,7 @@ html.amb-anim:not(.amb-paused) .hub-tile.tile-travel .hub-ico {
 
 
 /* =========================================================================
-   5. Pulse Duo v6.8.7 — Calendar 2.0 (Day Studio 44px/hr, Live Events,
+   5. Pulse Duo v6.8.8 — Calendar 2.0 (Day Studio 44px/hr, Live Events,
       Mutual Free Time, Double-Tap Bite, Copy-to-Days, Friday Work & Hub Heat-Map)
    ========================================================================= */
 
@@ -1249,7 +1249,7 @@ html.amb-anim:not(.amb-paused) .hub-tile.tile-travel .hub-ico {
 
 
 /* =========================================================================
-   6. Pulse Duo v6.8.7 — Shared Couple Schedule (לוז משותף חד-פעמי + קבוע)
+   6. Pulse Duo v6.8.8 — Shared Couple Schedule (לוז משותף חד-פעמי + קבוע)
    ========================================================================= */
 .v67-btn-shared {
   background: linear-gradient(135deg, #7c3aed, #6366f1);
@@ -1364,7 +1364,7 @@ html.dark .payer-card.active-shared {
 }
 
 /* =========================================================================
-   7. Pulse Duo v6.8.7 — Side-Aware Long-Press Ghost & Horizontal Expand-to-Couple
+   7. Pulse Duo v6.8.8 — Side-Aware Long-Press Ghost & Horizontal Expand-to-Couple
    ========================================================================= */
 
 /* Lane header clickable partner title to add personal event directly */
@@ -1619,7 +1619,7 @@ html.dark .payer-card.active-shared {
 }
 
 /* =========================================================================
-   8. Pulse Duo v6.8.7 — iOS Input Guard, Shift Labels, Top Event Handle,
+   8. Pulse Duo v6.8.8 — iOS Input Guard, Shift Labels, Top Event Handle,
       Non-Overlapping Event Header & Accurate Day Studio Now-Line
    ========================================================================= */
 
@@ -1721,7 +1721,7 @@ html.dark .payer-card.active-shared {
 }
 
 /* =========================================================================
-   9. Pulse Duo v6.8.7 — iOS Safari Caret Protection & Turbo GPU Performance
+   9. Pulse Duo v6.8.8 — iOS Safari Caret Protection & Turbo GPU Performance
    ========================================================================= */
 
 /* Pause background ambient & tile animations while typing in a sheet or dragging a block (huge win on iPhone 11/12 & Low Power Mode) */
@@ -1748,7 +1748,7 @@ body.v67-dragging .v67-now-line {
 }
 
 /* =========================================================================
-   10. Pulse Duo v6.8.7 — iPhone 15 Pro Dynamic Island & Keyboard Layout Fix,
+   10. Pulse Duo v6.8.8 — iPhone 15 Pro Dynamic Island & Keyboard Layout Fix,
        iOS Date/Time Grid Hardening & Enhanced "To Joint" Transfer Controls
    ========================================================================= */
 
@@ -1920,7 +1920,7 @@ html.dark .to-joint-pill {
 }
 
 /* =========================================================================
-   11. Pulse Duo v6.8.7 — Quick Expense 4-Pill Bar (אני / עדי / למשותף / עוד)
+   11. Pulse Duo v6.8.8 — Quick Expense 4-Pill Bar (אני / עדי / למשותף / עוד)
        + Vouchers Module (🎟️ שוברים) Hub Tile, Clean Rows & Screenshot Lightbox
    ========================================================================= */
 
@@ -2324,7 +2324,7 @@ html.dark .vch-img-tag {
 
 
 /* =========================================================================
-   12. Pulse Duo v6.8.7 — Smart AI Vouchers (Merchant + Desc, Split Date,
+   12. Pulse Duo v6.8.8 — Smart AI Vouchers (Merchant + Desc, Split Date,
        Partial Redemption Progress & Always-Visible Search / Filters)
    ========================================================================= */
 
@@ -2589,7 +2589,7 @@ html.dark .vch-form-rem-preview {
 
 
 /* =========================================================================
-   13. Pulse Duo v6.8.7 — High-Contrast Color-Coded "🏦 למשותף" Capsule
+   13. Pulse Duo v6.8.8 — High-Contrast Color-Coded "🏦 למשותף" Capsule
        (Pink for Adi, Blue for Ronen, Zero Truncation) + Voucher Auto-Prune Bar
    ========================================================================= */
 
@@ -2708,7 +2708,7 @@ html.dark .hero-wallet .to-joint-pill.is-rich {
 
 
 /* =========================================================================
-   14. Pulse Duo v6.8.7 — Accordion RTL Spacing Fix & AI OCR Diagnostic Drawer
+   14. Pulse Duo v6.8.8 — Accordion RTL Spacing Fix & AI OCR Diagnostic Drawer
    ========================================================================= */
 
 /* Fix <bdi> inside flex <summary> stretching parentheses across full width in Settings */
@@ -2766,7 +2766,7 @@ html.dark .hero-wallet .to-joint-pill.is-rich {
 
 
 /* =========================================================================
-   15. Pulse Duo v6.8.7 — Live Vision Discovery Diagnostics & Offline Text Paste
+   15. Pulse Duo v6.8.8 — Live Vision Discovery Diagnostics & Offline Text Paste
    ========================================================================= */
 .vch-ai-diag-meta {
   display: flex;

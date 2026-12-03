@@ -1,4 +1,4 @@
-// Pulse Duo v6.8.7 — Data Integrity Hardening (P0/P1/P2) & Visual Polish Runtime
+// Pulse Duo v6.8.8 — Data Integrity Hardening (P0/P1/P2) & Visual Polish Runtime
 import {
   KEYS, USERS, DEFAULT_WORK_SCHEDULES, HEB_MONTHS, HEB_DOW_FULL, HEB_DOW_SHORT, CAL_CATEGORIES,
   isoFromDate, todayISO, addDaysISO, parseLocalDate, formatShortHebDate, timeToMin, minToTime,
@@ -10,7 +10,7 @@ import { CalendarEngine } from './calendar.js';
 import { AlertEngine, CloudSyncEngine, FinanceEngine, FxEngine, FeedbackEngine } from './engines.js';
 import { GeminiAIEngine, AI_PROVIDERS } from './nlp-ai.js';
 
-const V65_VERSION = '6.8.7';
+const V65_VERSION = '6.8.8';
 const SNAPSHOT_TS_KEY = 'ra_v65_last_snapshot_day';
 const HEB_MONTHS_SHORT = ['ינו׳', 'פבר׳', 'מרץ', 'אפר׳', 'מאי', 'יוני', 'יולי', 'אוג׳', 'ספט׳', 'אוק׳', 'נוב׳', 'דצמ׳'];
 const SEED_IDS = new Set(['welcome_rabbi', 'welcome_tami4']);
@@ -1840,7 +1840,7 @@ export function applyV65Hardening(app) {
 
 
   // =========================================================================
-  // 2.10 Pulse Duo v6.8.7 — Calendar 2.0: Day Studio (44px/hr, Live Events,
+  // 2.10 Pulse Duo v6.8.8 — Calendar 2.0: Day Studio (44px/hr, Live Events,
   //      Mutual Free Time, Double-Tap Bite, Copy-to-Days, Undo, Friday Work & Hub Heat-Map)
   // =========================================================================
   const V67_START_MIN = 420;  // 07:00
@@ -3969,7 +3969,7 @@ export function applyV65Hardening(app) {
 
 
   // =========================================================================
-  // 2.13 Pulse Duo v6.8.7 — לוז משותף (חד-פעמי בנגיעה + לוז משותף קבוע חוזר)
+  // 2.13 Pulse Duo v6.8.8 — לוז משותף (חד-פעמי בנגיעה + לוז משותף קבוע חוזר)
   // =========================================================================
   if (!app.workSchedules.shared) {
     app.workSchedules.shared = decodeSharedSchedule({});
@@ -4797,7 +4797,7 @@ export function applyV65Hardening(app) {
   }, true);
 
   // =========================================================================
-  // 2.14 Pulse Duo v6.8.7 — iPhone 15 Pro visualViewport & Compact Event Sheet
+  // 2.14 Pulse Duo v6.8.8 — iPhone 15 Pro visualViewport & Compact Event Sheet
   //      + Crystal-Clear "להעביר למשותף" Unified Sheet & Quick Access (Option A)
   // =========================================================================
 
@@ -5175,7 +5175,7 @@ export function applyV65Hardening(app) {
   }, true);
 
   // =========================================================================
-  // 2.15 Pulse Duo v6.8.7 — Simple 4-Pill "למשותף" in Quick Expense
+  // 2.15 Pulse Duo v6.8.8 — Simple 4-Pill "למשותף" in Quick Expense
   //      + Full Vouchers Module (🎟️ שוברים) with Compressed Screenshots,
   //        Separated Firebase Media Path (/_media), Cache API & Lightbox
   // =========================================================================
@@ -5559,39 +5559,164 @@ export function applyV65Hardening(app) {
     return '';
   };
 
-  const rescueExpiryFromRawText = (rawText = '') => {
-    const lines = String(rawText || '').split(/\r?\n/).map(cleanVoucherTextNoise).filter(Boolean);
-    if (!lines.length) return '';
-    const EXP_RE = /(תוקף|בתוקף|תקף|למימוש\s*עד|עד\s*תאריך|פג\s*תוקף|פג\s*ב|valid|expir|exp\.?\s*[:\-]?|use\s*by)/i;
-    const ISSUE_RE = /(תאריך\s*(?:הנפקה|רכישה|הזמנה|שליחה|קבלה)|נרכש\s*ב|הופק\s*ב|נשלח\s*ב|הוזמן\s*ב|purchased|issued|order\s*date)/i;
+  const NON_EXPIRY_DATE_RE = /(תאריך\s*(?:רכישה|קני[הי]ה|הזמנה|הנפקה|הפקה|קבלה|חשבונית|שליחה|יצירה|עסקה|חיוב|תשלום|מימוש)|נרכש(?:ה)?\s*ב|נקנ(?:ה|תה)\s*ב|הוזמנ(?:ה)?\s*ב|הופק(?:ה)?\s*ב|הונפק(?:ה)?\s*ב|נוצר(?:ה)?\s*ב|נשלח(?:ה)?\s*ב|התקבל(?:ה)?\s*ב|מומש(?:ה)?\s*ב|ממומש(?:ה)?\s*ב|מועד\s*(?:רכישה|הזמנה|עסקה|חיוב|ביטול)|ניתן\s*לביטול|ביטול\s*(?:חינם|הזמנה|עסקה)?\s*עד|החזר\s*עד|purchase\s*date|order\s*date|bought\s*(?:on|at)|issued(?:\s*on)?|issue\s*date|invoice\s*date|receipt\s*date|sent\s*(?:on|at)|created\s*(?:on|at)|transaction\s*date|cancel(?:lation)?\s*(?:by|until|before)|refund\s*(?:by|until)|redeemed\s*on)/i;
+  const PURCHASE_OR_ISSUE_RE = /(תאריך\s*(?:רכישה|קני[הי]ה|הזמנה|הנפקה|הפקה|קבלה|חשבונית|עסקה|תשלום)|נרכש(?:ה)?\s*ב|נקנ(?:ה|תה)\s*ב|הוזמנ(?:ה)?\s*ב|הופק(?:ה)?\s*ב|הונפק(?:ה)?\s*ב|מועד\s*(?:רכישה|הזמנה|עסקה)|purchase\s*date|order\s*date|bought\s*(?:on|at)|issued(?:\s*on)?|issue\s*date|invoice\s*date|receipt\s*date)/i;
+  const CANCEL_DEADLINE_RE = /(ניתן\s*לביטול|ביטול\s*(?:חינם|הזמנה|עסקה)?\s*עד|מועד\s*ביטול|החזר\s*עד|cancel(?:lation)?\s*(?:by|until|before)|refund\s*(?:by|until))/i;
+  const START_ONLY_DATE_RE = /(?:(?:ב?תוקף|תקף|למימוש)\s*מ(?:\-|\s*תאריך|\s*\d)|החל\s*מ(?:\-|\s*תאריך|\s*\d)|valid\s*from|effective\s*from|starts?\s*(?:on|from))/i;
+  const NO_EXPIRY_RE = /(ללא\s*(?:הגבלת\s*)?(?:תוקף|זמן)|אין\s*(?:הגבלת\s*)?תוקף|לא\s*פג\s*תוקף|ללא\s*תאריך\s*תפוגה|no\s*expir|never\s*expires|unlimited\s*validity)/i;
+  const STRICT_EXPIRY_RE = /(?:(?:ב?תוקף|תקף)\s*(?:עד|למימוש\s*עד|[:\-])|תוקף\s*(?:השובר|הקופון|הכרטיס|הגיפט|מימוש)?\s*[:\-]|למימוש\s*עד|ניתן\s*למימוש\s*עד|עד\s*(?:ל?תאריך|ל?יום|ה?תאריך)|פג\s*תוקף|פג\s*ב|סיום\s*תוקף|מועד\s*פקיע|תפוגה|valid\s*(?:until|thru|through|to|by)|expir(?:es|y|ation)|exp\.?\s*[:\-]|use\s*by|redeem\s*by)/i;
+  const MONETARY_VOUCHER_RE = /(שווי(?:\s*השובר)?|גיפט\s*קארד|gift\s*card|תו\s*קני[הי]ה|תו\s*הזהב|dream\s*card|דרים\s*קארד|buyme\s*all|יתרה\s*למימוש|סכום\s*למימוש|למימוש\s*בסך|טעינה|שובר\s*כספי|שובר\s*בסך|שובר\s*בשווי|זכאות\s*למימוש\s*בסך|כרטיס\s*מתנה\s*בסך)/i;
+  const ITEM_VOUCHER_RE = /(שם\s*המוצר|כמות\s+סה["״]?כ|מארז|סופגניות|ארוחת\s*בוקר|ארוחה\s*זוגית|קפה\s*ומאפה|כרטיס(?:י|ים)?\s*(?:קולנוע|סרט|כניסה|הצגה|מופע)|עיסוי|ספא\s*זוגי|פופקורן|המבורגר|פיצה\s*משפחתית|מנה\s*עיקרית|שובר\s*מוצר|ביטול\s*הזמנה|פרטי\s*הזמנה)/i;
 
-    // Pass 1: Lines explicitly mentioning expiry (or the line right after a standalone "תוקף:" label)
+  const addRelativeDurationToIso = (baseIso = '', amount = 0, unit = '') => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(baseIso) || !(amount > 0)) return '';
+    const y0 = parseInt(baseIso.slice(0, 4), 10);
+    const m0 = parseInt(baseIso.slice(5, 7), 10);
+    const d0 = parseInt(baseIso.slice(8, 10), 10);
+    let y = y0, m = m0, d = d0;
+    if (unit === 'years') {
+      y += amount;
+      d = Math.min(d, lastDayOfMonth(y, m));
+    } else if (unit === 'months') {
+      const totalM = (y * 12 + (m - 1)) + amount;
+      y = Math.floor(totalM / 12);
+      m = (totalM % 12) + 1;
+      d = Math.min(d, lastDayOfMonth(y, m));
+    } else if (unit === 'weeks') {
+      return addDaysISO(baseIso, amount * 7);
+    } else if (unit === 'days') {
+      return addDaysISO(baseIso, amount);
+    } else {
+      return '';
+    }
+    if (y < 2024 || y > 2050) return '';
+    return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  };
+
+  const parseRelativeValidityPeriod = (text = '', requireContext = true) => {
+    const s = cleanVoucherTextNoise(text);
+    if (!s) return null;
+    if (requireContext && !/(תוקף|בתוקף|תקף|למימוש|מיום\s*(?:ה?רכישה|ה?הנפקה|ה?הזמנה|ה?קני[הי]ה)|valid\s*for|expires?\s*(?:in|after)|from\s*(?:purchase|issue|order))/i.test(s)) {
+      return null;
+    }
+    // Avoid mistaking "14 יום לביטול" as voucher validity
+    const stripped = s.replace(/(?:ניתן\s*לביטול|ביטול\s*(?:עסקה|הזמנה)?|החזר)[^.,;\n]{0,45}/gi, ' ');
+    let m = stripped.match(/(?:ל\-?|למשך\s*|עד\s*|for\s*|in\s*|after\s*)?(\d{1,3})\s*(שנים|שנה|שנות|חודשים|חודש|שבועות|שבוע|ימים|יום|years?|yrs?|months?|mos?|weeks?|days?)\b/i);
+    if (m) {
+      const n = parseInt(m[1], 10);
+      const uRaw = m[2].toLowerCase();
+      let unit = '';
+      if (/^(שנ|year|yr)/.test(uRaw)) unit = 'years';
+      else if (/^(חוד|month|mo)/.test(uRaw)) unit = 'months';
+      else if (/^(שבוע|week)/.test(uRaw)) unit = 'weeks';
+      else if (/^(ימי|יום|day)/.test(uRaw)) unit = 'days';
+      const maxAllow = unit === 'years' ? 10 : unit === 'months' ? 120 : unit === 'weeks' ? 260 : 3650;
+      if (unit && n >= 1 && n <= maxAllow) {
+        return { amount: n, unit, label: `${n} ${m[2]}` };
+      }
+    }
+    if (/חצי\s*שנה/.test(stripped)) return { amount: 6, unit: 'months', label: 'חצי שנה' };
+    if (/שנתיים/.test(stripped)) return { amount: 2, unit: 'years', label: 'שנתיים' };
+    if (/(?:שנה\s*אחת|לשנה(?:\s|$|[.,])|תוקף\s*לשנה|one\s*year|1\s*year)/i.test(stripped)) return { amount: 1, unit: 'years', label: 'שנה' };
+    if (/חודשיים/.test(stripped)) return { amount: 2, unit: 'months', label: 'חודשיים' };
+    if (/(?:חודש\s*אחד|לחודש(?:\s|$|[.,])|one\s*month)/i.test(stripped)) return { amount: 1, unit: 'months', label: 'חודש' };
+    if (/שבועיים/.test(stripped)) return { amount: 2, unit: 'weeks', label: 'שבועיים' };
+    return null;
+  };
+
+  const extractExpiryDateFromClause = (rawClause = '') => {
+    const s = cleanVoucherTextNoise(rawClause);
+    if (!s || NO_EXPIRY_RE.test(s) || CANCEL_DEADLINE_RE.test(s)) return '';
+
+    // If the clause has an explicit end keyword ("עד" / "until" / "thru" / "to"), always parse AFTER it (handles ranges like "מ-01/12/26 עד 31/12/26")
+    const endKw = s.match(/(?:למימוש\s*עד|בתוקף\s*עד|תוקף\s*עד|עד\s*(?:ל?תאריך|ל?יום)?|valid\s*(?:until|thru|through|to|by)|use\s*by|redeem\s*by|until|thru|through)\s*[:\-]?\s*(.+)$/i);
+    if (endKw && endKw[1]) {
+      const dEnd = parseFlexibleIsraeliDate(endKw[1]);
+      if (dEnd) return dEnd;
+    }
+
+    // Handle explicit date ranges "01/12/26 - 31/12/26" -> take the SECOND (end) date
+    const rangeM = s.match(/(\d{1,2}\s*[./-]\s*\d{1,2}\s*[./-]\s*\d{2,4})\s*[-–—]\s*(\d{1,2}\s*[./-]\s*\d{1,2}\s*[./-]\s*\d{2,4})/);
+    if (rangeM && rangeM[2]) {
+      const d2 = parseFlexibleIsraeliDate(rangeM[2]);
+      if (d2) return d2;
+    }
+
+    // Reject start-only ("תקף מ-01/12/26") or non-expiry dates ("תאריך רכישה 03/12/26") when there is no end date
+    if (START_ONLY_DATE_RE.test(s)) return '';
+    if (NON_EXPIRY_DATE_RE.test(s) && !STRICT_EXPIRY_RE.test(s)) return '';
+
+    // If both non-expiry AND strict expiry appear on the same line, slice strictly from the expiry keyword
+    if (STRICT_EXPIRY_RE.test(s)) {
+      const idx = s.search(STRICT_EXPIRY_RE);
+      return parseFlexibleIsraeliDate(s.slice(Math.max(0, idx)));
+    }
+    return parseFlexibleIsraeliDate(s);
+  };
+
+  const extractNonExpiryDatesFromRawText = (rawText = '') => {
+    const lines = String(rawText || '').split(/\r?\n/).map(cleanVoucherTextNoise).filter(Boolean);
+    const nonExpiryDates = new Set();
+    let purchaseOrIssueDate = '';
+
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
-      if (!EXP_RE.test(line)) continue;
-      const kIdx = line.search(EXP_RE);
-      const tail = line.slice(Math.max(0, kIdx));
-      const d1 = parseFlexibleIsraeliDate(tail);
-      if (d1) return d1;
-      if (i + 1 < lines.length && !ISSUE_RE.test(lines[i + 1])) {
-        const dNext = parseFlexibleIsraeliDate(lines[i + 1]);
-        if (dNext) return dNext;
+      const isNonExp = NON_EXPIRY_DATE_RE.test(line) || (START_ONLY_DATE_RE.test(line) && !/(?:עד|until|thru|through)/i.test(line));
+      if (!isNonExp) continue;
+
+      // Stop before any explicit expiry keyword on the same line so we never taint a real expiry date
+      const expIdx = line.search(STRICT_EXPIRY_RE);
+      const nonExpSlice = (expIdx > 0 && !CANCEL_DEADLINE_RE.test(line.slice(0, expIdx + 12)))
+        ? line.slice(0, expIdx)
+        : line;
+
+      let d = parseFlexibleIsraeliDate(nonExpSlice, false);
+      // Multi-line label: e.g. line i = "תאריך רכישה:", line i+1 = "03/12/26"
+      if (!d && i + 1 < lines.length && !STRICT_EXPIRY_RE.test(lines[i + 1])) {
+        d = parseFlexibleIsraeliDate(lines[i + 1], false);
+      }
+      if (d) {
+        nonExpiryDates.add(d);
+        if (!purchaseOrIssueDate && PURCHASE_OR_ISSUE_RE.test(nonExpSlice)) {
+          purchaseOrIssueDate = d;
+        }
+      }
+    }
+    return { nonExpiryDates, purchaseOrIssueDate };
+  };
+
+  const rescueExpiryFromRawText = (rawText = '', knownPurchaseDate = '', relativeHint = '') => {
+    const lines = String(rawText || '').split(/\r?\n/).map(cleanVoucherTextNoise).filter(Boolean);
+    const { purchaseOrIssueDate } = extractNonExpiryDatesFromRawText(rawText);
+    const basePurchase = knownPurchaseDate || purchaseOrIssueDate;
+
+    // Pass 1 ONLY: Lines with an EXPLICIT expiry keyword (never blindly guess unlabeled dates like purchase dates!)
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (!STRICT_EXPIRY_RE.test(line)) continue;
+      if (CANCEL_DEADLINE_RE.test(line)) {
+        const cIdx = line.search(CANCEL_DEADLINE_RE);
+        const eIdx = line.search(STRICT_EXPIRY_RE);
+        if (Math.abs(cIdx - eIdx) < 22) continue;
+      }
+      const d1 = extractExpiryDateFromClause(line);
+      if (d1) return { expiryDate: d1, fromRelative: false, relativeLabel: '' };
+      if (i + 1 < lines.length && !NON_EXPIRY_DATE_RE.test(lines[i + 1]) && !CANCEL_DEADLINE_RE.test(lines[i + 1])) {
+        const dNext = extractExpiryDateFromClause(lines[i + 1]);
+        if (dNext) return { expiryDate: dNext, fromRelative: false, relativeLabel: '' };
       }
     }
 
-    // Pass 2: Any plausible future/recent date on non-issue lines (pick latest valid voucher date 2025..2038)
-    const today = todayISO(0);
-    const candidates = [];
-    for (const line of lines) {
-      if (ISSUE_RE.test(line)) continue;
-      const d = parseFlexibleIsraeliDate(line, false);
-      if (d && d >= '2025-01-01' && d <= '2038-12-31') {
-        candidates.push(d);
+    // Pass 2: Relative validity ("בתוקף ל-5 שנים מיום הרכישה") + valid purchase/issue date -> calculate exact expiry!
+    const rel = parseRelativeValidityPeriod(relativeHint, false) || parseRelativeValidityPeriod(rawText, true);
+    if (rel && basePurchase) {
+      const calcIso = addRelativeDurationToIso(basePurchase, rel.amount, rel.unit);
+      if (calcIso) {
+        return { expiryDate: calcIso, fromRelative: true, relativeLabel: rel.label };
       }
     }
-    const future = candidates.filter(d => d >= today).sort();
-    if (future.length) return future[future.length - 1];
-    return candidates.sort()[candidates.length - 1] || '';
+
+    return { expiryDate: '', fromRelative: false, relativeLabel: rel ? rel.label : '' };
   };
 
   const isClubPlatformName = (name = '') => {
@@ -5635,8 +5760,8 @@ export function applyV65Hardening(app) {
 
   const rescueAmountFromRawText = (rawText = '') => {
     const lines = String(rawText || '').split(/\r?\n/).map(cleanVoucherTextNoise).filter(Boolean);
-    const PAID_RE = /(שילמת|מחיר\s*מועדון|עלות\s*רכישה|במחיר|במקום\s*\d)/i;
-    const VAL_RE = /(שווי|סכום|יתרה|מתנה|שובר|למימוש|ערך)/i;
+    const PAID_RE = /(שילמת|מחיר\s*מועדון|עלות\s*רכישה|במחיר|במקום\s*\d|סה["״]?כ|סך\s*הכל|לתשלום|מחיר\s*יחידה|total\s*paid|amount\s*paid)/i;
+    const VAL_RE = /(שווי|יתרה|מתנה|שובר|למימוש\s*בסך|ערך|גיפט|סכום\s*השובר)/i;
     const found = [];
     for (const line of lines) {
       const isPaidOnly = PAID_RE.test(line) && !VAL_RE.test(line);
@@ -5644,13 +5769,18 @@ export function applyV65Hardening(app) {
       for (const m of matches) {
         const num = parseFloat((m[1] || m[2] || '').replace(/,/g, ''));
         if (Number.isFinite(num) && num >= 5 && num <= 20000) {
-          found.push({ num, score: (VAL_RE.test(line) ? 3 : 1) - (isPaidOnly ? 2 : 0) });
+          found.push({ num, isPaidOnly, score: (VAL_RE.test(line) ? 3 : 1) - (isPaidOnly ? 2 : 0) });
         }
       }
     }
-    if (!found.length) return 0;
-    found.sort((a, b) => b.score - a.score || b.num - a.num);
-    return Math.round((found[0].num + Number.EPSILON) * 100) / 100;
+    if (!found.length) return { valueAmount: 0, paidAmount: 0 };
+    const valueCands = found.filter(x => !x.isPaidOnly).sort((a, b) => b.score - a.score || b.num - a.num);
+    const paidCands = found.filter(x => x.isPaidOnly).sort((a, b) => b.num - a.num);
+    const round2 = (v) => Math.round((v + Number.EPSILON) * 100) / 100;
+    return {
+      valueAmount: valueCands.length ? round2(valueCands[0].num) : 0,
+      paidAmount: paidCands.length ? round2(paidCands[0].num) : 0
+    };
   };
 
   const isPhoneOrDateLike = (token = '') => {
@@ -5719,16 +5849,21 @@ export function applyV65Hardening(app) {
     const out = {
       merchant: pickStr('merchant') || pickStr('business') || pickStr('store'),
       platform: pickStr('platform') || pickStr('issuer'),
+      voucherKind: pickStr('voucherKind') || pickStr('kind'),
       title: pickStr('title') || pickStr('description'),
       initialAmount: pickNum('initialAmount') || pickNum('amount') || pickNum('value'),
       remainingAmount: pickNum('remainingAmount') || pickNum('balance'),
+      paidAmount: pickNum('paidAmount') || pickNum('cost'),
       code: pickStr('code') || pickStr('voucherCode') || pickStr('barcode'),
+      purchaseOrIssueDate: pickStr('purchaseOrIssueDate') || pickStr('purchaseDate') || pickStr('issueDate'),
+      purchaseOrIssueRaw: pickStr('purchaseOrIssueRaw'),
       expiryRaw: pickStr('expiryRaw') || pickStr('validUntil'),
       expiryDate: pickStr('expiryDate') || pickStr('expiry'),
+      relativeValidity: pickStr('relativeValidity'),
       notes: pickStr('notes') || pickStr('terms'),
       rawText: pickStr('rawText') || pickStr('text')
     };
-    const hasAny = Boolean(out.merchant || out.platform || out.title || out.initialAmount || out.remainingAmount || out.code || out.expiryRaw || out.expiryDate || out.rawText);
+    const hasAny = Boolean(out.merchant || out.platform || out.title || out.initialAmount || out.remainingAmount || out.paidAmount || out.code || out.expiryRaw || out.expiryDate || out.relativeValidity || out.rawText);
     return hasAny ? out : null;
   };
 
@@ -5741,8 +5876,11 @@ export function applyV65Hardening(app) {
     const platform = rescueClubFromText(cleanedBlock);
     let merchant = rescueMerchantFromText(cleanedBlock);
     const code = rescueCodeFromRawText(cleanedBlock);
-    const expiryDate = rescueExpiryFromRawText(cleanedBlock);
-    let initialAmount = rescueAmountFromRawText(cleanedBlock);
+    const { purchaseOrIssueDate } = extractNonExpiryDatesFromRawText(cleanedBlock);
+    const expRes = rescueExpiryFromRawText(cleanedBlock, purchaseOrIssueDate, '');
+    const amtRes = rescueAmountFromRawText(cleanedBlock);
+    let initialAmount = amtRes.valueAmount;
+    const paidAmount = amtRes.paidAmount;
     let remainingAmount = 0;
 
     // Detect "נותרו X מתוך Y" or "יתרה: X"
@@ -5754,8 +5892,12 @@ export function applyV65Hardening(app) {
       if (Number.isFinite(iVal) && iVal > 0) initialAmount = iVal;
     }
 
-    // Heuristic merchant / title from clean descriptive lines if brand wasn't in dictionary
-    const SKIP_LINE_RE = /^(?:https?:\/\/|www\.|בתוקף|תוקף|קוד|מספר|ברקוד|סכום|שווי|יתרה|טלפון|\d[\d\s./:\-]*$|LTE|5G|Wi-Fi)/i;
+    const isMonetary = MONETARY_VOUCHER_RE.test(cleanedBlock) || remainingAmount > 0;
+    const isItem = !isMonetary && ITEM_VOUCHER_RE.test(cleanedBlock);
+    const voucherKind = isItem ? 'item' : (isMonetary ? 'monetary' : '');
+
+    // Heuristic merchant / title from clean descriptive lines
+    const SKIP_LINE_RE = /^(?:https?:\/\/|www\.|בתוקף|תוקף|תאריך|נרכש|הוזמן|זמין\s*למימוש|ביטול\s*הזמנה|פרטי\s*הזמנה|שם\s*המוצר|כמות|סה["״]?כ|קוד|מספר|ברקוד|סכום|שווי|יתרה|טלפון|\d[\d\s./:\-₪]*$|LTE|5G|Wi-Fi)/i;
     const goodLines = lines.filter(l => l.length >= 3 && l.length <= 75 && !SKIP_LINE_RE.test(l) && (!code || !l.includes(code)));
     let title = '';
     if (!merchant && goodLines.length) {
@@ -5765,7 +5907,7 @@ export function applyV65Hardening(app) {
     for (const l of goodLines) {
       if (merchant && l.toLowerCase() === merchant.toLowerCase()) continue;
       if (platform && l.toLowerCase() === platform.toLowerCase()) continue;
-      if (/(תוקף|למימוש עד|valid until|exp)/i.test(l)) continue;
+      if (STRICT_EXPIRY_RE.test(l) || NON_EXPIRY_DATE_RE.test(l)) continue;
       title = l.slice(0, 80);
       break;
     }
@@ -5773,11 +5915,15 @@ export function applyV65Hardening(app) {
     return normalizeScannedVoucherJSON({
       merchant,
       platform,
+      voucherKind,
       title,
       initialAmount,
       remainingAmount,
+      paidAmount,
       code,
-      expiryDate,
+      purchaseOrIssueDate,
+      expiryDate: expRes.expiryDate,
+      relativeValidity: expRes.relativeLabel,
       rawText: cleanedBlock.slice(0, 1200)
     });
   };
@@ -5785,30 +5931,38 @@ export function applyV65Hardening(app) {
   const buildVoucherVisionPrompt = () => `אתה מנוע OCR מומחה לשוברים, גיפט קארדס וקופונים בישראל.
 החזר אובייקט JSON תקני אחד בלבד (בלי Markdown, בלי הסברים) בסדר השדות המדויק הבא:
 {
-  "merchant": "שם בית העסק / הרשת / המסעדה שבה מממשים את השובר (למשל ארומה, רולדין, גולף, רמי לוי, שופרסל, מקדונלדס, קסטרו, BBB). רק אם זה כרטיס רב-מותגי ללא חנות אחת (כגון BuyMe Chef, BuyMe All, תו הזהב, Dream Card) כתוב אותו כאן.",
+  "merchant": "שם בית העסק / הרשת / המסעדה שבה מממשים את השובר בלבד (למשל ארומה, מאפה נאמן, רולדין, גולף, רמי לוי, שופרסל, סינמה סיטי). רק אם זה כרטיס רב-מותגי ללא חנות אחת (כגון BuyMe Chef, BuyMe All, תו הזהב, Dream Card) כתוב אותו כאן.",
   "platform": "שם מועדון הצרכנות/המנפיק אם מופיע בנפרד (כגון ביחד בשבילך, מועדון טוב, הייטקזון, חבר, בהצדעה, מקס, כאל, BuyMe) — אחרת ריק",
-  "title": "תיאור קצר של מה מקבלים בשובר ללא חזרה על שם בית העסק (למשל ארוחת בוקר זוגית, שובר 200 ש״ח, קפה ומאפה, 2 כרטיסי קולנוע)",
+  "voucherKind": "monetary או item — כתוב monetary רק לשובר כספי/גיפט קארד עם יתרה בשקלים למימוש; כתוב item לשובר מוצר/חוויה (מארז סופגניות, ארוחת בוקר, כרטיסי קולנוע, קפה ומאפה, עיסוי)",
+  "title": "תיאור קצר של המוצר או מה מקבלים בשובר ללא חזרה על שם בית העסק (למשל מארז 6 סופגניות מיני פרימיום, ארוחת בוקר זוגית, 2 כרטיסי קולנוע)",
   "initialAmount": 0,
   "remainingAmount": 0,
+  "paidAmount": 0,
   "code": "קוד שובר / מספר קופון / הספרות שמתחת לברקוד (ללא רווחים מיותרים)",
-  "expiryRaw": "הציטוט המדויק של התוקף כפי שכתוב בתמונה (למשל 'בתוקף עד 31.12.26' או '06/2027')",
-  "expiryDate": "YYYY-MM-DD",
+  "purchaseOrIssueDate": "YYYY-MM-DD — תאריך רכישה/הזמנה/הנפקה/חשבונית אם מופיע בתמונה (לסיווג פנימי בלבד, אחרת ריק)",
+  "purchaseOrIssueRaw": "הציטוט המדויק של תאריך הרכישה/ההזמנה אם קיים (למשל 'תאריך רכישה 03/12/26')",
+  "expiryRaw": "הציטוט המדויק של תאריך התוקף המפורש בלבד (למשל 'בתוקף עד 31.12.26', 'למימוש עד 06/2027', או 'ללא תוקף'). אם אין תוקף מפורש השאר ריק!",
+  "expiryDate": "YYYY-MM-DD — אך ורק אם כתוב במפורש תאריך תוקף/תפוגה! אחרת השאר ריק \"\"",
+  "relativeValidity": "ביטוי תוקף יחסי אם כתוב בתמונה (למשל '5 שנים מיום הרכישה', '60 יום מיום ההנפקה') — אחרת ריק",
   "notes": "תנאי שימוש חשובים בקצרה עד 90 תווים (או ריק)",
-  "rawText": "תמלול קצר של שורות הטקסט המרכזיות שעל השובר בלבד עד 350 תווים (דלג על סטטוס-בר ודפדפן)"
+  "rawText": "תמלול קצר של שורות הטקסט המרכזיות שעל השובר בלבד עד 380 תווים (דלג על סטטוס-בר ודפדפן)"
 }
-כללים קריטיים:
-1. בית עסק מול מועדון: אם השובר נקנה דרך מועדון (ביחד בשבילך, מועדון טוב, הייטקזון, מקס, חבר, בהצדעה, פועלים, לאומי) עבור חנות/מסעדה — כתוב את שם החנות ב-merchant ואת המועדון ב-platform.
-2. תאריך תוקף בישראל (DD/MM/YYYY):
-   - התעלם מתאריך שליחת SMS/וואטסאפ ומתאריך רכישה/הנפקה. קח רק תאריך תוקף ("בתוקף עד", "תוקף", "למימוש עד", "Valid until").
-   - סדר התאריך בישראל הוא תמיד יום/חודש/שנה! דוגמה: 05/06/2026 = 2026-06-05. 31.12.26 = 2026-12-31.
-   - אם מופיע רק חודש/שנה (כגון 06/2027) החזר את היום האחרון בחודש (2027-06-30).
-   - העתק את הטקסט המקורי של התוקף לתוך expiryRaw. אם אין תוקף השאר ריק.
-3. סכומים בשקלים (מספרים בלבד): אם מופיע מחיר הנחה מול שווי ("שווי 300 ₪, שילמת 220 ₪") קח תמיד את שווי המימוש (300). אם מופיעה גם יתרה וגם סכום מקורי ("נותרו 140 מתוך 200") מלא initialAmount=200 ו-remainingAmount=140.
-4. קוד/ברקוד: אם יש מספר מתחת לברקוד (למשל 553108867) כתוב אותו ב-code.
-5. אל תמציא נתונים שלא נראים בבירור בתמונה.`;
+כללים קריטיים — הקפד במיוחד על הפרדת תאריכים וסכומים:
+1. הפרדה מוחלטת בין תאריך רכישה לתאריך תוקף (קריטי!):
+   - תאריך רכישה / הזמנה / קנייה / הנפקה / קבלה / חשבונית / שליחה ("תאריך רכישה 03/12/26", "הוזמן ב-", "הופק ב-") -> כתוב אך ורק ב-purchaseOrIssueDate ו-purchaseOrIssueRaw, ולעולם לא ב-expiryDate או expiryRaw!
+   - סטטוס כמו "זמין למימוש" או "מוכן למימוש" אינו תאריך תוקף! תאריך תוקף הוא רק מה שמופיע ליד "בתוקף עד", "תוקף", "למימוש עד", "פג תוקף", "עד תאריך", "Valid until", "Expires".
+   - אל תבלבל עם "ניתן לביטול עד" / "החזר עד" (מועד ביטול עסקה) או "תקף מ-" / "החל מ-" (תאריך התחלה — אם יש טווח "מ-... עד ..." קח רק את התאריך שאחרי "עד").
+   - אם אין תאריך תוקף בתמונה — חובה להשאיר expiryDate="" ו-expiryRaw=""!
+   - סדר התאריך בישראל הוא תמיד יום/חודש/שנה (DD/MM/YYYY): 03/12/26 = 2026-12-03. אם מופיע רק חודש/שנה (06/2027) החזר היום האחרון בחודש (2027-06-30).
+   - אם כתוב תוקף יחסי ("בתוקף ל-5 שנים מיום הרכישה") כתוב אותו ב-relativeValidity.
+2. שובר כספי מול שובר מוצר (voucherKind):
+   - אם זה שובר מוצר/חוויה (item, למשל טבלת הזמנה: שם המוצר "מארז סופגניות", כמות 1, סה"כ 55 ₪) — אל תשים את עלות הקנייה ב-initialAmount! השאר initialAmount=0 ושים 55 ב-paidAmount.
+   - אם זה שובר כספי/גיפט קארד (monetary, למשל "שווי 300 ₪, שילמת 220 ₪") — שים initialAmount=300 (שווי המימוש) ו-paidAmount=220. אם יש גם יתרה ("נותרו 140 מתוך 200") שים initialAmount=200 ו-remainingAmount=140.
+3. בית עסק מול מועדון: אם השובר נקנה דרך מועדון עבור חנות/רשת — כתוב את שם החנות הנקי (בלי המילה "רשת") ב-merchant ואת המועדון ב-platform.
+4. קוד/ברקוד: אם יש מספר מתחת לברקוד (למשל 553108867) כתוב אותו ב-code. אל תמציא נתונים שלא נראים בבירור בתמונה.`;
 
   const buildVoucherPlainTextPrompt = () =>
-    `תמלל שורה-אחר-שורה רק את הטקסט שעל השובר שבתמונה: שם העסק, תיאור השובר, סכום/שווי, קוד או מספר מתחת לברקוד, ותאריך תוקף. דלג על שעת הטלפון וכפתורי הדפדפן. החזר טקסט פשוט בלבד ללא JSON וללא הסברים.`;
+    `תמלל שורה-אחר-שורה רק את הטקסט שעל השובר שבתמונה: שם העסק, שם המוצר/תיאור השובר, סכום/שווי, קוד או מספר מתחת לברקוד, תאריך רכישה ותאריך תוקף אם קיים. דלג על שעת הטלפון וכפתורי הדפדפן. החזר טקסט פשוט בלבד ללא JSON וללא הסברים.`;
 
   const normalizeScannedVoucherJSON = (raw = {}) => {
     if (!raw || typeof raw !== 'object') return null;
@@ -5817,11 +5971,18 @@ export function applyV65Hardening(app) {
     let merchant = cleanVoucherTextNoise(raw.merchant || raw.business || raw.store || raw.brand || '').slice(0, 60);
     let title = cleanVoucherTextNoise(raw.title || raw.description || '').slice(0, 90);
 
-    // Separate "Club - Merchant" patterns (e.g. "ביחד בשבילך - ארומה")
+    // Strip leading "רשת " prefix and split promo suffixes when a known Israeli brand is inside merchant
     if (merchant) {
+      merchant = merchant.replace(/^רשת\s+/, '').trim();
       const splitM = merchant.match(/^(.+?)\s*[-–—|:]\s*(.+)$/);
       if (splitM && isClubPlatformName(splitM[1]) && splitM[2].trim().length >= 2) {
         merchant = splitM[2].trim();
+      } else if (splitM) {
+        const knownLeft = rescueMerchantFromText(splitM[1]);
+        if (knownLeft && !isClubPlatformName(knownLeft)) {
+          merchant = knownLeft;
+          if (!title && splitM[2].trim().length >= 3) title = splitM[2].trim().slice(0, 90);
+        }
       }
     }
 
@@ -5846,29 +6007,88 @@ export function applyV65Hardening(app) {
       const n = parseFloat(String(v ?? '').replace(/,/g, '').replace(/[^\d.]/g, ''));
       return Number.isFinite(n) && n > 0 ? Math.round((n + Number.EPSILON) * 100) / 100 : 0;
     };
+    const combinedText = `${merchant}\n${title}\n${rawText}`;
     let initialAmount = parseNum(raw.initialAmount ?? raw.amount ?? raw.value);
     let remainingAmount = parseNum(raw.remainingAmount ?? raw.balance);
-    if (initialAmount === 0 && remainingAmount === 0 && rawText) {
-      const rescuedAmt = rescueAmountFromRawText(rawText);
-      if (rescuedAmt > 0) initialAmount = rescuedAmt;
+    let paidAmount = parseNum(raw.paidAmount ?? raw.cost);
+
+    const rawAmt = rawText ? rescueAmountFromRawText(rawText) : { valueAmount: 0, paidAmount: 0 };
+    if (paidAmount === 0 && rawAmt.paidAmount > 0) paidAmount = rawAmt.paidAmount;
+
+    const kindRaw = String(raw.voucherKind || raw.kind || '').trim().toLowerCase();
+    const hasMonetaryCue = MONETARY_VOUCHER_RE.test(combinedText) || (remainingAmount > 0 && remainingAmount !== paidAmount);
+    const hasOrderTableCue = /(שם\s*המוצר|כמות|ביטול\s*הזמנה|פרטי\s*הזמנה)/i.test(rawText) && /(סה["״]?כ|סך\s*הכל)/i.test(rawText);
+    const isItemVoucher = kindRaw === 'item'
+      || (!hasMonetaryCue && hasOrderTableCue)
+      || (kindRaw !== 'monetary' && !hasMonetaryCue && ITEM_VOUCHER_RE.test(combinedText));
+
+    if (isItemVoucher && !hasMonetaryCue) {
+      // Product/experience voucher (e.g. box of donuts, breakfast, movie tickets): keep spendable balance at 0!
+      if (paidAmount === 0 && initialAmount > 0) paidAmount = initialAmount;
+      initialAmount = 0;
+      remainingAmount = 0;
+    } else {
+      if (initialAmount === 0 && remainingAmount === 0 && rawAmt.valueAmount > 0) {
+        initialAmount = rawAmt.valueAmount;
+      }
+      if (initialAmount > 0 && remainingAmount === 0) remainingAmount = initialAmount;
+      if (remainingAmount > 0 && initialAmount === 0) initialAmount = remainingAmount;
+      if (remainingAmount > initialAmount) initialAmount = remainingAmount;
     }
-    if (initialAmount > 0 && remainingAmount === 0) remainingAmount = initialAmount;
-    if (remainingAmount > 0 && initialAmount === 0) initialAmount = remainingAmount;
-    if (remainingAmount > initialAmount) initialAmount = remainingAmount;
     const redeemedAmount = initialAmount > remainingAmount ? Math.round(((initialAmount - remainingAmount) + Number.EPSILON) * 100) / 100 : 0;
 
-    // Israeli DD/MM/YYYY priority: prefer deterministic parse of expiryRaw over AI's expiryDate (prevents US MM/DD flip!)
+    // --- Strict Date Disambiguation + Relative Validity Calculation (v6.8.8) ---
+    const { nonExpiryDates, purchaseOrIssueDate: rawPurchaseDate } = extractNonExpiryDatesFromRawText(rawText);
+    const aiPurchaseDate = parseFlexibleIsraeliDate(raw.purchaseOrIssueRaw || '', false)
+      || parseFlexibleIsraeliDate(raw.purchaseOrIssueDate || raw.purchaseDate || raw.issueDate || '', false);
+    const purchaseDate = aiPurchaseDate || rawPurchaseDate;
+    if (aiPurchaseDate) nonExpiryDates.add(aiPurchaseDate);
+
     const expiryRaw = cleanVoucherTextNoise(raw.expiryRaw || raw.validUntil || '');
     const rawExpIso = cleanVoucherTextNoise(raw.expiryDate || raw.expiry || '');
+    const relativeValidity = cleanVoucherTextNoise(raw.relativeValidity || '');
+
+    // Check explicit "no expiry"
+    const explicitlyNoExpiry = NO_EXPIRY_RE.test(expiryRaw) || (NO_EXPIRY_RE.test(rawText) && !STRICT_EXPIRY_RE.test(rawText));
+
     let expiryDate = '';
-    const parsedFromRaw = parseFlexibleIsraeliDate(expiryRaw);
-    const parsedFromIso = parseFlexibleIsraeliDate(rawExpIso);
-    if (parsedFromRaw) {
-      expiryDate = parsedFromRaw;
-    } else if (parsedFromIso) {
-      expiryDate = parsedFromIso;
-    } else if (rawText) {
-      expiryDate = rescueExpiryFromRawText(rawText);
+    let calcFromRelativeLabel = '';
+    if (!explicitlyNoExpiry) {
+      const parsedFromRaw = extractExpiryDateFromClause(expiryRaw);
+      const parsedFromIso = (!NON_EXPIRY_DATE_RE.test(expiryRaw) && !CANCEL_DEADLINE_RE.test(expiryRaw) && !START_ONLY_DATE_RE.test(expiryRaw))
+        ? parseFlexibleIsraeliDate(rawExpIso)
+        : '';
+      const rawRescue = rescueExpiryFromRawText(rawText, purchaseDate, `${relativeValidity} ${expiryRaw}`.trim());
+
+      // Check if an explicit expiry line in rawText actually confirms a date
+      const explicitLineExp = rescueExpiryFromRawText(rawText, '', '').expiryDate;
+
+      let candidate = parsedFromRaw || parsedFromIso || '';
+      // Cross-check guard: NEVER accept a purchase/order/issue/cancel date as expiry unless an explicit expiry clause confirms it!
+      if (candidate && nonExpiryDates.has(candidate) && candidate !== explicitLineExp) {
+        candidate = '';
+      }
+      // If AI guessed a date equal to today/past when rawText has NO explicit expiry keyword and HAS a non-expiry date, reject it!
+      if (candidate && !explicitLineExp && nonExpiryDates.size > 0 && !STRICT_EXPIRY_RE.test(expiryRaw)) {
+        candidate = '';
+      }
+
+      if (candidate) {
+        expiryDate = candidate;
+      } else if (rawRescue.expiryDate) {
+        expiryDate = rawRescue.expiryDate;
+        if (rawRescue.fromRelative) calcFromRelativeLabel = rawRescue.relativeLabel;
+      } else {
+        // Fallback: relative validity phrase present even if no purchase date (keep expiry empty, surface in notes)
+        const relOnly = parseRelativeValidityPeriod(`${relativeValidity} ${expiryRaw}`, false) || parseRelativeValidityPeriod(rawText, true);
+        if (relOnly && purchaseDate) {
+          const calcIso = addRelativeDurationToIso(purchaseDate, relOnly.amount, relOnly.unit);
+          if (calcIso) {
+            expiryDate = calcIso;
+            calcFromRelativeLabel = relOnly.label;
+          }
+        }
+      }
     }
 
     let code = cleanVoucherTextNoise(raw.code || raw.voucherCode || raw.barcode || '').replace(/\s+/g, '').slice(0, 80);
@@ -5876,17 +6096,32 @@ export function applyV65Hardening(app) {
     if (!code && rawText) {
       code = rescueCodeFromRawText(rawText);
     }
+
     let notes = cleanVoucherTextNoise(raw.notes || raw.terms || '').slice(0, 200);
+    const appendNote = (chunk) => {
+      if (!chunk) return;
+      if (notes.toLowerCase().includes(chunk.toLowerCase())) return;
+      notes = notes ? `${notes} • ${chunk}`.slice(0, 200) : chunk.slice(0, 200);
+    };
     if (platform && merchant && !merchant.toLowerCase().includes(platform.toLowerCase()) && !notes.toLowerCase().includes(platform.toLowerCase())) {
       notes = notes ? `${platform} • ${notes}`.slice(0, 200) : `דרך ${platform}`;
     }
+    if (isItemVoucher && paidAmount > 0 && !/(עלות|שילמת|₪)/.test(notes)) {
+      appendNote(`עלות רכישה: ₪${paidAmount}`);
+    }
+    if (explicitlyNoExpiry && !/ללא תוקף/.test(notes)) {
+      appendNote('ללא תוקף');
+    }
+    if (calcFromRelativeLabel && !/חושב מ/.test(notes)) {
+      appendNote(`תוקף חושב (${calcFromRelativeLabel})`);
+    }
 
-    const hasAny = Boolean(merchant || title || initialAmount > 0 || code || expiryDate || notes || rawText);
+    const hasAny = Boolean(merchant || title || initialAmount > 0 || paidAmount > 0 || code || expiryDate || notes || rawText);
     if (!hasAny) return null;
-    return { merchant, title, initialAmount, remainingAmount, redeemedAmount, code, expiryDate, expiryRaw, notes, rawText };
+    return { merchant, title, initialAmount, remainingAmount, redeemedAmount, paidAmount, voucherKind: isItemVoucher ? 'item' : 'monetary', code, expiryDate, expiryRaw, notes, rawText };
   };
 
-  // --- Live Vision Model Discovery Cache (v6.8.7) — Eliminates stale HTTP 404 model IDs ---
+  // --- Live Vision Model Discovery Cache (v6.8.8) — Eliminates stale HTTP 404 model IDs ---
   const VCH_MODEL_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
   const vchKeyFingerprint = (key = '') => {
     const s = String(key || '').trim();
@@ -6703,6 +6938,7 @@ export function applyV65Hardening(app) {
     d.expYear = read('vch-exp-year', d.expYear);
     d.code = read('vch-code', d.code);
     d.notes = read('vch-notes', d.notes);
+    d.pasteTextDraft = read('vch-paste-text-input', d.pasteTextDraft);
   };
 
   const updateVoucherFormRemainingPreview = () => {
@@ -8594,7 +8830,7 @@ export function applyV65Hardening(app) {
     }
   }, true);
 
-  // --- 2.16 Pulse Duo v6.8.7 — Strict SW Waiting-Only Refresh & Startup Auto-Prune ---
+  // --- 2.16 Pulse Duo v6.8.8 — Strict SW Waiting-Only Refresh & Startup Auto-Prune ---
   Proto.notifyUpdateReady = function (confirmedReady = false) {
     if (this._swUpdateNotified) return;
     const reg = this._swReg;
