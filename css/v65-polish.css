@@ -1,5 +1,5 @@
 /* =========================================================================
-   Pulse Duo v6.7.6 Visual Polish — Fixed iOS Header (No Pull-Down Gap),
+   Pulse Duo v6.8.1 Visual Polish — Fixed iOS Header (No Pull-Down Gap),
    Frosted-Glass Elevated Deadline Tile & Lively GPU Tile Micro-Motion
    ========================================================================= */
 
@@ -242,7 +242,7 @@ html.amb-anim:not(.amb-paused) .hub-tile.tile-travel .hub-ico {
 
 
 /* =========================================================================
-   4. Fast Flexible Split-Shift Visual Hour Bar (v6.7.6 — Tap & Drag Paint)
+   4. Fast Flexible Split-Shift Visual Hour Bar (v6.8.1 — Tap & Drag Paint)
    ========================================================================= */
 .hub-cal-shifts-btn {
   display: inline-flex;
@@ -404,7 +404,7 @@ html.amb-anim:not(.amb-paused) .hub-tile.tile-travel .hub-ico {
 
 
 /* =========================================================================
-   5. Pulse Duo v6.7.6 — Calendar 2.0 (Day Studio 44px/hr, Live Events,
+   5. Pulse Duo v6.8.1 — Calendar 2.0 (Day Studio 44px/hr, Live Events,
       Mutual Free Time, Double-Tap Bite, Copy-to-Days, Friday Work & Hub Heat-Map)
    ========================================================================= */
 
@@ -1249,7 +1249,7 @@ html.amb-anim:not(.amb-paused) .hub-tile.tile-travel .hub-ico {
 
 
 /* =========================================================================
-   6. Pulse Duo v6.7.6 — Shared Couple Schedule (לוז משותף חד-פעמי + קבוע)
+   6. Pulse Duo v6.8.1 — Shared Couple Schedule (לוז משותף חד-פעמי + קבוע)
    ========================================================================= */
 .v67-btn-shared {
   background: linear-gradient(135deg, #7c3aed, #6366f1);
@@ -1364,7 +1364,7 @@ html.dark .payer-card.active-shared {
 }
 
 /* =========================================================================
-   7. Pulse Duo v6.7.6 — Side-Aware Long-Press Ghost & Horizontal Expand-to-Couple
+   7. Pulse Duo v6.8.1 — Side-Aware Long-Press Ghost & Horizontal Expand-to-Couple
    ========================================================================= */
 
 /* Lane header clickable partner title to add personal event directly */
@@ -1619,7 +1619,7 @@ html.dark .payer-card.active-shared {
 }
 
 /* =========================================================================
-   8. Pulse Duo v6.7.6 — iOS Input Guard, Shift Labels, Top Event Handle,
+   8. Pulse Duo v6.8.1 — iOS Input Guard, Shift Labels, Top Event Handle,
       Non-Overlapping Event Header & Accurate Day Studio Now-Line
    ========================================================================= */
 
@@ -1721,7 +1721,7 @@ html.dark .payer-card.active-shared {
 }
 
 /* =========================================================================
-   9. Pulse Duo v6.7.6 — iOS Safari Caret Protection & Turbo GPU Performance
+   9. Pulse Duo v6.8.1 — iOS Safari Caret Protection & Turbo GPU Performance
    ========================================================================= */
 
 /* Pause background ambient & tile animations while typing in a sheet or dragging a block (huge win on iPhone 11/12 & Low Power Mode) */
@@ -1745,4 +1745,579 @@ body.v67-dragging .v67-now-line {
 /* Crisp, fast sheet entrance without jank */
 .sheet-panel {
   animation-duration: 0.11s !important;
+}
+
+/* =========================================================================
+   10. Pulse Duo v6.8.1 — iPhone 15 Pro Dynamic Island & Keyboard Layout Fix,
+       iOS Date/Time Grid Hardening & Enhanced "To Joint" Transfer Controls
+   ========================================================================= */
+
+/* Prevent iOS Dynamic Type / auto font inflation from breaking tight mobile grids */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* Always respect Dynamic Island (safe-area-inset-top ~59px on iPhone 15 Pro) in Bottom Sheets */
+.sheet-backdrop {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 12px);
+}
+.sheet-panel {
+  max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 18px);
+}
+
+/* Active iOS software keyboard: shrink sheet backdrop precisely into visualViewport above keyboard! */
+html.is-kbd-open .sheet-backdrop {
+  top: var(--vv-top, 0px);
+  bottom: auto;
+  height: var(--vv-height, 100dvh);
+  padding-top: calc(env(safe-area-inset-top, 0px) + 6px);
+}
+html.is-kbd-open .sheet-panel {
+  max-height: calc(var(--vv-height, 100dvh) - env(safe-area-inset-top, 0px) - 10px);
+  gap: 10px;
+  padding-top: 14px;
+  padding-bottom: 14px;
+}
+
+/* Fix iOS Safari native <input type="date|time"> overflowing / colliding inside .grid-2 & .grid-3 */
+.sheet-panel .grid-2 > *,
+.sheet-panel .grid-3 > *,
+.sheet-panel .v68-ce-date-row > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.sheet-panel .grid-2 > label,
+.sheet-panel .grid-3 > label,
+.sheet-panel .v68-ce-date-row > label:not(.v68-allday-pill) {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 100%;
+}
+.sheet-panel input[type="date"],
+.sheet-panel input[type="time"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 7px 9px;
+  font-size: 15px;
+  line-height: 1.25;
+  text-align: center;
+}
+@media (max-width: 767px) {
+  .sheet-panel input[type="date"],
+  .sheet-panel input[type="time"] {
+    font-size: 16px;
+  }
+}
+
+/* Compact Event Sheet Date + All-Day Row */
+.v68-ce-date-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+}
+.v68-allday-pill {
+  display: inline-flex;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 11px;
+  border-radius: 10px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border-2);
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text-2);
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.v68-allday-pill input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--indigo);
+  margin: 0;
+}
+
+/* Collapsible "More Details" drawer inside Calendar Event Sheet */
+.v68-ce-more {
+  margin-top: 2px;
+}
+.v68-ce-more > summary {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text-2);
+  padding: 8px 10px;
+}
+
+/* Clear, high-contrast "To Joint" pill (shown ONLY when owedToJoint > 0) & Wallet quick button */
+.to-joint-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 5px;
+  max-width: 100%;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(13, 148, 136, 0.16);
+  border: 1px solid rgba(20, 184, 166, 0.45);
+  color: #0f766e;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1.3;
+  cursor: pointer;
+}
+html.dark .to-joint-pill {
+  background: rgba(20, 184, 166, 0.22);
+  border-color: rgba(94, 234, 212, 0.45);
+  color: #99f6e4;
+}
+.hero-wallet .to-joint-pill {
+  background: rgba(255, 255, 255, 0.20);
+  border-color: rgba(255, 255, 255, 0.42);
+  color: #ffffff;
+}
+.to-joint-pill:active {
+  transform: scale(0.96);
+}
+
+.v68-wallet-joint-btn {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.v68-wallet-joint-btn:active {
+  transform: scale(0.98);
+  background: rgba(255, 255, 255, 0.26);
+}
+
+.v68-tj-form-box {
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--bg-elev);
+  border: 1.5px solid var(--border-2);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+/* =========================================================================
+   11. Pulse Duo v6.8.1 — Quick Expense 4-Pill Bar (אני / עדי / למשותף / עוד)
+       + Vouchers Module (🎟️ שוברים) Hub Tile, Clean Rows & Screenshot Lightbox
+   ========================================================================= */
+
+/* --- 11.1 Quick Expense 4-Column Payer + To-Joint Bar --- */
+.qa-mini-pills.v681-payer-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+.qa-mini-pills.v681-payer-4 .qa-pill-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 7px 3px;
+  min-height: 46px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.15;
+  text-align: center;
+  white-space: nowrap;
+}
+.qa-mini-pills.v681-payer-4 .qa-pill-btn .qa-ico {
+  font-size: 15px;
+  line-height: 1;
+}
+.qa-pill-btn.active-tojoint {
+  background: linear-gradient(135deg, rgba(13, 148, 136, 0.22), rgba(20, 184, 166, 0.16)) !important;
+  border-color: #0d9488 !important;
+  color: #0f766e !important;
+  box-shadow: 0 3px 10px rgba(13, 148, 136, 0.22);
+}
+html.dark .qa-pill-btn.active-tojoint {
+  background: linear-gradient(135deg, rgba(20, 184, 166, 0.28), rgba(13, 148, 136, 0.22)) !important;
+  border-color: #2dd4bf !important;
+  color: #99f6e4 !important;
+}
+
+.v681-qa-tojoint-bar {
+  padding: 10px 11px;
+  border-radius: 14px;
+  background: linear-gradient(145deg, rgba(13, 148, 136, 0.12), rgba(20, 184, 166, 0.08));
+  border: 1.5px solid rgba(20, 184, 166, 0.42);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.v681-qa-tojoint-bar.hidden {
+  display: none;
+}
+.v681-qa-tojoint-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #0f766e;
+}
+html.dark .v681-qa-tojoint-hdr {
+  color: #5eead4;
+}
+
+/* --- 11.2 Hub Vouchers Tile (.tile-vouchers) --- */
+.hub-tile.tile-vouchers {
+  background: linear-gradient(148deg, rgba(245, 243, 255, 0.94) 0%, rgba(237, 233, 254, 0.88) 100%);
+  border: 1.5px solid rgba(139, 92, 246, 0.36);
+  box-shadow: 0 10px 24px rgba(109, 40, 217, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.78);
+  color: #2e1065;
+}
+html[data-bg]:not([data-bg="classic"]) .hub-tile.tile-vouchers {
+  background: linear-gradient(150deg, rgba(245, 243, 255, 0.82) 0%, rgba(233, 213, 255, 0.72) 100%);
+  backdrop-filter: blur(16px) saturate(155%);
+  -webkit-backdrop-filter: blur(16px) saturate(155%);
+  border: 1.5px solid rgba(255, 255, 255, 0.78);
+  box-shadow: 0 12px 28px rgba(76, 29, 149, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  color: #2e1065;
+}
+html.dark .hub-tile.tile-vouchers,
+html.dark[data-bg]:not([data-bg="classic"]) .hub-tile.tile-vouchers {
+  background: linear-gradient(150deg, rgba(59, 25, 108, 0.84) 0%, rgba(36, 19, 76, 0.78) 100%);
+  border-color: rgba(167, 139, 250, 0.44);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.36);
+  color: #f5f3ff;
+}
+.hub-tile.tile-vouchers .hub-ico {
+  background: rgba(255, 255, 255, 0.90);
+  box-shadow: 0 4px 12px rgba(76, 29, 149, 0.16);
+}
+html.dark .hub-tile.tile-vouchers .hub-ico {
+  background: rgba(139, 92, 246, 0.30);
+}
+html.amb-anim:not(.amb-paused) .hub-tile.tile-vouchers .hub-ico {
+  animation: v65IconBob 4.4s ease-in-out infinite;
+}
+.hub-tile.tile-vouchers .hub-cta-btn {
+  background: linear-gradient(135deg, #7c3aed, #6366f1);
+  color: #ffffff;
+  border: 0;
+  box-shadow: 0 4px 12px rgba(109, 40, 217, 0.28);
+}
+
+/* --- 11.3 Full Vouchers Screen (Hero, Search, Flat Text Rows) --- */
+.vch-hero {
+  border-radius: 22px;
+  padding: 16px;
+  background: linear-gradient(135deg, #6d28d9 0%, #4f46e5 55%, #0d9488 100%);
+  color: #ffffff;
+  box-shadow: 0 12px 28px rgba(79, 70, 229, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+.vch-hero-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.vch-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.vch-add-hero-btn {
+  flex: 1;
+  background: #ffffff;
+  color: #312e81;
+  padding: 11px 14px;
+  border-radius: 14px;
+  font-size: 13.5px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.18);
+}
+.vch-add-hero-btn:active {
+  transform: scale(0.97);
+}
+.vch-back-btn {
+  background: rgba(255, 255, 255, 0.20);
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  color: #ffffff;
+  padding: 7px 11px;
+  border-radius: 11px;
+  font-size: 12px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.vch-row {
+  padding: 11px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  transition: transform 0.12s ease, border-color 0.15s ease;
+}
+.vch-row.is-used {
+  opacity: 0.68;
+}
+.vch-row.is-expiring {
+  border-right: 3.5px solid #f59e0b;
+}
+.vch-row.is-expired {
+  border-right: 3.5px solid #e11d48;
+}
+.vch-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.vch-row-main:active {
+  opacity: 0.78;
+}
+.vch-ico-badge {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 19px;
+  flex-shrink: 0;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+}
+.vch-ico-badge.has-img {
+  background: linear-gradient(145deg, rgba(124, 58, 237, 0.16), rgba(13, 148, 136, 0.16));
+  border-color: rgba(124, 58, 237, 0.42);
+}
+.vch-row-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--text-2);
+}
+.vch-img-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(124, 58, 237, 0.13);
+  color: #6d28d9;
+  font-size: 10px;
+  font-weight: 800;
+}
+html.dark .vch-img-tag {
+  background: rgba(167, 139, 250, 0.22);
+  color: #ddd6fe;
+}
+.vch-row-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.vch-row-acts {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* --- 11.4 Voucher Upload Dropzone & Preview --- */
+.vch-photo-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 16px 12px;
+  border-radius: 16px;
+  border: 2px dashed rgba(124, 58, 237, 0.42);
+  background: rgba(124, 58, 237, 0.06);
+  color: var(--text-1);
+  cursor: pointer;
+  text-align: center;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.vch-photo-drop:active {
+  background: rgba(124, 58, 237, 0.14);
+}
+.vch-preview-wrap {
+  position: relative;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1.5px solid var(--border);
+  background: #0f172a;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.vch-preview-img {
+  width: 100%;
+  max-height: 210px;
+  object-fit: contain;
+  display: block;
+}
+.vch-preview-bar {
+  width: 100%;
+  padding: 7px 10px;
+  background: var(--bg-elev);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+/* --- 11.5 Full-Screen Screenshot Lightbox (Checkout / Barcode Scanner Ready!) --- */
+.vch-lightbox-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  background: rgba(2, 6, 23, 0.94);
+  display: flex;
+  flex-direction: column;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  overscroll-behavior: contain;
+}
+.vch-lb-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  color: #ffffff;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+  flex-shrink: 0;
+}
+.vch-lb-code-bar {
+  padding: 7px 14px;
+  background: rgba(30, 41, 59, 0.86);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+.vch-lb-stage {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  position: relative;
+}
+.vch-lb-img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 10px;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
+  transition: transform 0.2s ease;
+  cursor: zoom-in;
+  background: #ffffff;
+}
+.vch-lb-img.is-zoomed {
+  max-width: none;
+  max-height: none;
+  width: 185%;
+  cursor: zoom-out;
+}
+.vch-lb-status {
+  color: #cbd5e1;
+  font-size: 13px;
+  font-weight: 800;
+  text-align: center;
+  padding: 24px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.vch-lb-bottom {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding: 10px 12px;
+  background: rgba(15, 23, 42, 0.96);
+  border-top: 1px solid rgba(148, 163, 184, 0.20);
+  flex-shrink: 0;
+}
+.vch-lb-btn {
+  padding: 9px 4px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 800;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+.vch-lb-btn:active {
+  transform: scale(0.95);
+  background: rgba(255, 255, 255, 0.22);
+}
+.vch-lb-btn.is-emerald {
+  background: rgba(16, 185, 129, 0.26);
+  border-color: rgba(52, 211, 153, 0.52);
+  color: #6ee7b7;
+}
+.vch-lb-btn.is-rose {
+  background: rgba(244, 63, 94, 0.22);
+  border-color: rgba(251, 113, 133, 0.44);
+  color: #fda4af;
+}
+
+.vch-pending-banner {
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(245, 158, 11, 0.13);
+  border: 1.5px solid rgba(245, 158, 11, 0.42);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 12px;
 }

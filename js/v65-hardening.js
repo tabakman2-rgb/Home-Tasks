@@ -1,19 +1,62 @@
-// Pulse Duo v6.7.6 — Data Integrity Hardening (P0/P1/P2) & Visual Polish Runtime
+// Pulse Duo v6.8.1 — Data Integrity Hardening (P0/P1/P2) & Visual Polish Runtime
 import {
   KEYS, USERS, DEFAULT_WORK_SCHEDULES, HEB_MONTHS, HEB_DOW_FULL, HEB_DOW_SHORT, CAL_CATEGORIES,
   isoFromDate, todayISO, addDaysISO, parseLocalDate, formatShortHebDate, timeToMin, minToTime,
   normTask, normExpense, normShoppingItem, normShopStat,
   normTrip, normTripExpense, normCalendarEvent, normWorkSchedule,
-  esc, uid
+  evalMathExpr, formatILS, esc, uid
 } from './constants.js';
 import { CalendarEngine } from './calendar.js';
-import { CloudSyncEngine, FxEngine, FeedbackEngine } from './engines.js';
+import { CloudSyncEngine, FinanceEngine, FxEngine, FeedbackEngine } from './engines.js';
 
-const V65_VERSION = '6.7.6';
+const V65_VERSION = '6.8.1';
 const SNAPSHOT_TS_KEY = 'ra_v65_last_snapshot_day';
 const HEB_MONTHS_SHORT = ['ינו׳', 'פבר׳', 'מרץ', 'אפר׳', 'מאי', 'יוני', 'יולי', 'אוג׳', 'ספט׳', 'אוק׳', 'נוב׳', 'דצמ׳'];
 const SEED_IDS = new Set(['welcome_rabbi', 'welcome_tami4']);
-const VALID_COLLECTIONS = ['tasks', 'expenses', 'shopping', 'shop_stats', 'trips', 'trip_expenses', 'events', 'work_schedule', 'audit'];
+const VALID_COLLECTIONS = ['tasks', 'expenses', 'shopping', 'shop_stats', 'trips', 'trip_expenses', 'events', 'work_schedule', 'vouchers', 'audit'];
+const VOUCHERS_LS_KEY = 'ra_v68_vouchers';
+const PENDING_MEDIA_LS_KEY = 'ra_v68_pending_media';
+const HUB_VOUCHERS_MIG_KEY = 'ra_v681_vouchers_hub_migrated';
+const MEDIA_CACHE_NAME = 'pulse-duo-media-v1';
+
+export function normVoucher(raw = {}, actor = 'ronen') {
+  const nowIso = new Date().toISOString();
+  const amtAg = Number.isFinite(Number(raw?.amountAgorot))
+    ? Math.max(0, Math.round(Number(raw.amountAgorot)))
+    : Math.max(0, Math.round((parseFloat(raw?.amount) || 0) * 100));
+  const initAg = Number.isFinite(Number(raw?.initialAmountAgorot)) && Number(raw.initialAmountAgorot) > 0
+    ? Math.max(amtAg, Math.round(Number(raw.initialAmountAgorot)))
+    : amtAg;
+  return {
+    id: String(raw?.id || uid('vch')),
+    title: String(raw?.title || '').trim().slice(0, 90) || 'שובר',
+    amountAgorot: amtAg,
+    initialAmountAgorot: initAg,
+    code: String(raw?.code || '').trim().slice(0, 80),
+    expiryDate: /^\d{4}-\d{2}-\d{2}$/.test(String(raw?.expiryDate || '')) ? String(raw.expiryDate) : '',
+    notes: String(raw?.notes || '').trim().slice(0, 260),
+    imageId: String(raw?.imageId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64),
+    used: Boolean(raw?.used),
+    usedAt: raw?.used ? (raw?.usedAt || nowIso) : '',
+    addedBy: raw?.addedBy === 'adi' ? 'adi' : (raw?.addedBy === 'ronen' ? 'ronen' : (actor === 'adi' ? 'adi' : 'ronen')),
+    createdAt: raw?.createdAt || nowIso,
+    updatedAt: raw?.updatedAt || nowIso
+  };
+}
+
+function buildV681FirebaseRules(secret = '') {
+  const clean = String(secret || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
+  const dataKey = clean ? `ronen_adi_v4_${clean}` : 'ronen_adi_v4';
+  const mediaKey = `${dataKey}_media`;
+  return JSON.stringify({
+    rules: {
+      '.read': false,
+      '.write': false,
+      [dataKey]: { '.read': true, '.write': true },
+      [mediaKey]: { '.read': true, '.write': true }
+    }
+  }, null, 2);
+}
 
 // =========================================================================
 // 1. Data-Safe Normalizers (P0-2, P0-3, P2-1, P2-2)
@@ -513,6 +556,7 @@ export function applyV65Hardening(app) {
       trips: this.app.tripsMap,
       trip_expenses: this.app.tripExpensesMap,
       events: this.app.eventsMap,
+      vouchers: this.app.vouchersMap || {},
       work_schedule: {
         ronen: encodeWorkScheduleForWire(this.app.workSchedules.ronen, 'ronen'),
         adi: encodeWorkScheduleForWire(this.app.workSchedules.adi, 'adi'),
@@ -576,7 +620,8 @@ export function applyV65Hardening(app) {
             Object.keys(this.app.expensesMap).length ||
             Object.keys(this.app.shoppingMap).length ||
             Object.keys(this.app.tripsMap).length ||
-            Object.keys(this.app.eventsMap).length
+            Object.keys(this.app.eventsMap).length ||
+            Object.keys(this.app.vouchersMap || {}).length
           );
           if (hasRealLocalData) {
             const seed = {
@@ -587,6 +632,7 @@ export function applyV65Hardening(app) {
               trips: this.app.tripsMap,
               trip_expenses: this.app.tripExpensesMap,
               events: this.app.eventsMap,
+      vouchers: this.app.vouchersMap || {},
               work_schedule: {
                 ronen: encodeWorkScheduleForWire(this.app.workSchedules.ronen, 'ronen'),
                 adi: encodeWorkScheduleForWire(this.app.workSchedules.adi, 'adi'),
@@ -643,7 +689,7 @@ export function applyV65Hardening(app) {
   // --- 2.4 Hardened Hydration & SSE Stream Handling (P0-2, P0-3, P1-2, P1-3, P2-1, P2-2, P2-3) ---
   Proto.hydrateFromCloudRoot = function (root) {
     if (!root || typeof root !== 'object') return;
-    const nextTasks = {}, nextExp = {}, nextShop = {}, nextShopStats = {}, nextTrips = {}, nextTripExp = {}, nextEvents = {};
+    const nextTasks = {}, nextExp = {}, nextShop = {}, nextShopStats = {}, nextTrips = {}, nextTripExp = {}, nextEvents = {}, nextVouchers = {};
 
     if (root.tasks && typeof root.tasks === 'object') {
       Object.entries(root.tasks).forEach(([k, v]) => {
@@ -680,6 +726,11 @@ export function applyV65Hardening(app) {
         if (v) { const ev = safeNormCalendarEvent({ ...v, id: v.id || k }, this.user); nextEvents[ev.id] = ev; }
       });
     }
+    if (root.vouchers && typeof root.vouchers === 'object') {
+      Object.entries(root.vouchers).forEach(([k, v]) => {
+        if (v) { const vc = normVoucher({ ...v, id: v.id || k }, this.user); nextVouchers[vc.id] = vc; }
+      });
+    }
     if (root.work_schedule && typeof root.work_schedule === 'object') {
       if (root.work_schedule.ronen) this.workSchedules.ronen = decodeWorkSchedule(root.work_schedule.ronen, 'ronen');
       if (root.work_schedule.adi) this.workSchedules.adi = decodeWorkSchedule(root.work_schedule.adi, 'adi');
@@ -697,6 +748,7 @@ export function applyV65Hardening(app) {
     this.tripsMap = nextTrips;
     this.tripExpensesMap = nextTripExp;
     this.eventsMap = nextEvents;
+    this.vouchersMap = nextVouchers;
 
     // P1-3: Keep only newest 60 audit entries locally so localStorage never bloats
     if (root.audit && typeof root.audit === 'object') {
@@ -790,6 +842,7 @@ export function applyV65Hardening(app) {
       : col === 'trips' ? this.tripsMap
       : col === 'trip_expenses' ? this.tripExpensesMap
       : col === 'events' ? this.eventsMap
+      : col === 'vouchers' ? (this.vouchersMap || (this.vouchersMap = {}))
       : col === 'audit' ? this.auditMap
       : null;
     if (!map) return;
@@ -802,6 +855,7 @@ export function applyV65Hardening(app) {
       : col === 'trips' ? normTrip({ ...val, id: key }, this.user)
       : col === 'trip_expenses' ? normTripExpense({ ...val, id: key }, this.user)
       : col === 'events' ? safeNormCalendarEvent({ ...val, id: key }, this.user)
+      : col === 'vouchers' ? normVoucher({ ...val, id: key }, this.user)
       : val;
 
     if (parts.length === 1) {
@@ -820,6 +874,7 @@ export function applyV65Hardening(app) {
       else if (col === 'trips') this.tripsMap = obj;
       else if (col === 'trip_expenses') this.tripExpensesMap = obj;
       else if (col === 'events') this.eventsMap = obj;
+      else if (col === 'vouchers') this.vouchersMap = obj;
       else this.auditMap = obj;
     } else if (parts.length === 2) {
       if (data === null) {
@@ -861,6 +916,7 @@ export function applyV65Hardening(app) {
       ['trips', () => localStorage.setItem(KEYS.TRIPS, JSON.stringify(this.tripsMap))],
       ['trip_expenses', () => localStorage.setItem(KEYS.TRIP_EXPENSES, JSON.stringify(this.tripExpensesMap))],
       ['events', () => localStorage.setItem(KEYS.EVENTS, JSON.stringify(this.eventsMap))],
+      ['vouchers', () => localStorage.setItem(VOUCHERS_LS_KEY, JSON.stringify(this.vouchersMap || {}))],
       ['work_schedule', () => localStorage.setItem(KEYS.WORK_SCHEDULE, JSON.stringify(this.workSchedules))],
       ['cal_opts', () => localStorage.setItem(KEYS.CAL_OPTS, JSON.stringify(this.calOpts))],
       ['visuals', () => localStorage.setItem(KEYS.VISUALS, JSON.stringify(this.visuals))],
@@ -986,8 +1042,9 @@ export function applyV65Hardening(app) {
       const trips = toObjList(parsed.trips);
       const tripExps = toObjList(parsed.trip_expenses);
       const events = toObjList(parsed.events);
+      const vouchers = toObjList(parsed.vouchers);
 
-      const patches = { tasks: {}, expenses: {}, shopping: {}, shop_stats: {}, trips: {}, trip_expenses: {}, events: {}, work_schedule: {} };
+      const patches = { tasks: {}, expenses: {}, shopping: {}, shop_stats: {}, trips: {}, trip_expenses: {}, events: {}, vouchers: {}, work_schedule: {} };
       let added = 0, skippedNewer = 0;
 
       const tryMerge = (col, map, item, requireTitle = true) => {
@@ -1009,6 +1066,7 @@ export function applyV65Hardening(app) {
       for (const rtr of trips) { if (rtr.name) tryMerge('trips', this.tripsMap, normTrip(rtr, this.user), false); }
       for (const rte of tripExps) { if (rte.tripId) tryMerge('trip_expenses', this.tripExpensesMap, normTripExpense(rte, this.user), false); }
       for (const rev of events) { if (rev.title) tryMerge('events', this.eventsMap, safeNormCalendarEvent(rev, this.user)); }
+      for (const rvc of vouchers) { if (rvc.title) tryMerge('vouchers', this.vouchersMap, normVoucher(rvc, this.user)); }
 
       if (parsed.work_schedule && typeof parsed.work_schedule === 'object') {
         for (const p of ['ronen', 'adi']) {
@@ -1077,6 +1135,7 @@ export function applyV65Hardening(app) {
         trips: this.tripsMap,
         trip_expenses: this.tripExpensesMap,
         events: this.eventsMap,
+        vouchers: this.vouchersMap || {},
         work_schedule: {
           ronen: encodeWorkScheduleForWire(this.workSchedules.ronen, 'ronen'),
           adi: encodeWorkScheduleForWire(this.workSchedules.adi, 'adi'),
@@ -1764,7 +1823,7 @@ export function applyV65Hardening(app) {
 
 
   // =========================================================================
-  // 2.10 Pulse Duo v6.7.6 — Calendar 2.0: Day Studio (44px/hr, Live Events,
+  // 2.10 Pulse Duo v6.8.1 — Calendar 2.0: Day Studio (44px/hr, Live Events,
   //      Mutual Free Time, Double-Tap Bite, Copy-to-Days, Undo, Friday Work & Hub Heat-Map)
   // =========================================================================
   const V67_START_MIN = 420;  // 07:00
@@ -3893,7 +3952,7 @@ export function applyV65Hardening(app) {
 
 
   // =========================================================================
-  // 2.13 Pulse Duo v6.7.6 — לוז משותף (חד-פעמי בנגיעה + לוז משותף קבוע חוזר)
+  // 2.13 Pulse Duo v6.8.1 — לוז משותף (חד-פעמי בנגיעה + לוז משותף קבוע חוזר)
   // =========================================================================
   if (!app.workSchedules.shared) {
     app.workSchedules.shared = decodeSharedSchedule({});
@@ -4694,6 +4753,1836 @@ export function applyV65Hardening(app) {
       arr.splice(idx, 1);
       app.workScheduleDraft.shared.days[dow] = arr;
       app.renderSheet();
+      return;
+    }
+  }, true);
+
+  // =========================================================================
+  // 2.14 Pulse Duo v6.8.1 — iPhone 15 Pro visualViewport & Compact Event Sheet
+  //      + Crystal-Clear "להעביר למשותף" Unified Sheet & Quick Access (Option A)
+  // =========================================================================
+
+  // --- A. iOS visualViewport Sync (Dynamic Island + Active Software Keyboard) ---
+  if (typeof window !== 'undefined' && window.visualViewport && !window._v68VVBound) {
+    window._v68VVBound = true;
+    const syncVisualViewport = () => {
+      try {
+        const vv = window.visualViewport;
+        if (!vv) return;
+        const root = document.documentElement;
+        const kbdOpen = (window.innerHeight - vv.height) > 130;
+        root.classList.toggle('is-kbd-open', kbdOpen);
+        if (kbdOpen) {
+          root.style.setProperty('--vv-height', `${Math.round(vv.height)}px`);
+          root.style.setProperty('--vv-top', `${Math.max(0, Math.round(vv.offsetTop))}px`);
+        } else {
+          root.style.removeProperty('--vv-height');
+          root.style.removeProperty('--vv-top');
+        }
+      } catch {}
+    };
+    window.visualViewport.addEventListener('resize', syncVisualViewport);
+    window.visualViewport.addEventListener('scroll', syncVisualViewport);
+    window.addEventListener('focusout', () => setTimeout(syncVisualViewport, 120));
+    syncVisualViewport();
+  }
+
+  // --- B. Compact, iPhone-15-Pro-Friendly Calendar Event Sheet ---
+  // Keeps Title + Who + Date + All-Day + Times + Couple/Recurring + Save ABOVE the keyboard,
+  // and folds secondary fields (Category, End Date, Location, Notes) into a clean collapsible drawer.
+  const buildV68CalEventSheet = function () {
+    const d = this.calEventDraft;
+    if (!d) return '';
+    const isEdit = Boolean(this.editingEventId);
+    const hasVoice = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+    const hasExtra = Boolean(
+      (d.endDate && d.endDate > d.date) ||
+      (d.location && d.location.trim()) ||
+      (d.notes && d.notes.trim())
+    );
+    const dObj = parseLocalDate(d.date || todayISO(0)) || new Date();
+    const dowName = HEB_DOW_FULL[dObj.getDay()];
+
+    const coupleBarHtml = d.who === 'both'
+      ? `<div id="v673-ce-couple-bar" class="v67-ce-couple-bar is-couple">
+           <span>🟣 זוגי — מופיע גם אצל רונן וגם אצל עדי ✓</span>
+         </div>`
+      : `<div id="v673-ce-couple-bar" class="v67-ce-couple-bar">
+           <span>${d.who === 'adi' ? '🩷 בצד של עדי בלבד' : '🔵 בצד של רונן בלבד'}</span>
+           <button type="button" data-act="v673-ce-expand-couple" class="v67-ce-couple-cta">↔️ הרחב לזוגי (שנינו)</button>
+         </div>`;
+
+    const recBlock = !isEdit ? `
+      <label class="v67-ce-rec-box">
+        <input type="checkbox" id="ce-shared-recurring" ${d.sharedRecurring ? 'checked' : ''} style="width:18px;height:18px;accent-color:#7c3aed" />
+        <span>🔁 קבע כלוז משותף שבועי (כל יום ${dowName})</span>
+      </label>
+    ` : '';
+
+    return `
+      <div class="sheet-head">
+        <strong style="font-size:16px">${isEdit ? '✏️ עריכת אירוע' : '🗓️ אירוע חדש בלוח'}</strong>
+        <button type="button" data-act="close-sheet" class="close-btn">✕</button>
+      </div>
+      <form id="cal-event-form" class="stack-sm">
+        <div style="display:flex;gap:6px">
+          <input type="text" id="ce-title" required value="${esc(d.title)}" placeholder='מה קורה? (למשל: "ארוחת ערב", "רופא שיניים")' class="field" style="font-weight:800;flex:1" autocomplete="off" />
+          ${hasVoice ? `<button type="button" id="ce-voice-btn" data-act="cal-voice-input" class="icon-btn" style="width:44px;height:44px;font-size:18px;flex-shrink:0" title="הכתבה קולית לאירוע">🎤</button>` : ''}
+        </div>
+
+        <div id="ce-conflict-box"></div>
+
+        <div class="grid-3">
+          <button type="button" data-act="ce-who" data-val="both" class="payer-card ${d.who === 'both' ? 'active-shared' : ''}">🟣 שנינו</button>
+          <button type="button" data-act="ce-who" data-val="ronen" class="payer-card ${d.who === 'ronen' ? 'active-ronen' : ''}">🔵 רונן</button>
+          <button type="button" data-act="ce-who" data-val="adi" class="payer-card ${d.who === 'adi' ? 'active-adi' : ''}">🩷 עדי</button>
+        </div>
+
+        <div class="v68-ce-date-row">
+          <label><span class="lbl">תאריך</span><input type="date" id="ce-date" required value="${esc(d.date)}" class="field field-sm" /></label>
+          <label class="v68-allday-pill">
+            <input type="checkbox" id="ce-allDay" ${d.allDay ? 'checked' : ''} />
+            <span>כל היום</span>
+          </label>
+        </div>
+
+        <div id="ce-time-row" class="grid-2 ${d.allDay ? 'hidden' : ''}">
+          <label><span class="lbl">שעת התחלה</span><input type="time" id="ce-startTime" value="${esc(d.startTime || '18:00')}" class="field field-sm mono" /></label>
+          <label><span class="lbl">שעת סיום</span><input type="time" id="ce-endTime" value="${esc(d.endTime || '19:00')}" class="field field-sm mono" /></label>
+        </div>
+
+        ${coupleBarHtml}
+        ${recBlock}
+
+        <button type="submit" class="btn-primary" style="width:100%;padding:13px;font-size:14px">${isEdit ? '💾 שמור שינויים' : '🗓️ הוסף ללוח המשותף'}</button>
+
+        <details class="acc-box v68-ce-more" ${hasExtra ? 'open' : ''}>
+          <summary>⚙️ עוד פרטים (קטגוריה, תאריך סיום, מיקום, הערות)</summary>
+          <div class="acc-body">
+            <div class="chip-strip no-scroll">
+              ${Object.values(CAL_CATEGORIES).map(c => `<button type="button" data-act="ce-cat" data-val="${c.id}" class="chip ${d.category === c.id ? 'active-indigo' : ''}">${c.icon} ${c.label}</button>`).join('')}
+            </div>
+            <label><span class="lbl">תאריך סיום (לאירוע רב-יומי)</span><input type="date" id="ce-endDate" value="${esc(d.endDate || d.date)}" class="field field-sm" /></label>
+            <div class="grid-2">
+              <label><span class="lbl">מיקום</span><input type="text" id="ce-location" value="${esc(d.location)}" placeholder="כתובת / מסעדה" class="field field-sm" /></label>
+              <label><span class="lbl">הערות</span><input type="text" id="ce-notes" value="${esc(d.notes)}" placeholder="פרטים נוספים..." class="field field-sm" /></label>
+            </div>
+          </div>
+        </details>
+
+        ${isEdit ? `
+          <button type="button" data-act="dup-event-next-week" data-id="${esc(this.editingEventId)}" class="btn-soft" style="width:100%;color:var(--indigo)">📋 שכפל לשבוע הבא (+7 ימים)</button>
+          <div class="grid-3">
+            <button type="button" data-act="ics-event" data-id="${esc(this.editingEventId)}" class="btn-soft">🔔 <bdi dir="ltr" class="ltr-tok">.ics</bdi></button>
+            <button type="button" data-act="gcal-event" data-id="${esc(this.editingEventId)}" class="btn-soft">🗓️ <bdi dir="ltr" class="ltr-tok">Google</bdi></button>
+            <button type="button" data-act="del-event-from-sheet" data-id="${esc(this.editingEventId)}" class="btn-soft" style="color:var(--rose)">🗑️ מחק</button>
+          </div>
+        ` : ''}
+      </form>
+    `;
+  };
+  buildV68CalEventSheet._v671Wrapped = true;
+
+  // --- C. Clear Personal Hebrew Copy + Unified Sheet for "להעביר למשותף" (Option A) ---
+  app._v68ToJointWho = app.user === 'adi' ? 'adi' : 'ronen';
+
+  // Option A: Shown ONLY when owedToJointTotalAgorot > 0 (disappears cleanly at ₪0), with clear personal Hebrew
+  Proto.formatToJointBadgeText = function (fin) {
+    if (!fin || !fin.owedToJointTotalAgorot) return '';
+    const r = fin.owedToJointRonenAgorot || 0;
+    const a = fin.owedToJointAdiAgorot || 0;
+    if (r > 0 && a > 0) {
+      return `🏦 להעביר למשותף: רונן ${formatILS(r)} • עדי ${formatILS(a)}`;
+    }
+    if (r > 0) {
+      return this.user === 'ronen'
+        ? `🏦 עליך להעביר למשותף: ${formatILS(r)}`
+        : `🏦 רונן צריך להעביר למשותף: ${formatILS(r)}`;
+    }
+    return this.user === 'adi'
+      ? `🏦 עלייך להעביר למשותף: ${formatILS(a)}`
+      : `🏦 עדי צריכה להעביר למשותף: ${formatILS(a)}`;
+  };
+
+  // Unified "To Joint" Sheet: 1-tap reset (when > 0) + fast 2-sec quick-add right inside the same sheet!
+  Proto.buildSettleJointSheet = function () {
+    const fin = FinanceEngine.computeSummary(this.expensesList);
+    const rOwed = fin.owedToJointRonenAgorot || 0;
+    const aOwed = fin.owedToJointAdiAgorot || 0;
+    const me = this.user === 'adi' ? 'adi' : 'ronen';
+    const picked = this._v68ToJointWho === 'adi' ? 'adi' : 'ronen';
+
+    const ronenCard = rOwed > 0 ? `
+      <div class="finish-step">
+        <div class="finish-step-head">
+          <span>${me === 'ronen' ? '👨🏻‍💻 עליך להעביר למשותף' : '👨🏻‍💻 רונן צריך להעביר למשותף'}</span>
+          <span class="mono" style="color:var(--teal);font-size:18px;font-weight:900">${formatILS(rOwed)}</span>
+        </div>
+        <button type="button" data-act="confirm-joint-transfer" data-who="ronen" data-agorot="${rOwed}" class="btn-emerald" style="width:100%;padding:12px">
+          ✅ ${me === 'ronen' ? `העברתי ${formatILS(rOwed)} למשותף (אפס)` : `רונן העביר ${formatILS(rOwed)} למשותף (אפס)`}
+        </button>
+      </div>
+    ` : '';
+
+    const adiCard = aOwed > 0 ? `
+      <div class="finish-step">
+        <div class="finish-step-head">
+          <span>${me === 'adi' ? '👩🏻 עלייך להעביר למשותף' : '👩🏻 עדי צריכה להעביר למשותף'}</span>
+          <span class="mono" style="color:var(--teal);font-size:18px;font-weight:900">${formatILS(aOwed)}</span>
+        </div>
+        <button type="button" data-act="confirm-joint-transfer" data-who="adi" data-agorot="${aOwed}" class="btn-emerald" style="width:100%;padding:12px">
+          ✅ ${me === 'adi' ? `העברתי ${formatILS(aOwed)} למשותף (אפס)` : `עדי העבירה ${formatILS(aOwed)} למשותף (אפס)`}
+        </button>
+      </div>
+    ` : '';
+
+    return `
+      <div class="sheet-head">
+        <strong style="font-size:16px">🏦 כסף להעברה לחשבון המשותף</strong>
+        <button type="button" data-act="close-sheet" class="close-btn">✕</button>
+      </div>
+      <div style="font-size:12px;color:var(--text-2);line-height:1.45">
+        נכנס כסף לפרטי (מתנה, החזר, ביט) ששייך למשותף? רושמים כאן כמה צריך להעביר, ובסוף לוחצים "הועבר" כדי לאפס — <strong>לא מתערבב</strong> עם ההתחשבנות ביניכם.
+      </div>
+
+      ${(!rOwed && !aOwed)
+        ? `<div class="impact-box" style="background:var(--emerald-soft);color:var(--emerald)">✨ אין כרגע כסף שממתין להעברה לחשבון המשותף!</div>`
+        : `<div class="stack-sm">${me === 'adi' ? (adiCard + ronenCard) : (ronenCard + adiCard)}</div>`}
+
+      <form id="v68-to-joint-form" class="v68-tj-form-box">
+        <strong style="font-size:13px">+ הוסף סכום שצריך להעביר למשותף</strong>
+        <div class="grid-2">
+          <button type="button" data-act="v68-tj-who" data-val="ronen" class="payer-card ${picked === 'ronen' ? 'active-ronen' : ''}">👨🏻‍💻 ${me === 'ronen' ? 'אצלי (רונן)' : 'אצל רונן'}</button>
+          <button type="button" data-act="v68-tj-who" data-val="adi" class="payer-card ${picked === 'adi' ? 'active-adi' : ''}">👩🏻 ${me === 'adi' ? 'אצלי (עדי)' : 'אצל עדי'}</button>
+        </div>
+        <div class="grid-2">
+          <input type="number" step="0.01" min="0.01" inputmode="decimal" id="v68-tj-amount" required placeholder="סכום ב-₪" class="field mono" style="font-weight:900" />
+          <input type="text" id="v68-tj-title" placeholder="על מה? (מתנה, ביט...)" class="field" autocomplete="off" />
+        </div>
+        <button type="submit" class="btn-teal" style="width:100%;padding:11px;font-size:13.5px">🏦 שמור להעברה למשותף</button>
+      </form>
+
+      ${fin.openToJoint.length ? `
+        <div class="stack-sm">
+          <span class="lbl">פירוט סכומים פתוחים להעברה (${fin.openToJoint.length})</span>
+          ${fin.openToJoint.map(e => `
+            <div class="peek-item">
+              <div style="min-width:0;flex:1">
+                <div class="truncate" style="font-weight:700">${USERS[e.paidBy]?.avatar || ''} ${esc(e.title)}</div>
+                <div style="font-size:11px;color:var(--text-2)">${esc(formatShortHebDate(e.date))} • ${e.splitType === 'to_joint' ? 'צריך להעביר' : 'הועבר חלקית'}</div>
+              </div>
+              <strong class="mono">${formatILS(e.amountAgorot)}</strong>
+              <button type="button" data-act="v68-del-tojoint" data-id="${esc(e.id)}" class="peek-act-btn is-del" title="מחק">🗑️</button>
+            </div>
+          `).join('')}
+        </div>
+      ` : ''}
+    `;
+  };
+
+  // Render `settle-joint` synchronously (0ms) even before sheets.js finishes loading!
+  const prevRenderSheetV68 = Proto.renderSheet;
+  Proto.renderSheet = function (...args) {
+    if (this.sheet === 'settle-joint') {
+      const root = document.getElementById('sheet-root');
+      if (root) {
+        root.innerHTML = `<div id="sheet-backdrop" class="sheet-backdrop"><div class="sheet-panel">${this.buildSettleJointSheet()}</div></div>`;
+      }
+      this.syncBodyScrollLock();
+      document.documentElement.classList.remove('is-peeking-hold');
+      return;
+    }
+    return prevRenderSheetV68.apply(this, args);
+  };
+
+  // Inject clear 1-tap "🏦 להעביר למשותף" button in Wallet Hero + clearer Hebrew wording on Wallet rows
+  const prevBuildWalletV68 = Proto.buildWalletView;
+  Proto.buildWalletView = function (...args) {
+    let html = prevBuildWalletV68.apply(this, args);
+    const fin = FinanceEngine.computeSummary(this.expensesList);
+    const hasOpen = fin.owedToJointTotalAgorot > 0;
+    const quickJointBtn = `
+      <button type="button" data-act="v68-open-tojoint" class="v68-wallet-joint-btn">
+        <span>🏦</span>
+        <span>${hasOpen ? `נהל / אפס העברה למשותף (${formatILS(fin.owedToJointTotalAgorot)})` : '+ הוסף כסף להעברה למשותף'}</span>
+      </button>
+    `;
+    html = html.replace('<div class="hero-stats">', `${quickJointBtn}<div class="hero-stats">`);
+    return html;
+  };
+
+  // Upgrade confusing labels inside Quick Expense Sheet ("📥 התקבל למשותף" / "🏦 הועבר למשותף") & install compact CalEventSheet
+  const wrapQuickAddForV68 = (origFn) => function (...args) {
+    let html = origFn.apply(this, args);
+    html = html
+      .replace('📥 התקבל למשותף', '🏦 צריך להעביר למשותף')
+      .replace('🏦 הועבר למשותף', '✅ כבר העברתי למשותף');
+    return html;
+  };
+
+  const prevInstallV68Sheets = Proto._installV64SheetWrappers;
+  Proto._installV64SheetWrappers = function () {
+    const out = prevInstallV68Sheets ? prevInstallV68Sheets.call(this) : undefined;
+    Proto.buildCalEventSheet = buildV68CalEventSheet;
+    if (Proto.buildQuickAddSheet && !Proto.buildQuickAddSheet._v68Wrapped) {
+      const w = wrapQuickAddForV68(Proto.buildQuickAddSheet);
+      w._v68Wrapped = true;
+      Proto.buildQuickAddSheet = w;
+    }
+    return out;
+  };
+  if (app._sheetsLoaded) {
+    Proto.buildCalEventSheet = buildV68CalEventSheet;
+    if (Proto.buildQuickAddSheet && !Proto.buildQuickAddSheet._v68Wrapped) {
+      const w = wrapQuickAddForV68(Proto.buildQuickAddSheet);
+      w._v68Wrapped = true;
+      Proto.buildQuickAddSheet = w;
+    }
+  }
+
+  // Click & Submit Handlers for v6.8.1 "To Joint" Unified Sheet
+  document.addEventListener('click', (e) => {
+    const btn = e.target?.closest?.('[data-act]');
+    if (!btn) return;
+    const act = btn.dataset.act;
+
+    if (act === 'v68-open-tojoint') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      app._v68ToJointWho = app.user === 'adi' ? 'adi' : 'ronen';
+      app.sheet = 'settle-joint';
+      app.renderSheet();
+      app.renderNav();
+      return;
+    }
+
+    if (act === 'v68-tj-who') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const val = btn.dataset.val === 'adi' ? 'adi' : 'ronen';
+      app._v68ToJointWho = val;
+      document.querySelectorAll('[data-act="v68-tj-who"]').forEach(b => {
+        const v = b.dataset.val;
+        b.className = `payer-card ${v === val ? (v === 'adi' ? 'active-adi' : 'active-ronen') : ''}`;
+      });
+      return;
+    }
+
+    if (act === 'v68-del-tojoint') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const id = btn.dataset.id;
+      if (!id) return;
+      app.deleteExpense(id);
+      if (app.sheet === 'settle-joint') app.renderSheet();
+      return;
+    }
+  }, true);
+
+  document.addEventListener('submit', (e) => {
+    const form = e.target;
+    if (form?.id === 'v68-to-joint-form') {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const amt = parseFloat(document.getElementById('v68-tj-amount')?.value || '0');
+      if (!(amt > 0)) {
+        app.toast('הזן סכום גדול מ-0', 'amber');
+        return;
+      }
+      const who = app._v68ToJointWho === 'adi' ? 'adi' : 'ronen';
+      const rawTitle = (document.getElementById('v68-tj-title')?.value || '').trim();
+      const title = rawTitle || 'כסף להעברה למשותף';
+      const agorot = Math.round(amt * 100);
+      const exp = safeNormExpense({
+        title,
+        amountAgorot: agorot,
+        originalAmount: +amt.toFixed(2),
+        currency: 'ILS',
+        paymentMethod: 'personal',
+        paidBy: who,
+        splitType: 'to_joint',
+        category: 'bills',
+        date: todayISO(0),
+        createdBy: app.user
+      });
+      app.saveExpense(exp, 'הוסיף/ה סכום להעברה למשותף');
+      FeedbackEngine.play('coin', app.settings.soundEnabled);
+      app.sheet = null;
+      app.renderSheet();
+      app.renderNav();
+      const whoCopy = who === app.user
+        ? (app.user === 'adi' ? 'עלייך להעביר למשותף' : 'עליך להעביר למשותף')
+        : `${USERS[who].name} ${who === 'adi' ? 'צריכה' : 'צריך'} להעביר למשותף`;
+      app.toast(`🏦 נשמר: ${whoCopy} ${formatILS(agorot)} (${title})`, 'emerald', {
+        label: '↩️ בטל',
+        onClick: () => { app.deleteExpense(exp.id); }
+      }, 7000);
+    }
+  }, true);
+
+  // =========================================================================
+  // 2.15 Pulse Duo v6.8.1 — Simple 4-Pill "למשותף" in Quick Expense
+  //      + Full Vouchers Module (🎟️ שוברים) with Compressed Screenshots,
+  //        Separated Firebase Media Path (/_media), Cache API & Lightbox
+  // =========================================================================
+
+  // --- A. Quick Expense Form: Practical 4-Button Row ("אני שילמתי" | "עדי שילמה" | "🏦 למשותף" | "⚙️ עוד") ---
+  const upgradeQuickAddSheetForV681 = (origFn) => function (...args) {
+    let html = origFn.apply(this, args);
+    const ed = this.quickExpenseDraft || {};
+    const me = this.user === 'adi' ? 'adi' : 'ronen';
+    const other = me === 'ronen' ? 'adi' : 'ronen';
+    const isToJoint = ed.splitType === 'to_joint' || ed.splitType === 'joint_transfer';
+    const otherLbl = other === 'adi' ? 'עדי שילמה' : 'רונן שילם';
+
+    const newPillsBlock = `
+      <div class="qa-mini-pills v681-payer-4">
+        <button type="button" data-act="v681-qa-payer-self" id="qa-pill-self" class="qa-pill-btn"><span class="qa-ico">${USERS[me].avatar}</span><span>אני שילמתי</span></button>
+        <button type="button" data-act="v681-qa-payer-other" id="qa-pill-other" class="qa-pill-btn"><span class="qa-ico">${USERS[other].avatar}</span><span>${otherLbl}</span></button>
+        <button type="button" data-act="v681-qa-tojoint-mode" id="v681-pill-tojoint" class="qa-pill-btn ${isToJoint ? 'active-tojoint' : ''}"><span class="qa-ico">🏦</span><span>למשותף</span></button>
+        <button type="button" data-act="toggle-exp-more" id="qa-exp-more-btn" class="qa-pill-btn"><span class="qa-ico">⚙️</span><span>עוד ▾</span></button>
+      </div>
+      <div id="v681-qa-tojoint-bar" class="v681-qa-tojoint-bar ${isToJoint ? '' : 'hidden'}">
+        <div class="v681-qa-tojoint-hdr">
+          <span>🏦 כסף להעברה למשותף (נפרד מהמאזן ביניכם)</span>
+        </div>
+        <div class="grid-2">
+          <button type="button" data-act="v681-qa-tj-who" data-val="ronen" id="v681-qa-tj-ronen" class="payer-card ${ed.paidBy === 'ronen' ? 'active-ronen' : ''}">👨🏻‍💻 ${me === 'ronen' ? 'עליי להעביר (רונן)' : 'על רונן להעביר'}</button>
+          <button type="button" data-act="v681-qa-tj-who" data-val="adi" id="v681-qa-tj-adi" class="payer-card ${ed.paidBy === 'adi' ? 'active-adi' : ''}">👩🏻 ${me === 'adi' ? 'עליי להעביר (עדי)' : 'על עדי להעביר'}</button>
+        </div>
+        <div class="grid-2">
+          <button type="button" data-act="qa-exp-split" data-val="to_joint" id="v681-qa-tj-add" class="qa-pill-btn ${ed.splitType === 'to_joint' ? 'active-tojoint' : ''}">🏦 צריך להעביר למשותף</button>
+          <button type="button" data-act="qa-exp-split" data-val="joint_transfer" id="v681-qa-tj-done" class="qa-pill-btn ${ed.splitType === 'joint_transfer' ? 'active' : ''}">✅ כבר העברתי (קיזוז)</button>
+        </div>
+      </div>
+    `;
+
+    // Replace the 3-pill payer row inside quick-expense-form with our crisp 4-pill bar + contextual To-Joint bar
+    html = html.replace(
+      /<div class="qa-mini-pills">\s*<button[^>]*id="qa-pill-self"[\s\S]*?id="qa-exp-more-btn"[\s\S]*?<\/div>/,
+      newPillsBlock
+    );
+
+    // Hide duplicate to_joint/joint_transfer row inside the "More" drawer so there is zero clutter/duplication
+    html = html.replace(
+      /<div class="grid-2" style="margin-top:6px">\s*<button[^>]*id="qa-pill-tojoint"[\s\S]*?id="qa-pill-jtr"[\s\S]*?<\/div>/,
+      '<div class="hidden"><button type="button" id="qa-pill-tojoint"></button><button type="button" id="qa-pill-jtr"></button></div>'
+    );
+    return html;
+  };
+
+  const upgradeSyncQuickSheetForV681 = (origFn) => function (...args) {
+    const out = origFn.apply(this, args);
+    const ed = this.quickExpenseDraft;
+    if (!ed) return out;
+    const me = this.user === 'adi' ? 'adi' : 'ronen';
+    const other = me === 'ronen' ? 'adi' : 'ronen';
+    const isJoint = ed.paymentMethod === 'joint_card';
+    const isToJoint = !isJoint && (ed.splitType === 'to_joint' || ed.splitType === 'joint_transfer');
+
+    // Keep the 4 top pills crisp, 2-line, and mutually unambiguous
+    const pSelf = document.getElementById('qa-pill-self');
+    if (pSelf) {
+      pSelf.innerHTML = `<span class="qa-ico">${USERS[me].avatar}</span><span>אני שילמתי</span>`;
+      pSelf.className = `qa-pill-btn ${!isJoint && !isToJoint && ed.paidBy === me ? (me === 'ronen' ? 'active-ronen' : 'active-adi') : ''}`;
+    }
+    const pOther = document.getElementById('qa-pill-other');
+    if (pOther) {
+      pOther.innerHTML = `<span class="qa-ico">${USERS[other].avatar}</span><span>${other === 'adi' ? 'עדי שילמה' : 'רונן שילם'}</span>`;
+      pOther.className = `qa-pill-btn ${!isJoint && !isToJoint && ed.paidBy === other ? (other === 'ronen' ? 'active-ronen' : 'active-adi') : ''}`;
+    }
+    const pTj = document.getElementById('v681-pill-tojoint');
+    if (pTj) {
+      pTj.className = `qa-pill-btn ${isToJoint ? 'active-tojoint' : ''}`;
+    }
+    const moreBtn = document.getElementById('qa-exp-more-btn');
+    if (moreBtn) {
+      const nonPayerName = ed.paidBy === 'ronen' ? 'עדי' : 'רונן';
+      const isCustomDate = ed.date && ed.date !== todayISO(0);
+      const nonDefault = isJoint || (!isToJoint && ed.splitType !== 'equal') || isCustomDate;
+      let ico = '⚙️', txt = 'עוד';
+      if (isJoint) { ico = '🏦'; txt = 'כרטיס משותף'; }
+      else if (!isToJoint && ed.splitType === 'for_other') { ico = '🎁'; txt = `על ${nonPayerName}`; }
+      else if (!isToJoint && ed.splitType === 'custom') { ico = '✏️'; txt = 'מותאם'; }
+      else if (isCustomDate) { ico = '📅'; txt = formatShortHebDate(ed.date); }
+      moreBtn.innerHTML = `<span class="qa-ico">${ico}</span><span>${esc(txt)} ${this.showExpMore ? '▴' : '▾'}</span>`;
+      moreBtn.className = `qa-pill-btn ${this.showExpMore || nonDefault ? 'active-more' : ''}`;
+    }
+
+    // Contextual To-Joint bar right under the 4 pills
+    const tjBar = document.getElementById('v681-qa-tojoint-bar');
+    if (tjBar) tjBar.classList.toggle('hidden', !isToJoint);
+    document.getElementById('v681-qa-tj-ronen')?.setAttribute('class', `payer-card ${ed.paidBy === 'ronen' ? 'active-ronen' : ''}`);
+    document.getElementById('v681-qa-tj-adi')?.setAttribute('class', `payer-card ${ed.paidBy === 'adi' ? 'active-adi' : ''}`);
+    document.getElementById('v681-qa-tj-add')?.setAttribute('class', `qa-pill-btn ${ed.splitType === 'to_joint' ? 'active-tojoint' : ''}`);
+    document.getElementById('v681-qa-tj-done')?.setAttribute('class', `qa-pill-btn ${ed.splitType === 'joint_transfer' ? 'active' : ''}`);
+
+    const titleIn = document.getElementById('qa-exp-title');
+    if (titleIn) {
+      titleIn.placeholder = isToJoint
+        ? 'על מה הכסף למשותף? (למשל: מתנה, החזר, ביט...)'
+        : 'על מה שילמת? (אופציונלי — ברירת מחדל: קטגוריה)';
+    }
+    return out;
+  };
+
+  const upgradeExpenseImpactForV681 = (origFn) => function (...args) {
+    const out = origFn.apply(this, args);
+    const ed = this.quickExpenseDraft;
+    const subBtn = document.getElementById('qa-exp-submit-btn');
+    if (!ed || !subBtn) return out;
+    if (ed.paymentMethod !== 'joint_card' && (ed.splitType === 'to_joint' || ed.splitType === 'joint_transfer')) {
+      const ev = evalMathExpr(ed.amountStr);
+      const amt = ev.valid ? ev.value : 0;
+      const rate = ed.currency === 'ILS' ? 1 : FxEngine.getRate(this.fxCache, ed.currency).rate;
+      const agorot = Math.round(amt * rate * 100);
+      const me = this.user === 'adi' ? 'adi' : 'ronen';
+      if (agorot <= 0) {
+        subBtn.textContent = ed.splitType === 'to_joint' ? '🏦 שמור כסף להעברה למשותף' : '✅ רשום שהועבר למשותף';
+      } else if (ed.splitType === 'to_joint') {
+        const whoTxt = ed.paidBy === me
+          ? (me === 'adi' ? 'עלייך להעביר למשותף' : 'עליך להעביר למשותף')
+          : `${USERS[ed.paidBy]?.name || ''} ${ed.paidBy === 'adi' ? 'צריכה' : 'צריך'} להעביר למשותף`;
+        subBtn.textContent = `🏦 שמור • ${whoTxt} ${formatILS(agorot)}`;
+      } else {
+        subBtn.textContent = `✅ שמור • ${USERS[ed.paidBy]?.name || ''} ${ed.paidBy === 'adi' ? 'העבירה' : 'העביר'} ${formatILS(agorot)} למשותף`;
+      }
+    }
+    return out;
+  };
+
+  // Clearer Hebrew labels on Wallet expense rows & Edit Expense sheet
+  const prevBuildExpRowV681 = Proto.buildExpenseRow;
+  Proto.buildExpenseRow = function (e) {
+    let html = prevBuildExpRowV681.call(this, e);
+    if (e && (e.splitType === 'to_joint' || e.splitType === 'joint_transfer')) {
+      html = html
+        .replace('התקבל אצל:', 'אצל:')
+        .replace('🏦 להעברה למשותף (', '🏦 צריך להעביר למשותף (')
+        .replace('✅ הועבר למשותף (', '✅ הועבר לחשבון המשותף (');
+    }
+    return html;
+  };
+
+  const upgradeEditExpenseForV681 = (origFn) => function (...args) {
+    let html = origFn.apply(this, args);
+    return html
+      .replace('📥 התקבל להעברה למשותף', '🏦 צריך להעביר למשותף')
+      .replace('🏦 הועבר למשותף', '✅ הועבר לחשבון המשותף');
+  };
+
+  // --- B. Vouchers State, Default Hub Tile Replacement & Separated Media Store ---
+  app.vouchersMap = {};
+  try {
+    const rawV = JSON.parse(localStorage.getItem(VOUCHERS_LS_KEY) || 'null');
+    if (rawV && typeof rawV === 'object') {
+      for (const [k, v] of Object.entries(rawV)) {
+        if (v) {
+          const nv = normVoucher({ ...v, id: v.id || k }, app.user);
+          app.vouchersMap[nv.id] = nv;
+        }
+      }
+    }
+  } catch {}
+
+  if (!Object.getOwnPropertyDescriptor(Proto, 'vouchersList')) {
+    Object.defineProperty(Proto, 'vouchersList', {
+      configurable: true,
+      get() {
+        return Object.values(this.vouchersMap || {}).sort((a, b) => {
+          if (Boolean(a.used) !== Boolean(b.used)) return a.used ? 1 : -1;
+          if (!a.used) {
+            const ae = a.expiryDate || '9999-99-99', be = b.expiryDate || '9999-99-99';
+            if (ae !== be) return ae.localeCompare(be);
+          }
+          return (b.updatedAt || '').localeCompare(a.updatedAt || '');
+        });
+      }
+    });
+  }
+
+  // One-time Home Hub migration: replace "Deadlines" (radar) tile with "Vouchers" (vouchers) by default!
+  // Users can still toggle either tile ON/OFF anytime inside ⚙️ Settings -> התאמת מסך הבית.
+  try {
+    if (localStorage.getItem(HUB_VOUCHERS_MIG_KEY) !== '1') {
+      app.hubTiles.vouchers = true;
+      app.hubTiles.radar = false;
+      localStorage.setItem(HUB_VOUCHERS_MIG_KEY, '1');
+      localStorage.setItem(KEYS.HUB_TILES, JSON.stringify(app.hubTiles));
+    } else if (app.hubTiles.vouchers === undefined) {
+      app.hubTiles.vouchers = true;
+    }
+  } catch {
+    if (app.hubTiles.vouchers === undefined) app.hubTiles.vouchers = true;
+  }
+
+  app.voucherSearch = '';
+  app.showUsedVouchers = false;
+  app.voucherDraft = null;
+  app.editingVoucherId = null;
+  app.activeVoucherLightboxId = null;
+  app.voucherLightboxZoom = false;
+  app.voucherBalanceId = null;
+  app._vchMediaAuthBlocked = false;
+
+  // In-memory LRU map + Cache API + Firebase sibling `/_media` store
+  const mediaMemCache = new Map();
+  const loadPendingMediaSet = () => {
+    try {
+      const arr = JSON.parse(localStorage.getItem(PENDING_MEDIA_LS_KEY) || '[]');
+      return new Set(Array.isArray(arr) ? arr.filter(Boolean) : []);
+    } catch { return new Set(); }
+  };
+  const savePendingMediaSet = (set) => {
+    try { localStorage.setItem(PENDING_MEDIA_LS_KEY, JSON.stringify(Array.from(set))); } catch {}
+  };
+
+  const getMediaBaseUrl = () => (app.cloud && app.cloud.base) ? `${app.cloud.base}_media` : '';
+  const mediaCacheKey = (imageId) => `https://pulse-duo.local/media/${encodeURIComponent(imageId)}`;
+
+  const putMediaLocalCache = async (imageId, dataUrl) => {
+    if (!imageId || !dataUrl) return;
+    mediaMemCache.set(imageId, dataUrl);
+    if ('caches' in window) {
+      try {
+        const c = await caches.open(MEDIA_CACHE_NAME);
+        await c.put(mediaCacheKey(imageId), new Response(dataUrl, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } }));
+      } catch {}
+    }
+  };
+
+  const getMediaLocalCache = async (imageId) => {
+    if (!imageId) return '';
+    if (mediaMemCache.has(imageId)) return mediaMemCache.get(imageId);
+    if ('caches' in window) {
+      try {
+        const c = await caches.open(MEDIA_CACHE_NAME);
+        const res = await c.match(mediaCacheKey(imageId));
+        if (res) {
+          const txt = await res.text();
+          if (txt && txt.startsWith('data:image/')) {
+            mediaMemCache.set(imageId, txt);
+            return txt;
+          }
+        }
+      } catch {}
+    }
+    return '';
+  };
+
+  const removeMediaLocalCache = async (imageId) => {
+    if (!imageId) return;
+    mediaMemCache.delete(imageId);
+    const pset = loadPendingMediaSet();
+    if (pset.delete(imageId)) savePendingMediaSet(pset);
+    if ('caches' in window) {
+      try {
+        const c = await caches.open(MEDIA_CACHE_NAME);
+        await c.delete(mediaCacheKey(imageId));
+      } catch {}
+    }
+  };
+
+  const uploadMediaToCloud = async (imageId, dataUrl) => {
+    const mBase = getMediaBaseUrl();
+    if (!mBase || !imageId || !dataUrl) return { ok: false, auth: false };
+    try {
+      const res = await fetchWithTimeout(`${mBase}/${encodeURIComponent(imageId)}.json`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dataUrl, updatedAt: new Date().toISOString() })
+      }, 15000);
+      if (res.status === 401 || res.status === 403) {
+        app._vchMediaAuthBlocked = true;
+        const pset = loadPendingMediaSet();
+        pset.add(imageId);
+        savePendingMediaSet(pset);
+        return { ok: false, auth: true };
+      }
+      if (!res.ok) throw new Error(res.status);
+      app._vchMediaAuthBlocked = false;
+      const pset = loadPendingMediaSet();
+      if (pset.delete(imageId)) savePendingMediaSet(pset);
+      return { ok: true, auth: false };
+    } catch {
+      const pset = loadPendingMediaSet();
+      pset.add(imageId);
+      savePendingMediaSet(pset);
+      return { ok: false, auth: false };
+    }
+  };
+
+  const loadVoucherImage = async (imageId) => {
+    if (!imageId) return { dataUrl: '', error: '' };
+    const local = await getMediaLocalCache(imageId);
+    if (local) return { dataUrl: local, error: '' };
+    const mBase = getMediaBaseUrl();
+    if (!mBase) return { dataUrl: '', error: 'לא מחובר לענן Firebase' };
+    try {
+      const res = await fetchWithTimeout(`${mBase}/${encodeURIComponent(imageId)}.json`, {}, 12000);
+      if (res.status === 401 || res.status === 403) {
+        app._vchMediaAuthBlocked = true;
+        return { dataUrl: '', error: 'auth' };
+      }
+      if (!res.ok) return { dataUrl: '', error: `HTTP ${res.status}` };
+      const data = await res.json();
+      const url = typeof data === 'string' ? data : (data?.dataUrl || '');
+      if (!url || !url.startsWith('data:image/')) return { dataUrl: '', error: 'not_found' };
+      await putMediaLocalCache(imageId, url);
+      return { dataUrl: url, error: '' };
+    } catch {
+      return { dataUrl: '', error: 'offline' };
+    }
+  };
+
+  const deleteVoucherMedia = async (imageId) => {
+    if (!imageId) return;
+    await removeMediaLocalCache(imageId);
+    const mBase = getMediaBaseUrl();
+    if (!mBase) return;
+    try {
+      await fetchWithTimeout(`${mBase}/${encodeURIComponent(imageId)}.json`, { method: 'DELETE' }, 8000);
+    } catch {}
+  };
+
+  const flushPendingVoucherMedia = async (silent = true) => {
+    const pset = loadPendingMediaSet();
+    if (!pset.size || !getMediaBaseUrl()) return 0;
+    let synced = 0;
+    for (const imgId of Array.from(pset)) {
+      const dataUrl = await getMediaLocalCache(imgId);
+      if (!dataUrl) {
+        pset.delete(imgId);
+        savePendingMediaSet(pset);
+        continue;
+      }
+      const r = await uploadMediaToCloud(imgId, dataUrl);
+      if (r.ok) synced++;
+      else if (r.auth) break;
+    }
+    if (!silent && synced > 0) {
+      app.toast(`☁️ ${synced} צילומי מסך של שוברים סונכרנו לענן!`, 'emerald');
+    }
+    if (synced > 0 && app.tab === 'vouchers') app.renderMainPreservingFocus();
+    return synced;
+  };
+
+  // Auto-flush pending screenshots quietly after cloud connect succeeds
+  const origConnectForMedia = CloudSyncEngine.prototype.connect;
+  CloudSyncEngine.prototype.connect = async function (...args) {
+    const out = await origConnectForMedia.apply(this, args);
+    if (this.app.cloudStatus === 'online') {
+      flushPendingVoucherMedia(true).catch(() => {});
+    }
+    return out;
+  };
+
+  // Browser-side Canvas Image Compression (iOS Safari & Desktop compatible, crisp for barcodes/QR!)
+  const compressVoucherImage = (file) => new Promise((resolve, reject) => {
+    if (!file) return reject(new Error('no_file'));
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('read_failed'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('decode_failed'));
+      img.onload = () => {
+        try {
+          const MAX_DIM = 1280;
+          let w = img.naturalWidth || img.width || 800;
+          let h = img.naturalHeight || img.height || 800;
+          const scale = Math.min(1, MAX_DIM / Math.max(w, h));
+          w = Math.max(1, Math.round(w * scale));
+          h = Math.max(1, Math.round(h * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          let dataUrl = canvas.toDataURL('image/jpeg', 0.80);
+          if (dataUrl.length > 320000) {
+            dataUrl = canvas.toDataURL('image/jpeg', 0.66);
+          }
+          const kb = Math.max(1, Math.round((dataUrl.length * 0.75) / 1024));
+          resolve({ dataUrl, width: w, height: h, kb });
+        } catch (err) {
+          reject(err);
+        }
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
+
+  // Voucher Expiry Helper
+  const getVoucherExpiryInfo = (expiryDate) => {
+    if (!expiryDate) return { status: 'none', label: '', daysLeft: 9999 };
+    const t0 = parseLocalDate(todayISO(0));
+    const ed = parseLocalDate(expiryDate);
+    if (!t0 || !ed) return { status: 'none', label: '', daysLeft: 9999 };
+    t0.setHours(12, 0, 0, 0);
+    ed.setHours(12, 0, 0, 0);
+    const daysLeft = Math.round((ed - t0) / 86400000);
+    const dStr = `${ed.getDate()}/${ed.getMonth() + 1}/${String(ed.getFullYear()).slice(-2)}`;
+    if (daysLeft < 0) return { status: 'expired', label: `⚠️ פג תוקף (${dStr})`, daysLeft };
+    if (daysLeft === 0) return { status: 'expiring', label: '⚠️ פג היום!', daysLeft: 0 };
+    if (daysLeft <= 30) return { status: 'expiring', label: `⏳ עוד ${daysLeft} ימים (${dStr})`, daysLeft };
+    return { status: 'ok', label: `📅 עד ${dStr}`, daysLeft };
+  };
+
+  // CRUD Methods on Prototype
+  Proto.saveVoucher = function (rawVoucher, verb = 'עדכן/ה שובר') {
+    const clean = normVoucher({ ...rawVoucher, updatedAt: new Date().toISOString() }, this.user);
+    if (!this.vouchersMap) this.vouchersMap = {};
+    this.vouchersMap[clean.id] = clean;
+    this.renderMainPreservingFocus();
+    this.refreshPeekIfOpen();
+    if (verb) this.logAudit(verb, clean.title);
+    this.saveLocal('vouchers', 'audit');
+    this.cloud.atomicWrite('vouchers', clean.id, clean);
+    return clean;
+  };
+
+  Proto.deleteVoucher = function (id, alsoDeleteMedia = true) {
+    const prev = this.vouchersMap?.[id];
+    if (!prev) return;
+    delete this.vouchersMap[id];
+    this.saveLocal('vouchers');
+    this.cloud.atomicWrite('vouchers', id, null);
+    this.renderMainPreservingFocus();
+    this.refreshPeekIfOpen();
+
+    // Delay cloud media deletion by 7.5s so Undo can restore the screenshot cleanly!
+    let undone = false;
+    const mediaTimer = (alsoDeleteMedia && prev.imageId)
+      ? setTimeout(() => { if (!undone) deleteVoucherMedia(prev.imageId); }, 7500)
+      : null;
+
+    this.toast(`🗑️ השובר "${prev.title}" נמחק`, 'dark', {
+      label: '↩️ בטל',
+      onClick: () => {
+        undone = true;
+        if (mediaTimer) clearTimeout(mediaTimer);
+        this.vouchersMap[prev.id] = prev;
+        this.saveLocal('vouchers');
+        this.cloud.atomicWrite('vouchers', prev.id, prev);
+        this.renderMainPreservingFocus();
+        this.refreshPeekIfOpen();
+        this.toast('השובר שוחזר ✨', 'emerald');
+      }
+    }, 7000);
+  };
+
+  Proto.toggleVoucherUsed = function (id) {
+    const v = this.vouchersMap?.[id];
+    if (!v) return;
+    const prev = { ...v };
+    const nextUsed = !v.used;
+    this.saveVoucher({ ...v, used: nextUsed, usedAt: nextUsed ? new Date().toISOString() : '' }, nextUsed ? 'סימן/ה שובר כנוצל' : 'החזיר/ה שובר לפעילים');
+    FeedbackEngine.play(nextUsed ? 'complete' : 'pop', this.settings.soundEnabled);
+    this.toast(nextUsed ? `✅ "${v.title}" סומן כנוצל` : `↺ "${v.title}" הוחזר לפעילים`, nextUsed ? 'emerald' : 'indigo', {
+      label: '↩️ בטל',
+      onClick: () => { this.saveVoucher(prev, ''); }
+    }, 6000);
+  };
+
+  // --- C. Full Vouchers View (`tab === 'vouchers'`) ---
+  Proto.buildVouchersView = function () {
+    const all = this.vouchersList;
+    const activeAll = all.filter(v => !v.used);
+    const usedAll = all.filter(v => v.used);
+    const q = (this.voucherSearch || '').trim().toLowerCase();
+    const filterFn = (v) => !q || `${v.title} ${v.code} ${v.notes}`.toLowerCase().includes(q);
+    const active = activeAll.filter(filterFn);
+    const used = usedAll.filter(filterFn);
+
+    const totalValAg = activeAll.reduce((acc, v) => acc + (v.amountAgorot || 0), 0);
+    const expiringCnt = activeAll.filter(v => {
+      const st = getVoucherExpiryInfo(v.expiryDate).status;
+      return st === 'expiring' || st === 'expired';
+    }).length;
+    const pendingMediaCnt = loadPendingMediaSet().size;
+
+    const renderRow = (v) => {
+      const exp = getVoucherExpiryInfo(v.expiryDate);
+      const hasImg = Boolean(v.imageId);
+      const valHtml = v.amountAgorot > 0
+        ? `<div class="mono" style="font-size:15px;font-weight:900;color:${v.used ? 'var(--text-3)' : 'var(--indigo)'}">${formatILS(v.amountAgorot)}</div>${(v.initialAmountAgorot > v.amountAgorot && !v.used) ? `<div class="mono" style="font-size:10px;color:var(--text-3)">מתוך ${formatILS(v.initialAmountAgorot)}</div>` : ''}`
+        : '';
+      const rowCls = v.used ? 'is-used' : (exp.status === 'expired' ? 'is-expired' : exp.status === 'expiring' ? 'is-expiring' : '');
+      return `
+        <article class="card vch-row ${rowCls}">
+          <div class="vch-row-main" data-act="v681-open-voucher" data-id="${esc(v.id)}" role="button" tabindex="0">
+            <div class="vch-ico-badge ${hasImg ? 'has-img' : ''}" title="${hasImg ? 'יש צילום מסך — לחץ לפתיחה' : 'שובר מלל'}">${hasImg ? '🖼️' : '🎟️'}</div>
+            <div style="min-width:0;flex:1">
+              <div class="truncate" style="font-size:14.5px;font-weight:900;${v.used ? 'text-decoration:line-through;color:var(--text-3)' : ''}">${esc(v.title)}</div>
+              <div class="vch-row-meta">
+                ${hasImg ? '<span class="vch-img-tag">🖼️ צילום מסך</span>' : ''}
+                ${exp.label ? `<span class="badge ${exp.status === 'expired' ? 'badge-overdue' : exp.status === 'expiring' ? 'badge-today' : ''}">${esc(exp.label)}</span>` : ''}
+                ${v.code ? `<span class="mono" style="font-size:10.5px;opacity:.85" dir="ltr">${esc(v.code.slice(0, 18))}</span>` : ''}
+                ${(!hasImg && !exp.label && !v.code && v.notes) ? `<span class="truncate">${esc(v.notes)}</span>` : ''}
+              </div>
+            </div>
+          </div>
+          <div class="vch-row-side">
+            ${valHtml}
+            <div class="vch-row-acts">
+              <button type="button" data-act="v681-edit-voucher" data-id="${esc(v.id)}" class="peek-act-btn" title="ערוך שובר">✏️</button>
+              <button type="button" data-act="v681-toggle-voucher-used" data-id="${esc(v.id)}" class="peek-act-btn is-check" title="${v.used ? 'החזר לפעילים' : 'סמן נוצל'}">${v.used ? '↺' : '✓'}</button>
+            </div>
+          </div>
+        </article>
+      `;
+    };
+
+    return `
+      <section class="vch-hero">
+        <div class="vch-hero-top">
+          <div style="min-width:0;flex:1">
+            <div style="font-size:12px;font-weight:800;opacity:.92">🎟️ שוברים וצילומי מסך</div>
+            <div class="mono" style="font-size:25px;font-weight:900;line-height:1.15;margin-top:2px">
+              ${activeAll.length ? `${activeAll.length} פעילים${totalValAg > 0 ? ` • ${formatILS(totalValAg)}` : ''}` : 'אין שוברים עדיין ✨'}
+            </div>
+            <div style="font-size:11.5px;opacity:.90;margin-top:3px">
+              ${expiringCnt ? `⚠️ ${expiringCnt} ${expiringCnt === 1 ? 'שובר עומד לפוג' : 'שוברים עומדים לפוג'}` : 'לחץ על שורה כדי לפתוח צילום מסך לסריקה בקופה'}
+            </div>
+          </div>
+          <button type="button" data-act="tab" data-tab="hub" class="vch-back-btn">→ בית</button>
+        </div>
+        <div class="vch-hero-actions">
+          <button type="button" data-act="v681-open-add-voucher" class="vch-add-hero-btn">📷 הוסף שובר / צילום מסך</button>
+        </div>
+      </section>
+
+      ${(pendingMediaCnt > 0 || this._vchMediaAuthBlocked) ? `
+        <section class="vch-pending-banner">
+          <div style="font-weight:900;color:var(--amber)">
+            ${this._vchMediaAuthBlocked
+              ? '🔒 צילום המסך נשמר בטלפון, אך Firebase חסם את נתיב המדיה (_media) — עדכן שורה אחת ב-Rules לסנכרון לעדי:'
+              : `⏳ ${pendingMediaCnt} צילומי מסך ממתינים להעלאה לענן`}
+          </div>
+          <div class="grid-2">
+            <button type="button" data-act="v681-copy-media-rules" class="btn-primary" style="font-size:11.5px;padding:8px">📋 העתק Firebase Rules</button>
+            <button type="button" data-act="v681-sync-pending-media" class="btn-soft" style="font-size:11.5px;padding:8px">☁️ נסה לסנכרן עכשיו</button>
+          </div>
+        </section>
+      ` : ''}
+
+      ${all.length > 3 ? `
+        <input type="search" id="vch-search-input" value="${esc(this.voucherSearch)}" placeholder="🔍 חפש שובר לפי שם עסק, קוד או הערה..." class="field field-sm" />
+      ` : ''}
+
+      <section class="stack-sm">
+        ${active.length ? active.map(renderRow).join('') : `
+          <div class="card empty-box">
+            <div style="font-size:34px">🎟️</div>
+            <strong style="font-size:15px">${q ? 'לא נמצאו שוברים תואמים' : 'האוסף מוכן לשובר הראשון!'}</strong>
+            <span style="font-size:12px;color:var(--text-2);line-height:1.45">בחר צילום מסך מהגלריה, תן שם לשורה — ובקופה לחיצה אחת פותחת את השובר בגדול לסריקה.</span>
+            ${!q ? '<button type="button" data-act="v681-open-add-voucher" class="btn-primary" style="margin-top:8px">📷 הוסף שובר עכשיו</button>' : ''}
+          </div>
+        `}
+      </section>
+
+      ${used.length ? `
+        <section style="margin-top:4px">
+          <button type="button" data-act="v681-toggle-used-vouchers" style="font-size:12px;font-weight:800;color:var(--text-3);margin-bottom:8px;display:flex;align-items:center;gap:6px">
+            <span>${this.showUsedVouchers ? '▾' : '◂'}</span>
+            <span>✅ שוברים שנוצלו (${used.length})</span>
+          </button>
+          ${this.showUsedVouchers ? `<div class="stack-sm">${used.map(renderRow).join('')}</div>` : ''}
+        </section>
+      ` : ''}
+    `;
+  };
+
+  // --- D. Vouchers Hub Tile Injection + Peek + Header/Nav/Main Hooks ---
+  const buildVouchersHubTileHtml = () => {
+    const active = app.vouchersList.filter(v => !v.used);
+    const totalValAg = active.reduce((acc, v) => acc + (v.amountAgorot || 0), 0);
+    const imgCnt = active.filter(v => Boolean(v.imageId)).length;
+    const expiring = active.filter(v => {
+      const st = getVoucherExpiryInfo(v.expiryDate).status;
+      return st === 'expiring' || st === 'expired';
+    });
+    const kpi = active.length
+      ? (totalValAg > 0 ? `${active.length} • ${formatILS(totalValAg)}` : `${active.length} פעילים`)
+      : 'אין שוברים';
+    const sub = expiring.length
+      ? `⚠️ ${expiring.length} עומד לפוג • ${expiring[0].title}`
+      : active.length
+        ? `${active.slice(0, 2).map(v => `${v.imageId ? '🖼️ ' : ''}${v.title}`).join(' • ')}${imgCnt ? '' : ''}`
+        : 'צילומי מסך לשליפה בקופה';
+
+    return `
+      <div class="hub-tile tile-vouchers" data-act="tab" data-tab="vouchers" data-peek="vouchers" role="button" tabindex="0">
+        <div class="hub-tile-top">
+          <div class="hub-ico">🎟️</div>
+          <span class="hub-tile-arrow">לשוברים ←</span>
+        </div>
+        <div>
+          <div class="hub-label">שוברים ומתנות</div>
+          <div class="hub-kpi mono">${esc(kpi)}</div>
+          <div class="hub-sub truncate" style="margin-top:4px">${esc(sub)}</div>
+        </div>
+        <div class="hub-cta-row">
+          <button type="button" data-act="v681-open-add-voucher" class="hub-cta-btn">+ שובר / צילום</button>
+        </div>
+      </div>
+    `;
+  };
+
+  const prevBuildHubV681 = Proto.buildHubView;
+  Proto.buildHubView = function (...args) {
+    let html = prevBuildHubV681.apply(this, args);
+    if (this.hubTiles.vouchers !== false) {
+      const vchTile = buildVouchersHubTileHtml();
+      // Insert right before the Calendar tile (or at end of hub-grid if Calendar is hidden)
+      if (html.includes('<div class="hub-tile span-2 hub-cal-compact')) {
+        html = html.replace('<div class="hub-tile span-2 hub-cal-compact', `${vchTile}<div class="hub-tile span-2 hub-cal-compact`);
+      } else if (html.includes('</section>
+    `;') || html.includes('<section class="hub-grid">')) {
+        const lastSecIdx = html.lastIndexOf('</section>');
+        if (lastSecIdx !== -1) {
+          html = html.slice(0, lastSecIdx) + vchTile + html.slice(lastSecIdx);
+        }
+      }
+      // Recalculate span-2 on regular tiles (excluding calendar) so grid stays balanced 2x2 without orphans!
+      html = html.replace(/<div class="hub-tile span-2(?=(?: (?!hub-cal-compact)|"))/g, '<div class="hub-tile');
+      const nonCalMatches = [...html.matchAll(/<div class="hub-tile(?=(?: (?!span-2 hub-cal-compact)(?!hub-cal-compact)|"))/g)];
+      const count = nonCalMatches.length;
+      if (count === 1 || (count > 2 && count % 2 === 1)) {
+        const lastM = nonCalMatches[nonCalMatches.length - 1];
+        if (lastM && typeof lastM.index === 'number') {
+          const ins = lastM.index + '<div class="hub-tile'.length;
+          html = html.slice(0, ins) + ' span-2' + html.slice(ins);
+        }
+      }
+    }
+    return html;
+  };
+
+  // Route `tab === 'vouchers'` in renderMain, renderHeader, renderNav, and openPeek
+  const prevRenderMainV681 = Proto.renderMain;
+  Proto.renderMain = function (...args) {
+    if (this.tab === 'vouchers') {
+      const m = document.getElementById('main-root');
+      if (m) m.innerHTML = this.buildVouchersView();
+      return;
+    }
+    return prevRenderMainV681.apply(this, args);
+  };
+
+  const prevRenderHeaderV681 = Proto.renderHeader;
+  Proto.renderHeader = function (...args) {
+    const out = prevRenderHeaderV681.apply(this, args);
+    try {
+      const nav = document.querySelector('#header-root .desk-tabs');
+      if (nav && !nav.querySelector('[data-tab="vouchers"]')) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.act = 'tab';
+        btn.dataset.tab = 'vouchers';
+        btn.className = this.tab === 'vouchers' ? 'active' : '';
+        btn.textContent = '🎟️ שוברים';
+        nav.appendChild(btn);
+      }
+      if (this.tab === 'vouchers') {
+        const deskNew = document.querySelector('#header-root .desk-new-btn');
+        if (deskNew) {
+          deskNew.dataset.act = 'v681-open-add-voucher';
+          deskNew.textContent = '+ שובר';
+        }
+      }
+    } catch {}
+    return out;
+  };
+
+  const prevRenderNavV681 = Proto.renderNav;
+  Proto.renderNav = function (...args) {
+    const out = prevRenderNavV681.apply(this, args);
+    if (this.tab === 'vouchers') {
+      const fab = document.querySelector('#nav-root .fab-btn');
+      if (fab) {
+        fab.dataset.act = 'v681-open-add-voucher';
+        fab.setAttribute('aria-label', 'הוסף שובר חדש');
+      }
+    }
+    return out;
+  };
+
+  const prevOpenPeekV681 = Proto.openPeek;
+  Proto.openPeek = function (key, opts = {}) {
+    if (key === 'vouchers') {
+      const root = document.getElementById('peek-root');
+      if (!root) return;
+      const active = this.vouchersList.filter(v => !v.used);
+      const totalVal = active.reduce((a, v) => a + (v.amountAgorot || 0), 0);
+      const rows = active.slice(0, 8).map(v => `
+        <div class="peek-item">
+          <div style="min-width:0;flex:1;cursor:pointer" data-act="v681-peek-open-voucher" data-id="${esc(v.id)}">
+            <div class="truncate" style="font-weight:800">${v.imageId ? '🖼️ ' : '🎟️ '}${esc(v.title)}</div>
+            <div style="font-size:11px;color:var(--text-2)">${v.amountAgorot > 0 ? formatILS(v.amountAgorot) + ' • ' : ''}${v.imageId ? 'גע לפתיחת צילום מסך' : (v.code || 'גע לפרטים')}</div>
+          </div>
+          <button type="button" data-act="v681-toggle-voucher-used" data-id="${esc(v.id)}" class="peek-act-btn is-check" title="סמן נוצל">✓</button>
+        </div>
+      `);
+      if (!rows.length) rows.push('<div style="text-align:center;font-size:13px;color:var(--text-2);padding:10px">אין שוברים פתוחים כרגע 🎟️</div>');
+      const wasOpen = this.peekActive;
+      this.peekActive = true;
+      this.peekKey = 'vouchers';
+      if (!wasOpen) this.peekOpenedAt = Date.now();
+      if (!opts.silentVibrate && navigator.vibrate) try { navigator.vibrate(14); } catch {}
+      root.innerHTML = `
+        <div id="peek-backdrop" class="peek-backdrop">
+          <div class="peek-card">
+            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px">
+              <div style="min-width:0">
+                <div style="font-size:15px;font-weight:900">🎟️ שוברים (${active.length}${totalVal > 0 ? ` • ${formatILS(totalVal)}` : ''})</div>
+                <div style="font-size:11px;color:var(--text-3);margin-top:2px">גע בשורה לפתיחת צילום המסך מיד • גע ברקע לסגירה</div>
+              </div>
+              <button type="button" data-act="close-peek" class="close-btn" style="width:30px;height:30px;font-size:13px;flex-shrink:0" aria-label="סגור">✕</button>
+            </div>
+            <div class="stack-sm">${rows.join('')}</div>
+            <button type="button" data-act="v681-peek-to-vouchers" class="btn-soft" style="width:100%;padding:10px;font-size:13px;font-weight:800;color:var(--indigo)">לכל השוברים ←</button>
+          </div>
+        </div>
+      `;
+      this.syncBodyScrollLock();
+      return;
+    }
+    return prevOpenPeekV681.call(this, key, opts);
+  };
+
+  // --- E. Voucher Sheets: Add/Edit Sheet, Detail Sheet (No Photo), Quick Balance Sheet & Full-Screen Lightbox ---
+  Proto.openVoucherFormSheet = function (voucherId = null) {
+    this.stopVoiceRecognition(true);
+    const existing = voucherId ? this.vouchersMap?.[voucherId] : null;
+    this.editingVoucherId = existing ? existing.id : null;
+    this.voucherDraft = existing ? {
+      title: existing.title,
+      amountStr: existing.amountAgorot > 0 ? String(+(existing.amountAgorot / 100).toFixed(2)) : '',
+      expiryDate: existing.expiryDate || '',
+      code: existing.code || '',
+      notes: existing.notes || '',
+      imageId: existing.imageId || '',
+      newImageDataUrl: '',
+      newImageKb: 0,
+      removeExistingImage: false
+    } : {
+      title: '',
+      amountStr: '',
+      expiryDate: '',
+      code: '',
+      notes: '',
+      imageId: '',
+      newImageDataUrl: '',
+      newImageKb: 0,
+      removeExistingImage: false
+    };
+    this.sheet = 'v681-voucher-form';
+    this.renderSheet();
+    this.renderNav();
+    if (existing && existing.imageId) {
+      loadVoucherImage(existing.imageId).then(r => {
+        const imgEl = document.getElementById('vch-form-existing-img');
+        if (imgEl && r.dataUrl) {
+          imgEl.src = r.dataUrl;
+          imgEl.classList.remove('hidden');
+        }
+      });
+    }
+  };
+
+  Proto.buildVoucherFormSheet = function () {
+    const d = this.voucherDraft;
+    if (!d) return '';
+    const isEdit = Boolean(this.editingVoucherId);
+    const hasNewImg = Boolean(d.newImageDataUrl);
+    const hasExistingImg = Boolean(d.imageId && !d.removeExistingImage && !hasNewImg);
+
+    const photoSection = hasNewImg ? `
+      <div class="vch-preview-wrap">
+        <img src="${d.newImageDataUrl}" alt="תצוגה מקדימה" class="vch-preview-img" />
+        <div class="vch-preview-bar">
+          <span style="color:var(--emerald)">✓ צילום נדחס (${d.newImageKb}KB) — מוכן לשמירה</span>
+          <div style="display:flex;gap:5px">
+            <label class="mini-act indigo" style="cursor:pointer">🔄 החלף<input type="file" id="vch-photo-input" accept="image/*" class="hidden" /></label>
+            <button type="button" data-act="v681-vch-clear-photo" class="mini-act rose">✕ הסר</button>
+          </div>
+        </div>
+      </div>
+    ` : hasExistingImg ? `
+      <div class="vch-preview-wrap">
+        <img id="vch-form-existing-img" src="" alt="צילום שובר קיים" class="vch-preview-img hidden" />
+        <div class="vch-preview-bar">
+          <span style="color:var(--indigo)">🖼️ קיים צילום מסך מצורף</span>
+          <div style="display:flex;gap:5px">
+            <label class="mini-act indigo" style="cursor:pointer">🔄 החלף<input type="file" id="vch-photo-input" accept="image/*" class="hidden" /></label>
+            <button type="button" data-act="v681-vch-clear-photo" class="mini-act rose">✕ הסר</button>
+          </div>
+        </div>
+      </div>
+    ` : `
+      <label class="vch-photo-drop">
+        <span style="font-size:28px;line-height:1">📷</span>
+        <strong style="font-size:13.5px;color:var(--indigo)">בחר צילום מסך מהגלריה (אופציונלי)</strong>
+        <span style="font-size:11px;color:var(--text-2)">נדחס אוטומטית (~90KB) וחד לסריקת ברקוד / QR בקופה</span>
+        <input type="file" id="vch-photo-input" accept="image/*" class="hidden" />
+      </label>
+    `;
+
+    return `
+      <div class="sheet-head">
+        <strong style="font-size:16px">${isEdit ? '✏️ עריכת שובר' : '🎟️ הוספת שובר חדש'}</strong>
+        <button type="button" data-act="close-sheet" class="close-btn">✕</button>
+      </div>
+      <form id="v681-voucher-form" class="stack-sm">
+        ${photoSection}
+
+        <div>
+          <span class="lbl">שם השובר / בית העסק *</span>
+          <input type="text" id="vch-title" required value="${esc(d.title)}" placeholder='למשל: "BuyMe מסעדות", "גולף 200 ש״ח", "קפה מאפה"' class="field" style="font-weight:800" autocomplete="off" />
+        </div>
+
+        <div class="grid-2">
+          <label><span class="lbl">סכום / יתרה (₪)</span><input type="number" step="0.01" min="0" inputmode="decimal" id="vch-amount" value="${esc(d.amountStr)}" placeholder="אופציונלי" class="field field-sm mono" style="font-weight:800" /></label>
+          <label><span class="lbl">תאריך תוקף (אופ׳)</span><input type="date" id="vch-expiry" value="${esc(d.expiryDate)}" class="field field-sm" /></label>
+        </div>
+
+        <div class="grid-2">
+          <label><span class="lbl">קוד שובר (אופ׳)</span><input type="text" id="vch-code" value="${esc(d.code)}" placeholder="להעתקה מהירה" class="field field-sm mono" dir="ltr" autocomplete="off" /></label>
+          <label><span class="lbl">הערות (אופ׳)</span><input type="text" id="vch-notes" value="${esc(d.notes)}" placeholder="סניפים / תנאים..." class="field field-sm" autocomplete="off" /></label>
+        </div>
+
+        <button type="submit" id="vch-submit-btn" class="btn-primary" style="width:100%;padding:13px;font-size:14px;background:linear-gradient(135deg,#7c3aed,#4f46e5)">
+          ${isEdit ? '💾 שמור שינויים' : '🎟️ שמור שובר'}
+        </button>
+
+        ${isEdit ? `
+          <button type="button" data-act="v681-del-voucher" data-id="${esc(this.editingVoucherId)}" class="btn-soft" style="width:100%;color:var(--rose)">🗑️ מחק שובר</button>
+        ` : ''}
+      </form>
+    `;
+  };
+
+  Proto.buildVoucherDetailSheet = function () {
+    const v = this.vouchersMap?.[this.activeVoucherDetailId];
+    if (!v) return '';
+    const exp = getVoucherExpiryInfo(v.expiryDate);
+    return `
+      <div class="sheet-head">
+        <strong style="font-size:16px">🎟️ ${esc(v.title)}</strong>
+        <button type="button" data-act="close-sheet" class="close-btn">✕</button>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        ${v.amountAgorot > 0 ? `<span class="badge badge-indigo mono" style="font-size:13px;padding:4px 10px">יתרה: ${formatILS(v.amountAgorot)}</span>` : ''}
+        ${exp.label ? `<span class="badge ${exp.status === 'expired' ? 'badge-overdue' : exp.status === 'expiring' ? 'badge-today' : ''}">${esc(exp.label)}</span>` : ''}
+        ${v.used ? '<span class="badge badge-emerald">✅ נוצל</span>' : ''}
+      </div>
+      ${v.code ? `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:12px;background:var(--bg-elev);border:1px solid var(--border)">
+          <span class="mono" dir="ltr" style="font-size:15px;font-weight:900;letter-spacing:0.5px">${esc(v.code)}</span>
+          <button type="button" data-act="copy-val" data-val="${esc(v.code)}" class="mini-act indigo">📋 העתק קוד</button>
+        </div>
+      ` : ''}
+      ${v.notes ? `<div style="font-size:13px;color:var(--text-2);white-space:pre-wrap;line-height:1.5;padding:8px 10px;border-radius:11px;background:var(--bg-elev)">📝 ${esc(v.notes)}</div>` : ''}
+
+      <label class="vch-photo-drop" style="padding:13px 12px">
+        <span style="font-size:22px;line-height:1">📷</span>
+        <strong style="font-size:13px;color:var(--indigo)">צרף צילום מסך לשובר זה</strong>
+        <span style="font-size:11px;color:var(--text-2)">יישמר וייפתח אוטומטית בלחיצה הבאה על השורה</span>
+        <input type="file" id="vch-attach-photo-input" data-id="${esc(v.id)}" accept="image/*" class="hidden" />
+      </label>
+
+      <div class="grid-2">
+        <button type="button" data-act="v681-open-balance" data-id="${esc(v.id)}" class="btn-soft">💰 עדכן יתרה</button>
+        <button type="button" data-act="v681-edit-voucher" data-id="${esc(v.id)}" class="btn-soft">✏️ ערוך פרטים</button>
+      </div>
+      <div class="grid-2">
+        <button type="button" data-act="v681-toggle-voucher-used" data-id="${esc(v.id)}" class="btn-emerald">${v.used ? '↺ החזר לפעילים' : '✅ סמן כנוצל'}</button>
+        <button type="button" data-act="v681-del-voucher" data-id="${esc(v.id)}" class="btn-soft" style="color:var(--rose)">🗑️ מחק</button>
+      </div>
+    `;
+  };
+
+  Proto.buildVoucherBalanceSheet = function () {
+    const v = this.vouchersMap?.[this.voucherBalanceId];
+    if (!v) return '';
+    const curStr = +(v.amountAgorot / 100).toFixed(2);
+    return `
+      <div class="sheet-head">
+        <strong style="font-size:16px">💰 עדכון יתרה — ${esc(v.title)}</strong>
+        <button type="button" data-act="close-sheet" class="close-btn">✕</button>
+      </div>
+      <div class="impact-box">יתרה נוכחית: <strong class="mono">${formatILS(v.amountAgorot)}</strong></div>
+      <form id="v681-voucher-bal-form" class="stack-sm">
+        ${v.amountAgorot > 0 ? `
+          <label><span class="lbl">כמה השתמשת עכשיו? (יורד אוטומטית מהיתרה)</span>
+            <input type="number" step="0.01" min="0" inputmode="decimal" id="vch-bal-spent" placeholder="למשל: 80" class="field mono" style="font-weight:900" />
+          </label>
+          <div style="text-align:center;font-size:11px;font-weight:800;color:var(--text-3)">— או הזן ישירות יתרה שנותרה —</div>
+        ` : ''}
+        <label><span class="lbl">יתרה חדשה שנותרה בשובר (₪)</span>
+          <input type="number" step="0.01" min="0" inputmode="decimal" id="vch-bal-new" value="${curStr}" class="field mono" style="font-weight:900" />
+        </label>
+        <button type="submit" class="btn-emerald" style="width:100%;padding:13px;font-size:14px">💾 שמור יתרה מעודכנת</button>
+      </form>
+    `;
+  };
+
+  // Full-Screen Screenshot Lightbox (instant display for checkout / barcode scanner!)
+  Proto.openVoucherLightbox = function (voucherId) {
+    const v = this.vouchersMap?.[voucherId];
+    if (!v) return;
+    if (!v.imageId) {
+      this.activeVoucherDetailId = v.id;
+      this.sheet = 'v681-voucher-detail';
+      this.renderSheet();
+      this.renderNav();
+      return;
+    }
+    this.activeVoucherLightboxId = v.id;
+    this.voucherLightboxZoom = false;
+    this.sheet = 'v681-voucher-lightbox';
+    this.renderSheet();
+    this.renderNav();
+
+    loadVoucherImage(v.imageId).then(({ dataUrl, error }) => {
+      if (this.sheet !== 'v681-voucher-lightbox' || this.activeVoucherLightboxId !== v.id) return;
+      const stage = document.getElementById('vch-lb-stage');
+      if (!stage) return;
+      if (dataUrl) {
+        stage.innerHTML = `<img id="vch-lb-img" src="${dataUrl}" data-act="v681-lb-toggle-zoom" alt="${esc(v.title)}" class="vch-lb-img" />`;
+      } else if (error === 'auth') {
+        stage.innerHTML = `
+          <div class="vch-lb-status">
+            <div style="font-size:32px">🔒</div>
+            <div>Firebase חסם את קריאת צילום המסך (_media).</div>
+            <div style="font-size:11.5px;opacity:.85">עדכן את ה-Rules ב-Firebase Console פעם אחת בלבד:</div>
+            <button type="button" data-act="v681-copy-media-rules" class="btn-primary" style="padding:10px 16px">📋 העתק Firebase Rules המעודכנים</button>
+          </div>
+        `;
+      } else {
+        stage.innerHTML = `
+          <div class="vch-lb-status">
+            <div style="font-size:30px">⚠️</div>
+            <div>לא הצלחתי לטעון את צילום המסך (${error === 'offline' ? 'אין קליטה' : 'לא נמצא בענן'}).</div>
+            <button type="button" data-act="v681-edit-voucher" data-id="${esc(v.id)}" class="btn-primary" style="padding:9px 14px">📷 צרף מחדש צילום מסך</button>
+          </div>
+        `;
+      }
+    });
+  };
+
+  Proto.buildVoucherLightboxHTML = function () {
+    const v = this.vouchersMap?.[this.activeVoucherLightboxId];
+    if (!v) return '';
+    const exp = getVoucherExpiryInfo(v.expiryDate);
+    return `
+      <div id="vch-lightbox-backdrop" class="vch-lightbox-backdrop">
+        <div class="vch-lb-top">
+          <div style="min-width:0;flex:1">
+            <div class="truncate" style="font-size:15.5px;font-weight:900">🎟️ ${esc(v.title)}</div>
+            <div style="font-size:11.5px;color:#cbd5e1;margin-top:1px">
+              ${v.amountAgorot > 0 ? `יתרה: <strong class="mono" style="color:#ffffff">${formatILS(v.amountAgorot)}</strong>` : 'גע בתמונה להגדלה (זום לברקוד)'}
+              ${exp.label ? ` • ${esc(exp.label)}` : ''}
+            </div>
+          </div>
+          <button type="button" data-act="close-sheet" class="close-btn" style="background:rgba(255,255,255,0.16);color:#ffffff">✕</button>
+        </div>
+
+        ${v.code ? `
+          <div class="vch-lb-code-bar">
+            <span class="mono truncate" dir="ltr">קוד: ${esc(v.code)}</span>
+            <button type="button" data-act="copy-val" data-val="${esc(v.code)}" class="mini-act indigo" style="flex-shrink:0">📋 העתק</button>
+          </div>
+        ` : ''}
+
+        <div id="vch-lb-stage" class="vch-lb-stage">
+          <div class="vch-lb-status">
+            <div style="font-size:28px">⏳</div>
+            <div>טוען צילום מסך...</div>
+          </div>
+        </div>
+
+        <div class="vch-lb-bottom">
+          <button type="button" data-act="v681-open-balance" data-id="${esc(v.id)}" class="vch-lb-btn"><span>💰</span><span>עדכן יתרה</span></button>
+          <button type="button" data-act="v681-edit-voucher" data-id="${esc(v.id)}" class="vch-lb-btn"><span>✏️</span><span>ערוך</span></button>
+          <button type="button" data-act="v681-lb-mark-used" data-id="${esc(v.id)}" class="vch-lb-btn is-emerald"><span>${v.used ? '↺' : '✅'}</span><span>${v.used ? 'החזר' : 'נוצל'}</span></button>
+          <button type="button" data-act="v681-del-voucher" data-id="${esc(v.id)}" class="vch-lb-btn is-rose"><span>🗑️</span><span>מחק</span></button>
+        </div>
+      </div>
+    `;
+  };
+
+  // Synchronous 0ms renderSheet hook for all 4 Voucher sheets/lightbox
+  const prevRenderSheetV681 = Proto.renderSheet;
+  Proto.renderSheet = function (...args) {
+    const root = document.getElementById('sheet-root');
+    if (this.sheet === 'v681-voucher-lightbox') {
+      if (root) root.innerHTML = this.buildVoucherLightboxHTML();
+      this.syncBodyScrollLock();
+      document.documentElement.classList.remove('is-peeking-hold');
+      return;
+    }
+    if (this.sheet === 'v681-voucher-form') {
+      if (root) root.innerHTML = `<div id="sheet-backdrop" class="sheet-backdrop"><div class="sheet-panel">${this.buildVoucherFormSheet()}</div></div>`;
+      this.syncBodyScrollLock();
+      document.documentElement.classList.remove('is-peeking-hold');
+      return;
+    }
+    if (this.sheet === 'v681-voucher-detail') {
+      if (root) root.innerHTML = `<div id="sheet-backdrop" class="sheet-backdrop"><div class="sheet-panel">${this.buildVoucherDetailSheet()}</div></div>`;
+      this.syncBodyScrollLock();
+      document.documentElement.classList.remove('is-peeking-hold');
+      return;
+    }
+    if (this.sheet === 'v681-voucher-balance') {
+      if (root) root.innerHTML = `<div id="sheet-backdrop" class="sheet-backdrop"><div class="sheet-panel">${this.buildVoucherBalanceSheet()}</div></div>`;
+      this.syncBodyScrollLock();
+      document.documentElement.classList.remove('is-peeking-hold');
+      setTimeout(() => { try { document.getElementById('vch-bal-spent')?.focus() || document.getElementById('vch-bal-new')?.focus(); } catch {} }, 40);
+      return;
+    }
+    return prevRenderSheetV681.apply(this, args);
+  };
+
+  // --- F. Tools Sheet (Add Vouchers Toggle + Version), Cloud Sheet (Rules with `_media`), Export JSON ---
+  const prevBuildToolsV681 = Proto.buildToolsSheet;
+  Proto.buildToolsSheet = function (...args) {
+    let html = prevBuildToolsV681.apply(this, args);
+    const vchToggle = `
+      <button type="button" data-act="toggle-hub-tile" data-key="vouchers" class="switch-row">
+        <div style="text-align:right"><div style="font-size:12px;font-weight:800">🎟️ שוברים וצילומי מסך</div><div style="font-size:10px;color:var(--text-2)">רשימת שוברים עם צילומי מסך לשליפה מהירה בקופה</div></div>
+        <span class="toggle-pill ${this.hubTiles.vouchers !== false ? 'on' : ''}"></span>
+      </button>
+    `;
+    if (!html.includes('data-key="vouchers"')) {
+      html = html.replace(
+        '<button type="button" data-act="toggle-hub-tile" data-key="radar"',
+        `${vchToggle}<button type="button" data-act="toggle-hub-tile" data-key="radar"`
+      );
+    }
+    return html;
+  };
+
+  const upgradeCloudSheetForV681 = (origFn) => function (...args) {
+    let html = origFn.apply(this, args);
+    const rulesWithMedia = buildV681FirebaseRules(this.cloudSecret);
+    // Replace any displayed Firebase rules code-box with the updated Rules that include `_media`!
+    html = html.replace(
+      /<div class="code-box">\{\s*&quot;rules&quot;:[\s\S]*?<\/div>/g,
+      `<div class="code-box">${esc(rulesWithMedia)}</div>`
+    );
+    return html;
+  };
+
+  const prevInstallV681Sheets = Proto._installV64SheetWrappers;
+  Proto._installV64SheetWrappers = function () {
+    const out = prevInstallV681Sheets ? prevInstallV681Sheets.call(this) : undefined;
+    if (Proto.buildQuickAddSheet && !Proto.buildQuickAddSheet._v681Wrapped) {
+      const w = upgradeQuickAddSheetForV681(Proto.buildQuickAddSheet);
+      w._v681Wrapped = true;
+      Proto.buildQuickAddSheet = w;
+    }
+    if (Proto.syncQuickSheetUI && !Proto.syncQuickSheetUI._v681Wrapped) {
+      const w = upgradeSyncQuickSheetForV681(Proto.syncQuickSheetUI);
+      w._v681Wrapped = true;
+      Proto.syncQuickSheetUI = w;
+    }
+    if (Proto.updateExpenseImpactLive && !Proto.updateExpenseImpactLive._v681Wrapped) {
+      const w = upgradeExpenseImpactForV681(Proto.updateExpenseImpactLive);
+      w._v681Wrapped = true;
+      Proto.updateExpenseImpactLive = w;
+    }
+    if (Proto.buildEditExpenseSheet && !Proto.buildEditExpenseSheet._v681Wrapped) {
+      const w = upgradeEditExpenseForV681(Proto.buildEditExpenseSheet);
+      w._v681Wrapped = true;
+      Proto.buildEditExpenseSheet = w;
+    }
+    if (Proto.buildCloudSheet && !Proto.buildCloudSheet._v681Wrapped) {
+      const w = upgradeCloudSheetForV681(Proto.buildCloudSheet);
+      w._v681Wrapped = true;
+      Proto.buildCloudSheet = w;
+    }
+    return out;
+  };
+  if (app._sheetsLoaded) {
+    Proto._installV64SheetWrappers();
+  }
+
+  // --- G. Event Listeners (Clicks, Inputs, File Uploads & Form Submits for v6.8.1) ---
+  document.addEventListener('click', (e) => {
+    const btn = e.target?.closest?.('[data-act]');
+    if (!btn) return;
+    const act = btn.dataset.act;
+
+    // 1. Quick Expense 4-Pill Bar ("אני שילמתי" | "עדי שילמה" | "🏦 למשותף" | "⚙️ עוד")
+    if (act === 'v681-qa-payer-self' && app.quickExpenseDraft) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const me = app.user === 'adi' ? 'adi' : 'ronen';
+      app.quickExpenseDraft.paymentMethod = 'personal';
+      app.quickExpenseDraft.paidBy = me;
+      if (app.quickExpenseDraft.splitType === 'to_joint' || app.quickExpenseDraft.splitType === 'joint_transfer') {
+        app.quickExpenseDraft.splitType = 'equal';
+      }
+      app.syncQuickSheetUI();
+      return;
+    }
+    if (act === 'v681-qa-payer-other' && app.quickExpenseDraft) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const other = app.user === 'adi' ? 'ronen' : 'adi';
+      app.quickExpenseDraft.paymentMethod = 'personal';
+      app.quickExpenseDraft.paidBy = other;
+      if (app.quickExpenseDraft.splitType === 'to_joint' || app.quickExpenseDraft.splitType === 'joint_transfer') {
+        app.quickExpenseDraft.splitType = 'equal';
+      }
+      app.syncQuickSheetUI();
+      return;
+    }
+    if (act === 'v681-qa-tojoint-mode' && app.quickExpenseDraft) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const ed = app.quickExpenseDraft;
+      const isAlready = ed.paymentMethod !== 'joint_card' && (ed.splitType === 'to_joint' || ed.splitType === 'joint_transfer');
+      if (isAlready) {
+        ed.splitType = 'equal';
+      } else {
+        ed.paymentMethod = 'personal';
+        ed.splitType = 'to_joint';
+        if (ed.paidBy !== 'ronen' && ed.paidBy !== 'adi') {
+          ed.paidBy = app.user === 'adi' ? 'adi' : 'ronen';
+        }
+      }
+      app.syncQuickSheetUI();
+      return;
+    }
+    if (act === 'v681-qa-tj-who' && app.quickExpenseDraft) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      app.quickExpenseDraft.paidBy = btn.dataset.val === 'adi' ? 'adi' : 'ronen';
+      app.syncQuickSheetUI();
+      return;
+    }
+
+    // 2. Updated Firebase Rules Copy (always includes BOTH data path + `_media` path!)
+    if (act === 'copy-firebase-rules' || act === 'copy-dynamic-firebase-rules' || act === 'v681-copy-media-rules') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      app.copyText(buildV681FirebaseRules(app.cloudSecret));
+      return;
+    }
+
+    // 3. Export JSON Backup (includes `vouchers`!)
+    if (act === 'export-json') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const payload = JSON.stringify({
+        version: V65_VERSION,
+        exportedAt: new Date().toISOString(),
+        tasks: app.tasksList,
+        shopping: app.shoppingList,
+        shop_stats: Object.values(app.shopStatsMap || {}),
+        expenses: app.expensesList,
+        trips: app.tripsList,
+        trip_expenses: app.tripExpensesList,
+        events: app.eventsList,
+        work_schedule: app.workSchedules,
+        vouchers: app.vouchersList
+      }, null, 2);
+      const blob = new Blob([payload], { type: 'application/json;charset=utf-8' });
+      const fname = `pulse-duo-backup-${todayISO(0)}.json`;
+      const a = document.createElement('a');
+      const u = URL.createObjectURL(blob);
+      a.href = u;
+      a.download = fname;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(u), 2000);
+      app.toast(`קובץ גיבוי v${V65_VERSION} ירד (כולל שוברים) 💾`, 'emerald');
+      return;
+    }
+
+    // 4. Vouchers Actions
+    if (act === 'v681-open-add-voucher') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      app.openVoucherFormSheet(null);
+      return;
+    }
+    if (act === 'v681-open-voucher') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const id = btn.dataset.id;
+      if (id) app.openVoucherLightbox(id);
+      return;
+    }
+    if (act === 'v681-peek-open-voucher') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const id = btn.dataset.id;
+      app.closePeek();
+      if (id) app.openVoucherLightbox(id);
+      return;
+    }
+    if (act === 'v681-peek-to-vouchers') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      app.closePeek();
+      app.userNavigated = true;
+      app.tab = 'vouchers';
+      app.renderHeader();
+      app.renderMain();
+      app.renderNav();
+      window.scrollTo(0, 0);
+      return;
+    }
+    if (act === 'v681-edit-voucher') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const id = btn.dataset.id;
+      if (id) app.openVoucherFormSheet(id);
+      return;
+    }
+    if (act === 'v681-open-balance') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const id = btn.dataset.id;
+      if (!id || !app.vouchersMap?.[id]) return;
+      app.voucherBalanceId = id;
+      app.sheet = 'v681-voucher-balance';
+      app.renderSheet();
+      app.renderNav();
+      return;
+    }
+    if (act === 'v681-toggle-voucher-used') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const id = btn.dataset.id;
+      if (!id) return;
+      app.toggleVoucherUsed(id);
+      if (app.sheet === 'v681-voucher-detail') {
+        app.sheet = null;
+        app.renderSheet();
+        app.renderNav();
+      }
+      return;
+    }
+    if (act === 'v681-lb-mark-used') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const id = btn.dataset.id;
+      if (!id) return;
+      app.sheet = null;
+      app.renderSheet();
+      app.renderNav();
+      app.toggleVoucherUsed(id);
+      return;
+    }
+    if (act === 'v681-del-voucher') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const id = btn.dataset.id;
+      if (!id) return;
+      app.sheet = null;
+      app.editingVoucherId = null;
+      app.voucherDraft = null;
+      app.activeVoucherLightboxId = null;
+      app.renderSheet();
+      app.renderNav();
+      app.deleteVoucher(id, true);
+      return;
+    }
+    if (act === 'v681-vch-clear-photo' && app.voucherDraft) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      app.voucherDraft.newImageDataUrl = '';
+      app.voucherDraft.newImageKb = 0;
+      app.voucherDraft.removeExistingImage = true;
+      // Preserve typed fields before re-rendering sheet
+      app.voucherDraft.title = document.getElementById('vch-title')?.value ?? app.voucherDraft.title;
+      app.voucherDraft.amountStr = document.getElementById('vch-amount')?.value ?? app.voucherDraft.amountStr;
+      app.voucherDraft.expiryDate = document.getElementById('vch-expiry')?.value ?? app.voucherDraft.expiryDate;
+      app.voucherDraft.code = document.getElementById('vch-code')?.value ?? app.voucherDraft.code;
+      app.voucherDraft.notes = document.getElementById('vch-notes')?.value ?? app.voucherDraft.notes;
+      app.renderSheet();
+      return;
+    }
+    if (act === 'v681-lb-toggle-zoom') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const img = document.getElementById('vch-lb-img');
+      if (img) {
+        app.voucherLightboxZoom = !app.voucherLightboxZoom;
+        img.classList.toggle('is-zoomed', app.voucherLightboxZoom);
+      }
+      return;
+    }
+    if (act === 'v681-toggle-used-vouchers') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      app.showUsedVouchers = !app.showUsedVouchers;
+      app.renderMain();
+      return;
+    }
+    if (act === 'v681-sync-pending-media') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      app.toast('מסנכרן צילומי מסך לענן... ☁️', 'indigo');
+      flushPendingVoucherMedia(false).then(cnt => {
+        if (cnt === 0) {
+          if (app._vchMediaAuthBlocked) {
+            app.toast('🔒 Firebase עדיין חוסם את _media — הדבק את ה-Rules ב-Firebase Console ולחץ Publish', 'rose', null, 7000);
+          } else {
+            app.toast('כל צילומי המסך כבר מסונכרנים ✨', 'emerald');
+          }
+        }
+        if (app.tab === 'vouchers') app.renderMainPreservingFocus();
+      });
+      return;
+    }
+  }, true);
+
+  // Input Handlers (Search Vouchers & Live Balance Deduction)
+  document.addEventListener('input', (e) => {
+    const el = e.target;
+    if (el?.id === 'vch-search-input') {
+      app.voucherSearch = el.value;
+      app.renderMainPreservingFocus();
+      return;
+    }
+    if (el?.id === 'vch-bal-spent' && app.voucherBalanceId) {
+      const v = app.vouchersMap?.[app.voucherBalanceId];
+      const newIn = document.getElementById('vch-bal-new');
+      if (v && newIn) {
+        const spent = Math.max(0, parseFloat(el.value) || 0);
+        const rem = Math.max(0, +((v.amountAgorot / 100) - spent).toFixed(2));
+        newIn.value = String(rem);
+      }
+      return;
+    }
+  });
+
+  // File Input Handlers (Add/Edit Voucher Photo + Direct Attach from Detail Sheet)
+  document.addEventListener('change', async (e) => {
+    const el = e.target;
+    if (el?.id === 'vch-photo-input' && el.files?.[0] && app.voucherDraft) {
+      const file = el.files[0];
+      // Preserve form text before re-rendering preview
+      app.voucherDraft.title = document.getElementById('vch-title')?.value ?? app.voucherDraft.title;
+      app.voucherDraft.amountStr = document.getElementById('vch-amount')?.value ?? app.voucherDraft.amountStr;
+      app.voucherDraft.expiryDate = document.getElementById('vch-expiry')?.value ?? app.voucherDraft.expiryDate;
+      app.voucherDraft.code = document.getElementById('vch-code')?.value ?? app.voucherDraft.code;
+      app.voucherDraft.notes = document.getElementById('vch-notes')?.value ?? app.voucherDraft.notes;
+      try {
+        const comp = await compressVoucherImage(file);
+        app.voucherDraft.newImageDataUrl = comp.dataUrl;
+        app.voucherDraft.newImageKb = comp.kb;
+        app.voucherDraft.removeExistingImage = false;
+        app.renderSheet();
+        app.toast(`📷 צילום נטען ונדחס (${comp.kb}KB)`, 'emerald');
+      } catch {
+        app.toast('לא הצלחתי לקרוא את התמונה — נסה תמונה אחרת', 'rose');
+      }
+      return;
+    }
+
+    if (el?.id === 'vch-attach-photo-input' && el.files?.[0]) {
+      const vid = el.dataset.id;
+      const v = vid ? app.vouchersMap?.[vid] : null;
+      if (!v) return;
+      try {
+        const comp = await compressVoucherImage(el.files[0]);
+        const newImgId = uid('img');
+        await putMediaLocalCache(newImgId, comp.dataUrl);
+        const upRes = await uploadMediaToCloud(newImgId, comp.dataUrl);
+        app.saveVoucher({ ...v, imageId: newImgId }, 'צירף/ה צילום מסך לשובר');
+        FeedbackEngine.play('complete', app.settings.soundEnabled);
+        app.openVoucherLightbox(v.id);
+        if (upRes.auth) {
+          app.toast('📷 נשמר בטלפון! עדכן Firebase Rules (_media) לסנכרון לעדי', 'amber', null, 7500);
+        } else {
+          app.toast(`📷 צילום מסך צורף (${comp.kb}KB) וסונכרן!`, 'emerald');
+        }
+      } catch {
+        app.toast('שגיאה בעיבוד התמונה', 'rose');
+      }
+      return;
+    }
+  });
+
+  // Submit Handlers (Add/Edit Voucher & Quick Balance Update)
+  document.addEventListener('submit', async (e) => {
+    const form = e.target;
+    if (form?.id === 'v681-voucher-form' && app.voucherDraft) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const title = (document.getElementById('vch-title')?.value || '').trim();
+      if (!title) { app.toast('הזן שם לשובר', 'amber'); return; }
+      const amtNum = Math.max(0, parseFloat(document.getElementById('vch-amount')?.value || '0') || 0);
+      const amountAgorot = Math.round(amtNum * 100);
+      const expiryDate = document.getElementById('vch-expiry')?.value || '';
+      const code = (document.getElementById('vch-code')?.value || '').trim();
+      const notes = (document.getElementById('vch-notes')?.value || '').trim();
+
+      const existing = app.editingVoucherId ? app.vouchersMap?.[app.editingVoucherId] : null;
+      const d = app.voucherDraft;
+      let finalImageId = existing ? (existing.imageId || '') : '';
+      let oldImageToDelete = '';
+      let uploadAuthWarn = false;
+
+      const subBtn = document.getElementById('vch-submit-btn');
+      if (subBtn) { subBtn.disabled = true; subBtn.textContent = '⏳ שומר...'; }
+
+      if (d.newImageDataUrl) {
+        if (finalImageId) oldImageToDelete = finalImageId;
+        finalImageId = uid('img');
+        await putMediaLocalCache(finalImageId, d.newImageDataUrl);
+        const upRes = await uploadMediaToCloud(finalImageId, d.newImageDataUrl);
+        if (upRes.auth) uploadAuthWarn = true;
+      } else if (d.removeExistingImage && finalImageId) {
+        oldImageToDelete = finalImageId;
+        finalImageId = '';
+      }
+
+      const initialAmountAgorot = existing
+        ? Math.max(existing.initialAmountAgorot || 0, amountAgorot)
+        : amountAgorot;
+
+      app.saveVoucher({
+        ...(existing || {}),
+        title,
+        amountAgorot,
+        initialAmountAgorot,
+        expiryDate,
+        code,
+        notes,
+        imageId: finalImageId
+      }, existing ? 'ערך/ה שובר' : 'הוסיף/ה שובר');
+
+      if (oldImageToDelete) deleteVoucherMedia(oldImageToDelete);
+
+      app.sheet = null;
+      app.editingVoucherId = null;
+      app.voucherDraft = null;
+      app.renderSheet();
+      app.renderNav();
+      FeedbackEngine.play('complete', app.settings.soundEnabled);
+
+      if (uploadAuthWarn) {
+        app.toast(`🎟️ "${title}" נשמר! יש לעדכן Firebase Rules (_media) לסנכרון התמונה לעדי`, 'amber', {
+          label: '📋 העתק Rules',
+          onClick: () => app.copyText(buildV681FirebaseRules(app.cloudSecret))
+        }, 8500);
+      } else {
+        app.toast(`🎟️ ${existing ? 'עודכן' : 'נשמר'}: "${title}"${finalImageId ? ' 🖼️' : ''}`, 'emerald');
+      }
+      return;
+    }
+
+    if (form?.id === 'v681-voucher-bal-form' && app.voucherBalanceId) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const v = app.vouchersMap?.[app.voucherBalanceId];
+      if (!v) return;
+      const newVal = Math.max(0, parseFloat(document.getElementById('vch-bal-new')?.value || '0') || 0);
+      const nextAg = Math.round(newVal * 100);
+      const markUsed = nextAg === 0 && v.amountAgorot > 0;
+      app.saveVoucher({
+        ...v,
+        amountAgorot: nextAg,
+        initialAmountAgorot: Math.max(v.initialAmountAgorot || 0, nextAg),
+        used: markUsed ? true : v.used,
+        usedAt: markUsed ? new Date().toISOString() : v.usedAt
+      }, 'עדכן/ה יתרת שובר');
+      app.sheet = null;
+      app.voucherBalanceId = null;
+      app.renderSheet();
+      app.renderNav();
+      FeedbackEngine.play('complete', app.settings.soundEnabled);
+      app.toast(markUsed ? `✅ היתרה התאפסה — "${v.title}" סומן כנוצל!` : `💰 יתרת "${v.title}" עודכנה ל-${formatILS(nextAg)}`, 'emerald');
       return;
     }
   }, true);
