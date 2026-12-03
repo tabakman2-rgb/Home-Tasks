@@ -1,6 +1,7 @@
-// Pulse Duo v7.0.8
+// Pulse Duo v7.0.9
 import {
 KEYS, USERS, DEFAULT_WORK_SCHEDULES, HEB_MONTHS, HEB_DOW_FULL, HEB_DOW_SHORT, CAL_CATEGORIES,
+SHOPPING_STAPLES, stripLeadingShoppingQty, guessShoppingIcon, getShoppingSuggestions, highlightMatchHTML,
 isoFromDate, todayISO, addDaysISO, parseLocalDate, formatShortHebDate, timeToMin, minToTime,
 normTask, normExpense, normShoppingItem, normShopStat,
 normTrip, normTripExpense, normCalendarEvent, normWorkSchedule,
@@ -9,7 +10,7 @@ evalMathExpr, formatILS, esc, uid
 import { CalendarEngine } from './calendar.js';
 import { AlertEngine, CloudSyncEngine, FinanceEngine, FxEngine, FeedbackEngine } from './engines.js';
 import { GeminiAIEngine, AI_PROVIDERS } from './nlp-ai.js';
-const V65_VERSION = '7.0.8';
+const V65_VERSION = '7.0.9';
 const SNAPSHOT_TS_KEY = 'ra_v65_last_snapshot_day';
 const HEB_MONTHS_SHORT = ['ינו׳', 'פבר׳', 'מרץ', 'אפר׳', 'מאי', 'יוני', 'יולי', 'אוג׳', 'ספט׳', 'אוק׳', 'נוב׳', 'דצמ׳'];
 const SEED_IDS = new Set(['welcome_rabbi', 'welcome_tami4']);
@@ -1457,8 +1458,8 @@ b.className = `payer-card ${b.dataset.val === 'both' ? 'active-shared' : ''}`;
 });
 const bar = document.getElementById('v673-ce-couple-bar');
 if (bar) {
-bar.className = 'v67-ce-couple-bar is-couple';
-bar.innerHTML = '<span>🟣 זוגי — מופיע גם אצל רונן וגם אצל עדי ✓</span>';
+bar.className = 'v67-ce-couple-bar is-couple hidden';
+bar.innerHTML = '';
 }
 app.updateCalEventConflictPreview?.();
 }
@@ -1564,6 +1565,7 @@ root.style.removeProperty('--vv-top');
 };
 window.visualViewport.addEventListener('resize', syncVisualViewport);
 window.visualViewport.addEventListener('scroll', syncVisualViewport);
+window.addEventListener('focusin', () => { setTimeout(syncVisualViewport, 120); setTimeout(syncVisualViewport, 320); });
 window.addEventListener('focusout', () => setTimeout(syncVisualViewport, 120));
 syncVisualViewport();
 }
@@ -1580,7 +1582,7 @@ const hasExtra = Boolean(
 const dObj = parseLocalDate(d.date || todayISO(0)) || new Date();
 const dowName = HEB_DOW_FULL[dObj.getDay()];
 const coupleBarHtml = d.who === 'both'
-? `<div id="v673-ce-couple-bar" class="v67-ce-couple-bar is-couple"><span>🟣 זוגי — מופיע גם אצל רונן וגם אצל עדי ✓</span></div>`
+? `<div id="v673-ce-couple-bar" class="v67-ce-couple-bar is-couple hidden"></div>`
 : `<div id="v673-ce-couple-bar" class="v67-ce-couple-bar"><span>${d.who === 'adi' ? '🩷 בצד של עדי בלבד' : '🔵 בצד של רונן בלבד'}</span><button type="button" data-act="v673-ce-expand-couple" class="v67-ce-couple-cta">↔️ הרחב לזוגי (שנינו)</button></div>`;
 const recBlock = !isEdit ? `
 <label class="v67-ce-rec-box"><input type="checkbox" id="ce-shared-recurring" ${d.sharedRecurring ? 'checked' : ''} style="width:18px;height:18px;accent-color:#7c3aed" /><span id="ce-shared-rec-lbl">🔁 קבע כלוז משותף שבועי (כל יום ${dowName})</span></label>
@@ -1595,14 +1597,13 @@ ${hasVoice ? `<button type="button" id="ce-voice-btn" data-act="cal-voice-input"
 <div id="ce-time-row" class="grid-2 ${d.allDay ? 'hidden' : ''}"><label><span class="lbl">שעת התחלה</span><input type="time" id="ce-startTime" value="${esc(d.startTime || '18:00')}" class="field field-sm mono" /></label><label><span class="lbl">שעת סיום</span><input type="time" id="ce-endTime" value="${esc(d.endTime || '19:00')}" class="field field-sm mono" /></label></div>
 ${coupleBarHtml}
 ${recBlock}
-<button type="submit" class="btn-primary" style="width:100%;padding:13px;font-size:14px">${isEdit ? '💾 שמור שינויים' : '🗓️ הוסף ללוח המשותף'}</button>
 <details class="acc-box v68-ce-more" ${hasExtra ? 'open' : ''}><summary>⚙️ עוד פרטים (קטגוריה, תאריך סיום, מיקום, הערות)</summary><div class="acc-body"><div class="chip-strip no-scroll">
 ${Object.values(CAL_CATEGORIES).map(c => `<button type="button" data-act="ce-cat" data-val="${c.id}" class="chip ${d.category === c.id ? 'active-indigo' : ''}">${c.icon} ${c.label}</button>`).join('')}
 </div><label><span class="lbl">תאריך סיום (לאירוע רב-יומי)</span><input type="date" id="ce-endDate" value="${esc(d.endDate || d.date)}" class="field field-sm" /></label><div class="grid-2"><label><span class="lbl">מיקום</span><input type="text" id="ce-location" value="${esc(d.location)}" placeholder="כתובת / מסעדה" class="field field-sm" /></label><label><span class="lbl">הערות</span><input type="text" id="ce-notes" value="${esc(d.notes)}" placeholder="פרטים נוספים..." class="field field-sm" /></label></div></div></details>
 ${isEdit ? `
 <button type="button" data-act="dup-event-next-week" data-id="${esc(this.editingEventId)}" class="btn-soft" style="width:100%;color:var(--indigo)">📋 שכפל לשבוע הבא (+7 ימים)</button><div class="grid-3"><button type="button" data-act="ics-event" data-id="${esc(this.editingEventId)}" class="btn-soft">🔔 <bdi dir="ltr" class="ltr-tok">.ics</bdi></button><button type="button" data-act="gcal-event" data-id="${esc(this.editingEventId)}" class="btn-soft">🗓️ <bdi dir="ltr" class="ltr-tok">Google</bdi></button><button type="button" data-act="del-event-from-sheet" data-id="${esc(this.editingEventId)}" class="btn-soft" style="color:var(--rose)">🗑️ מחק</button></div>
 ` : ''}
-</form>
+<div class="v709-ce-sticky-footer"><button type="submit" class="btn-primary" style="width:100%;padding:12px;font-size:14px">${isEdit ? '💾 שמור שינויים' : '🗓️ הוסף ללוח המשותף'}</button></div></form>
 `;
 };
 buildV68CalEventSheet._v671Wrapped = true;
@@ -1748,8 +1749,8 @@ b.className = `payer-card ${b.dataset.val === 'both' ? 'active-shared' : ''}`;
 });
 const bar = document.getElementById('v673-ce-couple-bar');
 if (bar) {
-bar.className = 'v67-ce-couple-bar is-couple';
-bar.innerHTML = '<span>🟣 זוגי — מופיע גם אצל רונן וגם אצל עדי ✓</span>';
+bar.className = 'v67-ce-couple-bar is-couple hidden';
+bar.innerHTML = '';
 }
 app.updateCalEventConflictPreview?.();
 FeedbackEngine.play('pop', app.settings.soundEnabled);
@@ -1765,8 +1766,8 @@ b.className = `payer-card ${v === app.calEventDraft.who ? (v === 'adi' ? 'active
 const bar = document.getElementById('v673-ce-couple-bar');
 if (bar) {
 if (app.calEventDraft.who === 'both') {
-bar.className = 'v67-ce-couple-bar is-couple';
-bar.innerHTML = '<span>🟣 זוגי — מופיע גם אצל רונן וגם אצל עדי ✓</span>';
+bar.className = 'v67-ce-couple-bar is-couple hidden';
+bar.innerHTML = '';
 } else {
 bar.className = 'v67-ce-couple-bar';
 bar.innerHTML = `<span>${app.calEventDraft.who === 'adi' ? '🩷 בצד של עדי בלבד' : '🔵 בצד של רונן בלבד'}</span><button type="button" data-act="v673-ce-expand-couple" class="v67-ce-couple-cta">↔️ הרחב לזוגי (שנינו)</button>`;
@@ -2040,7 +2041,7 @@ let _lazyDayStudioPromise = null;
 app.ensureLazyVouchersLoaded = async () => {
 if (app._v70LazyVouchersInstalled) return true;
 if (_lazyVouchersPromise) return _lazyVouchersPromise;
-_lazyVouchersPromise = import('./lazy-vouchers-vision.js?v=7.0.8')
+_lazyVouchersPromise = import('./lazy-vouchers-vision.js?v=7.0.9')
 .then(mod => {
 if (typeof mod?.installLazyVouchersVision === 'function') {
 mod.installLazyVouchersVision(app, {
@@ -2054,7 +2055,7 @@ return true;
 })
 .catch(err => {
 _lazyVouchersPromise = null;
-console.warn('[PulseDuo v7.0.8] lazy-vouchers load error:', err);
+console.warn('[PulseDuo v7.0.9] lazy-vouchers load error:', err);
 return false;
 });
 return _lazyVouchersPromise;
@@ -2062,7 +2063,7 @@ return _lazyVouchersPromise;
 app.ensureLazyDayStudioLoaded = async () => {
 if (app._v70LazyDayStudioInstalled) return true;
 if (_lazyDayStudioPromise) return _lazyDayStudioPromise;
-_lazyDayStudioPromise = import('./lazy-day-studio.js?v=7.0.8')
+_lazyDayStudioPromise = import('./lazy-day-studio.js?v=7.0.9')
 .then(mod => {
 if (typeof mod?.installLazyDayStudio === 'function') {
 mod.installLazyDayStudio(app, {
@@ -2077,7 +2078,7 @@ return true;
 })
 .catch(err => {
 _lazyDayStudioPromise = null;
-console.warn('[PulseDuo v7.0.8] lazy-day-studio load error:', err);
+console.warn('[PulseDuo v7.0.9] lazy-day-studio load error:', err);
 return false;
 });
 return _lazyDayStudioPromise;
@@ -2240,9 +2241,85 @@ return `
 <div class="hub-tile tile-vouchers" data-act="tab" data-tab="vouchers" data-peek="vouchers" role="button" tabindex="0"><div class="hub-tile-top"><div class="hub-ico">🎟️</div><span class="hub-tile-arrow">לשוברים ←</span></div><div><div class="hub-label">שוברים ומתנות</div><div class="hub-kpi mono">${esc(kpi)}</div><div class="hub-sub truncate" style="margin-top:4px">${esc(sub)}</div></div><div class="hub-cta-row"><button type="button" data-act="v681-open-add-voucher" class="hub-cta-btn">+ שובר / צילום</button></div></div>
 `;
 };
+const isOngoingActiveTrip = (tr) => {
+if (!tr || tr.status !== 'active') return false;
+if (tr.endDate && /^\d{4}-\d{2}-\d{2}$/.test(tr.endDate) && tr.endDate < todayISO(0)) return false;
+return true;
+};
+try {
+if (localStorage.getItem('ra_v709_travel_tile_auto') !== '1') {
+if (!app.hubTiles._travelPinnedByUser) {
+app.hubTiles.travel = false;
+localStorage.setItem(KEYS.HUB_TILES, JSON.stringify(app.hubTiles));
+}
+localStorage.setItem('ra_v709_travel_tile_auto', '1');
+}
+} catch {}
+const origSaveTripV709 = Proto.saveTrip;
+if (typeof origSaveTripV709 === 'function') {
+Proto.saveTrip = function (trip, verb = 'עדכן/ה טיול') {
+const pinned = Boolean(this.hubTiles._travelPinnedByUser);
+const out = origSaveTripV709.call(this, trip, verb);
+if (this.hubTiles.travel !== pinned) {
+this.hubTiles.travel = pinned;
+this._dirtyKeys.add('hub_tiles');
+this.saveLocalImmediate(true);
+}
+return out;
+};
+}
+const origDeleteTripV709 = Proto.deleteTrip;
+if (typeof origDeleteTripV709 === 'function') {
+Proto.deleteTrip = function (id) {
+const out = origDeleteTripV709.call(this, id);
+if (!this.hubTiles._travelPinnedByUser && this.hubTiles.travel) {
+this.hubTiles.travel = false;
+this._dirtyKeys.add('hub_tiles');
+this.saveLocalImmediate(true);
+if (this.tab === 'hub') this.renderMain();
+}
+return out;
+};
+}
+document.addEventListener('click', (e) => {
+const btn = e.target?.closest?.('[data-act="toggle-hub-tile"]');
+if (!btn || btn.dataset.key !== 'travel') return;
+e.preventDefault();
+e.stopImmediatePropagation();
+const nextOn = !(app.hubTiles.travel === true);
+app.hubTiles.travel = nextOn;
+app.hubTiles._travelPinnedByUser = nextOn;
+app.saveLocalImmediate(false);
+app.renderSheet();
+app.renderMain();
+}, true);
 const prevBuildHubV681 = Proto.buildHubView;
 Proto.buildHubView = function (...args) {
-let html = prevBuildHubV681.apply(this, args);
+const hasOngoingTrip = (this.tripsList || []).some(isOngoingActiveTrip);
+const keepTravelTile = hasOngoingTrip || Boolean(this.hubTiles._travelPinnedByUser && this.hubTiles.travel);
+const savedTravelFlag = this.hubTiles.travel;
+if (!keepTravelTile) this.hubTiles.travel = false;
+let html;
+try {
+html = prevBuildHubV681.apply(this, args);
+} finally {
+this.hubTiles.travel = savedTravelFlag;
+}
+if (!keepTravelTile && html.includes('tile-travel')) {
+const idx = html.indexOf('<div class="hub-tile tile-travel');
+if (idx !== -1) {
+let depth = 0, endPos = -1;
+const tagRe = /<\/?div\b[^>]*>/gi;
+tagRe.lastIndex = idx;
+let m;
+while ((m = tagRe.exec(html))) {
+if (m[0].startsWith('</')) depth--;
+else depth++;
+if (depth === 0) { endPos = tagRe.lastIndex; break; }
+}
+if (endPos !== -1) html = html.slice(0, idx) + html.slice(endPos);
+}
+}
 const finHub = FinanceEngine.computeSummary(this.expensesList);
 if (finHub.owedToJointTotalAgorot > 0) {
 const richCompact = buildRichToJointPillHtml(finHub, true);
@@ -2259,6 +2336,7 @@ if (lastSecIdx !== -1) {
 html = html.slice(0, lastSecIdx) + vchTile + html.slice(lastSecIdx);
 }
 }
+}
 html = html.replace(/<div class="hub-tile span-2(?=(?: (?!hub-cal-compact)|"))/g, '<div class="hub-tile');
 const nonCalMatches = [...html.matchAll(/<div class="hub-tile(?=(?: (?!span-2 hub-cal-compact)(?!hub-cal-compact)|"))/g)];
 const count = nonCalMatches.length;
@@ -2269,8 +2347,102 @@ const ins = lastM.index + '<div class="hub-tile'.length;
 html = html.slice(0, ins) + ' span-2' + html.slice(ins);
 }
 }
+return html;
+};
+const normShopTitleKey = (t = '') => String(t || '').trim().replace(/\s+/g, ' ').toLowerCase();
+const buildAllInShoppingListSet = (shoppingList = []) => {
+const set = new Set();
+for (const s of (shoppingList || [])) {
+const low = normShopTitleKey(s?.title);
+if (!low) continue;
+set.add(low);
+const base = normShopTitleKey(stripLeadingShoppingQty(low));
+if (base) set.add(base);
+}
+return set;
+};
+const rankMostBoughtRegulars = (statsMap = {}, excludeLowerSet = new Set(), minCount = 1, limit = 14) => {
+const list = [];
+for (const st of Object.values(statsMap || {})) {
+if (!st || st.hidden || !st.title || (st.count || 0) < minCount) continue;
+const low = normShopTitleKey(st.title);
+const base = normShopTitleKey(stripLeadingShoppingQty(low));
+if (excludeLowerSet.has(low) || (base && excludeLowerSet.has(base))) continue;
+const ts = Date.parse(st.lastBoughtAt || st.updatedAt || '') || 0;
+list.push({ ...st, count: Number(st.count) || 0, ts });
+}
+list.sort((a, b) => (b.count - a.count) || (b.ts - a.ts) || a.title.localeCompare(b.title, 'he'));
+return list.slice(0, limit);
+};
+Proto.buildShoppingView = function () {
+if (this.shopMode) return this.buildShoppingModeView();
+const list = this.shoppingList;
+const toBuy = list.filter(s => !s.checked);
+const checked = list.filter(s => s.checked);
+const hasVoice = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+const inListSet = buildAllInShoppingListSet(list);
+const mostBought = rankMostBoughtRegulars(this.shopStatsMap, inListSet, 1, 14);
+const hiddenRegularsCount = Object.values(this.shopStatsMap || {}).filter(s => s && s.hidden && s.count > 0).length;
+const shownRegSet = new Set(mostBought.map(r => normShopTitleKey(r.title)));
+const quickStaples = SHOPPING_STAPLES.filter(st => {
+const low = normShopTitleKey(st);
+return !inListSet.has(low) && !shownRegSet.has(low);
+});
+return `
+<section class="shop-hero"><div><div style="font-size:12px;font-weight:800;opacity:.92">🛒 רשימת קניות משותפת</div><div class="mono" style="font-size:24px;font-weight:900;line-height:1.15;margin-top:2px">${toBuy.length ? `${toBuy.length} פריטים לקנות` : 'הרשימה ריקה ✨'}</div><div style="font-size:11px;opacity:.88;margin-top:2px">${checked.length ? `${checked.length} מסומנים בעגלה` : 'הקלד כמה פריטים בפסיקים (למשל: חלב, טורטיות, אנטריקוט)'}</div></div><div class="shop-hero-btns">
+${list.length ? `<button type="button" data-act="start-shop-mode" class="shop-mode-launch-btn">🛍️ יצאתי לקניות</button>` : ''}
+<button type="button" data-act="wa-share-shopping" style="background:rgba(255,255,255,0.22);color:#fff;padding:6px 11px;border-radius:11px;font-size:11px;font-weight:800">📲 שתף רשימה</button></div></section>
+<div id="shop-add-wrap" class="shop-add-wrap"><form id="shop-add-form" style="display:flex;gap:6px"><input type="text" id="shop-add-input" placeholder='התחל להקליד פריט... (למשל "עג" ← עגבניות)' class="field" style="flex:1;font-weight:700" autocomplete="off" />
+${hasVoice ? `<button type="button" id="shop-voice-btn" data-act="shop-voice-input" class="icon-btn" style="width:44px;height:44px;font-size:18px" title="הכתבה קולית לקניות">🎤</button>` : ''}
+<button type="submit" class="btn-primary" style="padding:0 16px;font-size:16px;font-weight:900;background:var(--amber)">+</button></form><div id="shop-suggest-box" class="shop-suggest-list hidden"></div></div>
+${(mostBought.length || hiddenRegularsCount > 0) ? `
+<section class="shop-reg-wrap"><div class="shop-reg-head"><span>🏆 נקנה הכי הרבה • הקבועים שלכם (${mostBought.length})</span><div style="display:flex;gap:8px;align-items:center">
+${this.editShopRegulars && hiddenRegularsCount > 0 ? `<button type="button" data-act="restore-shop-regulars" style="color:var(--indigo);font-weight:800;font-size:11px">↺ שחזר (${hiddenRegularsCount})</button>` : ''}
+<button type="button" data-act="toggle-edit-regulars" style="color:${this.editShopRegulars ? 'var(--rose)' : 'var(--text-3)'};font-weight:800;font-size:11px">${this.editShopRegulars ? '✓ סיום' : '✏️ נהל'}</button></div></div>
+${mostBought.length ? `<div class="chip-strip no-scroll">${mostBought.map(r => this.editShopRegulars
+? `<button type="button" data-act="hide-shop-regular" data-id="${esc(r.id)}" class="chip-regular is-editing">✕ ${esc(r.icon)} ${esc(r.title)}</button>`
+: `<button type="button" data-act="shop-staple" data-val="${esc(r.title)}" class="chip-regular">+ ${esc(r.icon)} ${esc(r.title)}${r.count >= 2 ? `<span class="chip-regular-cnt mono">×${r.count}</span>` : ''}</button>`
+).join('')}</div>` : `<div style="font-size:11px;color:var(--text-3);padding:2px">כל הפריטים הקבועים כבר ברשימה או מוסתרים.</div>`}
+</section>
+` : ''}
+${quickStaples.length ? `<div class="chip-strip no-scroll">${quickStaples.map(st => `<button type="button" data-act="shop-staple" data-val="${esc(st)}" class="chip">+ ${esc(guessShoppingIcon(st))} ${esc(st)}</button>`).join('')}</div>` : ''}
+<div class="stack-sm">
+${toBuy.length ? toBuy.map(s => this.buildShoppingRow(s)).join('') : `<div class="card empty-box"><div style="font-size:32px">🛒</div><strong style="font-size:15px">אין פריטים פתוחים כרגע</strong><span style="font-size:12px;color:var(--text-2)">הוסף למעלה בהקלדה, במיקרופון או בנגיעה על אחד הקבועים.</span></div>`}
+</div>
+${checked.length ? `
+<section class="stack-sm" style="margin-top:4px"><div class="group-head" style="color:var(--emerald)"><span>✅ כבר בעגלה (${checked.length})</span><button type="button" data-act="shop-clear-checked" style="font-size:11px;font-weight:800;color:var(--text-3)">🧹 נקה מסומנים</button></div>
+${checked.map(s => this.buildShoppingRow(s)).join('')}
+</section><div class="shop-finish-bar"><button type="button" data-act="open-shop-checkout" class="btn-emerald" style="flex:1;padding:11px;font-size:13px">🏁 סיימתי קניות (${checked.length} נקנו${toBuy.length ? ` • ${toBuy.length} יישארו` : ''})</button><button type="button" data-act="shop-clear-checked" class="btn-soft" style="padding:11px 12px" title="נקה מסומנים מיד">🧹</button></div>
+` : ''}
+`;
+};
+const origBuildShopModeV709 = Proto.buildShoppingModeView;
+if (typeof origBuildShopModeV709 === 'function') {
+Proto.buildShoppingModeView = function (...args) {
+let html = origBuildShopModeV709.apply(this, args);
+if (this.shopModeShowForgot && html.includes('sm-forgot-chips')) {
+const inListSet = buildAllInShoppingListSet(this.shoppingList);
+const forgotItems = rankMostBoughtRegulars(this.shopStatsMap, inListSet, 2, 10);
+const chipsHtml = forgotItems.map(r =>
+`<button type="button" data-act="shop-mode-add-forgot" data-val="${esc(r.title)}" class="sm-forgot-chip">+ ${esc(r.icon)} ${esc(r.title)}${r.count >= 2 ? ` <span class="mono" style="opacity:.75">×${r.count}</span>` : ''}</button>`
+).join('');
+html = html.replace(/<div class="sm-forgot-chips">[\s\S]*?<\/div>/, `<div class="sm-forgot-chips">${chipsHtml}</div>`);
 }
 return html;
+};
+}
+Proto.updateShoppingSuggestions = function (rawVal = '') {
+const box = document.getElementById('shop-suggest-box');
+if (!box) return;
+const inListSet = buildAllInShoppingListSet(this.shoppingList);
+const learnedTitles = rankMostBoughtRegulars(this.shopStatsMap, new Set(), 1, 40).map(x => x.title);
+const items = getShoppingSuggestions(rawVal, [...learnedTitles, ...(this.shopHistory || [])], inListSet);
+this.shopSuggestIdx = -1;
+if (!items.length) { box.innerHTML = ''; box.classList.add('hidden'); return; }
+box.innerHTML = items.map((it, idx) => `
+<button type="button" data-act="shop-pick-suggest" data-val="${esc(it.title)}" data-sidx="${idx}" class="shop-suggest-item ${it.inList ? 'is-in-list' : ''}"><span class="shop-suggest-left"><span style="font-size:18px;flex-shrink:0">${esc(it.icon)}</span><span class="truncate">${highlightMatchHTML(it.title, rawVal)}</span></span><span class="shop-suggest-pill ${it.inList ? 'in-list' : ''}">${it.inList ? '✓ ברשימה' : '+ הוסף'}</span></button>
+`).join('');
+box.classList.remove('hidden');
 };
 const prevRenderMainLazy = Proto.renderMain;
 Proto.renderMain = function (...args) {

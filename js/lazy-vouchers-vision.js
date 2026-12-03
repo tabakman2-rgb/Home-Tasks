@@ -1,4 +1,4 @@
-// Pulse Duo v7.0.8
+// Pulse Duo v7.0.9
 import {
 KEYS, USERS, isoFromDate, todayISO, addDaysISO, parseLocalDate, formatShortHebDate,
 formatILS, esc, uid
@@ -651,9 +651,9 @@ let h = 5381;
 for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
 return `${s.slice(0, 3)}_${h.toString(36)}`;
 };
-const vchModelCacheKey = (provider, apiKey) => `ra_v689_vmodels_${provider}_${vchKeyFingerprint(apiKey)}`;
-const vchWinnerKey = (provider, apiKey) => `ra_v689_vwin_${provider}_${vchKeyFingerprint(apiKey)}`;
-const vchCooldownKey = (provider, apiKey) => `ra_v689_vcd_${provider}_${vchKeyFingerprint(apiKey)}`;
+const vchModelCacheKey = (provider, apiKey) => `ra_v709_vmodels_${provider}_${vchKeyFingerprint(apiKey)}`;
+const vchWinnerKey = (provider, apiKey) => `ra_v709_vwin_${provider}_${vchKeyFingerprint(apiKey)}`;
+const vchCooldownKey = (provider, apiKey) => `ra_v709_vcd_${provider}_${vchKeyFingerprint(apiKey)}`;
 const readVisionModelCache = (provider, apiKey) => {
 try {
 const obj = JSON.parse(localStorage.getItem(vchModelCacheKey(provider, apiKey)) || 'null');
@@ -706,31 +706,49 @@ localStorage.setItem(vchCooldownKey(provider, apiKey), JSON.stringify(map));
 const scoreGeminiVisionModel = (id = '', preferStrong = false) => {
 const c = String(id || '').replace(/^models\//, '').trim().toLowerCase();
 if (!c || c === 'auto' || !c.startsWith('gemini-')) return -1;
-if (/(gemma-|embedding|imagen|veo|tts|audio|live|aqa|bison|gecko|learnlm|robotics|computer-use|deep-research|nano-banana|gemini-1\.0|gemini-1\.5|vision-pro)/i.test(c)) return -1;
+if (/(gemma-|embedding|imagen|veo|tts|audio|live|aqa|bison|gecko|learnlm|robotics|computer-use|deep-research|nano-banana|-image\b|image-generation|gemini-1\.0|gemini-1\.5|vision-pro)/i.test(c)) return -1;
+const isG4 = /^gemini-[4-9]/.test(c);
+const isG35 = /^gemini-3\.[5-9]/.test(c);
+const isG3 = /^gemini-3(\.\d+)?-/.test(c);
+const isG25 = /^gemini-2\.5-/.test(c);
+const isG20 = /^gemini-2\.0-/.test(c);
+const isLite = c.includes('lite');
+const isFlash = c.includes('flash');
+const isPro = c.includes('-pro');
 if (preferStrong) {
-if (c === 'gemini-2.5-flash') return 100;
-if (/^gemini-2\.5-flash-(preview|00)/.test(c)) return 96;
-if (/^gemini-3(\.\d+)?-flash/.test(c) && !c.includes('lite')) return 94;
-if (c === 'gemini-flash-latest') return 90;
-if (/^gemini-2\.5-flash-lite/.test(c)) return 85;
-if (/^gemini-3(\.\d+)?-flash-lite/.test(c)) return 83;
-if (/^gemini-(2\.5|3(\.\d+)?)-pro/.test(c) || c === 'gemini-pro-latest') return 78;
-if (c === 'gemini-2.0-flash' || c === 'gemini-2.0-flash-001') return 68;
-if (/^gemini-2\.0-flash-lite/.test(c)) return 58;
-if (c.includes('flash')) return 48;
+if (isG4 && isFlash && !isLite) return 110;
+if (isG35 && isFlash && !isLite) return 106;
+if (isG3 && isFlash && !isLite) return 102;
+if (c === 'gemini-flash-latest') return 99;
+if (isG4 && isLite) return 95;
+if (isG35 && isLite) return 93;
+if (isG3 && isLite) return 90;
+if (c === 'gemini-flash-lite-latest') return 88;
+if ((isG4 || isG3) && isPro) return 85;
+if (c === 'gemini-pro-latest') return 82;
+if (isG25 && isFlash && !isLite) return 76;
+if (isG25 && isLite) return 72;
+if (isG25 && isPro) return 68;
+if (isG20 && isFlash) return 58;
+if (isFlash) return 50;
 return 25;
 }
-if (c === 'gemini-2.5-flash-lite') return 100;
-if (/^gemini-2\.5-flash-lite/.test(c)) return 96;
-if (/^gemini-3(\.\d+)?-flash-lite/.test(c)) return 94;
-if (c === 'gemini-2.5-flash') return 90;
-if (/^gemini-2\.5-flash-(preview|00)/.test(c)) return 86;
-if (c === 'gemini-flash-latest') return 84;
-if (/^gemini-3(\.\d+)?-flash/.test(c)) return 80;
-if (/^gemini-2\.0-flash-lite/.test(c)) return 74;
-if (c === 'gemini-2.0-flash' || c === 'gemini-2.0-flash-001') return 68;
-if (/^gemini-(2\.5|3(\.\d+)?)-pro/.test(c) || c === 'gemini-pro-latest') return 55;
-if (c.includes('flash')) return 48;
+if (isG4 && isLite) return 110;
+if (isG35 && isLite) return 106;
+if (isG3 && isLite) return 102;
+if (c === 'gemini-flash-lite-latest') return 100;
+if (isG4 && isFlash) return 97;
+if (isG35 && isFlash) return 95;
+if (isG3 && isFlash) return 93;
+if (c === 'gemini-flash-latest') return 91;
+if (isG25 && isLite) return 76;
+if (isG25 && isFlash) return 72;
+if ((isG4 || isG3) && isPro) return 68;
+if (c === 'gemini-pro-latest') return 64;
+if (isG20 && isLite) return 58;
+if (isG20 && isFlash) return 54;
+if (isG25 && isPro) return 48;
+if (isFlash) return 44;
 return 25;
 };
 let _vchGeminiDiscInFlight = null;
@@ -778,7 +796,7 @@ if (err?.status === 401 || err?.status === 403) throw err;
 const stored = (GeminiAIEngine.loadStoredModels?.() || [])
 .map(x => String(x?.id || '').replace(/^models\//, '').trim())
 .filter(id => scoreGeminiVisionModel(id, false) > 0);
-const seed = ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.0-flash'];
+const seed = ['gemini-flash-lite-latest', 'gemini-flash-latest', 'gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
 const merged = [...new Set([...seed, ...stored])].sort((a, b) => scoreGeminiVisionModel(b, false) - scoreGeminiVisionModel(a, false));
 return { models: merged, fromCache: false, liveOk: false };
 })();
@@ -792,10 +810,11 @@ const scoreGroqVisionModel = (id = '') => {
 const c = String(id || '').trim().toLowerCase();
 if (!c) return -1;
 if (/(whisper|tts|playai|guard|embed|distil|orpheus|compound|allam|deepseek|qwq)/i.test(c)) return -1;
-if (!/(llama-4-(scout|maverick)|vision|llava|pixtral|qwen.*vl|gemma-3|multimodal)/i.test(c)) return -1;
-if (c.includes('llama-4-scout')) return 100;
-if (c.includes('llama-4-maverick')) return 94;
-if (c.includes('qwen') && c.includes('vl')) return 86;
+if (!/(llama-4|vision|llava|pixtral|qwen.*vl|\bvl\b|gemma-3|multimodal|maverick|scout|mistral-small-3)/i.test(c)) return -1;
+if (c.includes('scout')) return 100;
+if (c.includes('maverick')) return 96;
+if (c.includes('llama-4')) return 92;
+if (c.includes('vl')) return 86;
 if (c.includes('pixtral') || c.includes('vision') || c.includes('multimodal')) return 78;
 return 70;
 };
@@ -833,7 +852,7 @@ const ranked = rawModels
 .filter(x => x.score > 0)
 .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
 const unique = [...new Set(ranked.map(x => x.id))];
-writeVisionModelCache('groq', apiKey, unique);
+if (unique.length) writeVisionModelCache('groq', apiKey, unique);
 return { models: unique, fromCache: false, liveOk: true, noVisionModels: unique.length === 0 };
 } catch (err) {
 if (err?.status === 401 || err?.status === 403) throw err;
@@ -889,6 +908,9 @@ return null;
 const formatShortScanErr = (err) => {
 if (!err) return 'err';
 if (err.name === 'AbortError' || /abort|timeout/i.test(String(err.message || ''))) return 'timeout';
+if (err.status === 400 && err.message && !/^HTTP\s*400$/i.test(String(err.message).trim())) {
+return `HTTP 400 (${String(err.message).replace(/\s+/g, ' ').slice(0, 42)})`;
+}
 if (err.status) return `HTTP ${err.status}`;
 return String(err.message || 'err').replace(/\s+/g, ' ').slice(0, 40);
 };
@@ -937,13 +959,11 @@ let refreshedOn404 = !disc.fromCache;
 let firstReachableModel = '';
 const attemptLogs = [];
 const executeGeminiReq = async (model, textPrompt, useSchema, useJsonMime, thinkMode) => {
-const genCfg = { temperature: 0.05, maxOutputTokens: useJsonMime ? 560 : 700 };
+const genCfg = { temperature: 0.05, maxOutputTokens: useJsonMime ? 1024 : 900 };
 if (useJsonMime) genCfg.responseMimeType = 'application/json';
 if (useJsonMime && useSchema) genCfg.responseSchema = VOUCHER_GEMINI_SCHEMA;
-if (thinkMode === 'budget0' && /^gemini-(2\.5|3)/i.test(model)) {
+if (thinkMode === 'budget0' && /^gemini-2\.5/i.test(model)) {
 genCfg.thinkingConfig = { thinkingBudget: 0 };
-} else if (thinkMode === 'minimal' && /^gemini-3/i.test(model)) {
-genCfg.thinkingConfig = { thinkingLevel: 'minimal' };
 }
 const res = await fetchVisionResilient(
 `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
@@ -966,18 +986,14 @@ reqTimeoutMs
 if (!res.ok) {
 let detail = '';
 try { detail = (await res.json())?.error?.message || ''; } catch {}
-if (res.status === 400 && thinkMode === 'budget0' && /(thinking|unknown name|budget)/i.test(detail)) {
-const nextThink = /^gemini-3/i.test(model) ? 'minimal' : 'none';
-return await executeGeminiReq(model, textPrompt, useSchema, useJsonMime, nextThink);
-}
-if (res.status === 400 && thinkMode === 'minimal' && /(thinking|unknown name|level)/i.test(detail)) {
+if (res.status === 400 && thinkMode !== 'none') {
 return await executeGeminiReq(model, textPrompt, useSchema, useJsonMime, 'none');
 }
-if (res.status === 400 && useSchema && /(schema|responseSchema|enum)/i.test(detail)) {
-return await executeGeminiReq(model, textPrompt, false, useJsonMime, thinkMode);
+if (res.status === 400 && useSchema) {
+return await executeGeminiReq(model, textPrompt, false, useJsonMime, 'none');
 }
 if (res.status === 400 && useJsonMime) {
-return await executeGeminiReq(model, textPrompt, false, false, thinkMode);
+return await executeGeminiReq(model, textPrompt, false, false, 'none');
 }
 const err = new Error(detail || `HTTP ${res.status}`);
 err.status = res.status;
@@ -988,12 +1004,17 @@ const data = await res.json();
 const parts = (data?.candidates?.[0]?.content?.parts || []).filter(p => p && !p.thought && typeof p.text === 'string');
 return parts.map(p => p.text).join('\n').trim();
 };
-for (let attempt = 0; attempt < 4 && queue.length; attempt++) {
+let activeAttempts = 0;
+let totalIters = 0;
+while (activeAttempts < 4 && totalIters < 8 && queue.length) {
 const model = queue.shift();
 if (tried.has(model)) continue;
 tried.add(model);
+totalIters++;
+const initThink = /^gemini-2\.5/i.test(model) ? 'budget0' : 'none';
 try {
-const txt = await executeGeminiReq(model, prompt, true, true, 'budget0');
+const txt = await executeGeminiReq(model, prompt, true, true, initThink);
+activeAttempts++;
 if (!firstReachableModel) firstReachableModel = model;
 const clean = parseModelTextToVoucher(txt);
 if (clean) {
@@ -1008,22 +1029,28 @@ if (err.status === 401 || err.status === 403) {
 err.attemptLogs = attemptLogs;
 throw err;
 }
-if (err.status === 429 || err.status === 503 || shortErr === 'timeout') {
-markVisionModelCooldown('gemini', apiKey, model);
-}
-if (err.status === 404 && !refreshedOn404) {
+if (err.status === 404) {
+markVisionModelCooldown('gemini', apiKey, model, 6 * 3600000);
+if (!refreshedOn404) {
 refreshedOn404 = true;
 const fresh = await discoverGeminiVisionModels(apiKey, true);
-fresh.models.forEach(id => {
+const liveSorted = [...fresh.models].sort((a, b) => scoreGeminiVisionModel(b, preferStrong) - scoreGeminiVisionModel(a, preferStrong));
+liveSorted.forEach(id => {
 const c = String(id || '').replace(/^models\//, '').trim();
-if (c && !tried.has(c) && !queue.includes(c)) queue.push(c);
+if (c && !tried.has(c) && !queue.includes(c)) queue.unshift(c);
 });
+}
+continue;
+}
+activeAttempts++;
+if (err.status === 429 || err.status === 503 || shortErr === 'timeout') {
+markVisionModelCooldown('gemini', apiKey, model);
 }
 }
 }
 if (firstReachableModel) {
 try {
-const plainTxt = await executeGeminiReq(firstReachableModel, buildVoucherPlainTextPrompt(), false, false, 'budget0');
+const plainTxt = await executeGeminiReq(firstReachableModel, buildVoucherPlainTextPrompt(), false, false, 'none');
 const cleanPlain = parseVoucherFromFreeText(plainTxt);
 if (cleanPlain) {
 attemptLogs.push(`${shortVisionModelName(firstReachableModel)}: plain-OCR ok`);
@@ -1547,7 +1574,7 @@ return null;
 }
 if (_imgWorker) return _imgWorker;
 try {
-const wUrl = new URL('./img-compress-worker.js?v=7.0.8', import.meta.url);
+const wUrl = new URL('./img-compress-worker.js?v=7.0.9', import.meta.url);
 const w = new Worker(wUrl);
 w.onmessage = (ev) => {
 const { id, ok, result, error } = ev.data || {};

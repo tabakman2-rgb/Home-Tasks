@@ -1,5 +1,5 @@
-// Pulse Duo v7.0.8
-const CACHE_NAME = 'pulse-duo-v7.0.8';
+// Pulse Duo v7.0.9
+const CACHE_NAME = 'pulse-duo-v7.0.9';
 const MEDIA_CACHE_PREFIX = 'pulse-duo-media';
 const CORE_REQUIRED_ASSETS = [
 './index.html',
@@ -128,7 +128,7 @@ await self.registration.navigationPreload.disable();
 } catch {}
 })
 .then(() => self.clients.claim())
-.then(() => notifyClients({ type: 'PD_SW_ACTIVATED', version: '7.0.8' }))
+.then(() => notifyClients({ type: 'PD_SW_ACTIVATED', version: '7.0.9' }))
 );
 });
 self.addEventListener('message', event => {
@@ -162,7 +162,7 @@ if (isSameOrigin && /\/sw\.js$/i.test(url.pathname)) return;
 const isNav = isSameOrigin && req.mode === 'navigate';
 const isAppAsset = isSameOrigin && /\.(?:html|js|css|json)$/i.test(url.pathname);
 const reqVer = url.searchParams.get('v') || '';
-const versionMismatch = Boolean(isAppAsset && reqVer && reqVer !== '7.0.8' && reqVer !== '6.4.0');
+const versionMismatch = Boolean(isAppAsset && reqVer && reqVer !== '7.0.9' && reqVer !== '6.4.0');
 const forceNet = isSameOrigin && (url.searchParams.has('r') || url.searchParams.has('force') || versionMismatch);
 const indexCanonical = canonicalUrlFor(new URL('./index.html', self.location.href));
 const cacheKey = isNav ? indexCanonical : (isSameOrigin ? canonicalUrlFor(url) : req);

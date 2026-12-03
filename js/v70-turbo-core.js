@@ -1,8 +1,8 @@
-// Pulse Duo v7.0.8
+// Pulse Duo v7.0.9
 import { KEYS, TRIP_CURRENCIES, todayISO } from './constants.js';
 import { CloudSyncEngine, FinanceEngine, FxEngine } from './engines.js';
-import { encodeWorkScheduleForWire, encodeSharedScheduleForWire } from './v65-hardening.js?v=7.0.8';
-const V70_VERSION = '7.0.8';
+import { encodeWorkScheduleForWire, encodeSharedScheduleForWire } from './v65-hardening.js?v=7.0.9';
+const V70_VERSION = '7.0.9';
 const IDB_NAME = 'pulse-duo-db-v1';
 const IDB_STORE = 'kv';
 const HUB_SNAP_KEY = 'ra_v70_hub_snap_v1';
@@ -1211,7 +1211,7 @@ let html = prevBuildToolsV70.apply(this, args).replace(/v6\.8\.9|v7\.0\.1/g, `v$
 if (this.toolsTab === 'advanced') {
 const selTotal = stats.selectorCacheHits + stats.selectorCacheMisses;
 const hitPct = selTotal ? Math.round((stats.selectorCacheHits / selTotal) * 100) : 100;
-const teleStrip = `<div class="dev-status-strip" style="margin-top:-4px;font-size:10.5px;opacity:.92"><span>⚡ v7.0.8: SSE (${stats.lastConnectMs}ms) • Lazy: ${app._v70LazyVouchersInstalled ? 'Vch✓' : 'Vch💤'}/${app._v70LazyDayStudioInstalled ? 'Day✓' : 'Day💤'}</span><span>•</span><span>Morph: ${stats.domMorphPatches} (${stats.domMorphAvgMs}ms)</span><span>•</span><span>Cache: ${hitPct}%</span><span>•</span><span>Zero-JSON: ${stats.stringifySkippedByVersion}</span></div>`;
+const teleStrip = `<div class="dev-status-strip" style="margin-top:-4px;font-size:10.5px;opacity:.92"><span>⚡ v7.0.9: SSE (${stats.lastConnectMs}ms) • Lazy: ${app._v70LazyVouchersInstalled ? 'Vch✓' : 'Vch💤'}/${app._v70LazyDayStudioInstalled ? 'Day✓' : 'Day💤'}</span><span>•</span><span>Morph: ${stats.domMorphPatches} (${stats.domMorphAvgMs}ms)</span><span>•</span><span>Cache: ${hitPct}%</span><span>•</span><span>Zero-JSON: ${stats.stringifySkippedByVersion}</span></div>`;
 html = html.replace('<div class="tool-grid">', `${teleStrip}<div class="tool-grid">`);
 }
 return html;
@@ -1252,9 +1252,9 @@ let swOk = true;
 let cacheList = [];
 if ('caches' in window) {
 cacheList = await caches.keys();
-swOk = cacheList.some(k => k.includes('7.0.8'));
+swOk = cacheList.some(k => k.includes('7.0.9'));
 }
-assert('S8_SwCacheV708Active', swOk, cacheList.join(', '));
+assert('S8_SwCacheV709Active', swOk, cacheList.join(', '));
 const lazyHooksOk = typeof app.ensureLazyVouchersLoaded === 'function' && typeof app.ensureLazyDayStudioLoaded === 'function';
 assert('S9_LazySplitHooksReady', lazyHooksOk, `vch=${Boolean(app._v70LazyVouchersInstalled)}, day=${Boolean(app._v70LazyDayStudioInstalled)}`);
 let workerCached = false;
