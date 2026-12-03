@@ -1,4 +1,4 @@
-// Pulse Duo v7.0.7
+// Pulse Duo v7.0.8
 import {
 KEYS, USERS, DEFAULT_WORK_SCHEDULES, HEB_MONTHS, HEB_DOW_FULL, HEB_DOW_SHORT, CAL_CATEGORIES,
 isoFromDate, todayISO, addDaysISO, parseLocalDate, formatShortHebDate, timeToMin, minToTime,
@@ -9,7 +9,7 @@ evalMathExpr, formatILS, esc, uid
 import { CalendarEngine } from './calendar.js';
 import { AlertEngine, CloudSyncEngine, FinanceEngine, FxEngine, FeedbackEngine } from './engines.js';
 import { GeminiAIEngine, AI_PROVIDERS } from './nlp-ai.js';
-const V65_VERSION = '7.0.7';
+const V65_VERSION = '7.0.8';
 const SNAPSHOT_TS_KEY = 'ra_v65_last_snapshot_day';
 const HEB_MONTHS_SHORT = ['ינו׳', 'פבר׳', 'מרץ', 'אפר׳', 'מאי', 'יוני', 'יולי', 'אוג׳', 'ספט׳', 'אוק׳', 'נוב׳', 'דצמ׳'];
 const SEED_IDS = new Set(['welcome_rabbi', 'welcome_tami4']);
@@ -1676,6 +1676,21 @@ this.syncBodyScrollLock();
 document.documentElement.classList.remove('is-peeking-hold');
 return;
 }
+if (this.sheet === 'cal-event' && this.calEventDraft) {
+const root = document.getElementById('sheet-root');
+if (root) {
+root.innerHTML = `<div id="sheet-backdrop" class="sheet-backdrop"><div class="sheet-panel">${buildV68CalEventSheet.call(this)}</div></div>`;
+}
+this.syncBodyScrollLock();
+document.documentElement.classList.remove('is-peeking-hold');
+if (typeof this.updateCalEventConflictPreview === 'function') {
+try { this.updateCalEventConflictPreview(); } catch {}
+}
+if (!this._sheetsLoaded && typeof this.ensureSheetsLoaded === 'function') {
+this.ensureSheetsLoaded().catch(() => {});
+}
+return;
+}
 return prevRenderSheetV68.apply(this, args);
 };
 const prevBuildWalletV68 = Proto.buildWalletView;
@@ -1701,9 +1716,70 @@ html = html
 return html;
 };
 document.addEventListener('click', (e) => {
+if (!app._v70LazyDayStudioInstalled) {
+const dayCol = e.target?.closest?.('.cal-day-col[data-date]');
+if (dayCol && !e.target?.closest?.('.cal-ev-block, button')) {
+const dt = dayCol.dataset.date;
+if (dt) {
+e.preventDefault();
+e.stopImmediatePropagation();
+app.userNavigated = true;
+app.tab = 'calendar';
+app.calViewMode = 'day';
+app.calSelectedDate = dt;
+app.calAnchorDate = dt;
+app._v67CopyOpen = false;
+app.renderHeader();
+app.renderMain();
+app.renderNav();
+window.scrollTo(0, 0);
+return;
+}
+}
+}
 const btn = e.target?.closest?.('[data-act]');
 if (!btn) return;
 const act = btn.dataset.act;
+if (act === 'v673-ce-expand-couple' && app.calEventDraft) {
+e.preventDefault(); e.stopImmediatePropagation();
+app.calEventDraft.who = 'both';
+document.querySelectorAll('[data-act="ce-who"]').forEach(b => {
+b.className = `payer-card ${b.dataset.val === 'both' ? 'active-shared' : ''}`;
+});
+const bar = document.getElementById('v673-ce-couple-bar');
+if (bar) {
+bar.className = 'v67-ce-couple-bar is-couple';
+bar.innerHTML = '<span>🟣 זוגי — מופיע גם אצל רונן וגם אצל עדי ✓</span>';
+}
+app.updateCalEventConflictPreview?.();
+FeedbackEngine.play('pop', app.settings.soundEnabled);
+return;
+}
+if (act === 'ce-who' && app.calEventDraft) {
+e.preventDefault(); e.stopImmediatePropagation();
+app.calEventDraft.who = btn.dataset.val || 'both';
+document.querySelectorAll('[data-act="ce-who"]').forEach(b => {
+const v = b.dataset.val;
+b.className = `payer-card ${v === app.calEventDraft.who ? (v === 'adi' ? 'active-adi' : v === 'both' ? 'active-shared' : 'active-ronen') : ''}`;
+});
+const bar = document.getElementById('v673-ce-couple-bar');
+if (bar) {
+if (app.calEventDraft.who === 'both') {
+bar.className = 'v67-ce-couple-bar is-couple';
+bar.innerHTML = '<span>🟣 זוגי — מופיע גם אצל רונן וגם אצל עדי ✓</span>';
+} else {
+bar.className = 'v67-ce-couple-bar';
+bar.innerHTML = `<span>${app.calEventDraft.who === 'adi' ? '🩷 בצד של עדי בלבד' : '🔵 בצד של רונן בלבד'}</span><button type="button" data-act="v673-ce-expand-couple" class="v67-ce-couple-cta">↔️ הרחב לזוגי (שנינו)</button>`;
+}
+}
+if (app.calEventDraft.who !== 'both') {
+const chk = document.getElementById('ce-shared-recurring');
+if (chk) chk.checked = false;
+app.calEventDraft.sharedRecurring = false;
+}
+app.updateCalEventConflictPreview?.();
+return;
+}
 if (act === 'v68-open-tojoint') {
 e.preventDefault(); e.stopImmediatePropagation();
 app._v68ToJointWho = app.user === 'adi' ? 'adi' : 'ronen';
@@ -1964,7 +2040,7 @@ let _lazyDayStudioPromise = null;
 app.ensureLazyVouchersLoaded = async () => {
 if (app._v70LazyVouchersInstalled) return true;
 if (_lazyVouchersPromise) return _lazyVouchersPromise;
-_lazyVouchersPromise = import('./lazy-vouchers-vision.js?v=7.0.7')
+_lazyVouchersPromise = import('./lazy-vouchers-vision.js?v=7.0.8')
 .then(mod => {
 if (typeof mod?.installLazyVouchersVision === 'function') {
 mod.installLazyVouchersVision(app, {
@@ -1978,7 +2054,7 @@ return true;
 })
 .catch(err => {
 _lazyVouchersPromise = null;
-console.warn('[PulseDuo v7.0.7] lazy-vouchers load error:', err);
+console.warn('[PulseDuo v7.0.8] lazy-vouchers load error:', err);
 return false;
 });
 return _lazyVouchersPromise;
@@ -1986,7 +2062,7 @@ return _lazyVouchersPromise;
 app.ensureLazyDayStudioLoaded = async () => {
 if (app._v70LazyDayStudioInstalled) return true;
 if (_lazyDayStudioPromise) return _lazyDayStudioPromise;
-_lazyDayStudioPromise = import('./lazy-day-studio.js?v=7.0.7')
+_lazyDayStudioPromise = import('./lazy-day-studio.js?v=7.0.8')
 .then(mod => {
 if (typeof mod?.installLazyDayStudio === 'function') {
 mod.installLazyDayStudio(app, {
@@ -2001,7 +2077,7 @@ return true;
 })
 .catch(err => {
 _lazyDayStudioPromise = null;
-console.warn('[PulseDuo v7.0.7] lazy-day-studio load error:', err);
+console.warn('[PulseDuo v7.0.8] lazy-day-studio load error:', err);
 return false;
 });
 return _lazyDayStudioPromise;
@@ -2244,6 +2320,13 @@ if (deskNew) {
 deskNew.dataset.act = 'v681-open-add-voucher';
 deskNew.textContent = '+ שובר';
 }
+} else if (this.tab === 'calendar') {
+const deskNew = document.querySelector('#header-root .desk-new-btn');
+if (deskNew) {
+deskNew.dataset.act = 'v671-add-shared';
+deskNew.dataset.date = this.calSelectedDate || todayISO(0);
+deskNew.textContent = '+ אירוע ללוז';
+}
 }
 } catch {}
 return out;
@@ -2256,6 +2339,13 @@ const fab = document.querySelector('#nav-root .fab-btn');
 if (fab) {
 fab.dataset.act = 'v681-open-add-voucher';
 fab.setAttribute('aria-label', 'הוסף שובר חדש');
+}
+} else if (this.tab === 'calendar') {
+const fab = document.querySelector('#nav-root .fab-btn');
+if (fab) {
+fab.dataset.act = 'v671-add-shared';
+fab.dataset.date = this.calSelectedDate || todayISO(0);
+fab.setAttribute('aria-label', 'הוסף אירוע ללוז');
 }
 }
 return out;
@@ -2625,6 +2715,7 @@ app.quickExpenseDraft.title = 'כסף להעברה למשותף';
 return;
 }
 }, true);
+Proto.registerServiceWorker = function () {};
 const buildFreshReloadUrl = () => {
 try {
 const sp = new URLSearchParams(location.search);
@@ -2636,26 +2727,22 @@ return `${location.pathname}?${sp.toString()}`;
 return `${location.pathname}?r=${Date.now()}`;
 }
 };
-const hardRecoverAndNavigate = async (regToUnregister = null) => {
+const purgeCodeCachesOnlyAndNavigate = async () => {
 try { localStorage.removeItem('ra_v70_hub_snap_v1'); } catch {}
-const tasks = [];
 if ('caches' in window) {
-tasks.push(
-caches.keys()
-.then(ks => Promise.all(ks.filter(k => !k.startsWith('pulse-duo-media')).map(k => caches.delete(k))))
-.catch(() => {})
-);
+try {
+const ks = await caches.keys();
+await Promise.all(ks.filter(k => !k.startsWith('pulse-duo-media')).map(k => caches.delete(k)));
+} catch {}
 }
-if (regToUnregister && typeof regToUnregister.unregister === 'function') {
-tasks.push(regToUnregister.unregister().catch(() => {}));
-}
-await Promise.all(tasks);
 location.replace(buildFreshReloadUrl());
 };
 Proto.notifyUpdateReady = function (confirmedReady = false) {
 if (this._swUpdateNotified) return;
 const reg = this._swReg;
-if (!confirmedReady && reg && reg.installing && !reg.waiting) {
+if (!confirmedReady) {
+if (!reg) return;
+if (reg.installing && !reg.waiting) {
 const nw = reg.installing;
 if (!nw._v684Watched) {
 nw._v684Watched = true;
@@ -2667,6 +2754,9 @@ this.notifyUpdateReady(true);
 }
 return;
 }
+if (!reg.waiting) return;
+}
+if (reg && !reg.waiting && !reg.installing) return;
 this._swUpdateNotified = true;
 this.toast('✨ גרסה חדשה ירדה ומוכנה!', 'indigo', {
 label: '🔄 רענן עכשיו',
@@ -2686,20 +2776,20 @@ if (done) return;
 done = true;
 location.replace(buildFreshReloadUrl());
 };
-const finishSelfHeal = () => {
+const finishCacheFallback = () => {
 if (done) return;
 done = true;
-hardRecoverAndNavigate(r);
+purgeCodeCachesOnlyAndNavigate();
 };
 const activateWaiting = (w) => {
 navigator.serviceWorker.addEventListener('controllerchange', finishCleanNav, { once: true });
 try {
 w.addEventListener('statechange', () => {
-if (w.state === 'activated') setTimeout(finishCleanNav, 60);
+if (w.state === 'activated') setTimeout(finishCleanNav, 80);
 });
 } catch {}
 try { w.postMessage({ type: 'SKIP_WAITING' }); } catch {}
-setTimeout(finishSelfHeal, 1800);
+setTimeout(finishCacheFallback, 2600);
 };
 if (r.waiting) {
 activateWaiting(r.waiting);
@@ -2711,22 +2801,15 @@ nw.addEventListener('statechange', () => {
 if (r.waiting) activateWaiting(r.waiting);
 else if (nw.state === 'activated') finishCleanNav();
 });
-setTimeout(finishSelfHeal, 3500);
+setTimeout(finishCacheFallback, 4000);
 return;
 }
-try {
-await Promise.race([r.update().catch(() => {}), new Promise(res => setTimeout(res, 1200))]);
-} catch {}
-if (r.waiting) {
-activateWaiting(r.waiting);
-} else {
-finishSelfHeal();
-}
+finishCleanNav();
 };
 if ('serviceWorker' in navigator) {
 navigator.serviceWorker.getRegistration()
 .then(r => applyAndReload(r || this._swReg))
-.catch(() => hardRecoverAndNavigate(this._swReg));
+.catch(() => purgeCodeCachesOnlyAndNavigate());
 } else {
 location.replace(buildFreshReloadUrl());
 }
@@ -2734,19 +2817,28 @@ location.replace(buildFreshReloadUrl());
 }, 15000);
 };
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(reg => {
-if (!reg) return;
-app._swReg = reg;
-if (reg.waiting && navigator.serviceWorker.controller) {
-app.notifyUpdateReady(true);
-} else if (reg.installing && !reg.installing._v684Watched) {
-const nw = reg.installing;
+const watchNewWorker = (nw) => {
+if (!nw || nw._v684Watched) return;
 nw._v684Watched = true;
 nw.addEventListener('statechange', () => {
 if (nw.state === 'installed' && navigator.serviceWorker.controller) {
 app.notifyUpdateReady(true);
 }
 });
+};
+navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(reg => {
+if (!reg) return;
+app._swReg = reg;
+if (!reg._v708UpdateBound) {
+reg._v708UpdateBound = true;
+reg.addEventListener('updatefound', () => {
+watchNewWorker(reg.installing);
+});
+}
+if (reg.waiting && navigator.serviceWorker.controller) {
+app.notifyUpdateReady(true);
+} else if (reg.installing) {
+watchNewWorker(reg.installing);
 }
 }).catch(() => {});
 }

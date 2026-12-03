@@ -1,8 +1,8 @@
-// Pulse Duo v7.0.7
-import './v65-preinit.js';
+// Pulse Duo v7.0.8
+import './v65-preinit.js?v=7.0.8';
 import './app.js';
-import { applyV65Hardening } from './v65-hardening.js';
-import { applyV70TurboCore } from './v70-turbo-core.js';
+import { applyV65Hardening } from './v65-hardening.js?v=7.0.8';
+import { applyV70TurboCore } from './v70-turbo-core.js?v=7.0.8';
 if (window.app) {
 applyV65Hardening(window.app);
 applyV70TurboCore(window.app);

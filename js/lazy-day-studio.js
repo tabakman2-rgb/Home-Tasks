@@ -1,4 +1,4 @@
-// Pulse Duo v7.0.7
+// Pulse Duo v7.0.8
 import {
 USERS, HEB_MONTHS, HEB_DOW_FULL, HEB_DOW_SHORT, CAL_CATEGORIES,
 isoFromDate, todayISO, addDaysISO, parseLocalDate, formatShortHebDate, timeToMin, minToTime,
@@ -612,7 +612,7 @@ const showNow = isToday && nowMin >= V67_START_MIN && nowMin <= V67_END_MIN;
 const nowPct = showNow ? v67MinToPct(nowMin) : 0;
 const renderLaneShifts = (p, shifts) => {
 if (!shifts.length) {
-return `<div class="v67-lane-empty"><span>🏖️ חופש</span><span style="font-size:10px;opacity:.85">גע למשמרת • החזק וגרור לאירוע</span></div>`;
+return `<div class="v67-lane-empty"><span>🏖️ חופש</span><span style="font-size:10px;opacity:.85">גע בכל שעה להוספת אירוע • החזק וגרור לבחירת משך</span></div>`;
 }
 return shifts.map((sh, idx) => {
 const sm = timeToMin(sh.start), em = timeToMin(sh.end);
@@ -785,7 +785,7 @@ ${anyOvr ? `<button type="button" data-act="v67-reset-day" data-date="${esc(date
 ${copyTrayHtml}
 <div id="v66-drag-hud" class="exp-drag-hud hidden mono"></div>
 <div style="font-size:10px;font-weight:700;color:var(--cal-text-3,var(--text-3))">
-↕️ גלילה חופשית • החזק וגרור בצד עדי/רונן לבחירת זמן ורוחב (זוגי) • שחרר למילוי
+✨ גע בכל שעה להוספת אירוע • החזק וגרור לבחירת משך ורוחב (זוגי) • ✏️/✂️ לעריכת משמרת
 </div>
 <div class="v67-lanes-head"><div style="font-size:9.5px;font-weight:800;color:var(--cal-text-3,var(--text-3));text-align:center">פנוי</div><div class="exp-lane-hdr p-adi"><button type="button" data-act="v673-lane-new-event" data-partner="adi" data-date="${esc(dateIso)}" class="exp-lane-hdr-title-btn" title="לחץ להוספת אירוע לעדי"><strong>🩷 עדי</strong><span>${esc(formatShiftSummaryPill(aShifts))}</span></button><div style="display:flex;gap:3px"><button type="button" data-act="v67-add-hour" data-partner="adi" data-date="${esc(dateIso)}" class="exp-lane-mini" title="הוסף שעה לעדי">+</button>
 ${aShifts.length ? `<button type="button" data-act="v67-day-off" data-partner="adi" data-date="${esc(dateIso)}" class="exp-lane-mini" title="חופש לעדי">🏖️</button>` : ''}
@@ -1404,7 +1404,7 @@ renderV67DrawState(tapRef);
 document.addEventListener('pointermove', (e) => {
 if (v67LaneTap) {
 if (!v67LaneTap.armed) {
-if (Math.abs(e.clientX - v67LaneTap.x) > 7 || Math.abs(e.clientY - v67LaneTap.y) > 7) {
+if (Math.abs(e.clientX - v67LaneTap.x) > 14 || Math.abs(e.clientY - v67LaneTap.y) > 14) {
 clearV67LaneHold();
 v67LaneTap = null;
 }
@@ -1447,7 +1447,7 @@ v67Drag.curClientY = e.clientY;
 if (!v67Drag.armed) {
 const dx = Math.abs(e.clientX - v67Drag.startX);
 const dy = Math.abs(e.clientY - v67Drag.startY);
-if (dx > 7 || dy > 7) {
+if (dx > 12 || dy > 12) {
 clearV67HoldTimer();
 v67Drag = null;
 }
@@ -1585,29 +1585,24 @@ return;
 }
 if (!cancelled && !st.moved && st.mode === 'move' && e) {
 const box = document.getElementById('v67-scroll-box');
-const scrolled = (box && Math.abs(box.scrollTop - st.startScrollTop) > 4) || Math.abs((window.scrollY || 0) - st.startWinY) > 4;
+const scrolled = (box && Math.abs(box.scrollTop - st.startScrollTop) > 6) || Math.abs((window.scrollY || 0) - st.startWinY) > 6;
 if (!scrolled) {
-const nowTs = Date.now();
-const prev = v67LastShiftTap;
-if (prev && prev.partnerId === st.partnerId && prev.dateIso === st.dateIso && prev.idx === st.idx && (nowTs - prev.ts) < 380 && Math.abs(e.clientY - prev.y) < 30) {
-v67LastShiftTap = null;
 const canvas = document.getElementById('v67-canvas');
 const rect = canvas ? canvas.getBoundingClientRect() : null;
-const ratio = rect ? Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)) : 0.5;
-const tapMin = V67_START_MIN + ratio * V67_SPAN_MIN;
-const dObj = parseLocalDate(st.dateIso) || new Date();
-const sched = decodeWorkSchedule(app.workSchedules[st.partnerId], st.partnerId);
-const curShifts = CalendarEngine.getEffectiveDayShifts(sched, dObj.getDay(), st.dateIso).map(b => ({ ...b }));
-const bitten = biteShiftAtMinute(curShifts, st.idx, tapMin);
-if (bitten) {
-commitPartnerDayShifts(st.dateIso, st.partnerId, bitten, '✂️ המשמרת פוצלה בדיוק בשעה הזו');
+const ratio = rect && rect.height > 0 ? Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)) : 0.35;
+const rawMin = V67_START_MIN + ratio * V67_SPAN_MIN;
+const startM = Math.max(V67_START_MIN, Math.min(V67_END_MIN - 60, Math.floor(rawMin / 30) * 30));
+const endM = Math.min(V67_END_MIN, startM + 60);
+openCalEventSafely({
+date: st.dateIso,
+endDate: st.dateIso,
+who: st.partnerId,
+allDay: false,
+startTime: minToTime(startM),
+endTime: minToTime(endM),
+_lockDrawnTime: true
+});
 FeedbackEngine.play('pop', app.settings.soundEnabled);
-} else {
-app.toast('המשמרת קצרה מדי לפיצול — גרור את הקצה כדי להאריך', 'indigo');
-}
-} else {
-v67LastShiftTap = { partnerId: st.partnerId, dateIso: st.dateIso, idx: st.idx, y: e.clientY, ts: nowTs };
-}
 }
 } else if (cancelled && st.armed && st.moved) {
 app.renderMainPreservingFocus();
@@ -1672,26 +1667,21 @@ FeedbackEngine.play('pop', app.settings.soundEnabled);
 }
 return;
 }
-if (!cancelled && v67LaneTap && (Date.now() - v67LaneTap.ts < 245)) {
+if (!cancelled && v67LaneTap) {
 const lt = v67LaneTap;
 v67LaneTap = null;
 const box = document.getElementById('v67-scroll-box');
-if ((box && Math.abs(box.scrollTop - lt.scrollTop) > 4) || Math.abs((window.scrollY || 0) - lt.winY) > 4) return;
-const rect = lt.lane.getBoundingClientRect();
-if (rect.height > 0) {
-const ratio = Math.max(0, Math.min(1, (lt.y - rect.top) / rect.height));
-const rawMin = V67_START_MIN + ratio * V67_SPAN_MIN;
-const startH = Math.max(V67_START_MIN, Math.min(V67_END_MIN - 60, Math.floor(rawMin / 60) * 60));
-const endH = Math.min(V67_END_MIN, startH + 60);
-const dObj = parseLocalDate(lt.dateIso) || new Date();
-const sched = decodeWorkSchedule(app.workSchedules[lt.partnerId], lt.partnerId);
-const curShifts = CalendarEngine.getEffectiveDayShifts(sched, dObj.getDay(), lt.dateIso).map(b => ({ ...b }));
-if (curShifts.length < 6) {
-curShifts.push({ start: minToTime(startH), end: minToTime(endH) });
-commitPartnerDayShifts(lt.dateIso, lt.partnerId, curShifts);
+if ((box && Math.abs(box.scrollTop - lt.scrollTop) > 6) || Math.abs((window.scrollY || 0) - lt.winY) > 6) return;
+openCalEventSafely({
+date: lt.dateIso,
+endDate: lt.dateIso,
+who: lt.partnerId,
+allDay: false,
+startTime: minToTime(lt.startMin),
+endTime: minToTime(lt.endMin),
+_lockDrawnTime: true
+});
 FeedbackEngine.play('pop', app.settings.soundEnabled);
-}
-}
 } else {
 v67LaneTap = null;
 }
@@ -2298,46 +2288,6 @@ allDay: false,
 startTime: slot.startTime,
 endTime: slot.endTime
 });
-return;
-}
-if (act === 'v673-ce-expand-couple' && app.calEventDraft) {
-e.preventDefault(); e.stopImmediatePropagation();
-app.calEventDraft.who = 'both';
-document.querySelectorAll('[data-act="ce-who"]').forEach(b => {
-b.className = `payer-card ${b.dataset.val === 'both' ? 'active-shared' : ''}`;
-});
-const bar = document.getElementById('v673-ce-couple-bar');
-if (bar) {
-bar.className = 'v67-ce-couple-bar is-couple';
-bar.innerHTML = '<span>🟣 זוגי — מופיע גם אצל רונן וגם אצל עדי ✓</span>';
-}
-app.updateCalEventConflictPreview?.();
-FeedbackEngine.play('pop', app.settings.soundEnabled);
-return;
-}
-if (act === 'ce-who' && app.calEventDraft) {
-e.preventDefault(); e.stopImmediatePropagation();
-app.calEventDraft.who = btn.dataset.val || 'both';
-document.querySelectorAll('[data-act="ce-who"]').forEach(b => {
-const v = b.dataset.val;
-b.className = `payer-card ${v === app.calEventDraft.who ? (v === 'adi' ? 'active-adi' : v === 'both' ? 'active-shared' : 'active-ronen') : ''}`;
-});
-const bar = document.getElementById('v673-ce-couple-bar');
-if (bar) {
-if (app.calEventDraft.who === 'both') {
-bar.className = 'v67-ce-couple-bar is-couple';
-bar.innerHTML = '<span>🟣 זוגי — מופיע גם אצל רונן וגם אצל עדי ✓</span>';
-} else {
-bar.className = 'v67-ce-couple-bar';
-bar.innerHTML = `<span>${app.calEventDraft.who === 'adi' ? '🩷 בצד של עדי בלבד' : '🔵 בצד של רונן בלבד'}</span><button type="button" data-act="v673-ce-expand-couple" class="v67-ce-couple-cta">↔️ הרחב לזוגי (שנינו)</button>`;
-}
-}
-if (app.calEventDraft.who !== 'both') {
-const chk = document.getElementById('ce-shared-recurring');
-if (chk) chk.checked = false;
-app.calEventDraft.sharedRecurring = false;
-}
-app.updateCalEventConflictPreview?.();
 return;
 }
 if (act === 'ws-tab' && app.workScheduleDraft) {

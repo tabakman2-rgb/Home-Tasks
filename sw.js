@@ -1,7 +1,7 @@
-// Pulse Duo v7.0.7
-const CACHE_NAME = 'pulse-duo-v7.0.7';
+// Pulse Duo v7.0.8
+const CACHE_NAME = 'pulse-duo-v7.0.8';
 const MEDIA_CACHE_PREFIX = 'pulse-duo-media';
-const CODE_ASSETS = [
+const CORE_REQUIRED_ASSETS = [
 './index.html',
 './manifest.json',
 './css/styles.css',
@@ -16,22 +16,20 @@ const CODE_ASSETS = [
 './js/v65-preinit.js',
 './js/v65-hardening.js',
 './js/v70-turbo-core.js',
-'./js/v65-boot.js',
+'./js/v65-boot.js'
+];
+const OPTIONAL_ASSETS = [
 './js/lazy-vouchers-vision.js',
 './js/lazy-day-studio.js',
-'./js/img-compress-worker.js'
-];
-const ICON_ASSETS = [
+'./js/img-compress-worker.js',
 './apple-touch-icon.png',
 './icon-192.png',
 './icon-512.png'
 ];
-const CORE_ASSETS = [...CODE_ASSETS, ...ICON_ASSETS];
-let notifiedUpdateThisSession = false;
-let atomicRefreshPromise = null;
+const ALL_PRECACHE = [...CORE_REQUIRED_ASSETS, ...OPTIONAL_ASSETS];
+const REQUIRED_SET = new Set(CORE_REQUIRED_ASSETS);
 const inFlightNetMap = new Map();
-const recentlyVerifiedMap = new Map();
-const VERIFY_COOLDOWN_MS = 15000;
+let lastSwUpdateCheckTs = 0;
 async function notifyClients(payload) {
 try {
 const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
@@ -86,86 +84,33 @@ await mc.delete(reqs[i]);
 }
 } catch {}
 }
-async function refreshAllCoreAssets(cache, alreadyConfirmedChange = false) {
-if (atomicRefreshPromise) return atomicRefreshPromise;
-atomicRefreshPromise = (async () => {
-try {
-if (self.registration && (self.registration.installing || self.registration.waiting)) {
-return;
-}
-let anyRealChange = Boolean(alreadyConfirmedChange);
-let okCount = 0;
+async function triggerRealSwUpdateCheck() {
 const now = Date.now();
-await Promise.all(
-CODE_ASSETS.map(async asset => {
+if ((now - lastSwUpdateCheckTs) < 60000) return;
+lastSwUpdateCheckTs = now;
 try {
-const u = new URL(asset, self.location.href);
-const k = canonicalUrlFor(u);
-const lastV = recentlyVerifiedMap.get(k) || 0;
-if ((now - lastV) < VERIFY_COOLDOWN_MS) {
-okCount++;
-return;
-}
-const res = await fetch(k, { cache: 'reload' });
-if (res && res.status === 200) {
-okCount++;
-recentlyVerifiedMap.set(k, Date.now());
-if (!anyRealChange) {
-const prev = await cache.match(k);
-if (prev && await isTextContentDifferent(prev, res)) {
-anyRealChange = true;
-}
-}
-await putCanonical(cache, k, res);
+if (self.registration && !self.registration.installing && !self.registration.waiting) {
+await self.registration.update();
 }
 } catch {}
-})
-);
-await Promise.all(
-ICON_ASSETS.map(async asset => {
-try {
-const u = new URL(asset, self.location.href);
-const k = canonicalUrlFor(u);
-const prev = await cache.match(k);
-if (prev) return;
-const res = await fetch(k, { cache: 'reload' });
-if (res && res.status === 200) await putCanonical(cache, k, res);
-} catch {}
-})
-);
-if (anyRealChange && self.registration) {
-try { await self.registration.update(); } catch {}
-}
-if (self.registration && (self.registration.installing || self.registration.waiting)) {
-return;
-}
-if (anyRealChange && okCount >= CODE_ASSETS.length - 1 && !notifiedUpdateThisSession) {
-notifiedUpdateThisSession = true;
-await notifyClients({ type: 'PD_UPDATE_READY', version: '7.0.7', ready: true });
-}
-} finally {
-atomicRefreshPromise = null;
-}
-})();
-return atomicRefreshPromise;
 }
 self.addEventListener('install', event => {
 event.waitUntil(
 caches.open(CACHE_NAME)
 .then(cache => Promise.all(
-CORE_ASSETS.map(async asset => {
-const isCritical = /\.(?:html|js|css|json)$/i.test(asset);
+ALL_PRECACHE.map(async asset => {
+const isRequired = REQUIRED_SET.has(asset);
 const u = new URL(asset, self.location.href);
 const k = canonicalUrlFor(u);
 try {
 const res = await fetch(k, { cache: 'reload' });
 if (res && res.status === 200) {
 await putCanonical(cache, k, res);
-} else if (isCritical) {
-throw new Error(`Critical asset HTTP ${res ? res.status : 'ERR'}: ${asset}`);
+} else if (isRequired) {
+throw new Error(`Required asset HTTP ${res ? res.status : 'ERR'}: ${asset}`);
 }
 } catch (err) {
-if (isCritical) throw err;
+if (isRequired) throw err;
 }
 })
 ))
@@ -174,16 +119,16 @@ if (isCritical) throw err;
 self.addEventListener('activate', event => {
 event.waitUntil(
 caches.keys()
-.then(keys => Promise.all(keys.filter(k => k !== CACHE_NAME && !k.startsWith('pulse-duo-media')).map(k => caches.delete(k))))
+.then(keys => Promise.all(keys.filter(k => k !== CACHE_NAME && !k.startsWith(MEDIA_CACHE_PREFIX)).map(k => caches.delete(k))))
 .then(async () => {
 try {
 if (self.registration.navigationPreload) {
-await self.registration.navigationPreload.enable();
+await self.registration.navigationPreload.disable();
 }
 } catch {}
 })
 .then(() => self.clients.claim())
-.then(() => notifyClients({ type: 'PD_SW_ACTIVATED', version: '7.0.7' }))
+.then(() => notifyClients({ type: 'PD_SW_ACTIVATED', version: '7.0.8' }))
 );
 });
 self.addEventListener('message', event => {
@@ -217,7 +162,7 @@ if (isSameOrigin && /\/sw\.js$/i.test(url.pathname)) return;
 const isNav = isSameOrigin && req.mode === 'navigate';
 const isAppAsset = isSameOrigin && /\.(?:html|js|css|json)$/i.test(url.pathname);
 const reqVer = url.searchParams.get('v') || '';
-const versionMismatch = Boolean(isAppAsset && reqVer && reqVer !== '7.0.7' && reqVer !== '6.4.0');
+const versionMismatch = Boolean(isAppAsset && reqVer && reqVer !== '7.0.8' && reqVer !== '6.4.0');
 const forceNet = isSameOrigin && (url.searchParams.has('r') || url.searchParams.has('force') || versionMismatch);
 const indexCanonical = canonicalUrlFor(new URL('./index.html', self.location.href));
 const cacheKey = isNav ? indexCanonical : (isSameOrigin ? canonicalUrlFor(url) : req);
@@ -244,12 +189,8 @@ let netPromise = inFlightNetMap.get(netKey);
 if (!netPromise) {
 netPromise = (async () => {
 try {
-const rawPreload = isNav && event.preloadResponse ? await event.preloadResponse.catch(() => null) : null;
-const res = (rawPreload && rawPreload.status === 200)
-? rawPreload
-: await fetch(netTarget, (isNav || isAppAsset) ? { cache: 'reload' } : undefined);
+const res = await fetch(netTarget, (isNav || isAppAsset) ? { cache: 'reload' } : undefined);
 if (res && res.status === 200) {
-recentlyVerifiedMap.set(netKey, Date.now());
 let realChange = false;
 if (cached && (isNav || isAppAsset)) {
 const oldTag = normTag(cached);
@@ -259,8 +200,8 @@ realChange = await isTextContentDifferent(cached, res);
 }
 }
 await putCanonical(cache, cacheKey, res);
-if (realChange && !notifiedUpdateThisSession) {
-await refreshAllCoreAssets(cache, true);
+if (realChange) {
+triggerRealSwUpdateCheck();
 }
 }
 return res;
