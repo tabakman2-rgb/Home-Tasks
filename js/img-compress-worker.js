@@ -1,4 +1,4 @@
-// Pulse Duo v7.3.0
+// Pulse Duo v7.3.2
 function detectBrightCardCropOffscreen(bmp, origW, origH) {
 let c = null;
 try {
@@ -122,6 +122,7 @@ throw new Error('offscreen_unsupported');
 }
 if (!file) throw new Error('no_file');
 const hdMode = Boolean(opts.hdMode);
+const batchMode = Boolean(opts.batchMode) && !hdMode;
 bmp = await createImageBitmap(file);
 const origW = bmp.width || 800;
 const origH = bmp.height || 800;
@@ -129,10 +130,10 @@ const cardBox = detectBrightCardCropOffscreen(bmp, origW, origH);
 const storeRes = opts.scanOnly
 ? null
 : await renderRegionOffscreen(bmp, 0, 0, origW, origH, 1280, 0.78, 0.66, 300000);
-const scanMaxDim = hdMode ? 1536 : 896;
-const scanQHigh = hdMode ? 0.86 : 0.78;
-const scanQLow = hdMode ? 0.76 : 0.68;
-const scanMaxLen = hdMode ? 480000 : 165000;
+const scanMaxDim = hdMode ? 1536 : (batchMode ? 800 : 896);
+const scanQHigh = hdMode ? 0.86 : (batchMode ? 0.75 : 0.78);
+const scanQLow = hdMode ? 0.76 : (batchMode ? 0.64 : 0.68);
+const scanMaxLen = hdMode ? 480000 : (batchMode ? 120000 : 165000);
 let sx = 0, sy = 0, sw = origW, sh = origH;
 if (cardBox && !opts.ignoreCrop) {
 sx = cardBox.sx; sy = cardBox.sy; sw = cardBox.cw; sh = cardBox.ch;

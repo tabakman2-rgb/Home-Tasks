@@ -1,5 +1,5 @@
-// Pulse Duo v7.3.0
-const CACHE_NAME = 'pulse-duo-v7.3.0';
+// Pulse Duo v7.3.2
+const CACHE_NAME = 'pulse-duo-v7.3.2';
 const MEDIA_CACHE_PREFIX = 'pulse-duo-media';
 const CORE_REQUIRED_ASSETS = [
 './index.html',
@@ -130,7 +130,7 @@ await self.registration.navigationPreload.disable();
 } catch {}
 })
 .then(() => self.clients.claim())
-.then(() => notifyClients({ type: 'PD_SW_ACTIVATED', version: '7.3.0' }))
+.then(() => notifyClients({ type: 'PD_SW_ACTIVATED', version: '7.3.2' }))
 );
 });
 self.addEventListener('message', event => {
@@ -166,7 +166,7 @@ if (isSameOrigin && /\/sw\.js$/i.test(url.pathname)) return;
 const isNav = isSameOrigin && req.mode === 'navigate';
 const isAppAsset = isSameOrigin && /\.(?:html|js|css|json)$/i.test(url.pathname);
 const reqVer = url.searchParams.get('v') || '';
-const versionMismatch = Boolean(isAppAsset && reqVer && reqVer !== '7.3.0' && reqVer !== '6.4.0');
+const versionMismatch = Boolean(isAppAsset && reqVer && reqVer !== '7.3.2' && reqVer !== '6.4.0');
 const forceNet = isSameOrigin && (url.searchParams.has('r') || url.searchParams.has('force') || versionMismatch);
 const indexCanonical = canonicalUrlFor(new URL('./index.html', self.location.href));
 const cacheKey = isNav ? indexCanonical : (isSameOrigin ? canonicalUrlFor(url) : req);
@@ -181,13 +181,14 @@ await putCanonical(cache, cacheKey, res);
 }
 return res;
 })
-.catch(() => caches.match(cacheKey) || caches.match(indexCanonical))
+.catch(async () => (await caches.match(cacheKey)) || (await caches.match(indexCanonical)) || new Response('', { status: 503, statusText: 'Offline' }))
 );
 return;
 }
 event.respondWith((async () => {
 const cache = await caches.open(CACHE_NAME);
 const cached = (await cache.match(cacheKey)) || (isSameOrigin ? await cache.match(req, { ignoreSearch: true }) : null);
+const cachedForCompare = cached ? cached.clone() : null;
 const netKey = typeof netTarget === 'string' ? netTarget : req.url;
 let netPromise = inFlightNetMap.get(netKey);
 if (!netPromise) {
@@ -196,11 +197,11 @@ try {
 const res = await fetch(netTarget, (isNav || isAppAsset) ? { cache: 'reload' } : undefined);
 if (res && res.status === 200) {
 let realChange = false;
-if (cached && (isNav || isAppAsset)) {
-const oldTag = normTag(cached);
+if (cachedForCompare && (isNav || isAppAsset)) {
+const oldTag = normTag(cachedForCompare);
 const newTag = normTag(res);
 if (!oldTag || !newTag || oldTag !== newTag) {
-realChange = await isTextContentDifferent(cached, res);
+realChange = await isTextContentDifferent(cachedForCompare, res);
 }
 }
 await putCanonical(cache, cacheKey, res);
@@ -224,7 +225,7 @@ return cached;
 const fresh = await netPromise;
 if (fresh) return fresh.clone();
 if (isNav) {
-return (await cache.match(indexCanonical)) || (await cache.match('./'));
+return (await cache.match(indexCanonical)) || (await cache.match('./')) || new Response('', { status: 503, statusText: 'Offline' });
 }
 return new Response('', { status: 503, statusText: 'Offline' });
 })());

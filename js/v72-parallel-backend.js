@@ -1,4 +1,4 @@
-// Pulse Duo v7.3.0
+// Pulse Duo v7.3.2
 import {
 KEYS, USERS, CATEGORIES, PRIORITIES, TRIP_CURRENCIES, TRIP_CATEGORIES,
 HEB_DOW_FULL, todayISO, addDaysISO, getTripDefaultCurrency,
@@ -11,8 +11,8 @@ encodeWorkScheduleForWire,
 encodeSharedScheduleForWire,
 safeNormCalendarEvent,
 safeNormTask
-} from './v65-hardening.js?v=7.3.0';
-export const V72_VERSION = '7.3.0';
+} from './v65-hardening.js?v=7.3.2';
+export const V72_VERSION = '7.3.2';
 const TELEMETRY_LS_KEY = 'ra_v72_ai_telemetry';
 const CB_LS_KEY = 'ra_v72_circuit_breakers';
 const EDGE_URL_LS_KEY = 'ra_v72_edge_url';
@@ -568,6 +568,12 @@ const telemetry = new AITelemetryStore();
 app._v72CircuitBreaker = cb;
 app._v72Telemetry = telemetry;
 app._v72ArchiveCache = null;
+app._recordEdgeVisionTelemetry = (data) => {
+if (!data || typeof data !== 'object') return;
+telemetry.recordEdgeCall();
+if (data.groq?.latencyMs) telemetry.recordProvider('groq', true, data.groq.latencyMs);
+if (data.gemini?.latencyMs) telemetry.recordProvider('gemini', true, data.gemini.latencyMs);
+};
 const getEdgeConfig = () => {
 try {
 const url = (localStorage.getItem(EDGE_URL_LS_KEY) || '').trim().replace(/\/$/, '');
@@ -813,7 +819,14 @@ headers: {
 'Content-Type': 'application/json',
 ...(edge.token ? { Authorization: `Bearer ${edge.token}` } : {})
 },
-body: JSON.stringify({ systemPrompt, userPrompt, maxTokens: opts.maxTokens || 420 })
+body: JSON.stringify({
+systemPrompt,
+userPrompt,
+maxTokens: opts.maxTokens || 420,
+raceFirst: Boolean(opts.raceFirst),
+consensusGraceMs: Number(opts.consensusGraceMs) || 650,
+budgetMs: Number(opts.budgetMs) || Math.min(8000, Math.max(2500, (opts.timeoutMs || 5200) - 600))
+})
 }, opts.timeoutMs || 5200, opts.signal || null);
 if (res.ok) {
 const data = await res.json();
@@ -850,31 +863,58 @@ if (!providers.length && mergedKeys.openrouter && cb.canRequest('openrouter')) p
 if (!providers.length) throw new Error('אין ספק AI זמין כרגע');
 let firstResolved = null;
 const onFirst = typeof opts.onFirst === 'function' ? opts.onFirst : null;
-const tasks = providers.map(prov =>
+const byProv = { groq: null, gemini: null, openrouter: null };
+let firstErr = null;
+const groupCtrl = new AbortController();
+const onExtAbort = () => groupCtrl.abort();
+if (opts.signal) {
+if (opts.signal.aborted) groupCtrl.abort();
+else opts.signal.addEventListener('abort', onExtAbort, { once: true });
+}
+const graceMs = opts.raceFirst ? 0 : Math.min(2000, Math.max(250, Number(opts.consensusGraceMs) || 650));
+await new Promise((resolve) => {
+let done = false;
+let settledCnt = 0;
+let graceTimer = null;
+const finish = () => {
+if (done) return;
+done = true;
+if (graceTimer) clearTimeout(graceTimer);
+if (!opts.signal?.aborted) { try { groupCtrl.abort(); } catch {} }
+resolve();
+};
+for (const prov of providers) {
 this.callProviderGuarded(prov, mergedCfg, userPrompt, {
 systemPrompt,
 maxTokens: opts.maxTokens || 420,
 timeoutMs: opts.timeoutMs || (prov === 'groq' ? 3800 : 5000),
-signal: opts.signal
+signal: groupCtrl.signal
 }).then(res => {
+if (done) return;
+byProv[prov] = res;
 if (!firstResolved) {
 firstResolved = res;
-if (onFirst) {
-try { onFirst(res); } catch {}
+if (onFirst) { try { onFirst(res); } catch {} }
 }
+settledCnt++;
+if (settledCnt >= providers.length || opts.raceFirst) { finish(); return; }
+if (!graceTimer) graceTimer = setTimeout(finish, graceMs);
+}).catch(err => {
+if (done) return;
+if (!firstErr) firstErr = err;
+settledCnt++;
+if (settledCnt >= providers.length) finish();
+});
 }
-return { prov, res };
-})
-);
-const settled = await Promise.allSettled(tasks);
-const byProv = { groq: null, gemini: null, openrouter: null };
-for (const s of settled) {
-if (s.status === 'fulfilled' && s.value?.res) {
-byProv[s.value.prov] = s.value.res;
-}
+});
+if (opts.signal) opts.signal.removeEventListener('abort', onExtAbort);
+if (opts.signal?.aborted) {
+const ae = new Error('Aborted');
+ae.name = 'AbortError';
+ae.isExternalAbort = true;
+throw ae;
 }
 if (!byProv.groq && !byProv.gemini && !byProv.openrouter) {
-const firstErr = settled.find(s => s.status === 'rejected')?.reason;
 throw firstErr || new Error('שגיאת AI מקבילית');
 }
 return {
@@ -1163,10 +1203,11 @@ return items.filter(it => it && String(it.title || '').trim()).map(normItem);
 };
 const origWeeklyBrief = FastAIEngine.generateWeeklyBrief.bind(FastAIEngine);
 FastAIEngine.generateWeeklyBrief = async function (config, args = {}) {
+const edge = getEdgeConfig();
 const saved = getAllSavedAIKeys(app);
 const keys = { groq: config?.keys?.groq || saved.groq, gemini: config?.keys?.gemini || saved.gemini };
 const providers = ['groq', 'gemini'].filter(p => (keys[p] || '').trim() && cb.canRequest(p));
-if (providers.length < 2) return origWeeklyBrief(config, args);
+if (!edge && providers.length < 2) return origWeeklyBrief(config, args);
 const ctx = GeminiAIEngine.buildContextLines(args.tasks || [], args.trips || []);
 const openTasks = (args.tasks || []).filter(t => !t.done).slice(0, 35).map(t => ({
 title: t.title, category: t.category, assignee: t.assignee, priority: t.priority, dueDate: t.dueDate || ''
@@ -1184,6 +1225,38 @@ upcomingEvents,
 shoppingOpenCount: (args.shopping || []).filter(s => !s.checked).length,
 activeTrip: app?.activeTrip ? { name: app.activeTrip.name, currency: app.activeTrip.currency, startDate: app.activeTrip.startDate, endDate: app.activeTrip.endDate } : null
 });
+if (edge) {
+try {
+const eRes = await fetchWithTimeout(`${edge.url}/ai/parallel-text`, {
+method: 'POST',
+headers: {
+'Content-Type': 'application/json',
+...(edge.token ? { Authorization: `Bearer ${edge.token}` } : {})
+},
+body: JSON.stringify({ systemPrompt: STATIC_SYS_BRIEF, userPrompt, maxTokens: 650, raceFirst: true, budgetMs: 8000 })
+}, 9500);
+if (eRes.ok) {
+const eData = await eRes.json();
+telemetry.recordEdgeCall();
+if (eData.groq?.latencyMs) telemetry.recordProvider('groq', true, eData.groq.latencyMs);
+if (eData.gemini?.latencyMs) telemetry.recordProvider('gemini', true, eData.gemini.latencyMs);
+const win = eData.first || eData.groq || eData.gemini;
+if (win?.parsed) {
+const parsed = win.parsed;
+return {
+generatedAt: new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }),
+modelUsed: `Edge (${eData.colo || 'OK'}) • ${win.modelUsed || win.providerUsed || 'AI'} (⚡ ${eData.edgeTotalMs || win.latencyMs || 0}ms)`,
+headline: String(parsed.headline || 'סיכום שבועי מוכן').trim(),
+topPriorities: Array.isArray(parsed.topPriorities) ? parsed.topPriorities.slice(0, 4) : [],
+bottlenecks: Array.isArray(parsed.bottlenecks) ? parsed.bottlenecks.slice(0, 4) : [],
+financeInsight: String(parsed.financeInsight || '').trim(),
+coupleTip: String(parsed.coupleTip || '').trim()
+};
+}
+}
+} catch {}
+if (providers.length < 2) return origWeeklyBrief(config, args);
+}
 const raceCtrl = new AbortController();
 try {
 const winner = await Promise.any(
@@ -1718,11 +1791,12 @@ const strip = `<div class="dev-status-strip" style="margin-top:4px;font-size:10.
 const cbPill = (prov, label) => {
 const st = cb.getStatus(prov);
 const isOpen = st === 'OPEN';
-return `<span class="v72-cb-pill ${isOpen ? 'is-open' : 'is-ok'}">${label}: ${st}</span>`;
+const stHeb = isOpen ? '🔴 מושהה' : (st === 'HALF-OPEN' ? '🟡 בדיקה' : '🟢 תקין');
+return `<span class="v72-cb-pill ${isOpen ? 'is-open' : 'is-ok'}" title="Circuit Breaker: ${st}">${label}: ${stHeb}</span>`;
 };
 const edgeAccordion = `
             <details class="acc-box" ${edge ? 'open' : ''}>
-              <summary>🌐 שער Cloudflare Edge, בקרת AI וארכיון (v7.3) <span class="v73-edge-badge ${edge ? 'is-on' : ''}">${edge ? '🟢 פעיל' : '⚪ Direct'}</span></summary>
+              <summary>🌐 שער Cloudflare Edge, בקרת AI וארכיון (v7.3.2) <span class="v73-edge-badge ${edge ? 'is-on' : ''}">${edge ? '🟢 פעיל' : '⚪ Direct'}</span></summary>
               <div class="acc-body">
                 <div style="font-size:11.5px;color:var(--text-2);line-height:1.45">
                   חיבור אופציונלי ל-Cloudflare Worker בתל אביב (~15ms): מאיץ AI מקבילי, סריקת שוברים מרוכזת ו-Apple Pay Webhook בלי לחשוף מפתחות בדפדפן.
@@ -1769,13 +1843,13 @@ return;
 }
 if (act === 'v72-open-batch-vouchers') {
 ev.preventDefault();
-ev.stopPropagation();
+ev.stopImmediatePropagation();
 app.openBatchVoucherScanner();
 return;
 }
 if (act === 'v73-open-batch-receipts') {
 ev.preventDefault();
-ev.stopPropagation();
+ev.stopImmediatePropagation();
 app.openBatchTravelReceiptsScanner();
 return;
 }
@@ -1833,7 +1907,7 @@ ev.preventDefault();
 ev.stopImmediatePropagation();
 cb.reset();
 app.renderSheet?.();
-app.toast?.('🔄 כל מפסקי ה-AI אופסו ל-CLOSED', 'emerald');
+app.toast?.('🔄 כל מפסקי ה-AI אופסו למצב תקין', 'emerald');
 return;
 }
 if (act === 'v72-run-archive') {
@@ -1929,7 +2003,7 @@ return;
 }
 app.openBatchVoucherScanner = async () => {
 try {
-const mod = await import('./v72-batch-vouchers.js?v=7.3.0');
+const mod = await import('./v72-batch-vouchers.js?v=7.3.2');
 return mod.openBatchVoucherModal(app);
 } catch (err) {
 app.toast?.('שגיאה בטעינת סורק באץ׳ השוברים', 'rose');
@@ -1938,7 +2012,7 @@ console.error('[v7.3 batch-vouchers]', err);
 };
 app.openBatchTravelReceiptsScanner = async () => {
 try {
-const mod = await import('./v72-batch-vouchers.js?v=7.3.0');
+const mod = await import('./v72-batch-vouchers.js?v=7.3.2');
 return mod.openBatchTravelReceiptsModal(app);
 } catch (err) {
 app.toast?.('שגיאה בטעינת סורק קבלות חו״ל', 'rose');
@@ -2002,7 +2076,7 @@ assert('V72_8_ExpensesArchiveImmune', archiveSafe, 'home expenses immune + local
 let batchPass = false;
 let batchDetail = 'failed';
 try {
-const bm = await import('./v72-batch-vouchers.js?v=7.3.0');
+const bm = await import('./v72-batch-vouchers.js?v=7.3.2');
 const bt = bm.runBatchVoucherSelfTest(app);
 batchPass = bt.pass;
 batchDetail = `count=${bt.count} club=${bt.clubFixed} exp=${bt.dateRescued} dup=${bt.dupCaught} distinctTickets=${bt.distinctCodesKept}`;
@@ -2014,9 +2088,9 @@ let swOk = true;
 let cacheList = [];
 if (typeof window !== 'undefined' && 'caches' in window) {
 cacheList = await caches.keys();
-swOk = cacheList.some(k => k.includes('7.3.0'));
+swOk = cacheList.some(k => k.includes('7.3.2'));
 }
-assert('V72_10_SwCacheV730Active', swOk, cacheList.join(', '));
+assert('V72_10_SwCacheV732Active', swOk, cacheList.join(', '));
 const seedCheck = hasOnlySeedTasksLocal({ welcome_rabbi: { id: 'welcome_rabbi' }, welcome_tami4: { id: 'welcome_tami4' } }) &&
 !hasOnlySeedTasksLocal({ welcome_rabbi: { id: 'welcome_rabbi' }, t_real: { id: 't_real' } });
 assert('V72_11_RealSeedGuardVerified', seedCheck, 'welcome_rabbi & welcome_tami4 guarded');
@@ -2040,7 +2114,7 @@ assert('V72_14_TimeoutTripsCircuitBreaker', extSafe && timeoutTrips, 'extAbort=C
 let recPass = false;
 let recDetail = 'failed';
 try {
-const bm = await import('./v72-batch-vouchers.js?v=7.3.0');
+const bm = await import('./v72-batch-vouchers.js?v=7.3.2');
 const rt = bm.runBatchTravelReceiptSelfTest();
 recPass = rt.pass;
 recDetail = `receipts=${rt.count} eu1250=${rt.euroThousandsOk} us1250=${rt.usThousandsOk}`;
@@ -2050,15 +2124,18 @@ assert('V73_16_TravelSuperchargeHooksWired', typeof app.openBatchTravelReceiptsS
 assert('V73_17_VoiceFastPreviewReady', typeof showVoicePreviewPill === 'function' && typeof hideVoicePreviewPill === 'function', 'preview pill + finally cleanup ready');
 assert('V73_18_SheetDragDismissBound', typeof window === 'undefined' || Boolean(window._v73SheetDragBound), 'pull-to-dismiss active');
 assert('V73_19_ArchiveAndTravelPassReady', typeof app.buildV72ArchiveSheet === 'function' && typeof app.buildHomeView === 'function', 'archive + home bar wired');
-assert('V73_20_VersionV730Synced', V72_VERSION === '7.3.0', `v=${V72_VERSION}`);
+assert('V73_20_VersionV732Synced', V72_VERSION === '7.3.2', `v=${V72_VERSION}`);
 let amtEdgeOk = false;
+let expiryLineOk = false;
 try {
-const bm = await import('./v72-batch-vouchers.js?v=7.3.0');
+const bm = await import('./v72-batch-vouchers.js?v=7.3.2');
 amtEdgeOk = bm.parseReceiptAmount('1.250,50') === 1250.5 &&
 bm.parseReceiptAmount('1,250.50') === 1250.5 &&
 bm.parseReceiptAmount('48,50') === 48.5 &&
 bm.parseReceiptAmount('1,250') === 1250 &&
 bm.parseReceiptAmount('€ 0') === 0;
+const exArr = bm.normalizeVoucherArray({ vouchers: [{ merchant: 'קפה גרג', amount: 100, code: 'AB1234', expiryDate: '' }], expiryLine: 'בתוקף עד 31/12/2027' });
+expiryLineOk = exArr[0]?.expiryDate === '2027-12-31' && bm.EDGE_BATCH_CONCURRENCY === 3;
 } catch {}
 assert('V73_21_IntlAmountParserEdgeCases', amtEdgeOk, '1.250,50 & 1,250.50 & 48,50 & 1,250 OK');
 let wkOk = false;
@@ -2067,6 +2144,24 @@ const html = app.buildWeeklySummarySheet ? app.buildWeeklySummarySheet() : '';
 wkOk = Boolean(html) && !html.includes('NaN');
 } catch {}
 assert('V73_22_WeeklySummaryNaNImmune', wkOk, '0 NaN in summary sheet');
+let hubBatchOk = false;
+try {
+const hubHtml = app.buildHubView ? app.buildHubView() : '';
+hubBatchOk = Boolean(
+typeof app._recordEdgeVisionTelemetry === 'function' &&
+expiryLineOk &&
+(app.hubTiles?.vouchers === false || (hubHtml.includes('v72-open-batch-vouchers') && hubHtml.includes('v731-cta-split')))
+);
+} catch {}
+assert('V731_23_HomeTileBatchAndFastEdgeReady', hubBatchOk, 'home batch tile + expiryLine + edge telemetry ready');
+let v732HardeningOk = false;
+try {
+const bm2 = await import('./v72-batch-vouchers.js?v=7.3.2');
+const euSingleThousands = bm2.parseReceiptAmount('1.250') === 1250 && bm2.parseReceiptAmount('15.000') === 15000 && bm2.parseReceiptAmount('0.125') === 0.13;
+const vchCommaAmt = bm2.normalizeVoucherCandidate({ merchant: 'גרג', amount: '150,50' }).amountAgorot === 15050;
+v732HardeningOk = Boolean(euSingleThousands && vchCommaAmt);
+} catch {}
+assert('V732_24_HardeningFixesVerified', v732HardeningOk, 'EU single-dot thousands (1.250/15.000) + voucher comma amount OK');
 const passed = checks.filter(c => c.pass).length;
 const summary = {
 version: V72_VERSION,

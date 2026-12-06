@@ -1,4 +1,4 @@
-// Pulse Duo v7.3.0
+// Pulse Duo v7.3.2
 import {
 KEYS, USERS, isoFromDate, todayISO, addDaysISO, parseLocalDate, formatShortHebDate,
 formatILS, esc, uid
@@ -425,7 +425,7 @@ expiryRaw: pickStr('expiryRaw') || pickStr('validUntil'),
 expiryDate: pickStr('expiryDate') || pickStr('expiry'),
 relativeValidity: pickStr('relativeValidity'),
 notes: pickStr('notes') || pickStr('terms'),
-rawText: pickStr('rawText') || pickStr('text')
+rawText: pickStr('rawText') || pickStr('expiryLine') || pickStr('text')
 };
 const hasAny = Boolean(out.merchant || out.platform || out.title || out.initialAmount || out.remainingAmount || out.paidAmount || out.code || out.expiryRaw || out.expiryDate || out.relativeValidity || out.rawText);
 return hasAny ? out : null;
@@ -521,7 +521,7 @@ const buildVoucherPlainTextPrompt = () =>
 `תמלל שורה-אחר-שורה רק את הטקסט שעל השובר שבתמונה: שם העסק, שם המוצר/תיאור השובר, סכום/שווי, קוד או מספר מתחת לברקוד, תאריך רכישה ותאריך תוקף אם קיים. דלג על שעת הטלפון וכפתורי הדפדפן. החזר טקסט פשוט בלבד ללא JSON וללא הסברים.`;
 const normalizeScannedVoucherJSON = (raw = {}) => {
 if (!raw || typeof raw !== 'object') return null;
-const rawText = String(raw.rawText || raw.text || '').trim().slice(0, 1400);
+const rawText = String(raw.rawText || raw.expiryLine || raw.text || '').trim().slice(0, 1400);
 const platform = cleanVoucherTextNoise(raw.platform || raw.issuer || '').slice(0, 50);
 let merchant = cleanVoucherTextNoise(raw.merchant || raw.business || raw.store || raw.brand || '').slice(0, 60);
 let title = cleanVoucherTextNoise(raw.title || raw.description || '').slice(0, 90);
@@ -1846,11 +1846,11 @@ if (edgeUrl) {
 const dm = String(dataUrl || '').match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
 if (dm) {
 const edgeCtrl = new AbortController();
-const edgeTimer = setTimeout(() => edgeCtrl.abort(new Error('edge_timeout')), 14000);
+const edgeTimer = setTimeout(() => edgeCtrl.abort(new Error('edge_timeout')), 10500);
 const onExtAbort = () => edgeCtrl.abort(new Error('cancelled'));
 if (opts.signal) opts.signal.addEventListener('abort', onExtAbort, { once: true });
 try {
-opts.onStatus?.('🌐 סורק במקביל דרך שער TLV Edge...');
+opts.onStatus?.('🌐 סורק במהירות דרך שער Edge...');
 const eRes = await fetch(`${edgeUrl}/ai/parallel-vision`, {
 method: 'POST',
 signal: edgeCtrl.signal,
@@ -1858,10 +1858,11 @@ headers: {
 'Content-Type': 'application/json',
 ...(edgeToken ? { Authorization: `Bearer ${edgeToken}` } : {})
 },
-body: JSON.stringify({ mimeType: dm[1], base64Data: dm[2], prompt, multiVoucher: false })
+body: JSON.stringify({ mimeType: dm[1], base64Data: dm[2], prompt, multiVoucher: false, maxTokens: 560, budgetMs: 8200 })
 });
 if (eRes && eRes.ok) {
 const eData = await eRes.json();
+app._recordEdgeVisionTelemetry?.(eData);
 const gNorm = eData.gemini?.parsed ? normalizeScannedVoucherJSON(eData.gemini.parsed) : null;
 const qNorm = eData.groq?.parsed ? normalizeScannedVoucherJSON(eData.groq.parsed) : null;
 const rec = reconcileTwoVoucherResults(gNorm, qNorm);
@@ -2374,6 +2375,7 @@ canvas.height = 0;
 const compressVoucherImageMainThread = async (file, opts = {}) => {
 if (!file) throw new Error('no_file');
 const hdMode = Boolean(opts.hdMode);
+const batchMode = Boolean(opts.batchMode) && !hdMode;
 const loaded = await loadImageSourceLowRam(file);
 try {
 const origW = loaded.w;
@@ -2382,10 +2384,10 @@ const cardBox = detectBrightCardCrop(loaded.src, origW, origH);
 const storeRes = opts.scanOnly
 ? null
 : renderVoucherCanvasRegion(loaded.src, 0, 0, origW, origH, 1280, 0.78, 0.66, 300000);
-const scanMaxDim = hdMode ? 1536 : 896;
-const scanQHigh = hdMode ? 0.86 : 0.78;
-const scanQLow = hdMode ? 0.76 : 0.68;
-const scanMaxLen = hdMode ? 480000 : 165000;
+const scanMaxDim = hdMode ? 1536 : (batchMode ? 800 : 896);
+const scanQHigh = hdMode ? 0.86 : (batchMode ? 0.75 : 0.78);
+const scanQLow = hdMode ? 0.76 : (batchMode ? 0.64 : 0.68);
+const scanMaxLen = hdMode ? 480000 : (batchMode ? 120000 : 165000);
 let sx = 0, sy = 0, sw = origW, sh = origH;
 if (cardBox && !opts.ignoreCrop) {
 sx = cardBox.sx; sy = cardBox.sy; sw = cardBox.cw; sh = cardBox.ch;
@@ -2423,7 +2425,7 @@ return null;
 }
 if (_imgWorker) return _imgWorker;
 try {
-const wUrl = new URL('./img-compress-worker.js?v=7.3.0', import.meta.url);
+const wUrl = new URL('./img-compress-worker.js?v=7.3.2', import.meta.url);
 const w = new Worker(wUrl);
 w.onmessage = (ev) => {
 const { id, ok, result, error } = ev.data || {};

@@ -1,4 +1,4 @@
-// Pulse Duo v7.3.0
+// Pulse Duo v7.3.2
 import {
 KEYS, USERS, DEFAULT_WORK_SCHEDULES, HEB_MONTHS, HEB_DOW_FULL, HEB_DOW_SHORT, CAL_CATEGORIES,
 SHOPPING_STAPLES, stripLeadingShoppingQty, guessShoppingIcon, getShoppingSuggestions, highlightMatchHTML,
@@ -10,7 +10,7 @@ evalMathExpr, formatILS, esc, uid
 import { CalendarEngine } from './calendar.js';
 import { AlertEngine, CloudSyncEngine, FinanceEngine, FxEngine, FeedbackEngine } from './engines.js';
 import { NLPEngine, GeminiAIEngine, FastAIEngine, AI_PROVIDERS } from './nlp-ai.js';
-const V65_VERSION = '7.3.0';
+const V65_VERSION = '7.3.2';
 const SNAPSHOT_TS_KEY = 'ra_v65_last_snapshot_day';
 const HEB_MONTHS_SHORT = ['ינו׳', 'פבר׳', 'מרץ', 'אפר׳', 'מאי', 'יוני', 'יולי', 'אוג׳', 'ספט׳', 'אוק׳', 'נוב׳', 'דצמ׳'];
 const SEED_IDS = new Set(['welcome_rabbi', 'welcome_tami4']);
@@ -2179,7 +2179,7 @@ let _lazyDayStudioPromise = null;
 app.ensureLazyVouchersLoaded = async () => {
 if (app._v70LazyVouchersInstalled) return true;
 if (_lazyVouchersPromise) return _lazyVouchersPromise;
-_lazyVouchersPromise = import('./lazy-vouchers-vision.js?v=7.3.0')
+_lazyVouchersPromise = import('./lazy-vouchers-vision.js?v=7.3.2')
 .then(mod => {
 if (typeof mod?.installLazyVouchersVision === 'function') {
 mod.installLazyVouchersVision(app, {
@@ -2193,7 +2193,7 @@ return true;
 })
 .catch(err => {
 _lazyVouchersPromise = null;
-console.warn('[PulseDuo v7.3.0] lazy-vouchers load error:', err);
+console.warn('[PulseDuo v7.3.2] lazy-vouchers load error:', err);
 return false;
 });
 return _lazyVouchersPromise;
@@ -2201,7 +2201,7 @@ return _lazyVouchersPromise;
 app.ensureLazyDayStudioLoaded = async () => {
 if (app._v70LazyDayStudioInstalled) return true;
 if (_lazyDayStudioPromise) return _lazyDayStudioPromise;
-_lazyDayStudioPromise = import('./lazy-day-studio.js?v=7.3.0')
+_lazyDayStudioPromise = import('./lazy-day-studio.js?v=7.3.2')
 .then(mod => {
 if (typeof mod?.installLazyDayStudio === 'function') {
 mod.installLazyDayStudio(app, {
@@ -2216,7 +2216,7 @@ return true;
 })
 .catch(err => {
 _lazyDayStudioPromise = null;
-console.warn('[PulseDuo v7.3.0] lazy-day-studio load error:', err);
+console.warn('[PulseDuo v7.3.2] lazy-day-studio load error:', err);
 return false;
 });
 return _lazyDayStudioPromise;
@@ -2448,8 +2448,9 @@ return `
           <div class="hub-kpi mono">${esc(kpi)}</div>
           <div class="hub-sub truncate" style="margin-top:4px">${esc(sub)}</div>
         </div>
-        <div class="hub-cta-row">
-          <button type="button" data-act="v681-open-add-voucher" class="hub-cta-btn">+ שובר / צילום</button>
+        <div class="hub-cta-row v731-cta-split">
+          <button type="button" data-act="v681-open-add-voucher" class="hub-cta-btn"><span class="v731-lbl-short">+ שובר</span><span class="v731-lbl-wide">+ שובר / צילום</span></button>
+          <button type="button" data-act="v72-open-batch-vouchers" class="hub-cta-btn v731-cta-batch" title="סריקת באץ׳ שוברים (AI)"><span class="v731-lbl-short">📸 באץ׳</span><span class="v731-lbl-wide">📸 באץ׳ שוברים</span></button>
         </div>
       </div>
     `;
@@ -2518,7 +2519,7 @@ html = prevBuildHubV681.apply(this, args);
 } finally {
 this.hubTiles.travel = savedTravelFlag;
 }
-if (!keepTravelTile && html.includes('tile-travel')) {
+if (html.includes('tile-travel')) {
 const idx = html.indexOf('<div class="hub-tile tile-travel');
 if (idx !== -1) {
 let depth = 0, endPos = -1;
@@ -2530,7 +2531,18 @@ if (m[0].startsWith('</')) depth--;
 else depth++;
 if (depth === 0) { endPos = tagRe.lastIndex; break; }
 }
-if (endPos !== -1) html = html.slice(0, idx) + html.slice(endPos);
+if (endPos !== -1) {
+if (!keepTravelTile) {
+html = html.slice(0, idx) + html.slice(endPos);
+} else {
+let trSlice = html.slice(idx, endPos);
+if (!trSlice.includes('v73-open-batch-receipts') && trSlice.includes('<div class="hub-cta-row">')) {
+const batchRecBtn = '<button type="button" data-act="v73-open-batch-receipts" class="hub-cta-btn v731-cta-batch" title="סריקת באץ׳ קבלות חו״ל (AI)"><span class="v731-lbl-short">🧾 באץ׳</span><span class="v731-lbl-wide">🧾 באץ׳ קבלות</span></button>';
+trSlice = trSlice.replace(/<div class="hub-cta-row">([\s\S]*?)<\/div>/, `<div class="hub-cta-row v731-cta-split">$1${batchRecBtn}</div>`);
+html = html.slice(0, idx) + trSlice + html.slice(endPos);
+}
+}
+}
 }
 }
 const finHub = FinanceEngine.computeSummary(this.expensesList);
@@ -3704,7 +3716,7 @@ let shDrag = null;
 document.addEventListener('touchstart', (ev) => {
 if (!ev.touches || ev.touches.length !== 1) return;
 const head = ev.target?.closest?.('.sheet-head');
-if (!head || ev.target?.closest?.('button, input, a, select')) return;
+if (!head || ev.target?.closest?.('button, input, a, select, textarea, label')) return;
 const panel = head.closest('.sheet-panel');
 if (!panel || (panel.scrollTop || 0) > 2) return;
 shDrag = { panel, startY: ev.touches[0].clientY, curDy: 0 };
@@ -3716,6 +3728,10 @@ if (dy > 8) {
 shDrag.curDy = Math.min(260, dy);
 shDrag.panel.classList.add('is-sheet-dragging');
 shDrag.panel.style.transform = `translate3d(0, ${shDrag.curDy}px, 0)`;
+} else {
+shDrag.curDy = 0;
+shDrag.panel.classList.remove('is-sheet-dragging');
+shDrag.panel.style.transform = '';
 }
 }, { passive: true });
 const endSheetDrag = () => {

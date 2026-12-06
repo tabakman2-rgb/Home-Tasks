@@ -1,4 +1,4 @@
-// Pulse Duo v7.3.0
+// Pulse Duo v7.3.2
 import { KEYS, formatILS, todayISO } from './constants.js';
 import { CloudSyncEngine, FinanceEngine } from './engines.js';
 (function captureVouchersDeepLinkBeforeBoot() {
@@ -35,26 +35,36 @@ FinanceEngine.computeSummary = function (expenses = []) {
 let balanceAgorot = 0, personalRonenAgorot = 0, personalAdiAgorot = 0, jointCardAgorot = 0, thisMonthTotalAgorot = 0;
 const byCategory = {};
 const monthPrefix = todayISO(0).slice(0, 7);
+const safeList = Array.isArray(expenses) ? expenses.filter(e => e && typeof e === 'object') : [];
+const amtOf = (e) => {
+const n = Number(e?.amountAgorot);
+return Number.isFinite(n) ? n : 0;
+};
+const deltaOf = (e) => {
+const d = Number(this.expenseDelta(e));
+return Number.isFinite(d) ? d : 0;
+};
 const stampOf = (e) => `${e.date || ''}${e.createdAt || e.updatedAt || ''}`;
-const personalChrono = expenses
+const personalChrono = safeList
 .filter(e => !this.isToJointType(e) && (e.paymentMethod === 'personal' || e.splitType === 'settlement'))
 .sort((a, b) => stampOf(a).localeCompare(stampOf(b)));
 let running = 0;
 let lastZeroIdx = -1;
 personalChrono.forEach((e, idx) => {
-running += this.expenseDelta(e);
+running += deltaOf(e);
 if (running === 0) lastZeroIdx = idx;
 });
 const openPersonal = personalChrono.slice(lastZeroIdx + 1).reverse();
 const settledPersonal = personalChrono.slice(0, lastZeroIdx + 1).reverse();
 const calcPartnerToJoint = (partnerId) => {
-const chrono = expenses
+const chrono = safeList
 .filter(e => this.isToJointType(e) && e.paidBy === partnerId)
 .sort((a, b) => stampOf(a).localeCompare(stampOf(b)));
 let run = 0;
 let zeroIdx = -1;
 chrono.forEach((e, idx) => {
-run += e.splitType === 'to_joint' ? e.amountAgorot : -e.amountAgorot;
+const a = amtOf(e);
+run += e.splitType === 'to_joint' ? a : -a;
 if (run <= 0) {
 run = 0;
 zeroIdx = idx;
@@ -75,15 +85,17 @@ const openToJoint = [...tjRonen.open, ...tjAdi.open]
 .sort((a, b) => stampOf(b).localeCompare(stampOf(a)));
 const settledToJoint = [...tjRonen.settled, ...tjAdi.settled]
 .sort((a, b) => stampOf(b).localeCompare(stampOf(a)));
-for (const e of expenses) {
+for (const e of safeList) {
 if (this.isToJointType(e)) continue;
-balanceAgorot += this.expenseDelta(e);
+balanceAgorot += deltaOf(e);
 if (e.splitType === 'settlement') continue;
-if (e.paymentMethod === 'joint_card') jointCardAgorot += e.amountAgorot;
-else if (e.paidBy === 'ronen') personalRonenAgorot += e.amountAgorot;
-else personalAdiAgorot += e.amountAgorot;
-if ((e.date || '').startsWith(monthPrefix)) thisMonthTotalAgorot += e.amountAgorot;
-byCategory[e.category] = (byCategory[e.category] || 0) + e.amountAgorot;
+const a = amtOf(e);
+if (e.paymentMethod === 'joint_card') jointCardAgorot += a;
+else if (e.paidBy === 'ronen') personalRonenAgorot += a;
+else personalAdiAgorot += a;
+if ((e.date || '').startsWith(monthPrefix)) thisMonthTotalAgorot += a;
+const cat = e.category || 'other';
+byCategory[cat] = (byCategory[cat] || 0) + a;
 }
 const direction = balanceAgorot > 0
 ? { debtor: 'adi', creditor: 'ronen', amountAgorot: balanceAgorot, shortText: `עדי ← רונן ${formatILS(balanceAgorot)}`, fullText: `עדי צריכה להחזיר לרונן ${formatILS(balanceAgorot)}`, headline: '👩🏻 עדי צריכה להחזיר לרונן 👨🏻‍💻' }

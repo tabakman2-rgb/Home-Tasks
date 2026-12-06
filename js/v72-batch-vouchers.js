@@ -1,8 +1,12 @@
-// Pulse Duo v7.3.0
+// Pulse Duo v7.3.2
 import { KEYS, TRIP_CURRENCIES, TRIP_CATEGORIES, todayISO, getTripDefaultCurrency, formatILS, normTripExpense } from './constants.js';
 import { GeminiAIEngine, AI_PROVIDERS } from './nlp-ai.js';
 export const BATCH_CONCURRENCY = 2;
+export const EDGE_BATCH_CONCURRENCY = 3;
 export const MAX_BATCH_FILES = 8;
+function hasEdgeGatewayConfigured() {
+try { return Boolean((localStorage.getItem(EDGE_URL_LS_KEY) || '').trim()); } catch { return false; }
+}
 const MEDIA_CACHE_NAME = 'pulse-duo-media-v1';
 const PENDING_MEDIA_LS_KEY = 'ra_v68_pending_media';
 const EDGE_URL_LS_KEY = 'ra_v72_edge_url';
@@ -59,8 +63,8 @@ return [
 '2) Israeli dates are DD/MM/YYYY or MM/YYYY. Convert ONLY the voucher expiration date to ISO "YYYY-MM-DD" (for MM/YYYY use the last day of that month). NEVER use purchase date, order date, or cancellation deadline as expiryDate.',
 '3) Extract numeric ILS value in "amount" (0 if free item / movie ticket without NIS value).',
 '4) Extract exact redemption code / barcode digits in "code".',
-'5) Include raw visible text snippet in "rawText" for deterministic date rescue.',
-'Output schema: {"vouchers":[{"merchant":"","title":"","amount":0,"code":"","expiryDate":"YYYY-MM-DD","notes":""}],"rawText":""}'
+'5) Copy ONLY the short expiry/cancel date phrase (<=80 chars) into "expiryLine" (never dump full page text).',
+'Output schema: {"vouchers":[{"merchant":"","title":"","amount":0,"code":"","expiryDate":"YYYY-MM-DD","notes":""}],"expiryLine":""}'
 ].join('\n');
 }
 function parseSingleDateToken(raw = '') {
@@ -119,7 +123,7 @@ notes = notes ? `${merchant} • ${notes}` : merchant;
 merchant = title.slice(0, 60);
 title = '';
 }
-const numAmt = Number(String(raw.amount ?? raw.initialAmount ?? '').replace(/[^\d.]/g, ''));
+const numAmt = parseReceiptAmount(raw.amount ?? raw.initialAmount ?? '');
 const amountAgorot = Number.isFinite(numAmt) && numAmt > 0
 ? Math.round(numAmt * 100)
 : (Number.isFinite(Number(raw.amountAgorot)) ? Math.max(0, Math.round(Number(raw.amountAgorot))) : 0);
@@ -139,7 +143,7 @@ notes
 }
 export function normalizeVoucherArray(parsed, extraRawText = '') {
 if (!parsed || typeof parsed !== 'object') return [];
-const rawText = `${parsed.rawText || ''}\n${extraRawText || ''}`;
+const rawText = [parsed.expiryLine, parsed.rawText, extraRawText].filter(Boolean).join('\n');
 const rescuedExpiry = extractIsraeliExpiryFromText(rawText);
 let arr = [];
 if (Array.isArray(parsed.vouchers) && parsed.vouchers.length) {
@@ -237,7 +241,7 @@ selected: !duplicateReason
 }
 async function compressImageForBatch(app, file) {
 if (app?._v70LazyVouchersApi?.compressVoucherImage) {
-const res = await app._v70LazyVouchersApi.compressVoucherImage(file, { hdMode: false });
+const res = await app._v70LazyVouchersApi.compressVoucherImage(file, { hdMode: false, batchMode: true });
 const storeUrl = res?.dataUrl || res?.storeDataUrl || '';
 const scanUrl = res?.scanDataUrl || storeUrl;
 if (scanUrl) return { storeDataUrl: storeUrl || scanUrl, scanDataUrl: scanUrl };
@@ -271,7 +275,7 @@ canvas.height = 0;
 };
 return {
 storeDataUrl: renderScaled(1280, 0.78),
-scanDataUrl: renderScaled(1024, 0.76)
+scanDataUrl: renderScaled(800, 0.74)
 };
 } finally {
 try { URL.revokeObjectURL(objUrl); } catch {}
@@ -415,10 +419,11 @@ headers: {
 'Content-Type': 'application/json',
 ...(edgeToken ? { Authorization: `Bearer ${edgeToken}` } : {})
 },
-body: JSON.stringify({ mimeType, base64Data, prompt, multiVoucher: true })
-}, 16000, signal);
+body: JSON.stringify({ mimeType, base64Data, prompt, multiVoucher: true, maxTokens: 680, budgetMs: 8200 })
+}, 11000, signal);
 if (res.ok) {
 const data = await res.json();
+app?._recordEdgeVisionTelemetry?.(data);
 if (Array.isArray(data.vouchers) && data.vouchers.length) {
 return data.vouchers.map(v => normalizeVoucherCandidate(v, data.rescuedExpiry || ''));
 }
@@ -451,13 +456,35 @@ if (errMsg) throw new Error(errMsg);
 }
 return merged;
 }
+function createPrecompressQueue(app, files, signal) {
+const cache = new Map();
+const prefetch = (i) => {
+if (i < 0 || i >= files.length || cache.has(i) || signal?.aborted) return;
+const p = compressImageForBatch(app, files[i]).catch((e) => ({ __err: e }));
+cache.set(i, p);
+};
+return {
+prefetch,
+async take(i) {
+prefetch(i);
+prefetch(i + 1);
+const res = await cache.get(i);
+cache.delete(i);
+if (res && res.__err) throw res.__err;
+return res;
+}
+};
+}
 export async function scanVoucherBatch(app, fileList, onProgress = null, signal = null) {
 const files = Array.from(fileList || []).slice(0, MAX_BATCH_FILES);
 const total = files.length;
+const effConcurrency = hasEdgeGatewayConfigured() ? EDGE_BATCH_CONCURRENCY : BATCH_CONCURRENCY;
 let completed = 0;
 const rawItems = [];
 const errors = [];
 const fileStatuses = files.map((f, i) => ({ idx: i, name: f.name || `תמונה ${i + 1}`, state: 'scanning' }));
+const precompress = createPrecompressQueue(app, files, signal);
+for (let p = 0; p < Math.min(effConcurrency, total); p++) precompress.prefetch(p);
 let cursor = 0;
 const worker = async () => {
 while (cursor < files.length) {
@@ -465,7 +492,7 @@ if (signal?.aborted) return;
 const idx = cursor++;
 const file = files[idx];
 try {
-const { storeDataUrl, scanDataUrl } = await compressImageForBatch(app, file);
+const { storeDataUrl, scanDataUrl } = await precompress.take(idx);
 if (signal?.aborted) return;
 const extracted = await scanSingleImageVision(app, scanDataUrl, signal);
 if (signal?.aborted) return;
@@ -510,7 +537,7 @@ try { onProgress({ completed, total, foundCount: rawItems.length, fileStatuses: 
 }
 }
 };
-const workers = Array.from({ length: Math.min(BATCH_CONCURRENCY, total) }, () => worker());
+const workers = Array.from({ length: Math.min(effConcurrency, total) }, () => worker());
 await Promise.all(workers);
 rawItems.sort((a, b) => (a.sourceIdx - b.sourceIdx) || ((a.subIdx || 0) - (b.subIdx || 0)));
 const items = detectDuplicateVouchers(rawItems, app?.vouchersMap || {});
@@ -749,7 +776,7 @@ bodyHtml = `
           <div id="v73-scan-chips" class="v73-scan-chips">
             ${(fileStatuses || []).map((_, i) => `<span class="v73-scan-chip">⏳ תמונה ${i + 1}</span>`).join('')}
           </div>
-          <div style="font-size:11.5px;color:var(--text-2);margin-top:10px">עובד ב-2 ערוצים במקביל לשמירה על מהירות וזיכרון האייפון</div>
+          <div style="font-size:11.5px;color:var(--text-2);margin-top:10px">עובד ב-${hasEdgeGatewayConfigured() ? EDGE_BATCH_CONCURRENCY : BATCH_CONCURRENCY} ערוצים במקביל עם דחיסה מקדימה (Edge מהיר)</div>
         </div>
       `;
 } else if (batchState.stage === 'review') {
@@ -789,7 +816,7 @@ bodyHtml = `
 overlay.innerHTML = `
       <div class="sheet-panel">
         <div class="sheet-head">
-          <strong style="font-size:16px">📚 סריקת באץ׳ שוברים (v7.3.0)</strong>
+          <strong style="font-size:16px">📚 סריקת באץ׳ שוברים (v7.3.2)</strong>
           <button type="button" id="v72-batch-close" class="close-btn" aria-label="סגור">✕</button>
         </div>
         ${bodyHtml}
@@ -914,8 +941,10 @@ s = s.replace(',', '.');
 } else {
 s = s.replace(/,/g, '');
 }
-} else if (hasDot && s.indexOf('.') !== s.lastIndexOf('.')) {
+} else if (hasDot) {
+if (s.indexOf('.') !== s.lastIndexOf('.') || /^[1-9]\d{0,2}\.\d{3}$/.test(s)) {
 s = s.replace(/\./g, '');
+}
 }
 const num = Number(s);
 return Number.isFinite(num) && num > 0 ? Math.round((num + Number.EPSILON) * 100) / 100 : 0;
@@ -973,10 +1002,11 @@ headers: {
 'Content-Type': 'application/json',
 ...(edgeToken ? { Authorization: `Bearer ${edgeToken}` } : {})
 },
-body: JSON.stringify({ mimeType, base64Data, prompt, mode: 'travel_receipt', defaultCurrency })
-}, 16000, signal);
+body: JSON.stringify({ mimeType, base64Data, prompt, mode: 'travel_receipt', defaultCurrency, maxTokens: 480, budgetMs: 7800 })
+}, 11000, signal);
 if (res.ok) {
 const data = await res.json();
+app?._recordEdgeVisionTelemetry?.(data);
 if (Array.isArray(data.receipts) && data.receipts.length) {
 return data.receipts.map(r => normalizeReceiptCandidate(r, defaultCurrency));
 }
@@ -1251,6 +1281,9 @@ const fileStatuses = files.map((f, i) => ({ idx: i, name: f.name || `קבלה ${
 state.stage = 'scanning';
 state.progress = { completed: 0, total: files.length, foundCount: 0, fileStatuses };
 renderModal();
+const effConc = hasEdgeGatewayConfigured() ? EDGE_BATCH_CONCURRENCY : BATCH_CONCURRENCY;
+const precompress = createPrecompressQueue(app, files, sig);
+for (let p = 0; p < Math.min(effConc, files.length); p++) precompress.prefetch(p);
 let cursor = 0, completed = 0;
 const rawItems = [], errors = [];
 const worker = async () => {
@@ -1259,7 +1292,7 @@ if (sig.aborted) return;
 const idx = cursor++;
 const file = files[idx];
 try {
-const { storeDataUrl, scanDataUrl } = await compressImageForBatch(app, file);
+const { storeDataUrl, scanDataUrl } = await precompress.take(idx);
 if (sig.aborted) return;
 const extracted = await scanSingleReceiptVision(app, scanDataUrl, defCurr, sig);
 if (sig.aborted) return;
@@ -1280,7 +1313,7 @@ if (!sig.aborted) updateScanProgress({ completed, total: files.length, foundCoun
 }
 }
 };
-await Promise.all(Array.from({ length: Math.min(BATCH_CONCURRENCY, files.length) }, () => worker()));
+await Promise.all(Array.from({ length: Math.min(effConc, files.length) }, () => worker()));
 if (sig.aborted) return;
 activeCtrl = null;
 rawItems.sort((a, b) => a.sourceIdx - b.sourceIdx);
