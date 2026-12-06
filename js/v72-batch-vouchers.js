@@ -1,4 +1,4 @@
-// Pulse Duo v7.3.2
+// Pulse Duo v7.4.1
 import { KEYS, TRIP_CURRENCIES, TRIP_CATEGORIES, todayISO, getTripDefaultCurrency, formatILS, normTripExpense } from './constants.js';
 import { GeminiAIEngine, AI_PROVIDERS } from './nlp-ai.js';
 export const BATCH_CONCURRENCY = 2;
@@ -721,9 +721,9 @@ if (activeScanCtrl) { try { activeScanCtrl.abort(); } catch {} activeScanCtrl = 
 document.getElementById('v73-batch-zoom')?.remove();
 document.removeEventListener('keydown', onKeyDown);
 overlay.remove();
-if (!app?.sheet && !app?.peekActive) document.body.classList.remove('modal-open');
+if (typeof app?.recoverIOSViewport === 'function') app.recoverIOSViewport(true); else if (!app?.sheet && !app?.peekActive) { document.body.classList.remove('modal-open'); document.body.style.top = ''; }
 };
-document.body.classList.add('modal-open');
+if (typeof app?.lockScrollForOverlay === 'function') app.lockScrollForOverlay(); else document.body.classList.add('modal-open');
 document.addEventListener('keydown', onKeyDown);
 const updateScanningProgressInPlace = (p) => {
 const pct = p.total ? Math.round((p.completed / p.total) * 100) : 0;
@@ -816,7 +816,7 @@ bodyHtml = `
 overlay.innerHTML = `
       <div class="sheet-panel">
         <div class="sheet-head">
-          <strong style="font-size:16px">📚 סריקת באץ׳ שוברים (v7.3.2)</strong>
+          <strong style="font-size:16px">📚 סריקת באץ׳ שוברים (v7.4.1)</strong>
           <button type="button" id="v72-batch-close" class="close-btn" aria-label="סגור">✕</button>
         </div>
         ${bodyHtml}
@@ -1159,9 +1159,9 @@ if (activeCtrl) { try { activeCtrl.abort(); } catch {} activeCtrl = null; }
 document.getElementById('v73-batch-zoom')?.remove();
 document.removeEventListener('keydown', onKeyDown);
 overlay.remove();
-if (!app?.sheet && !app?.peekActive) document.body.classList.remove('modal-open');
+if (typeof app?.recoverIOSViewport === 'function') app.recoverIOSViewport(true); else if (!app?.sheet && !app?.peekActive) { document.body.classList.remove('modal-open'); document.body.style.top = ''; }
 };
-document.body.classList.add('modal-open');
+if (typeof app?.lockScrollForOverlay === 'function') app.lockScrollForOverlay(); else document.body.classList.add('modal-open');
 document.addEventListener('keydown', onKeyDown);
 const updateScanProgress = (p) => {
 const pct = p.total ? Math.round((p.completed / p.total) * 100) : 0;

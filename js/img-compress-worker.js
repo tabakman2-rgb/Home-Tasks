@@ -1,4 +1,4 @@
-// Pulse Duo v7.3.2
+// Pulse Duo v7.4.1
 function detectBrightCardCropOffscreen(bmp, origW, origH) {
 let c = null;
 try {

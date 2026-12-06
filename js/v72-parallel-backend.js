@@ -1,4 +1,4 @@
-// Pulse Duo v7.3.2
+// Pulse Duo v7.4.1
 import {
 KEYS, USERS, CATEGORIES, PRIORITIES, TRIP_CURRENCIES, TRIP_CATEGORIES,
 HEB_DOW_FULL, todayISO, addDaysISO, getTripDefaultCurrency,
@@ -11,8 +11,8 @@ encodeWorkScheduleForWire,
 encodeSharedScheduleForWire,
 safeNormCalendarEvent,
 safeNormTask
-} from './v65-hardening.js?v=7.3.2';
-export const V72_VERSION = '7.3.2';
+} from './v65-hardening.js?v=7.4.1';
+export const V72_VERSION = '7.4.1';
 const TELEMETRY_LS_KEY = 'ra_v72_ai_telemetry';
 const CB_LS_KEY = 'ra_v72_circuit_breakers';
 const EDGE_URL_LS_KEY = 'ra_v72_edge_url';
@@ -1796,7 +1796,7 @@ return `<span class="v72-cb-pill ${isOpen ? 'is-open' : 'is-ok'}" title="Circuit
 };
 const edgeAccordion = `
             <details class="acc-box" ${edge ? 'open' : ''}>
-              <summary>🌐 שער Cloudflare Edge, בקרת AI וארכיון (v7.3.2) <span class="v73-edge-badge ${edge ? 'is-on' : ''}">${edge ? '🟢 פעיל' : '⚪ Direct'}</span></summary>
+              <summary>🌐 שער Cloudflare Edge, בקרת AI וארכיון (v7.4.1) <span class="v73-edge-badge ${edge ? 'is-on' : ''}">${edge ? '🟢 פעיל' : '⚪ Direct'}</span></summary>
               <div class="acc-body">
                 <div style="font-size:11.5px;color:var(--text-2);line-height:1.45">
                   חיבור אופציונלי ל-Cloudflare Worker בתל אביב (~15ms): מאיץ AI מקבילי, סריקת שוברים מרוכזת ו-Apple Pay Webhook בלי לחשוף מפתחות בדפדפן.
@@ -2003,7 +2003,7 @@ return;
 }
 app.openBatchVoucherScanner = async () => {
 try {
-const mod = await import('./v72-batch-vouchers.js?v=7.3.2');
+const mod = await import('./v72-batch-vouchers.js?v=7.4.1');
 return mod.openBatchVoucherModal(app);
 } catch (err) {
 app.toast?.('שגיאה בטעינת סורק באץ׳ השוברים', 'rose');
@@ -2012,7 +2012,7 @@ console.error('[v7.3 batch-vouchers]', err);
 };
 app.openBatchTravelReceiptsScanner = async () => {
 try {
-const mod = await import('./v72-batch-vouchers.js?v=7.3.2');
+const mod = await import('./v72-batch-vouchers.js?v=7.4.1');
 return mod.openBatchTravelReceiptsModal(app);
 } catch (err) {
 app.toast?.('שגיאה בטעינת סורק קבלות חו״ל', 'rose');
@@ -2076,7 +2076,7 @@ assert('V72_8_ExpensesArchiveImmune', archiveSafe, 'home expenses immune + local
 let batchPass = false;
 let batchDetail = 'failed';
 try {
-const bm = await import('./v72-batch-vouchers.js?v=7.3.2');
+const bm = await import('./v72-batch-vouchers.js?v=7.4.1');
 const bt = bm.runBatchVoucherSelfTest(app);
 batchPass = bt.pass;
 batchDetail = `count=${bt.count} club=${bt.clubFixed} exp=${bt.dateRescued} dup=${bt.dupCaught} distinctTickets=${bt.distinctCodesKept}`;
@@ -2088,7 +2088,7 @@ let swOk = true;
 let cacheList = [];
 if (typeof window !== 'undefined' && 'caches' in window) {
 cacheList = await caches.keys();
-swOk = cacheList.some(k => k.includes('7.3.2'));
+swOk = cacheList.some(k => k.includes('7.4.1'));
 }
 assert('V72_10_SwCacheV732Active', swOk, cacheList.join(', '));
 const seedCheck = hasOnlySeedTasksLocal({ welcome_rabbi: { id: 'welcome_rabbi' }, welcome_tami4: { id: 'welcome_tami4' } }) &&
@@ -2114,7 +2114,7 @@ assert('V72_14_TimeoutTripsCircuitBreaker', extSafe && timeoutTrips, 'extAbort=C
 let recPass = false;
 let recDetail = 'failed';
 try {
-const bm = await import('./v72-batch-vouchers.js?v=7.3.2');
+const bm = await import('./v72-batch-vouchers.js?v=7.4.1');
 const rt = bm.runBatchTravelReceiptSelfTest();
 recPass = rt.pass;
 recDetail = `receipts=${rt.count} eu1250=${rt.euroThousandsOk} us1250=${rt.usThousandsOk}`;
@@ -2124,11 +2124,11 @@ assert('V73_16_TravelSuperchargeHooksWired', typeof app.openBatchTravelReceiptsS
 assert('V73_17_VoiceFastPreviewReady', typeof showVoicePreviewPill === 'function' && typeof hideVoicePreviewPill === 'function', 'preview pill + finally cleanup ready');
 assert('V73_18_SheetDragDismissBound', typeof window === 'undefined' || Boolean(window._v73SheetDragBound), 'pull-to-dismiss active');
 assert('V73_19_ArchiveAndTravelPassReady', typeof app.buildV72ArchiveSheet === 'function' && typeof app.buildHomeView === 'function', 'archive + home bar wired');
-assert('V73_20_VersionV732Synced', V72_VERSION === '7.3.2', `v=${V72_VERSION}`);
+assert('V73_20_VersionV732Synced', V72_VERSION === '7.4.1', `v=${V72_VERSION}`);
 let amtEdgeOk = false;
 let expiryLineOk = false;
 try {
-const bm = await import('./v72-batch-vouchers.js?v=7.3.2');
+const bm = await import('./v72-batch-vouchers.js?v=7.4.1');
 amtEdgeOk = bm.parseReceiptAmount('1.250,50') === 1250.5 &&
 bm.parseReceiptAmount('1,250.50') === 1250.5 &&
 bm.parseReceiptAmount('48,50') === 48.5 &&
@@ -2156,7 +2156,7 @@ expiryLineOk &&
 assert('V731_23_HomeTileBatchAndFastEdgeReady', hubBatchOk, 'home batch tile + expiryLine + edge telemetry ready');
 let v732HardeningOk = false;
 try {
-const bm2 = await import('./v72-batch-vouchers.js?v=7.3.2');
+const bm2 = await import('./v72-batch-vouchers.js?v=7.4.1');
 const euSingleThousands = bm2.parseReceiptAmount('1.250') === 1250 && bm2.parseReceiptAmount('15.000') === 15000 && bm2.parseReceiptAmount('0.125') === 0.13;
 const vchCommaAmt = bm2.normalizeVoucherCandidate({ merchant: 'גרג', amount: '150,50' }).amountAgorot === 15050;
 v732HardeningOk = Boolean(euSingleThousands && vchCommaAmt);

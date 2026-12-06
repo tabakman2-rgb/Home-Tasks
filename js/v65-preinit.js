@@ -1,4 +1,4 @@
-// Pulse Duo v7.3.2
+// Pulse Duo v7.4.1
 import { KEYS, formatILS, todayISO } from './constants.js';
 import { CloudSyncEngine, FinanceEngine } from './engines.js';
 (function captureVouchersDeepLinkBeforeBoot() {

@@ -1,4 +1,4 @@
-// Pulse Duo v7.3.2
+// Pulse Duo v7.4.1
 import {
 KEYS, USERS, DEFAULT_WORK_SCHEDULES, HEB_MONTHS, HEB_DOW_FULL, HEB_DOW_SHORT, CAL_CATEGORIES,
 SHOPPING_STAPLES, stripLeadingShoppingQty, guessShoppingIcon, getShoppingSuggestions, highlightMatchHTML,
@@ -10,7 +10,7 @@ evalMathExpr, formatILS, esc, uid
 import { CalendarEngine } from './calendar.js';
 import { AlertEngine, CloudSyncEngine, FinanceEngine, FxEngine, FeedbackEngine } from './engines.js';
 import { NLPEngine, GeminiAIEngine, FastAIEngine, AI_PROVIDERS } from './nlp-ai.js';
-const V65_VERSION = '7.3.2';
+const V65_VERSION = '7.4.1';
 const SNAPSHOT_TS_KEY = 'ra_v65_last_snapshot_day';
 const HEB_MONTHS_SHORT = ['ינו׳', 'פבר׳', 'מרץ', 'אפר׳', 'מאי', 'יוני', 'יולי', 'אוג׳', 'ספט׳', 'אוק׳', 'נוב׳', 'דצמ׳'];
 const SEED_IDS = new Set(['welcome_rabbi', 'welcome_tami4']);
@@ -2179,7 +2179,7 @@ let _lazyDayStudioPromise = null;
 app.ensureLazyVouchersLoaded = async () => {
 if (app._v70LazyVouchersInstalled) return true;
 if (_lazyVouchersPromise) return _lazyVouchersPromise;
-_lazyVouchersPromise = import('./lazy-vouchers-vision.js?v=7.3.2')
+_lazyVouchersPromise = import('./lazy-vouchers-vision.js?v=7.4.1')
 .then(mod => {
 if (typeof mod?.installLazyVouchersVision === 'function') {
 mod.installLazyVouchersVision(app, {
@@ -2193,7 +2193,7 @@ return true;
 })
 .catch(err => {
 _lazyVouchersPromise = null;
-console.warn('[PulseDuo v7.3.2] lazy-vouchers load error:', err);
+console.warn('[PulseDuo v7.4.1] lazy-vouchers load error:', err);
 return false;
 });
 return _lazyVouchersPromise;
@@ -2201,7 +2201,7 @@ return _lazyVouchersPromise;
 app.ensureLazyDayStudioLoaded = async () => {
 if (app._v70LazyDayStudioInstalled) return true;
 if (_lazyDayStudioPromise) return _lazyDayStudioPromise;
-_lazyDayStudioPromise = import('./lazy-day-studio.js?v=7.3.2')
+_lazyDayStudioPromise = import('./lazy-day-studio.js?v=7.4.1')
 .then(mod => {
 if (typeof mod?.installLazyDayStudio === 'function') {
 mod.installLazyDayStudio(app, {
@@ -2216,7 +2216,7 @@ return true;
 })
 .catch(err => {
 _lazyDayStudioPromise = null;
-console.warn('[PulseDuo v7.3.2] lazy-day-studio load error:', err);
+console.warn('[PulseDuo v7.4.1] lazy-day-studio load error:', err);
 return false;
 });
 return _lazyDayStudioPromise;
