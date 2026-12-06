@@ -3300,3 +3300,136 @@ color: #e0f2fe !important;
 border: 1.5px solid rgba(125, 211, 252, 0.42) !important;
 box-shadow: 0 3px 10px rgba(0, 0, 0, 0.24) !important;
 }
+
+
+/* ================= Pulse Duo v7.4.0 — Calendar 3.0 Twin Rails & Quick UX ================= */
+.cal-week-head.v74-twin-head,
+.cal-grid-wrap.v74-twin-rails {
+  column-gap: 3px !important;
+}
+.cal-grid-wrap.v74-twin-rails .cal-day-col {
+  border-right: 0 !important;
+  border-radius: 7px;
+  background: rgba(148, 163, 184, 0.065);
+  box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.10);
+  min-width: 0;
+  overflow: hidden;
+}
+.cal-grid-wrap.v74-twin-rails .cal-day-col.is-today {
+  background: rgba(99, 102, 241, 0.13);
+  box-shadow: inset 0 0 0 1px rgba(129, 140, 248, 0.36);
+}
+.cal-grid-wrap.v74-twin-rails .cal-day-col.is-selected {
+  background: rgba(99, 102, 241, 0.18);
+  box-shadow: inset 0 0 0 1.5px rgba(129, 140, 248, 0.58);
+}
+/* Twin Paired Rails: 2px gap between Ronen & Adi inside same day, ~35px to adjacent day */
+.cal-grid-wrap.v74-twin-rails .cal-led {
+  width: 3.5px !important;
+  border-radius: 99px;
+}
+.cal-grid-wrap.v74-twin-rails .cal-led.led-ronen {
+  right: 3px !important;
+  left: auto !important;
+}
+.cal-grid-wrap.v74-twin-rails .cal-led.led-adi {
+  right: 8.5px !important;
+  left: auto !important;
+}
+.cal-grid-wrap.v74-twin-rails .cal-events-lane {
+  right: 14px !important;
+  left: 2px !important;
+}
+.cal-allday-row.v74-allday-empty {
+  display: none !important;
+}
+.v74-now-badge {
+  position: absolute;
+  right: 2px;
+  top: -8px;
+  font-size: 9px;
+  font-weight: 700;
+  background: #ef4444;
+  color: #fff;
+  padding: 0 4px;
+  border-radius: 4px;
+  line-height: 14px;
+  pointer-events: none;
+  z-index: 6;
+}
+.v74-shift-pulse {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  margin-bottom: 8px;
+  border-radius: 12px;
+  background: rgba(99, 102, 241, 0.14);
+  border: 1px solid rgba(129, 140, 248, 0.35);
+  font-size: 13px;
+}
+.v74-shift-pulse button {
+  background: #6366f1;
+  color: #fff;
+  border: 0;
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.v74-quick-cal-bar {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+  align-items: center;
+}
+.v74-quick-input {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px !important;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(255, 255, 255, 0.85);
+  color: #0f172a;
+}
+[data-theme="dark"] .v74-quick-input {
+  background: rgba(30, 41, 59, 0.85);
+  color: #f8fafc;
+}
+.v74-quick-send,
+.v74-quick-tool {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(99, 102, 241, 0.16);
+  font-size: 17px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.v74-presets-strip {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+  -webkit-overflow-scrolling: touch;
+}
+.v74-preset-chip {
+  flex-shrink: 0;
+  padding: 5px 10px;
+  border-radius: 99px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(255, 255, 255, 0.72);
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 600;
+}
+[data-theme="dark"] .v74-preset-chip {
+  background: rgba(30, 41, 59, 0.78);
+  color: #e2e8f0;
+}
