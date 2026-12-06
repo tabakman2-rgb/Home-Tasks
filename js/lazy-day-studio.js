@@ -1,4 +1,4 @@
-// Pulse Duo v7.0.9
+// Pulse Duo v7.3.0
 import {
 USERS, HEB_MONTHS, HEB_DOW_FULL, HEB_DOW_SHORT, CAL_CATEGORIES,
 isoFromDate, todayISO, addDaysISO, parseLocalDate, formatShortHebDate, timeToMin, minToTime,
@@ -117,14 +117,20 @@ const hrsTxt = hrs === 1 ? 'שעה אחת' : `${hrs} שע׳`;
 return ivs.length > 1 ? `${hrsTxt} • ${ivs.length} מקטעים` : hrsTxt;
 };
 const renderHourGridHTML = (scope, partnerId, dowOrDate, shifts = []) => `
-<div class="sh-bar-wrap"><div class="sh-bar-hint"><span>גע או החלק על שעות כדי להוסיף / להוריד (גם שעה אחת)</span><span class="mono" dir="ltr">07–22</span></div><div class="shift-hour-grid" data-sh-scope="${esc(scope)}" data-sh-partner="${esc(partnerId)}" data-sh-key="${esc(String(dowOrDate))}">
-${SH_HOURS.map(h => {
+    <div class="sh-bar-wrap">
+      <div class="sh-bar-hint">
+        <span>גע או החלק על שעות כדי להוסיף / להוריד (גם שעה אחת)</span>
+        <span class="mono" dir="ltr">07–22</span>
+      </div>
+      <div class="shift-hour-grid" data-sh-scope="${esc(scope)}" data-sh-partner="${esc(partnerId)}" data-sh-key="${esc(String(dowOrDate))}">
+        ${SH_HOURS.map(h => {
 const st = getHourSlotState(shifts, h);
 const cls = st === 'on' ? 'is-on' : st === 'partial' ? 'is-partial' : '';
 return `<button type="button" class="sh-cell p-${partnerId} ${cls}" data-sh-hour="${h}" title="${String(h).padStart(2, '0')}:00–${String(h + 1).padStart(2, '0')}:00">${String(h).padStart(2, '0')}</button>`;
 }).join('')}
-</div></div>
-`;
+      </div>
+    </div>
+  `;
 const renderDsoShiftRowsHTML = (p, shifts = []) => {
 if (!shifts.length) {
 return '<div style="font-size:12px;color:var(--emerald);font-weight:800;padding:4px 2px">🏖️ חופש (אין פס עבודה ביום זה)</div>';
@@ -133,10 +139,26 @@ return shifts.map((sh, idx) => {
 const s = timeToMin(sh.start), e = timeToMin(sh.end);
 const canSplit = s !== null && e !== null && (e - s) >= 90 && shifts.length < 6;
 return `
-<div style="display:flex;flex-direction:column;gap:2px"><div class="v65-shift-row"><input type="time" data-dso-partner="${p}" data-dso-idx="${idx}" data-dso-field="start" value="${esc(sh.start)}" class="field field-sm mono" /><span style="font-size:11px;color:var(--text-3);font-weight:800">עד</span><input type="time" data-dso-partner="${p}" data-dso-idx="${idx}" data-dso-field="end" value="${esc(sh.end)}" class="field field-sm mono" />
-${canSplit ? `<button type="button" data-act="v65-dso-split" data-partner="${p}" data-idx="${idx}" class="mini-act indigo" title="פצל עם הפסקת שעה באמצע">✂️</button>` : '<span></span>'}
-<button type="button" data-act="dso-del-shift" data-partner="${p}" data-idx="${idx}" class="mini-act rose" title="מחק מקטע">✕</button></div><div class="v65-nudge-bar"><div class="v65-nudge-grp"><button type="button" data-act="v65-dso-nudge" data-partner="${p}" data-idx="${idx}" data-field="start" data-delta="-30" class="v65-nudge-btn">−30׳</button><button type="button" data-act="v65-dso-nudge" data-partner="${p}" data-idx="${idx}" data-field="start" data-delta="30" class="v65-nudge-btn">+30׳</button></div><div class="v65-nudge-grp"><button type="button" data-act="v65-dso-nudge" data-partner="${p}" data-idx="${idx}" data-field="end" data-delta="-30" class="v65-nudge-btn">−30׳</button><button type="button" data-act="v65-dso-nudge" data-partner="${p}" data-idx="${idx}" data-field="end" data-delta="30" class="v65-nudge-btn">+30׳</button></div></div></div>
-`;
+        <div style="display:flex;flex-direction:column;gap:2px">
+          <div class="v65-shift-row">
+            <input type="time" data-dso-partner="${p}" data-dso-idx="${idx}" data-dso-field="start" value="${esc(sh.start)}" class="field field-sm mono" />
+            <span style="font-size:11px;color:var(--text-3);font-weight:800">עד</span>
+            <input type="time" data-dso-partner="${p}" data-dso-idx="${idx}" data-dso-field="end" value="${esc(sh.end)}" class="field field-sm mono" />
+            ${canSplit ? `<button type="button" data-act="v65-dso-split" data-partner="${p}" data-idx="${idx}" class="mini-act indigo" title="פצל עם הפסקת שעה באמצע">✂️</button>` : '<span></span>'}
+            <button type="button" data-act="dso-del-shift" data-partner="${p}" data-idx="${idx}" class="mini-act rose" title="מחק מקטע">✕</button>
+          </div>
+          <div class="v65-nudge-bar">
+            <div class="v65-nudge-grp">
+              <button type="button" data-act="v65-dso-nudge" data-partner="${p}" data-idx="${idx}" data-field="start" data-delta="-30" class="v65-nudge-btn">−30׳</button>
+              <button type="button" data-act="v65-dso-nudge" data-partner="${p}" data-idx="${idx}" data-field="start" data-delta="30" class="v65-nudge-btn">+30׳</button>
+            </div>
+            <div class="v65-nudge-grp">
+              <button type="button" data-act="v65-dso-nudge" data-partner="${p}" data-idx="${idx}" data-field="end" data-delta="-30" class="v65-nudge-btn">−30׳</button>
+              <button type="button" data-act="v65-dso-nudge" data-partner="${p}" data-idx="${idx}" data-field="end" data-delta="30" class="v65-nudge-btn">+30׳</button>
+            </div>
+          </div>
+        </div>
+      `;
 }).join('');
 };
 Proto.buildDayShiftOverrideSheet = function () {
@@ -146,54 +168,104 @@ const label = `יום ${HEB_DOW_FULL[dObj.getDay()]} • ${dObj.getDate()}/${dOb
 const renderPartner = (p, title) => {
 const cur = this.dayShiftOverrideDraft[p];
 return `
-<div class="ws-day-card" id="v65-dso-card-${p}"><div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap"><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><strong style="font-size:13px">${title}</strong><span id="v65-dso-sum-${p}" class="sh-total-pill p-${p}">${esc(formatShiftSummaryPill(cur.shifts))}</span><span id="v65-dso-tag-${p}">${cur.isCustom ? '<span class="shift-override-badge">חריגה ליום זה</span>' : '<span style="font-size:10.5px;color:var(--text-3);font-weight:700">(שגרה)</span>'}</span></div><div style="display:flex;gap:4px"><button type="button" data-act="dso-set-off" data-partner="${p}" class="mini-act">🏖️ חופש</button>
-${cur.shifts.length < 6 ? `<button type="button" data-act="v65-dso-add" data-partner="${p}" class="mini-act indigo">+ שעה</button>` : ''}
-${cur.isCustom ? `<button type="button" data-act="dso-reset" data-partner="${p}" class="mini-act">↺ שגרה</button>` : ''}
-</div></div>
-${renderHourGridHTML('dso', p, dt, cur.shifts)}
-<div id="v65-dso-rows-${p}" class="stack-sm" style="margin-top:2px">
-${renderDsoShiftRowsHTML(p, cur.shifts)}
-</div></div>
-`;
+        <div class="ws-day-card" id="v65-dso-card-${p}">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              <strong style="font-size:13px">${title}</strong>
+              <span id="v65-dso-sum-${p}" class="sh-total-pill p-${p}">${esc(formatShiftSummaryPill(cur.shifts))}</span>
+              <span id="v65-dso-tag-${p}">${cur.isCustom ? '<span class="shift-override-badge">חריגה ליום זה</span>' : '<span style="font-size:10.5px;color:var(--text-3);font-weight:700">(שגרה)</span>'}</span>
+            </div>
+            <div style="display:flex;gap:4px">
+              <button type="button" data-act="dso-set-off" data-partner="${p}" class="mini-act">🏖️ חופש</button>
+              ${cur.shifts.length < 6 ? `<button type="button" data-act="v65-dso-add" data-partner="${p}" class="mini-act indigo">+ שעה</button>` : ''}
+              ${cur.isCustom ? `<button type="button" data-act="dso-reset" data-partner="${p}" class="mini-act">↺ שגרה</button>` : ''}
+            </div>
+          </div>
+          ${renderHourGridHTML('dso', p, dt, cur.shifts)}
+          <div id="v65-dso-rows-${p}" class="stack-sm" style="margin-top:2px">
+            ${renderDsoShiftRowsHTML(p, cur.shifts)}
+          </div>
+        </div>
+      `;
 };
 return `
-<div class="sheet-head"><strong style="font-size:15px">🕒 שינוי ופיצול יום עבודה</strong><button type="button" data-act="close-sheet" class="close-btn">✕</button></div><div style="font-size:12px;color:var(--text-2);line-height:1.45"><strong>${esc(label)}</strong> — לחיצה על שעה מפעילה או מפצלת אותה מיד (רק לתאריך הזה).
-</div><div class="stack-sm">
-${renderPartner('adi', '🩷 עדי')}
-${renderPartner('ronen', '🔵 רונן')}
-</div><button type="button" data-act="v65-dso-save" class="btn-emerald" style="width:100%;padding:13px;font-size:14px">💾 שמור משמרת ליום זה</button>
-`;
+      <div class="sheet-head">
+        <strong style="font-size:15px">🕒 שינוי ופיצול יום עבודה</strong>
+        <button type="button" data-act="close-sheet" class="close-btn">✕</button>
+      </div>
+      <div style="font-size:12px;color:var(--text-2);line-height:1.45">
+        <strong>${esc(label)}</strong> — לחיצה על שעה מפעילה או מפצלת אותה מיד (רק לתאריך הזה).
+      </div>
+      <div class="stack-sm">
+        ${renderPartner('adi', '🩷 עדי')}
+        ${renderPartner('ronen', '🔵 רונן')}
+      </div>
+      <button type="button" data-act="v65-dso-save" class="btn-emerald" style="width:100%;padding:13px;font-size:14px">💾 שמור משמרת ליום זה</button>
+    `;
 };
 const buildV65WorkScheduleSheet = function () {
 const p = this.workScheduleTab === 'ronen' ? 'ronen' : 'adi';
 const sched = this.workScheduleDraft[p];
 return `
-<div class="sheet-head"><strong style="font-size:16px">🕒 שעות עבודה ופסי LED בלוח</strong><button type="button" data-act="close-sheet" class="close-btn">✕</button></div><div style="font-size:12px;color:var(--text-2);line-height:1.45">
-גע או החלק על השעות בכל יום כדי לבנות שגרה או לפצל משמרות — גם לשעה אחת.
-</div><div class="seg-bar grid-cols-2"><button type="button" data-act="ws-tab" data-val="adi" class="${p === 'adi' ? 'active-indigo' : ''}">🩷 עדי</button><button type="button" data-act="ws-tab" data-val="ronen" class="${p === 'ronen' ? 'active-indigo' : ''}">🔵 רונן</button></div><button type="button" data-act="ws-toggle-enabled" class="switch-row"><div style="text-align:right"><div style="font-size:12px;font-weight:800">הצג פס LED לשעות של ${USERS[p].name}</div><div style="font-size:10px;color:var(--text-2)">ניתן להסתיר זמנית בלי למחוק את השעות</div></div><span class="toggle-pill ${sched.enabled ? 'on' : ''}"></span></button><div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><span class="lbl" style="margin:0">ימים א׳–ש׳ (עד 6 מקטעים ליום)</span><button type="button" data-act="ws-copy-sun" class="mini-act indigo">📋 העתק א׳ ← ב׳–ה׳</button></div><div class="stack-sm">
-${[0, 1, 2, 3, 4, 5, 6].map(dow => {
+      <div class="sheet-head">
+        <strong style="font-size:16px">🕒 שעות עבודה ופסי LED בלוח</strong>
+        <button type="button" data-act="close-sheet" class="close-btn">✕</button>
+      </div>
+      <div style="font-size:12px;color:var(--text-2);line-height:1.45">
+        גע או החלק על השעות בכל יום כדי לבנות שגרה או לפצל משמרות — גם לשעה אחת.
+      </div>
+      <div class="seg-bar grid-cols-2">
+        <button type="button" data-act="ws-tab" data-val="adi" class="${p === 'adi' ? 'active-indigo' : ''}">🩷 עדי</button>
+        <button type="button" data-act="ws-tab" data-val="ronen" class="${p === 'ronen' ? 'active-indigo' : ''}">🔵 רונן</button>
+      </div>
+      <button type="button" data-act="ws-toggle-enabled" class="switch-row">
+        <div style="text-align:right">
+          <div style="font-size:12px;font-weight:800">הצג פס LED לשעות של ${USERS[p].name}</div>
+          <div style="font-size:10px;color:var(--text-2)">ניתן להסתיר זמנית בלי למחוק את השעות</div>
+        </div>
+        <span class="toggle-pill ${sched.enabled ? 'on' : ''}"></span>
+      </button>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+        <span class="lbl" style="margin:0">ימים א׳–ש׳ (עד 6 מקטעים ליום)</span>
+        <button type="button" data-act="ws-copy-sun" class="mini-act indigo">📋 העתק א׳ ← ב׳–ה׳</button>
+      </div>
+      <div class="stack-sm">
+        ${[0, 1, 2, 3, 4, 5, 6].map(dow => {
 const shifts = sched.days[dow] || [];
 return `
-<div class="ws-day-card"><div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap"><div style="display:flex;align-items:center;gap:6px"><strong style="font-size:12.5px">יום ${HEB_DOW_FULL[dow]}</strong><span id="v65-ws-sum-${dow}" class="sh-total-pill p-${p}">${esc(formatShiftSummaryPill(shifts))}</span></div><div style="display:flex;gap:4px">
-${shifts.length ? `<button type="button" data-act="v65-ws-clear-day" data-dow="${dow}" class="mini-act">🏖️ חופש</button>` : ''}
-${shifts.length < 6 ? `<button type="button" data-act="ws-add-shift" data-dow="${dow}" class="mini-act indigo">+ משמרת</button>` : ''}
-</div></div>
-${renderHourGridHTML('ws', p, dow, shifts)}
-<div id="v65-ws-rows-${dow}" class="stack-sm">
-${shifts.map((sh, idx) => {
+            <div class="ws-day-card">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
+                <div style="display:flex;align-items:center;gap:6px">
+                  <strong style="font-size:12.5px">יום ${HEB_DOW_FULL[dow]}</strong>
+                  <span id="v65-ws-sum-${dow}" class="sh-total-pill p-${p}">${esc(formatShiftSummaryPill(shifts))}</span>
+                </div>
+                <div style="display:flex;gap:4px">
+                  ${shifts.length ? `<button type="button" data-act="v65-ws-clear-day" data-dow="${dow}" class="mini-act">🏖️ חופש</button>` : ''}
+                  ${shifts.length < 6 ? `<button type="button" data-act="ws-add-shift" data-dow="${dow}" class="mini-act indigo">+ משמרת</button>` : ''}
+                </div>
+              </div>
+              ${renderHourGridHTML('ws', p, dow, shifts)}
+              <div id="v65-ws-rows-${dow}" class="stack-sm">
+                ${shifts.map((sh, idx) => {
 const s = timeToMin(sh.start), e = timeToMin(sh.end);
 const canSplit = s !== null && e !== null && (e - s) >= 90 && shifts.length < 6;
 return `
-<div class="v65-shift-row"><input type="time" data-ws-dow="${dow}" data-ws-idx="${idx}" data-ws-field="start" value="${esc(sh.start)}" class="field field-sm mono" /><span style="font-size:11px;color:var(--text-3);font-weight:800">עד</span><input type="time" data-ws-dow="${dow}" data-ws-idx="${idx}" data-ws-field="end" value="${esc(sh.end)}" class="field field-sm mono" />
-${canSplit ? `<button type="button" data-act="v65-ws-split" data-dow="${dow}" data-idx="${idx}" class="mini-act indigo" title="פצל באמצע">✂️</button>` : '<span></span>'}
-<button type="button" data-act="ws-del-shift" data-dow="${dow}" data-idx="${idx}" class="mini-act rose" title="הסר משמרת">✕</button></div>
-`;
+                    <div class="v65-shift-row">
+                      <input type="time" data-ws-dow="${dow}" data-ws-idx="${idx}" data-ws-field="start" value="${esc(sh.start)}" class="field field-sm mono" />
+                      <span style="font-size:11px;color:var(--text-3);font-weight:800">עד</span>
+                      <input type="time" data-ws-dow="${dow}" data-ws-idx="${idx}" data-ws-field="end" value="${esc(sh.end)}" class="field field-sm mono" />
+                      ${canSplit ? `<button type="button" data-act="v65-ws-split" data-dow="${dow}" data-idx="${idx}" class="mini-act indigo" title="פצל באמצע">✂️</button>` : '<span></span>'}
+                      <button type="button" data-act="ws-del-shift" data-dow="${dow}" data-idx="${idx}" class="mini-act rose" title="הסר משמרת">✕</button>
+                    </div>
+                  `;
 }).join('')}
-</div></div>
-`;
+              </div>
+            </div>
+          `;
 }).join('')}
-</div><button type="button" data-act="ws-save" class="btn-emerald" style="width:100%;padding:13px;font-size:14px">💾 שמור שעות עבודה וסנכרן</button>
-`;
+      </div>
+      <button type="button" data-act="ws-save" class="btn-emerald" style="width:100%;padding:13px;font-size:14px">💾 שמור שעות עבודה וסנכרן</button>
+    `;
 };
 const syncShiftGridUIInPlace = (scope, partnerId, key, shifts) => {
 const grid = document.querySelector(`.shift-hour-grid[data-sh-scope="${scope}"][data-sh-partner="${partnerId}"][data-sh-key="${key}"]`);
@@ -222,10 +294,14 @@ rowsEl.innerHTML = shifts.map((sh, idx) => {
 const s = timeToMin(sh.start), e = timeToMin(sh.end);
 const canSplit = s !== null && e !== null && (e - s) >= 90 && shifts.length < 6;
 return `
-<div class="v65-shift-row"><input type="time" data-ws-dow="${dow}" data-ws-idx="${idx}" data-ws-field="start" value="${esc(sh.start)}" class="field field-sm mono" /><span style="font-size:11px;color:var(--text-3);font-weight:800">עד</span><input type="time" data-ws-dow="${dow}" data-ws-idx="${idx}" data-ws-field="end" value="${esc(sh.end)}" class="field field-sm mono" />
-${canSplit ? `<button type="button" data-act="v65-ws-split" data-dow="${dow}" data-idx="${idx}" class="mini-act indigo" title="פצל באמצע">✂️</button>` : '<span></span>'}
-<button type="button" data-act="ws-del-shift" data-dow="${dow}" data-idx="${idx}" class="mini-act rose" title="הסר משמרת">✕</button></div>
-`;
+            <div class="v65-shift-row">
+              <input type="time" data-ws-dow="${dow}" data-ws-idx="${idx}" data-ws-field="start" value="${esc(sh.start)}" class="field field-sm mono" />
+              <span style="font-size:11px;color:var(--text-3);font-weight:800">עד</span>
+              <input type="time" data-ws-dow="${dow}" data-ws-idx="${idx}" data-ws-field="end" value="${esc(sh.end)}" class="field field-sm mono" />
+              ${canSplit ? `<button type="button" data-act="v65-ws-split" data-dow="${dow}" data-idx="${idx}" class="mini-act indigo" title="פצל באמצע">✂️</button>` : '<span></span>'}
+              <button type="button" data-act="ws-del-shift" data-dow="${dow}" data-idx="${idx}" class="mini-act rose" title="הסר משמרת">✕</button>
+            </div>
+          `;
 }).join('');
 }
 }
@@ -291,7 +367,7 @@ if (!paintState.painting) {
 const dx = Math.abs(e.clientX - paintState.startX);
 const dy = Math.abs(e.clientY - paintState.startY);
 if (dy > 8 && dy >= dx) {
-paintState = null;
+paintState = null; 
 return;
 }
 if (dx > 10 && dx > dy * 1.2) {
@@ -513,24 +589,38 @@ const nextFriWorks = isAlternateFridayWorking(nextFri, anchor);
 const friHoursLbl = friShifts.length ? friShifts.map(s => `${s.start}–${s.end}`).join(', ') : '08:00–13:00';
 const partnerVerb = p === 'adi' ? 'עובדת' : 'עובד';
 const fridayCard = `
-<div class="v66-friday-card"><div style="display:flex;align-items:center;justify-content:space-between;gap:6px"><strong style="font-size:13px">🗓️ עבודה בימי שישי (${USERS[p].name})</strong><span class="badge ${fm === 'off' ? '' : 'badge-indigo'}">${fm === 'off' ? 'חופש' : fm === 'every' ? 'כל שישי' : 'לסירוגין'}</span></div><div class="seg-bar grid-cols-3"><button type="button" data-act="v66-ws-friday-mode" data-val="off" class="${fm === 'off' ? 'active-indigo' : ''}">🏖️ חופש</button><button type="button" data-act="v66-ws-friday-mode" data-val="every" class="${fm === 'every' ? 'active-indigo' : ''}">💼 כל שישי</button><button type="button" data-act="v66-ws-friday-mode" data-val="alternate" class="${fm === 'alternate' ? 'active-indigo' : ''}">🔁 לסירוגין</button></div>
-${fm === 'alternate' ? `
-<div class="v66-friday-alt-row"><span>השישי הקרוב (${formatShortHebDate(nextFri)} • ${nextFri.slice(8)}/${Number(nextFri.slice(5, 7))}): <strong style="color:${nextFriWorks ? 'var(--indigo)' : 'var(--emerald)'}">${nextFriWorks ? `${partnerVerb} (${friHoursLbl})` : 'חופש 🏖️'}</strong></span><button type="button" data-act="v66-ws-friday-flip" class="mini-act indigo" style="flex-shrink:0">⇄ החלף</button></div>
-` : fm === 'every' ? `
-<div style="font-size:11px;color:var(--text-2);font-weight:700">שעות שישי פעילות: <span class="mono" style="color:var(--text-1)">${esc(friHoursLbl)}</span> (ניתן לערוך למטה או בגרירה בלוח)</div>
-` : `
-<div style="font-size:11px;color:var(--text-2)">אפשר גם להדליק עבודה לשישי בודד ישירות בלוח היום.</div>
-`}
-</div>
-`;
+      <div class="v66-friday-card">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+          <strong style="font-size:13px">🗓️ עבודה בימי שישי (${USERS[p].name})</strong>
+          <span class="badge ${fm === 'off' ? '' : 'badge-indigo'}">${fm === 'off' ? 'חופש' : fm === 'every' ? 'כל שישי' : 'לסירוגין'}</span>
+        </div>
+        <div class="seg-bar grid-cols-3">
+          <button type="button" data-act="v66-ws-friday-mode" data-val="off" class="${fm === 'off' ? 'active-indigo' : ''}">🏖️ חופש</button>
+          <button type="button" data-act="v66-ws-friday-mode" data-val="every" class="${fm === 'every' ? 'active-indigo' : ''}">💼 כל שישי</button>
+          <button type="button" data-act="v66-ws-friday-mode" data-val="alternate" class="${fm === 'alternate' ? 'active-indigo' : ''}">🔁 לסירוגין</button>
+        </div>
+        ${fm === 'alternate' ? `
+          <div class="v66-friday-alt-row">
+            <span>השישי הקרוב (${formatShortHebDate(nextFri)} • ${nextFri.slice(8)}/${Number(nextFri.slice(5, 7))}): <strong style="color:${nextFriWorks ? 'var(--indigo)' : 'var(--emerald)'}">${nextFriWorks ? `${partnerVerb} (${friHoursLbl})` : 'חופש 🏖️'}</strong></span>
+            <button type="button" data-act="v66-ws-friday-flip" class="mini-act indigo" style="flex-shrink:0">⇄ החלף</button>
+          </div>
+        ` : fm === 'every' ? `
+          <div style="font-size:11px;color:var(--text-2);font-weight:700">שעות שישי פעילות: <span class="mono" style="color:var(--text-1)">${esc(friHoursLbl)}</span> (ניתן לערוך למטה או בגרירה בלוח)</div>
+        ` : `
+          <div style="font-size:11px;color:var(--text-2)">אפשר גם להדליק עבודה לשישי בודד ישירות בלוח היום.</div>
+        `}
+      </div>
+    `;
 return html.replace('<div style="display:flex;justify-content:space-between;align-items:center;gap:6px">', `${fridayCard}<div style="display:flex;justify-content:space-between;align-items:center;gap:6px">`);
 };
 Proto.buildV67DayStrip = function (visibleEvents, trips, visibleTasks) {
 const days = CalendarEngine.getWeekDays(this.calAnchorDate);
 const selIso = this.calSelectedDate;
 return `
-<div class="v67-daystrip-wrap" id="cal-swipe-area"><button type="button" data-act="cal-nav" data-dir="-1" class="v67-strip-nav" title="שבוע קודם">›</button><div class="v67-daystrip">
-${days.map(d => {
+      <div class="v67-daystrip-wrap" id="cal-swipe-area">
+        <button type="button" data-act="cal-nav" data-dir="-1" class="v67-strip-nav" title="שבוע קודם">›</button>
+        <div class="v67-daystrip">
+          ${days.map(d => {
 const aShifts = CalendarEngine.getEffectiveDayShifts(this.workSchedules.adi, d.dow, d.iso);
 const rShifts = CalendarEngine.getEffectiveDayShifts(this.workSchedules.ronen, d.dow, d.iso);
 const hasOvr = Boolean(
@@ -547,13 +637,22 @@ if (dayEvs.some(e => e.who === 'adi')) dots.push('<span class="v67-ds-evdot who-
 if (dayEvs.some(e => e.who === 'ronen')) dots.push('<span class="v67-ds-evdot who-ronen"></span>');
 if (hasTask && dots.length < 3) dots.push('<span class="v67-ds-evdot who-task"></span>');
 return `
-<button type="button" data-act="v67-pick-day" data-date="${d.iso}" class="v67-ds-btn ${d.isToday ? 'is-today' : ''} ${selIso === d.iso ? 'is-selected' : ''}">
-${hasOvr ? '<span class="v67-ds-ovr-dot" title="יום מותאם"></span>' : ''}
-<span class="v67-ds-dow">${d.dowShort}</span><span class="v67-ds-num mono">${d.dayNum}</span><span class="v67-ds-bars"><span class="v67-ds-bar-row">${aShifts.length ? aShifts.slice(0, 3).map(() => '<span class="v67-ds-seg p-adi"></span>').join('') : ''}</span><span class="v67-ds-bar-row">${rShifts.length ? rShifts.slice(0, 3).map(() => '<span class="v67-ds-seg p-ronen"></span>').join('') : ''}</span></span><span class="v67-ds-dots">${dots.slice(0, 3).join('')}</span></button>
-`;
+              <button type="button" data-act="v67-pick-day" data-date="${d.iso}" class="v67-ds-btn ${d.isToday ? 'is-today' : ''} ${selIso === d.iso ? 'is-selected' : ''}">
+                ${hasOvr ? '<span class="v67-ds-ovr-dot" title="יום מותאם"></span>' : ''}
+                <span class="v67-ds-dow">${d.dowShort}</span>
+                <span class="v67-ds-num mono">${d.dayNum}</span>
+                <span class="v67-ds-bars">
+                  <span class="v67-ds-bar-row">${aShifts.length ? aShifts.slice(0, 3).map(() => '<span class="v67-ds-seg p-adi"></span>').join('') : ''}</span>
+                  <span class="v67-ds-bar-row">${rShifts.length ? rShifts.slice(0, 3).map(() => '<span class="v67-ds-seg p-ronen"></span>').join('') : ''}</span>
+                </span>
+                <span class="v67-ds-dots">${dots.slice(0, 3).join('')}</span>
+              </button>
+            `;
 }).join('')}
-</div><button type="button" data-act="cal-nav" data-dir="1" class="v67-strip-nav" title="שבוע הבא">‹</button></div>
-`;
+        </div>
+        <button type="button" data-act="cal-nav" data-dir="1" class="v67-strip-nav" title="שבוע הבא">‹</button>
+      </div>
+    `;
 };
 Proto.buildV67DayStudio = function (dateIso, visibleEvents, trips, visibleTasks) {
 const dObj = parseLocalDate(dateIso) || new Date();
@@ -624,19 +723,26 @@ const durMin = em - sm;
 const isCompact = durMin <= 60;
 const canSplit = durMin >= 90 && shifts.length < 6;
 return `
-<div class="v67-shift-tile p-${p} ${isCompact ? 'is-compact' : ''}"
-data-v67-shift="1"
-data-partner="${p}"
-data-date="${esc(dateIso)}"
-data-idx="${idx}"
-data-start="${sm}"
-data-end="${em}"
-style="top:${top}%;height:${h}%"><div class="v67-handle v67-handle-top" data-v67-handle="top" title="גרור לשינוי שעת התחלה"></div><div class="v67-tile-acts"><button type="button" data-act="v675-edit-shift" data-partner="${p}" data-date="${esc(dateIso)}" data-idx="${idx}" class="v67-tile-btn" title="הוסף מלל או ערוך בלוק">✏️</button>
-${canSplit ? `<button type="button" data-act="v67-split-shift" data-partner="${p}" data-date="${esc(dateIso)}" data-idx="${idx}" class="v67-tile-btn" title="פצל משמרת באמצע">✂️</button>` : ''}
-<button type="button" data-act="v67-del-shift" data-partner="${p}" data-date="${esc(dateIso)}" data-idx="${idx}" class="v67-tile-btn" title="מחק משמרת">✕</button></div>
-${sh.label ? `<div class="v67-tile-label">${esc(sh.label)}</div>` : ''}
-<div class="v67-tile-time" dir="ltr">${esc(sh.start)}–${esc(sh.end)}</div><div class="v67-tile-dur">${esc(formatTileDuration(sm, em))}</div><div class="v67-handle v67-handle-bot" data-v67-handle="bot" title="גרור לשינוי שעת סיום"></div></div>
-`;
+          <div class="v67-shift-tile p-${p} ${isCompact ? 'is-compact' : ''}"
+               data-v67-shift="1"
+               data-partner="${p}"
+               data-date="${esc(dateIso)}"
+               data-idx="${idx}"
+               data-start="${sm}"
+               data-end="${em}"
+               style="top:${top}%;height:${h}%">
+            <div class="v67-handle v67-handle-top" data-v67-handle="top" title="גרור לשינוי שעת התחלה"></div>
+            <div class="v67-tile-acts">
+              <button type="button" data-act="v675-edit-shift" data-partner="${p}" data-date="${esc(dateIso)}" data-idx="${idx}" class="v67-tile-btn" title="הוסף מלל או ערוך בלוק">✏️</button>
+              ${canSplit ? `<button type="button" data-act="v67-split-shift" data-partner="${p}" data-date="${esc(dateIso)}" data-idx="${idx}" class="v67-tile-btn" title="פצל משמרת באמצע">✂️</button>` : ''}
+              <button type="button" data-act="v67-del-shift" data-partner="${p}" data-date="${esc(dateIso)}" data-idx="${idx}" class="v67-tile-btn" title="מחק משמרת">✕</button>
+            </div>
+            ${sh.label ? `<div class="v67-tile-label">${esc(sh.label)}</div>` : ''}
+            <div class="v67-tile-time" dir="ltr">${esc(sh.start)}–${esc(sh.end)}</div>
+            <div class="v67-tile-dur">${esc(formatTileDuration(sm, em))}</div>
+            <div class="v67-handle v67-handle-bot" data-v67-handle="bot" title="גרור לשינוי שעת סיום"></div>
+          </div>
+        `;
 }).join('');
 };
 const layoutV67OverlapColumns = (rawItems) => {
@@ -684,8 +790,11 @@ const horizStyle = it._cols > 1
 if (it.task) {
 const t = it.task;
 return `
-<button type="button" data-act="open-edit-task" data-id="${t.id}" class="v67-ev-tile who-task ${isCompact ? 'is-compact' : ''}" style="top:${top}%;height:${h}%;${horizStyle}text-align:right"><div class="v67-ev-title">📌 ${esc(t.title)}</div><div class="v67-ev-meta mono" dir="ltr">${esc(t.dueTime)}</div></button>
-`;
+            <button type="button" data-act="open-edit-task" data-id="${t.id}" class="v67-ev-tile who-task ${isCompact ? 'is-compact' : ''}" style="top:${top}%;height:${h}%;${horizStyle}text-align:right">
+              <div class="v67-ev-title">📌 ${esc(t.title)}</div>
+              <div class="v67-ev-meta mono" dir="ltr">${esc(t.dueTime)}</div>
+            </button>
+          `;
 }
 const ev = it.ev;
 const cat = CAL_CATEGORIES[ev.category] || CAL_CATEGORIES.other;
@@ -694,28 +803,32 @@ const sideHandlesHtml = ev.who === 'adi'
 ? `<div class="v67-side-handle is-left is-expand" data-v67-handle="expand-both" title="גרור שמאלה להרחבה לזוגי (שנינו)"></div>`
 : ev.who === 'ronen'
 ? `<div class="v67-side-handle is-right is-expand" data-v67-handle="expand-both" title="גרור ימינה להרחבה לזוגי (שנינו)"></div>`
-: `<div class="v67-side-handle is-left" data-v67-handle="shrink-to-adi" title="גרור פנימה לצמצום לעדי בלבד"></div><div class="v67-side-handle is-right" data-v67-handle="shrink-to-ronen" title="גרור פנימה לצמצום לרונן בלבד"></div>`;
+: `<div class="v67-side-handle is-left" data-v67-handle="shrink-to-adi" title="גרור פנימה לצמצום לעדי בלבד"></div>
+             <div class="v67-side-handle is-right" data-v67-handle="shrink-to-ronen" title="גרור פנימה לצמצום לרונן בלבד"></div>`;
 const couplePillHtml = (ev.who === 'adi' || ev.who === 'ronen') && it._cols === 1
 ? `<button type="button" data-act="v673-ev-make-couple" data-ev-id="${esc(ev.id)}" class="v67-ev-couple-btn" title="הרחב לזוגי (גם שלי וגם שלה)">↔️ זוגי</button>`
 : '';
 return `
-<div class="v67-ev-tile who-${ev.who} ${isCompact ? 'is-compact' : ''}"
-data-v67-ev="1"
-data-ev-id="${esc(ev.id)}"
-data-ev-who="${esc(ev.who)}"
-data-date="${esc(dateIso)}"
-data-start="${it.startMin}"
-data-end="${it.endMin}"
-data-midnight="${it.isPastMidnight ? '1' : '0'}"
-data-raw-end="${esc(it.rawEndTime)}"
-style="top:${top}%;height:${h}%;${horizStyle}"><div class="v67-handle v67-handle-top" data-v67-handle="top" title="גרור לשינוי שעת התחלה"></div>
-${sideHandlesHtml}
-<div class="v67-ev-head"><div class="v67-ev-title">${cat.icon} ${esc(ev.title)}</div>
-${couplePillHtml}
-</div><div class="v67-ev-meta mono" dir="ltr">${esc(tmStr)}${ev.location ? ` • ${esc(ev.location)}` : ''}</div>
-${!it.isPastMidnight ? `<div class="v67-handle v67-handle-bot" data-v67-handle="bot" title="גרור לשינוי משך האירוע"></div>` : ''}
-</div>
-`;
+          <div class="v67-ev-tile who-${ev.who} ${isCompact ? 'is-compact' : ''}"
+               data-v67-ev="1"
+               data-ev-id="${esc(ev.id)}"
+               data-ev-who="${esc(ev.who)}"
+               data-date="${esc(dateIso)}"
+               data-start="${it.startMin}"
+               data-end="${it.endMin}"
+               data-midnight="${it.isPastMidnight ? '1' : '0'}"
+               data-raw-end="${esc(it.rawEndTime)}"
+               style="top:${top}%;height:${h}%;${horizStyle}">
+            <div class="v67-handle v67-handle-top" data-v67-handle="top" title="גרור לשינוי שעת התחלה"></div>
+            ${sideHandlesHtml}
+            <div class="v67-ev-head">
+              <div class="v67-ev-title">${cat.icon} ${esc(ev.title)}</div>
+              ${couplePillHtml}
+            </div>
+            <div class="v67-ev-meta mono" dir="ltr">${esc(tmStr)}${ev.location ? ` • ${esc(ev.location)}` : ''}</div>
+            ${!it.isPastMidnight ? `<div class="v67-handle v67-handle-bot" data-v67-handle="bot" title="גרור לשינוי משך האירוע"></div>` : ''}
+          </div>
+        `;
 }).join('');
 return `<div class="v67-ev-slot ${slotCls}">${tiles}</div>`;
 };
@@ -750,64 +863,123 @@ const h = Math.max(1.2, +(v67MinToPct(fe) - top).toFixed(3));
 return `<div class="v67-free-rail" style="top:${top}%;height:${h}%" title="פנויים ביחד ${minToTime(fs)}–${minToTime(fe)}"></div>`;
 }).join('');
 const friQuickHtml = isFriday ? `
-<button type="button" data-act="v67-fri-quick" data-partner="adi" data-date="${esc(dateIso)}" class="exp-chip-btn is-adi ${aShifts.length ? 'is-active' : ''}">
-💼 עדי שישי ${aShifts.length ? '✓' : '(08–13)'}
-</button><button type="button" data-act="v67-fri-quick" data-partner="ronen" data-date="${esc(dateIso)}" class="exp-chip-btn is-ronen ${rShifts.length ? 'is-active-ronen' : ''}">
-💼 רונן שישי ${rShifts.length ? '✓' : '(08–13)'}
-</button>
-` : '';
+      <button type="button" data-act="v67-fri-quick" data-partner="adi" data-date="${esc(dateIso)}" class="exp-chip-btn is-adi ${aShifts.length ? 'is-active' : ''}">
+        💼 עדי שישי ${aShifts.length ? '✓' : '(08–13)'}
+      </button>
+      <button type="button" data-act="v67-fri-quick" data-partner="ronen" data-date="${esc(dateIso)}" class="exp-chip-btn is-ronen ${rShifts.length ? 'is-active-ronen' : ''}">
+        💼 רונן שישי ${rShifts.length ? '✓' : '(08–13)'}
+      </button>
+    ` : '';
 const weekDays = CalendarEngine.getWeekDays(dateIso).filter(d => d.iso !== dateIso);
 const copyTrayHtml = this._v67CopyOpen ? `
-<div class="v67-copy-tray"><div style="display:flex;align-items:center;justify-content:space-between;gap:6px"><strong style="font-size:12px;color:var(--cal-text-1,var(--text-1))">📋 העתק את סידור היום לימים נוספים:</strong><button type="button" data-act="v67-toggle-copy" style="font-size:12px;font-weight:900;color:var(--cal-text-3,var(--text-3))">✕</button></div><div class="seg-bar grid-cols-3"><button type="button" data-act="v67-copy-who" data-val="adi" class="${this._v67CopyWho === 'adi' ? 'active-indigo' : ''}">🩷 עדי</button><button type="button" data-act="v67-copy-who" data-val="ronen" class="${this._v67CopyWho === 'ronen' ? 'active-indigo' : ''}">🔵 רונן</button><button type="button" data-act="v67-copy-who" data-val="both" class="${this._v67CopyWho === 'both' ? 'active-indigo' : ''}">שנינו</button></div><div class="v67-copy-days-grid">
-${weekDays.map(d => `
-<button type="button" data-act="v67-copy-day" data-date="${d.iso}" class="v67-copy-day-btn ${this._v67CopyTargets.has(d.iso) ? 'is-picked' : ''}"><span>${d.dowShort}</span><span class="mono" style="font-size:10px;opacity:.85">${d.dayNum}/${d.month + 1}</span></button>
-`).join('')}
-</div><button type="button" data-act="v67-copy-apply" data-date="${esc(dateIso)}" class="btn-emerald" style="width:100%;padding:8px;font-size:12px;${this._v67CopyTargets.size ? '' : 'opacity:.5'}" ${this._v67CopyTargets.size ? '' : 'disabled'}>
-✓ העתק ל-${this._v67CopyTargets.size || 0} ימים נבחרים
-</button></div>
-` : '';
+      <div class="v67-copy-tray">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+          <strong style="font-size:12px;color:var(--cal-text-1,var(--text-1))">📋 העתק את סידור היום לימים נוספים:</strong>
+          <button type="button" data-act="v67-toggle-copy" style="font-size:12px;font-weight:900;color:var(--cal-text-3,var(--text-3))">✕</button>
+        </div>
+        <div class="seg-bar grid-cols-3">
+          <button type="button" data-act="v67-copy-who" data-val="adi" class="${this._v67CopyWho === 'adi' ? 'active-indigo' : ''}">🩷 עדי</button>
+          <button type="button" data-act="v67-copy-who" data-val="ronen" class="${this._v67CopyWho === 'ronen' ? 'active-indigo' : ''}">🔵 רונן</button>
+          <button type="button" data-act="v67-copy-who" data-val="both" class="${this._v67CopyWho === 'both' ? 'active-indigo' : ''}">שנינו</button>
+        </div>
+        <div class="v67-copy-days-grid">
+          ${weekDays.map(d => `
+            <button type="button" data-act="v67-copy-day" data-date="${d.iso}" class="v67-copy-day-btn ${this._v67CopyTargets.has(d.iso) ? 'is-picked' : ''}">
+              <span>${d.dowShort}</span>
+              <span class="mono" style="font-size:10px;opacity:.85">${d.dayNum}/${d.month + 1}</span>
+            </button>
+          `).join('')}
+        </div>
+        <button type="button" data-act="v67-copy-apply" data-date="${esc(dateIso)}" class="btn-emerald" style="width:100%;padding:8px;font-size:12px;${this._v67CopyTargets.size ? '' : 'opacity:.5'}" ${this._v67CopyTargets.size ? '' : 'disabled'}>
+          ✓ העתק ל-${this._v67CopyTargets.size || 0} ימים נבחרים
+        </button>
+      </div>
+    ` : '';
 return `
-<div class="v67-day-studio" data-v67-date="${esc(dateIso)}"><div class="v67-day-head"><div class="v67-day-nav"><button type="button" data-act="v67-day-step" data-dir="-1" class="v67-step-btn" title="יום קודם">›</button><strong style="font-size:14px;color:var(--cal-text-1,var(--text-1))">${esc(dayTitle)}</strong><button type="button" data-act="v67-day-step" data-dir="1" class="v67-step-btn" title="יום הבא">‹</button>
-${anyOvr ? '<span class="shift-override-badge">מותאם</span>' : '<span style="font-size:10.5px;font-weight:700;color:var(--cal-text-3,var(--text-3))">(שגרה)</span>'}
-</div><button type="button" data-act="open-cal-event" data-date="${esc(dateIso)}" class="exp-chip-btn is-indigo">+ אירוע</button></div>
-<div class="v67-free-banner ${freeWins.length ? '' : 'is-busy'}">
-${freeWins.length
+      <div class="v67-day-studio" data-v67-date="${esc(dateIso)}">
+        <div class="v67-day-head">
+          <div class="v67-day-nav">
+            <button type="button" data-act="v67-day-step" data-dir="-1" class="v67-step-btn" title="יום קודם">›</button>
+            <strong style="font-size:14px;color:var(--cal-text-1,var(--text-1))">${esc(dayTitle)}</strong>
+            <button type="button" data-act="v67-day-step" data-dir="1" class="v67-step-btn" title="יום הבא">‹</button>
+            ${anyOvr ? '<span class="shift-override-badge">מותאם</span>' : '<span style="font-size:10.5px;font-weight:700;color:var(--cal-text-3,var(--text-3))">(שגרה)</span>'}
+          </div>
+          <button type="button" data-act="open-cal-event" data-date="${esc(dateIso)}" class="exp-chip-btn is-indigo">+ אירוע</button>
+        </div>
+
+        <div class="v67-free-banner ${freeWins.length ? '' : 'is-busy'}">
+          ${freeWins.length
 ? `<span>✨ פנויים ביחד:</span>${freeWins.map(([s, e]) => `<button type="button" data-act="pick-free-slot" data-date="${esc(dateIso)}" data-start="${minToTime(s)}" data-end="${minToTime(Math.min(e, s + 120))}" class="v67-free-chip" title="קבע אירוע משותף בחלון זה">${minToTime(s)}–${minToTime(e)}</button>`).join('')}`
 : '<span>🔒 אין חלון פנוי משותף בין 07:00 ל-23:00</span>'}
-</div>
-${allDayPills.length ? `<div class="v67-allday-strip">${allDayPills.join('')}</div>` : ''}
-<div class="v67-tools-row">
-${friQuickHtml}
-${this._v67UndoStack.length ? `<button type="button" data-act="v67-undo" class="exp-chip-btn is-undo">↩️ בטל (${this._v67UndoStack.length})</button>` : ''}
-<button type="button" data-act="v67-toggle-copy" class="exp-chip-btn ${this._v67CopyOpen ? 'is-indigo' : ''}">📋 העתק ליום</button>
-${anyOvr ? `<button type="button" data-act="v67-reset-day" data-date="${esc(dateIso)}" class="exp-chip-btn">↺ שגרה</button>` : ''}
-<button type="button" data-act="v67-save-routine" data-date="${esc(dateIso)}" class="exp-chip-btn" title="שמור כיום ${HEB_DOW_FULL[dow]} קבוע">📌 קבע ליום ${HEB_DOW_FULL[dow]}</button></div>
-${copyTrayHtml}
-<div id="v66-drag-hud" class="exp-drag-hud hidden mono"></div>
-<div style="font-size:10px;font-weight:700;color:var(--cal-text-3,var(--text-3))">
-✨ גע בכל שעה להוספת אירוע • החזק וגרור לבחירת משך ורוחב (זוגי) • ✏️/✂️ לעריכת משמרת
-</div>
-<div class="v67-lanes-head"><div style="font-size:9.5px;font-weight:800;color:var(--cal-text-3,var(--text-3));text-align:center">פנוי</div><div class="exp-lane-hdr p-adi"><button type="button" data-act="v673-lane-new-event" data-partner="adi" data-date="${esc(dateIso)}" class="exp-lane-hdr-title-btn" title="לחץ להוספת אירוע לעדי"><strong>🩷 עדי</strong><span>${esc(formatShiftSummaryPill(aShifts))}</span></button><div style="display:flex;gap:3px"><button type="button" data-act="v67-add-hour" data-partner="adi" data-date="${esc(dateIso)}" class="exp-lane-mini" title="הוסף שעה לעדי">+</button>
-${aShifts.length ? `<button type="button" data-act="v67-day-off" data-partner="adi" data-date="${esc(dateIso)}" class="exp-lane-mini" title="חופש לעדי">🏖️</button>` : ''}
-</div></div><div class="exp-lane-hdr p-ronen"><button type="button" data-act="v673-lane-new-event" data-partner="ronen" data-date="${esc(dateIso)}" class="exp-lane-hdr-title-btn" title="לחץ להוספת אירוע לרונן"><strong>🔵 רונן</strong><span>${esc(formatShiftSummaryPill(rShifts))}</span></button><div style="display:flex;gap:3px"><button type="button" data-act="v67-add-hour" data-partner="ronen" data-date="${esc(dateIso)}" class="exp-lane-mini" title="הוסף שעה לרונן">+</button>
-${rShifts.length ? `<button type="button" data-act="v67-day-off" data-partner="ronen" data-date="${esc(dateIso)}" class="exp-lane-mini" title="חופש לרונן">🏖️</button>` : ''}
-</div></div></div>
-<div class="v67-scroll-viewport" id="v67-scroll-box" data-date="${esc(dateIso)}"><div class="v67-canvas" id="v67-canvas" data-date="${esc(dateIso)}"><div class="v67-hlines">
-${hLinesHtml}
-${showNow ? `<div class="v67-now-line" style="top:${nowPct}%"></div>` : ''}
-</div><div class="v67-axis">
-${freeRailsHtml}
-${axisHtml}
-</div><div class="v67-lane-body p-adi" data-v67-lane="adi" data-date="${esc(dateIso)}">
-${renderLaneShifts('adi', aShifts)}
-</div><div class="v67-lane-body p-ronen" data-v67-lane="ronen" data-date="${esc(dateIso)}">
-${renderLaneShifts('ronen', rShifts)}
-</div><div class="v67-events-overlay">
-${renderEvOverlayGroup('span-both', evBoth)}
-${renderEvOverlayGroup('lane-adi', evAdi)}
-${renderEvOverlayGroup('lane-ronen', evRonen)}
-</div></div></div></div>
-`;
+        </div>
+
+        ${allDayPills.length ? `<div class="v67-allday-strip">${allDayPills.join('')}</div>` : ''}
+
+        <div class="v67-tools-row">
+          ${friQuickHtml}
+          ${this._v67UndoStack.length ? `<button type="button" data-act="v67-undo" class="exp-chip-btn is-undo">↩️ בטל (${this._v67UndoStack.length})</button>` : ''}
+          <button type="button" data-act="v67-toggle-copy" class="exp-chip-btn ${this._v67CopyOpen ? 'is-indigo' : ''}">📋 העתק ליום</button>
+          ${anyOvr ? `<button type="button" data-act="v67-reset-day" data-date="${esc(dateIso)}" class="exp-chip-btn">↺ שגרה</button>` : ''}
+          <button type="button" data-act="v67-save-routine" data-date="${esc(dateIso)}" class="exp-chip-btn" title="שמור כיום ${HEB_DOW_FULL[dow]} קבוע">📌 קבע ליום ${HEB_DOW_FULL[dow]}</button>
+        </div>
+
+        ${copyTrayHtml}
+
+        <div id="v66-drag-hud" class="exp-drag-hud hidden mono"></div>
+
+        <div style="font-size:10px;font-weight:700;color:var(--cal-text-3,var(--text-3))">
+          ✨ גע בכל שעה להוספת אירוע • החזק וגרור לבחירת משך ורוחב (זוגי) • ✏️/✂️ לעריכת משמרת
+        </div>
+
+        <div class="v67-lanes-head">
+          <div style="font-size:9.5px;font-weight:800;color:var(--cal-text-3,var(--text-3));text-align:center">פנוי</div>
+          <div class="exp-lane-hdr p-adi">
+            <button type="button" data-act="v673-lane-new-event" data-partner="adi" data-date="${esc(dateIso)}" class="exp-lane-hdr-title-btn" title="לחץ להוספת אירוע לעדי">
+              <strong>🩷 עדי</strong>
+              <span>${esc(formatShiftSummaryPill(aShifts))}</span>
+            </button>
+            <div style="display:flex;gap:3px">
+              <button type="button" data-act="v67-add-hour" data-partner="adi" data-date="${esc(dateIso)}" class="exp-lane-mini" title="הוסף שעה לעדי">+</button>
+              ${aShifts.length ? `<button type="button" data-act="v67-day-off" data-partner="adi" data-date="${esc(dateIso)}" class="exp-lane-mini" title="חופש לעדי">🏖️</button>` : ''}
+            </div>
+          </div>
+          <div class="exp-lane-hdr p-ronen">
+            <button type="button" data-act="v673-lane-new-event" data-partner="ronen" data-date="${esc(dateIso)}" class="exp-lane-hdr-title-btn" title="לחץ להוספת אירוע לרונן">
+              <strong>🔵 רונן</strong>
+              <span>${esc(formatShiftSummaryPill(rShifts))}</span>
+            </button>
+            <div style="display:flex;gap:3px">
+              <button type="button" data-act="v67-add-hour" data-partner="ronen" data-date="${esc(dateIso)}" class="exp-lane-mini" title="הוסף שעה לרונן">+</button>
+              ${rShifts.length ? `<button type="button" data-act="v67-day-off" data-partner="ronen" data-date="${esc(dateIso)}" class="exp-lane-mini" title="חופש לרונן">🏖️</button>` : ''}
+            </div>
+          </div>
+        </div>
+
+        <div class="v67-scroll-viewport" id="v67-scroll-box" data-date="${esc(dateIso)}">
+          <div class="v67-canvas" id="v67-canvas" data-date="${esc(dateIso)}">
+            <div class="v67-hlines">
+              ${hLinesHtml}
+              ${showNow ? `<div class="v67-now-line" style="top:${nowPct}%"></div>` : ''}
+            </div>
+            <div class="v67-axis">
+              ${freeRailsHtml}
+              ${axisHtml}
+            </div>
+            <div class="v67-lane-body p-adi" data-v67-lane="adi" data-date="${esc(dateIso)}">
+              ${renderLaneShifts('adi', aShifts)}
+            </div>
+            <div class="v67-lane-body p-ronen" data-v67-lane="ronen" data-date="${esc(dateIso)}">
+              ${renderLaneShifts('ronen', rShifts)}
+            </div>
+            <div class="v67-events-overlay">
+              ${renderEvOverlayGroup('span-both', evBoth)}
+              ${renderEvOverlayGroup('lane-adi', evAdi)}
+              ${renderEvOverlayGroup('lane-ronen', evRonen)}
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
 };
 Proto.buildCalendarView = function () {
 const surfCls = this.calSurfaceClass;
@@ -885,19 +1057,44 @@ belowCardHtml = this.buildCalendarDayDetailCard(selDate, visibleEvents, trips, v
 this.workSchedules = savedWs;
 }
 return `
-${this.buildTileVoiceBanner()}
-<section class="v67-cal-head"><strong class="v67-cal-title-btn truncate">🗓️ ${esc(headerLabel)}</strong><div class="v67-mode-seg" role="tablist" aria-label="מצב תצוגת לוח"><button type="button" data-act="v67-cal-mode" data-val="day" class="${mode === 'day' ? 'is-active' : ''}">יום</button><button type="button" data-act="v67-cal-mode" data-val="week" class="${mode === 'week' ? 'is-active' : ''}">שבוע</button><button type="button" data-act="v67-cal-mode" data-val="month" class="${mode === 'month' ? 'is-active' : ''}">חודש</button></div><div class="v67-cal-icons"><button type="button" data-act="open-free-slots" class="icon-btn" title="מתי שניכם פנויים?" style="color:var(--emerald);border-color:rgba(16,185,129,0.35)">✨</button><button type="button" data-act="open-work-schedule" class="icon-btn" title="שגרה שבועית ושישי">🕒</button><button type="button" data-act="tile-voice" data-vmode="tile-cal" class="icon-btn ${avMode === 'tile-cal' ? 'is-listening' : ''}" title="הקרא אירוע">${avMode === 'tile-cal' ? '⏹️' : '🎤'}</button></div></section>
-<section class="v67-cal-controls"><div class="v67-who-bar"><button type="button" data-act="cal-filter-who" data-val="all" class="v67-who-pill ${whoFilter === 'all' ? 'is-active' : ''}">הכל</button><button type="button" data-act="cal-filter-who" data-val="adi" class="v67-who-pill ${whoFilter === 'adi' ? 'is-active' : ''}">🩷 עדי</button><button type="button" data-act="cal-filter-who" data-val="ronen" class="v67-who-pill ${whoFilter === 'ronen' ? 'is-active' : ''}">🔵 רונן</button><button type="button" data-act="cal-filter-who" data-val="both" class="v67-who-pill ${whoFilter === 'both' ? 'is-active' : ''}">🟣 שנינו</button></div><div style="display:flex;align-items:center;gap:4px">
-${!isCurrentPeriod ? `<button type="button" data-act="cal-today" class="mini-act indigo">↩️ היום</button>` : ''}
-${mode !== 'day' ? `
-<button type="button" data-act="cal-nav" data-dir="-1" class="v67-step-btn" title="קודם">›</button><button type="button" data-act="cal-nav" data-dir="1" class="v67-step-btn" title="הבא">‹</button>
-` : ''}
-<button type="button" data-act="cal-toggle-tasks" class="v67-who-pill ${this.calOpts.showTasks ? 'is-active' : ''}" title="הצג משימות בלוח">📌</button></div></section>
-<section ${mode !== 'day' ? 'id="cal-swipe-area"' : ''} class="card cal-shell ${surfCls}">
-${bodyHtml}
-</section>
-${belowCardHtml}
-`;
+      ${this.buildTileVoiceBanner()}
+      <section class="v67-cal-head">
+        <strong class="v67-cal-title-btn truncate">🗓️ ${esc(headerLabel)}</strong>
+        <div class="v67-mode-seg" role="tablist" aria-label="מצב תצוגת לוח">
+          <button type="button" data-act="v67-cal-mode" data-val="day" class="${mode === 'day' ? 'is-active' : ''}">יום</button>
+          <button type="button" data-act="v67-cal-mode" data-val="week" class="${mode === 'week' ? 'is-active' : ''}">שבוע</button>
+          <button type="button" data-act="v67-cal-mode" data-val="month" class="${mode === 'month' ? 'is-active' : ''}">חודש</button>
+        </div>
+        <div class="v67-cal-icons">
+          <button type="button" data-act="open-free-slots" class="icon-btn" title="מתי שניכם פנויים?" style="color:var(--emerald);border-color:rgba(16,185,129,0.35)">✨</button>
+          <button type="button" data-act="open-work-schedule" class="icon-btn" title="שגרה שבועית ושישי">🕒</button>
+          <button type="button" data-act="tile-voice" data-vmode="tile-cal" class="icon-btn ${avMode === 'tile-cal' ? 'is-listening' : ''}" title="הקרא אירוע">${avMode === 'tile-cal' ? '⏹️' : '🎤'}</button>
+        </div>
+      </section>
+
+      <section class="v67-cal-controls">
+        <div class="v67-who-bar">
+          <button type="button" data-act="cal-filter-who" data-val="all" class="v67-who-pill ${whoFilter === 'all' ? 'is-active' : ''}">הכל</button>
+          <button type="button" data-act="cal-filter-who" data-val="adi" class="v67-who-pill ${whoFilter === 'adi' ? 'is-active' : ''}">🩷 עדי</button>
+          <button type="button" data-act="cal-filter-who" data-val="ronen" class="v67-who-pill ${whoFilter === 'ronen' ? 'is-active' : ''}">🔵 רונן</button>
+          <button type="button" data-act="cal-filter-who" data-val="both" class="v67-who-pill ${whoFilter === 'both' ? 'is-active' : ''}">🟣 שנינו</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:4px">
+          ${!isCurrentPeriod ? `<button type="button" data-act="cal-today" class="mini-act indigo">↩️ היום</button>` : ''}
+          ${mode !== 'day' ? `
+            <button type="button" data-act="cal-nav" data-dir="-1" class="v67-step-btn" title="קודם">›</button>
+            <button type="button" data-act="cal-nav" data-dir="1" class="v67-step-btn" title="הבא">‹</button>
+          ` : ''}
+          <button type="button" data-act="cal-toggle-tasks" class="v67-who-pill ${this.calOpts.showTasks ? 'is-active' : ''}" title="הצג משימות בלוח">📌</button>
+        </div>
+      </section>
+
+      <section ${mode !== 'day' ? 'id="cal-swipe-area"' : ''} class="card cal-shell ${surfCls}">
+        ${bodyHtml}
+      </section>
+
+      ${belowCardHtml}
+    `;
 };
 Proto.buildV675ShiftEditSheet = function () {
 const d = this._v675ShiftEdit;
@@ -906,8 +1103,27 @@ const pName = d.partnerId === 'adi' ? '🩷 עדי' : '🔵 רונן';
 const dObj = parseLocalDate(d.dateIso) || new Date();
 const dateLbl = `יום ${HEB_DOW_FULL[dObj.getDay()]} ${dObj.getDate()}/${dObj.getMonth() + 1}`;
 return `
-<div class="sheet-head"><strong style="font-size:16px">✏️ עריכת בלוק (${pName})</strong><button type="button" data-act="close-sheet" class="close-btn">✕</button></div><div style="font-size:12px;color:var(--text-2);font-weight:700">${esc(dateLbl)} — הוסף מלל לבלוק או הפוך אותו לאירוע בלוח</div><form id="v675-shift-edit-form" class="stack-sm"><div><span class="lbl">מלל / כותרת על הבלוק</span><input type="text" id="v675-sh-label" value="${esc(d.label || '')}" placeholder='למשל: "עבודה מהבית", "רפאל", "פגישה"...' class="field" style="font-weight:800" autocomplete="off" /></div><div class="grid-2"><label><span class="lbl">שעת התחלה</span><input type="time" id="v675-sh-start" value="${esc(d.start)}" required class="field field-sm mono" /></label><label><span class="lbl">שעת סיום</span><input type="time" id="v675-sh-end" value="${esc(d.end)}" required class="field field-sm mono" /></label></div><button type="submit" class="btn-emerald" style="width:100%;padding:13px;font-size:14px">💾 שמור מלל ושעות</button><div class="grid-2"><button type="button" data-act="v675-shift-to-event" class="btn-primary" style="font-size:12px;padding:10px">📅 אירוע חדש בשעות אלו</button><button type="button" data-act="v675-shift-edit-del" class="btn-soft" style="color:var(--rose);font-size:12px;padding:10px">🗑️ מחק בלוק</button></div></form>
-`;
+      <div class="sheet-head">
+        <strong style="font-size:16px">✏️ עריכת בלוק (${pName})</strong>
+        <button type="button" data-act="close-sheet" class="close-btn">✕</button>
+      </div>
+      <div style="font-size:12px;color:var(--text-2);font-weight:700">${esc(dateLbl)} — הוסף מלל לבלוק או הפוך אותו לאירוע בלוח</div>
+      <form id="v675-shift-edit-form" class="stack-sm">
+        <div>
+          <span class="lbl">מלל / כותרת על הבלוק</span>
+          <input type="text" id="v675-sh-label" value="${esc(d.label || '')}" placeholder='למשל: "עבודה מהבית", "רפאל", "פגישה"...' class="field" style="font-weight:800" autocomplete="off" />
+        </div>
+        <div class="grid-2">
+          <label><span class="lbl">שעת התחלה</span><input type="time" id="v675-sh-start" value="${esc(d.start)}" required class="field field-sm mono" /></label>
+          <label><span class="lbl">שעת סיום</span><input type="time" id="v675-sh-end" value="${esc(d.end)}" required class="field field-sm mono" /></label>
+        </div>
+        <button type="submit" class="btn-emerald" style="width:100%;padding:13px;font-size:14px">💾 שמור מלל ושעות</button>
+        <div class="grid-2">
+          <button type="button" data-act="v675-shift-to-event" class="btn-primary" style="font-size:12px;padding:10px">📅 אירוע חדש בשעות אלו</button>
+          <button type="button" data-act="v675-shift-edit-del" class="btn-soft" style="color:var(--rose);font-size:12px;padding:10px">🗑️ מחק בלוק</button>
+        </div>
+      </form>
+    `;
 };
 const origRenderSheetV675 = Proto.renderSheet;
 Proto.renderSheet = function (...args) {
@@ -962,7 +1178,7 @@ const dt = box.dataset.date || '';
 if (this._v67DayScrollDate === dt && this._v67DayScrollTop !== null) {
 box.scrollTop = this._v67DayScrollTop;
 } else {
-let targetPx = V67_PX_PER_HR;
+let targetPx = V67_PX_PER_HR; 
 if (dt === todayISO(0)) {
 const hr = new Date().getHours();
 if (hr >= 10 && hr <= 21) targetPx = Math.max(0, (hr - 9) * V67_PX_PER_HR);
@@ -2027,33 +2243,75 @@ if (tab !== 'shared') {
 let html = buildV66WorkScheduleSheet.call(this);
 html = html.replace('🕒 שעות עבודה ופסי LED בלוח', '🕒 משמרות ולוז משותף קבוע');
 html = html.replace(
-`<div class="seg-bar grid-cols-2"><button type="button" data-act="ws-tab" data-val="adi" class="${tab === 'adi' ? 'active-indigo' : ''}">🩷 עדי</button><button type="button" data-act="ws-tab" data-val="ronen" class="${tab === 'ronen' ? 'active-indigo' : ''}">🔵 רונן</button></div>`,
-`<div class="seg-bar grid-cols-3"><button type="button" data-act="ws-tab" data-val="adi" class="${tab === 'adi' ? 'active-indigo' : ''}">🩷 עדי</button><button type="button" data-act="ws-tab" data-val="ronen" class="${tab === 'ronen' ? 'active-indigo' : ''}">🔵 רונן</button><button type="button" data-act="ws-tab" data-val="shared" class="">🟣 לוז משותף</button></div>`
+`<div class="seg-bar grid-cols-2">
+        <button type="button" data-act="ws-tab" data-val="adi" class="${tab === 'adi' ? 'active-indigo' : ''}">🩷 עדי</button>
+        <button type="button" data-act="ws-tab" data-val="ronen" class="${tab === 'ronen' ? 'active-indigo' : ''}">🔵 רונן</button>
+      </div>`,
+`<div class="seg-bar grid-cols-3">
+        <button type="button" data-act="ws-tab" data-val="adi" class="${tab === 'adi' ? 'active-indigo' : ''}">🩷 עדי</button>
+        <button type="button" data-act="ws-tab" data-val="ronen" class="${tab === 'ronen' ? 'active-indigo' : ''}">🔵 רונן</button>
+        <button type="button" data-act="ws-tab" data-val="shared" class="">🟣 לוז משותף</button>
+      </div>`
 );
 return html;
 }
 const sh = this.workScheduleDraft.shared || decodeSharedSchedule({});
 this.workScheduleDraft.shared = sh;
 return `
-<div class="sheet-head"><strong style="font-size:16px">🟣 לוז משותף קבוע (שבועי)</strong><button type="button" data-act="close-sheet" class="close-btn">✕</button></div><div style="font-size:12px;color:var(--text-2);line-height:1.45">
-פעילויות קבועות של שניכם (אימון, ארוחת שישי, פילאטיס, ערב זוגי) — מופיעות אוטומטית בכל שבוע לרוחב שני המסלולים ונלקחות בחשבון ב-<strong>✨ פנויים ביחד</strong>.
-</div><div class="seg-bar grid-cols-3"><button type="button" data-act="ws-tab" data-val="adi">🩷 עדי</button><button type="button" data-act="ws-tab" data-val="ronen">🔵 רונן</button><button type="button" data-act="ws-tab" data-val="shared" class="active-indigo">🟣 לוז משותף</button></div><button type="button" data-act="v671-sh-toggle-enabled" class="switch-row"><div style="text-align:right"><div style="font-size:12px;font-weight:800">הצג לוז משותף קבוע בלוח השנה</div><div style="font-size:10px;color:var(--text-2)">ניתן לכבות זמנית בלי למחוק את הפעילויות</div></div><span class="toggle-pill ${sh.enabled ? 'on' : ''}"></span></button><div class="v67-shared-routine-card"><div style="font-size:11.5px;font-weight:800;color:var(--indigo)">⚡ תבניות מהירות (מוסיף ליום הנבחר או לחץ "+ לוז משותף" בכל יום):</div><div class="chip-strip no-scroll">
-${V671_SHARED_PRESETS.map((pr, idx) => `<button type="button" data-act="v671-sh-preset" data-idx="${idx}" class="chip">${pr.icon} ${esc(pr.title)}</button>`).join('')}
-</div></div><div class="stack-sm">
-${[0, 1, 2, 3, 4, 5, 6].map(dow => {
+      <div class="sheet-head">
+        <strong style="font-size:16px">🟣 לוז משותף קבוע (שבועי)</strong>
+        <button type="button" data-act="close-sheet" class="close-btn">✕</button>
+      </div>
+      <div style="font-size:12px;color:var(--text-2);line-height:1.45">
+        פעילויות קבועות של שניכם (אימון, ארוחת שישי, פילאטיס, ערב זוגי) — מופיעות אוטומטית בכל שבוע לרוחב שני המסלולים ונלקחות בחשבון ב-<strong>✨ פנויים ביחד</strong>.
+      </div>
+      <div class="seg-bar grid-cols-3">
+        <button type="button" data-act="ws-tab" data-val="adi">🩷 עדי</button>
+        <button type="button" data-act="ws-tab" data-val="ronen">🔵 רונן</button>
+        <button type="button" data-act="ws-tab" data-val="shared" class="active-indigo">🟣 לוז משותף</button>
+      </div>
+      <button type="button" data-act="v671-sh-toggle-enabled" class="switch-row">
+        <div style="text-align:right">
+          <div style="font-size:12px;font-weight:800">הצג לוז משותף קבוע בלוח השנה</div>
+          <div style="font-size:10px;color:var(--text-2)">ניתן לכבות זמנית בלי למחוק את הפעילויות</div>
+        </div>
+        <span class="toggle-pill ${sh.enabled ? 'on' : ''}"></span>
+      </button>
+      <div class="v67-shared-routine-card">
+        <div style="font-size:11.5px;font-weight:800;color:var(--indigo)">⚡ תבניות מהירות (מוסיף ליום הנבחר או לחץ "+ לוז משותף" בכל יום):</div>
+        <div class="chip-strip no-scroll">
+          ${V671_SHARED_PRESETS.map((pr, idx) => `<button type="button" data-act="v671-sh-preset" data-idx="${idx}" class="chip">${pr.icon} ${esc(pr.title)}</button>`).join('')}
+        </div>
+      </div>
+      <div class="stack-sm">
+        ${[0, 1, 2, 3, 4, 5, 6].map(dow => {
 const items = sh.days[dow] || [];
 return `
-<div class="ws-day-card"><div style="display:flex;align-items:center;justify-content:space-between;gap:6px"><strong style="font-size:12.5px">יום ${HEB_DOW_FULL[dow]} ${items.length ? `<span class="badge badge-indigo">${items.length}</span>` : '<span style="color:var(--text-3);font-weight:700;font-size:11px">(אין קבוע)</span>'}</strong>
-${items.length < 8 ? `<button type="button" data-act="v671-sh-add" data-dow="${dow}" class="mini-act indigo">+ לוז משותף</button>` : ''}
-</div>
-${items.map((b, idx) => `
-<div class="v67-shared-row"><div class="v67-shared-row-top"><span style="font-size:15px">${esc(b.icon || '🟣')}</span><input type="text" data-sh-dow="${dow}" data-sh-idx="${idx}" data-sh-field="title" value="${esc(b.title)}" placeholder="שם הפעילות (למשל אימון משותף)" class="field field-sm" style="flex:1;font-weight:800" /><button type="button" data-act="v671-sh-del" data-dow="${dow}" data-idx="${idx}" class="mini-act rose" title="הסר">✕</button></div><div class="v67-shared-row-times"><input type="time" data-sh-dow="${dow}" data-sh-idx="${idx}" data-sh-field="start" value="${esc(b.start)}" class="field field-sm mono" /><span style="font-size:11px;color:var(--text-3);font-weight:800">עד</span><input type="time" data-sh-dow="${dow}" data-sh-idx="${idx}" data-sh-field="end" value="${esc(b.end)}" class="field field-sm mono" /></div></div>
-`).join('')}
-</div>
-`;
+            <div class="ws-day-card">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+                <strong style="font-size:12.5px">יום ${HEB_DOW_FULL[dow]} ${items.length ? `<span class="badge badge-indigo">${items.length}</span>` : '<span style="color:var(--text-3);font-weight:700;font-size:11px">(אין קבוע)</span>'}</strong>
+                ${items.length < 8 ? `<button type="button" data-act="v671-sh-add" data-dow="${dow}" class="mini-act indigo">+ לוז משותף</button>` : ''}
+              </div>
+              ${items.map((b, idx) => `
+                <div class="v67-shared-row">
+                  <div class="v67-shared-row-top">
+                    <span style="font-size:15px">${esc(b.icon || '🟣')}</span>
+                    <input type="text" data-sh-dow="${dow}" data-sh-idx="${idx}" data-sh-field="title" value="${esc(b.title)}" placeholder="שם הפעילות (למשל אימון משותף)" class="field field-sm" style="flex:1;font-weight:800" />
+                    <button type="button" data-act="v671-sh-del" data-dow="${dow}" data-idx="${idx}" class="mini-act rose" title="הסר">✕</button>
+                  </div>
+                  <div class="v67-shared-row-times">
+                    <input type="time" data-sh-dow="${dow}" data-sh-idx="${idx}" data-sh-field="start" value="${esc(b.start)}" class="field field-sm mono" />
+                    <span style="font-size:11px;color:var(--text-3);font-weight:800">עד</span>
+                    <input type="time" data-sh-dow="${dow}" data-sh-idx="${idx}" data-sh-field="end" value="${esc(b.end)}" class="field field-sm mono" />
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          `;
 }).join('')}
-</div><button type="button" data-act="ws-save" class="btn-emerald" style="width:100%;padding:13px;font-size:14px">💾 שמור משמרות ולוז משותף</button>
-`;
+      </div>
+      <button type="button" data-act="ws-save" class="btn-emerald" style="width:100%;padding:13px;font-size:14px">💾 שמור משמרות ולוז משותף</button>
+    `;
 };
 const prevBuildV67DayStrip = Proto.buildV67DayStrip;
 Proto.buildV67DayStrip = function (visibleEvents, trips, visibleTasks) {
@@ -2099,11 +2357,15 @@ const top = v67MinToPct(sm);
 const bot = v67MinToPct(em);
 const h = Math.max(5.0, +(bot - top).toFixed(3));
 return `
-<div class="v67-ev-tile who-both is-shared-routine"
-data-act="v671-open-shared-sched"
-style="top:${top}%;height:${h}%"
-title="לוז משותף קבוע — לחץ לעריכה"><button type="button" data-act="v671-skip-shared-day" data-date="${esc(dateIso)}" data-id="${esc(b.id)}" class="v67-shared-skip-btn" title="בטל ליום זה בלבד">✕</button><div class="v67-ev-title">🔁 ${esc(b.icon || '🟣')} ${esc(b.title)}</div><div class="v67-ev-meta mono" dir="ltr">${esc(b.start)}–${esc(b.end)} • לוז משותף קבוע</div></div>
-`;
+          <div class="v67-ev-tile who-both is-shared-routine"
+               data-act="v671-open-shared-sched"
+               style="top:${top}%;height:${h}%"
+               title="לוז משותף קבוע — לחץ לעריכה">
+            <button type="button" data-act="v671-skip-shared-day" data-date="${esc(dateIso)}" data-id="${esc(b.id)}" class="v67-shared-skip-btn" title="בטל ליום זה בלבד">✕</button>
+            <div class="v67-ev-title">🔁 ${esc(b.icon || '🟣')} ${esc(b.title)}</div>
+            <div class="v67-ev-meta mono" dir="ltr">${esc(b.start)}–${esc(b.end)} • לוז משותף קבוע</div>
+          </div>
+        `;
 }).join('');
 html = html.replace(
 '<div class="v67-events-overlay">',

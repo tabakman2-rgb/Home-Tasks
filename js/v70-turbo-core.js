@@ -1,8 +1,8 @@
-// Pulse Duo v7.0.9
+// Pulse Duo v7.3.0
 import { KEYS, TRIP_CURRENCIES, todayISO } from './constants.js';
 import { CloudSyncEngine, FinanceEngine, FxEngine } from './engines.js';
-import { encodeWorkScheduleForWire, encodeSharedScheduleForWire } from './v65-hardening.js?v=7.0.9';
-const V70_VERSION = '7.0.9';
+import { encodeWorkScheduleForWire, encodeSharedScheduleForWire } from './v65-hardening.js?v=7.3.0';
+const V70_VERSION = '7.3.0';
 const IDB_NAME = 'pulse-duo-db-v1';
 const IDB_STORE = 'kv';
 const HUB_SNAP_KEY = 'ra_v70_hub_snap_v1';
@@ -711,7 +711,7 @@ resolveInitial('null_root');
 return;
 }
 const rawHash = fnv1a32(rawStr);
-const hasPending = Boolean((this.queue && this.queue.length) || (this.inFlightWrites && this.inFlightWrites.size));
+const hasPending = Boolean((this.queue && this.queue.length) || (this.inFlightWrites && this.inFlightWrites.size) || (this._deferredMap && this._deferredMap.size));
 if (this._lastRawRootHash === rawHash && !this._forceNextHydrate && !hasPending) {
 stats.preParseRootSkips++;
 stats.noopHydrationsSkipped++;
@@ -733,7 +733,8 @@ this._forceNextHydrate = false;
 if (msg.data && typeof msg.data === 'object') {
 const overlayList = [
 ...(this.queue || []),
-...Array.from((this.inFlightWrites || new Map()).values())
+...Array.from((this.inFlightWrites || new Map()).values()),
+...Array.from((this._deferredMap || new Map()).values())
 ];
 for (const it of overlayList) {
 if (!it || !it.col || !it.id || it.col === 'audit') continue;
@@ -1064,10 +1065,13 @@ this.disconnect();
 this.app.setCloudStatus('offline');
 return;
 }
+if (this._deferredMap?.size && typeof this.flushAllDeferred === 'function') {
+this.flushAllDeferred(false);
+}
 if (this._coalesceBuf?.size || this._coalesceInFlight) {
 await this.flushCoalescedWrites(false);
 }
-if (!force && this.es && this.es.readyState === 1 && !this.queue.length && !(this.inFlightWrites?.size) && this.app.cloudStatus === 'online' && (Date.now() - (this.lastActivityTs || 0) < 90000)) {
+if (!force && this.es && this.es.readyState === 1 && !this.queue.length && !(this.inFlightWrites?.size) && !(this._deferredMap?.size) && this.app.cloudStatus === 'online' && (Date.now() - (this.lastActivityTs || 0) < 90000)) {
 return;
 }
 if (this._isConnecting) return;
@@ -1207,11 +1211,11 @@ return { cache: currentCache, updated: false };
 };
 const prevBuildToolsV70 = Proto.buildToolsSheet;
 Proto.buildToolsSheet = function (...args) {
-let html = prevBuildToolsV70.apply(this, args).replace(/v6\.8\.9|v7\.0\.1/g, `v${V70_VERSION}`);
+let html = prevBuildToolsV70.apply(this, args).replace(/v6\.8\.9|v7\.0\.1|v7\.1\.0|v7\.2\.0/g, `v${V70_VERSION}`);
 if (this.toolsTab === 'advanced') {
 const selTotal = stats.selectorCacheHits + stats.selectorCacheMisses;
 const hitPct = selTotal ? Math.round((stats.selectorCacheHits / selTotal) * 100) : 100;
-const teleStrip = `<div class="dev-status-strip" style="margin-top:-4px;font-size:10.5px;opacity:.92"><span>⚡ v7.0.9: SSE (${stats.lastConnectMs}ms) • Lazy: ${app._v70LazyVouchersInstalled ? 'Vch✓' : 'Vch💤'}/${app._v70LazyDayStudioInstalled ? 'Day✓' : 'Day💤'}</span><span>•</span><span>Morph: ${stats.domMorphPatches} (${stats.domMorphAvgMs}ms)</span><span>•</span><span>Cache: ${hitPct}%</span><span>•</span><span>Zero-JSON: ${stats.stringifySkippedByVersion}</span></div>`;
+const teleStrip = `<div class="dev-status-strip" style="margin-top:-4px;font-size:10.5px;opacity:.92"><span>⚡ v7.3.0: SSE (${stats.lastConnectMs}ms) • Lazy: ${app._v70LazyVouchersInstalled ? 'Vch✓' : 'Vch💤'}/${app._v70LazyDayStudioInstalled ? 'Day✓' : 'Day💤'}</span><span>•</span><span>Morph: ${stats.domMorphPatches} (${stats.domMorphAvgMs}ms)</span><span>•</span><span>Cache: ${hitPct}%</span><span>•</span><span>Zero-JSON: ${stats.stringifySkippedByVersion}</span></div>`;
 html = html.replace('<div class="tool-grid">', `${teleStrip}<div class="tool-grid">`);
 }
 return html;
@@ -1219,7 +1223,7 @@ return html;
 const prevToastV70 = Proto.toast;
 if (typeof prevToastV70 === 'function') {
 Proto.toast = function (msg, ...rest) {
-const cleanMsg = typeof msg === 'string' ? msg.replace(/v6\.8\.9|v7\.0\.1/g, `v${V70_VERSION}`) : msg;
+const cleanMsg = typeof msg === 'string' ? msg.replace(/v6\.8\.9|v7\.0\.1|v7\.1\.0|v7\.2\.0/g, `v${V70_VERSION}`) : msg;
 return prevToastV70.call(this, cleanMsg, ...rest);
 };
 }
@@ -1252,9 +1256,9 @@ let swOk = true;
 let cacheList = [];
 if ('caches' in window) {
 cacheList = await caches.keys();
-swOk = cacheList.some(k => k.includes('7.0.9'));
+swOk = cacheList.some(k => k.includes('7.3.0'));
 }
-assert('S8_SwCacheV709Active', swOk, cacheList.join(', '));
+assert('S8_SwCacheV730Active', swOk, cacheList.join(', '));
 const lazyHooksOk = typeof app.ensureLazyVouchersLoaded === 'function' && typeof app.ensureLazyDayStudioLoaded === 'function';
 assert('S9_LazySplitHooksReady', lazyHooksOk, `vch=${Boolean(app._v70LazyVouchersInstalled)}, day=${Boolean(app._v70LazyDayStudioInstalled)}`);
 let workerCached = false;

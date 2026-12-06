@@ -1,4 +1,4 @@
-// Pulse Duo v7.0.9
+// Pulse Duo v7.3.0
 import {
 KEYS, USERS, DEFAULT_WORK_SCHEDULES, HEB_MONTHS, HEB_DOW_FULL, HEB_DOW_SHORT, CAL_CATEGORIES,
 SHOPPING_STAPLES, stripLeadingShoppingQty, guessShoppingIcon, getShoppingSuggestions, highlightMatchHTML,
@@ -9,8 +9,8 @@ evalMathExpr, formatILS, esc, uid
 } from './constants.js';
 import { CalendarEngine } from './calendar.js';
 import { AlertEngine, CloudSyncEngine, FinanceEngine, FxEngine, FeedbackEngine } from './engines.js';
-import { GeminiAIEngine, AI_PROVIDERS } from './nlp-ai.js';
-const V65_VERSION = '7.0.9';
+import { NLPEngine, GeminiAIEngine, FastAIEngine, AI_PROVIDERS } from './nlp-ai.js';
+const V65_VERSION = '7.3.0';
 const SNAPSHOT_TS_KEY = 'ra_v65_last_snapshot_day';
 const HEB_MONTHS_SHORT = ['ינו׳', 'פבר׳', 'מרץ', 'אפר׳', 'מאי', 'יוני', 'יולי', 'אוג׳', 'ספט׳', 'אוק׳', 'נוב׳', 'דצמ׳'];
 const SEED_IDS = new Set(['welcome_rabbi', 'welcome_tami4']);
@@ -52,6 +52,8 @@ code: String(raw?.code || '').trim().slice(0, 80),
 expiryDate: /^\d{4}-\d{2}-\d{2}$/.test(String(raw?.expiryDate || '')) ? String(raw.expiryDate) : '',
 notes: String(raw?.notes || '').trim().slice(0, 260),
 imageId: String(raw?.imageId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64),
+isTravelPass: Boolean(raw?.isTravelPass),
+tripId: String(raw?.tripId || '').slice(0, 64),
 used: Boolean(raw?.used),
 usedAt: raw?.used ? (raw?.usedAt || nowIso) : '',
 addedBy: raw?.addedBy === 'adi' ? 'adi' : (raw?.addedBy === 'ronen' ? 'ronen' : (actor === 'adi' ? 'adi' : 'ronen')),
@@ -62,13 +64,30 @@ updatedAt: raw?.updatedAt || nowIso
 function buildV681FirebaseRules(secret = '') {
 const clean = String(secret || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
 const dataKey = clean ? `ronen_adi_v4_${clean}` : 'ronen_adi_v4';
-const mediaKey = `${dataKey}_media`;
 return JSON.stringify({
 rules: {
 '.read': false,
 '.write': false,
-[dataKey]: { '.read': true, '.write': true },
-[mediaKey]: { '.read': true, '.write': true }
+[dataKey]: {
+'.read': true,
+'.write': 'newData.exists()',
+tasks: {
+'.indexOn': ['updatedAt', 'dueDate'],
+'$id': {
+'.validate': '!newData.exists() || (newData.hasChild("title") && newData.child("title").isString() && newData.child("title").val().length < 2000)'
+}
+},
+expenses: { '.indexOn': ['updatedAt', 'date'] },
+shopping: { '.indexOn': ['updatedAt'] },
+events: { '.indexOn': ['updatedAt', 'date'] },
+vouchers: { '.indexOn': ['updatedAt', 'expiryDate'] },
+trips: { '.indexOn': ['updatedAt', 'status'] },
+trip_expenses: { '.indexOn': ['updatedAt', 'tripId'] }
+},
+[`${dataKey}_media`]: { '.read': true, '.write': true },
+[`${dataKey}_snapshots`]: { '.read': true, '.write': true },
+[`${dataKey}_audit`]: { '.read': true, '.write': true },
+[`${dataKey}_archive`]: { '.read': true, '.write': true }
 }
 }, null, 2);
 }
@@ -457,7 +476,7 @@ break;
 }
 if (!res.ok) {
 this.app.setCloudStatus('error');
-break;
+break; 
 }
 if (this.queue[0] === head) {
 this.queue.shift();
@@ -690,6 +709,7 @@ this.tripsMap = nextTrips;
 this.tripExpensesMap = nextTripExp;
 this.eventsMap = nextEvents;
 this.vouchersMap = nextVouchers;
+this._v72SawLegacyHotKeys = Boolean((root.snapshots && typeof root.snapshots === 'object') || (root.audit && typeof root.audit === 'object'));
 if (root.audit && typeof root.audit === 'object') {
 const sorted = Object.entries(root.audit)
 .filter(([, v]) => v && typeof v === 'object')
@@ -902,7 +922,7 @@ const same = prev && (isShared
 ? sharedScheduleContentHash(prev) === sharedScheduleContentHash(clean)
 : workScheduleContentHash(prev) === workScheduleContentHash(clean));
 if (same) {
-return;
+return; 
 }
 this.workSchedules[partnerId] = clean;
 this._dirtyKeys.add('work_schedule');
@@ -1034,8 +1054,7 @@ ronen: encodeWorkScheduleForWire(this.workSchedules.ronen, 'ronen'),
 adi: encodeWorkScheduleForWire(this.workSchedules.adi, 'adi'),
 shared: encodeSharedScheduleForWire(this.workSchedules.shared)
 },
-fx_cache: this.fxCache,
-audit: this.auditMap
+fx_cache: this.fxCache
 };
 const putRes = await fetchWithTimeout(`${targetBase}.json`, {
 method: 'PUT',
@@ -1045,6 +1064,15 @@ body: JSON.stringify(payload)
 if (!putRes.ok) {
 this.toast(`שגיאה (${putRes.status}) — ודא שעדכנת תחילה את Firebase Rules לנתיב החדש`, 'rose', null, 7500);
 return;
+}
+if (this.auditMap && Object.keys(this.auditMap).length) {
+try {
+await fetchWithTimeout(`${targetBase}_audit.json`, {
+method: 'PUT',
+headers: { 'Content-Type': 'application/json' },
+body: JSON.stringify(this.auditMap)
+}, 8000);
+} catch {}
 }
 const verifyRes = await fetchWithTimeout(`${targetBase}/work_schedule.json`, {}, 8000);
 if (!verifyRes.ok) {
@@ -1105,8 +1133,8 @@ Proto.renderHeader = function (...args) {
 document.body.classList.toggle('has-setup-banner', Boolean(this.setupMode && !(this.tab === 'shopping' && this.shopMode)));
 return origRenderHeader.apply(this, args);
 };
-const V67_START_MIN = 420;
-const V67_END_MIN = 1380;
+const V67_START_MIN = 420; 
+const V67_END_MIN = 1380; 
 const V67_SPAN_MIN = V67_END_MIN - V67_START_MIN;
 const V67_PX_PER_HR = 44;
 const V67_HOURS = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
@@ -1583,28 +1611,79 @@ const dObj = parseLocalDate(d.date || todayISO(0)) || new Date();
 const dowName = HEB_DOW_FULL[dObj.getDay()];
 const coupleBarHtml = d.who === 'both'
 ? `<div id="v673-ce-couple-bar" class="v67-ce-couple-bar is-couple hidden"></div>`
-: `<div id="v673-ce-couple-bar" class="v67-ce-couple-bar"><span>${d.who === 'adi' ? '🩷 בצד של עדי בלבד' : '🔵 בצד של רונן בלבד'}</span><button type="button" data-act="v673-ce-expand-couple" class="v67-ce-couple-cta">↔️ הרחב לזוגי (שנינו)</button></div>`;
+: `<div id="v673-ce-couple-bar" class="v67-ce-couple-bar">
+           <span>${d.who === 'adi' ? '🩷 בצד של עדי בלבד' : '🔵 בצד של רונן בלבד'}</span>
+           <button type="button" data-act="v673-ce-expand-couple" class="v67-ce-couple-cta">↔️ הרחב לזוגי (שנינו)</button>
+         </div>`;
 const recBlock = !isEdit ? `
-<label class="v67-ce-rec-box"><input type="checkbox" id="ce-shared-recurring" ${d.sharedRecurring ? 'checked' : ''} style="width:18px;height:18px;accent-color:#7c3aed" /><span id="ce-shared-rec-lbl">🔁 קבע כלוז משותף שבועי (כל יום ${dowName})</span></label>
-` : '';
+      <label class="v67-ce-rec-box">
+        <input type="checkbox" id="ce-shared-recurring" ${d.sharedRecurring ? 'checked' : ''} style="width:18px;height:18px;accent-color:#7c3aed" />
+        <span id="ce-shared-rec-lbl">🔁 קבע כלוז משותף שבועי (כל יום ${dowName})</span>
+      </label>
+    ` : '';
 return `
-<div class="sheet-head"><strong style="font-size:16px">${isEdit ? '✏️ עריכת אירוע' : '🗓️ אירוע חדש בלוח'}</strong><button type="button" data-act="close-sheet" class="close-btn">✕</button></div><form id="cal-event-form" class="stack-sm"><div style="display:flex;gap:6px"><input type="text" id="ce-title" required value="${esc(d.title)}" placeholder='מה קורה? (למשל: "ארוחת ערב", "רופא שיניים")' class="field" style="font-weight:800;flex:1" autocomplete="off" />
-${hasVoice ? `<button type="button" id="ce-voice-btn" data-act="cal-voice-input" class="icon-btn" style="width:44px;height:44px;font-size:18px;flex-shrink:0" title="הכתבה קולית לאירוע">🎤</button>` : ''}
-</div>
-<div id="ce-conflict-box"></div>
-<div class="grid-3"><button type="button" data-act="ce-who" data-val="both" class="payer-card ${d.who === 'both' ? 'active-shared' : ''}">🟣 שנינו</button><button type="button" data-act="ce-who" data-val="ronen" class="payer-card ${d.who === 'ronen' ? 'active-ronen' : ''}">🔵 רונן</button><button type="button" data-act="ce-who" data-val="adi" class="payer-card ${d.who === 'adi' ? 'active-adi' : ''}">🩷 עדי</button></div>
-<div class="v68-ce-date-row"><label><span class="lbl">תאריך</span><input type="date" id="ce-date" required value="${esc(d.date)}" class="field field-sm" /></label><label class="v68-allday-pill"><input type="checkbox" id="ce-allDay" ${d.allDay ? 'checked' : ''} /><span>כל היום</span></label></div>
-<div id="ce-time-row" class="grid-2 ${d.allDay ? 'hidden' : ''}"><label><span class="lbl">שעת התחלה</span><input type="time" id="ce-startTime" value="${esc(d.startTime || '18:00')}" class="field field-sm mono" /></label><label><span class="lbl">שעת סיום</span><input type="time" id="ce-endTime" value="${esc(d.endTime || '19:00')}" class="field field-sm mono" /></label></div>
-${coupleBarHtml}
-${recBlock}
-<details class="acc-box v68-ce-more" ${hasExtra ? 'open' : ''}><summary>⚙️ עוד פרטים (קטגוריה, תאריך סיום, מיקום, הערות)</summary><div class="acc-body"><div class="chip-strip no-scroll">
-${Object.values(CAL_CATEGORIES).map(c => `<button type="button" data-act="ce-cat" data-val="${c.id}" class="chip ${d.category === c.id ? 'active-indigo' : ''}">${c.icon} ${c.label}</button>`).join('')}
-</div><label><span class="lbl">תאריך סיום (לאירוע רב-יומי)</span><input type="date" id="ce-endDate" value="${esc(d.endDate || d.date)}" class="field field-sm" /></label><div class="grid-2"><label><span class="lbl">מיקום</span><input type="text" id="ce-location" value="${esc(d.location)}" placeholder="כתובת / מסעדה" class="field field-sm" /></label><label><span class="lbl">הערות</span><input type="text" id="ce-notes" value="${esc(d.notes)}" placeholder="פרטים נוספים..." class="field field-sm" /></label></div></div></details>
-${isEdit ? `
-<button type="button" data-act="dup-event-next-week" data-id="${esc(this.editingEventId)}" class="btn-soft" style="width:100%;color:var(--indigo)">📋 שכפל לשבוע הבא (+7 ימים)</button><div class="grid-3"><button type="button" data-act="ics-event" data-id="${esc(this.editingEventId)}" class="btn-soft">🔔 <bdi dir="ltr" class="ltr-tok">.ics</bdi></button><button type="button" data-act="gcal-event" data-id="${esc(this.editingEventId)}" class="btn-soft">🗓️ <bdi dir="ltr" class="ltr-tok">Google</bdi></button><button type="button" data-act="del-event-from-sheet" data-id="${esc(this.editingEventId)}" class="btn-soft" style="color:var(--rose)">🗑️ מחק</button></div>
-` : ''}
-<div class="v709-ce-sticky-footer"><button type="submit" class="btn-primary" style="width:100%;padding:12px;font-size:14px">${isEdit ? '💾 שמור שינויים' : '🗓️ הוסף ללוח המשותף'}</button></div></form>
-`;
+      <div class="sheet-head">
+        <strong style="font-size:16px">${isEdit ? '✏️ עריכת אירוע' : '🗓️ אירוע חדש בלוח'}</strong>
+        <button type="button" data-act="close-sheet" class="close-btn">✕</button>
+      </div>
+      <form id="cal-event-form" class="stack-sm">
+        <div style="display:flex;gap:6px">
+          <input type="text" id="ce-title" required value="${esc(d.title)}" placeholder='מה קורה? (למשל: "ארוחת ערב", "רופא שיניים")' class="field" style="font-weight:800;flex:1" autocomplete="off" />
+          ${hasVoice ? `<button type="button" id="ce-voice-btn" data-act="cal-voice-input" class="icon-btn" style="width:44px;height:44px;font-size:18px;flex-shrink:0" title="הכתבה קולית לאירוע">🎤</button>` : ''}
+        </div>
+
+        <div id="ce-conflict-box"></div>
+
+        <div class="grid-3">
+          <button type="button" data-act="ce-who" data-val="both" class="payer-card ${d.who === 'both' ? 'active-shared' : ''}">🟣 שנינו</button>
+          <button type="button" data-act="ce-who" data-val="ronen" class="payer-card ${d.who === 'ronen' ? 'active-ronen' : ''}">🔵 רונן</button>
+          <button type="button" data-act="ce-who" data-val="adi" class="payer-card ${d.who === 'adi' ? 'active-adi' : ''}">🩷 עדי</button>
+        </div>
+
+        <div class="v68-ce-date-row">
+          <label><span class="lbl">תאריך</span><input type="date" id="ce-date" required value="${esc(d.date)}" class="field field-sm" /></label>
+          <label class="v68-allday-pill">
+            <input type="checkbox" id="ce-allDay" ${d.allDay ? 'checked' : ''} />
+            <span>כל היום</span>
+          </label>
+        </div>
+
+        <div id="ce-time-row" class="grid-2 ${d.allDay ? 'hidden' : ''}">
+          <label><span class="lbl">שעת התחלה</span><input type="time" id="ce-startTime" value="${esc(d.startTime || '18:00')}" class="field field-sm mono" /></label>
+          <label><span class="lbl">שעת סיום</span><input type="time" id="ce-endTime" value="${esc(d.endTime || '19:00')}" class="field field-sm mono" /></label>
+        </div>
+
+        ${coupleBarHtml}
+        ${recBlock}
+
+        <details class="acc-box v68-ce-more" ${hasExtra ? 'open' : ''}>
+          <summary>⚙️ עוד פרטים (קטגוריה, תאריך סיום, מיקום, הערות)</summary>
+          <div class="acc-body">
+            <div class="chip-strip no-scroll">
+              ${Object.values(CAL_CATEGORIES).map(c => `<button type="button" data-act="ce-cat" data-val="${c.id}" class="chip ${d.category === c.id ? 'active-indigo' : ''}">${c.icon} ${c.label}</button>`).join('')}
+            </div>
+            <label><span class="lbl">תאריך סיום (לאירוע רב-יומי)</span><input type="date" id="ce-endDate" value="${esc(d.endDate || d.date)}" class="field field-sm" /></label>
+            <div class="grid-2">
+              <label><span class="lbl">מיקום</span><input type="text" id="ce-location" value="${esc(d.location)}" placeholder="כתובת / מסעדה" class="field field-sm" /></label>
+              <label><span class="lbl">הערות</span><input type="text" id="ce-notes" value="${esc(d.notes)}" placeholder="פרטים נוספים..." class="field field-sm" /></label>
+            </div>
+          </div>
+        </details>
+
+        ${isEdit ? `
+          <button type="button" data-act="dup-event-next-week" data-id="${esc(this.editingEventId)}" class="btn-soft" style="width:100%;color:var(--indigo)">📋 שכפל לשבוע הבא (+7 ימים)</button>
+          <div class="grid-3">
+            <button type="button" data-act="ics-event" data-id="${esc(this.editingEventId)}" class="btn-soft">🔔 <bdi dir="ltr" class="ltr-tok">.ics</bdi></button>
+            <button type="button" data-act="gcal-event" data-id="${esc(this.editingEventId)}" class="btn-soft">🗓️ <bdi dir="ltr" class="ltr-tok">Google</bdi></button>
+            <button type="button" data-act="del-event-from-sheet" data-id="${esc(this.editingEventId)}" class="btn-soft" style="color:var(--rose)">🗑️ מחק</button>
+          </div>
+        ` : ''}
+
+        <div class="v710-ce-sticky-footer">
+          <button type="submit" class="btn-primary" style="width:100%;padding:12px;font-size:14px">${isEdit ? '💾 שמור שינויים' : '🗓️ הוסף ללוח המשותף'}</button>
+        </div>
+      </form>
+    `;
 };
 buildV68CalEventSheet._v671Wrapped = true;
 app._v68ToJointWho = app.user === 'adi' ? 'adi' : 'ronen';
@@ -1639,31 +1718,69 @@ const aOwed = fin.owedToJointAdiAgorot || 0;
 const me = this.user === 'adi' ? 'adi' : 'ronen';
 const picked = this._v68ToJointWho === 'adi' ? 'adi' : 'ronen';
 const ronenCard = rOwed > 0 ? `
-<div class="finish-step"><div class="finish-step-head"><span>${me === 'ronen' ? '👨🏻‍💻 עליך להעביר למשותף' : '👨🏻‍💻 רונן צריך להעביר למשותף'}</span><span class="mono" style="color:var(--teal);font-size:18px;font-weight:900">${formatILS(rOwed)}</span></div><button type="button" data-act="confirm-joint-transfer" data-who="ronen" data-agorot="${rOwed}" class="btn-emerald" style="width:100%;padding:12px">
-✅ ${me === 'ronen' ? `העברתי ${formatILS(rOwed)} למשותף (אפס)` : `רונן העביר ${formatILS(rOwed)} למשותף (אפס)`}
-</button></div>
-` : '';
+      <div class="finish-step">
+        <div class="finish-step-head">
+          <span>${me === 'ronen' ? '👨🏻‍💻 עליך להעביר למשותף' : '👨🏻‍💻 רונן צריך להעביר למשותף'}</span>
+          <span class="mono" style="color:var(--teal);font-size:18px;font-weight:900">${formatILS(rOwed)}</span>
+        </div>
+        <button type="button" data-act="confirm-joint-transfer" data-who="ronen" data-agorot="${rOwed}" class="btn-emerald" style="width:100%;padding:12px">
+          ✅ ${me === 'ronen' ? `העברתי ${formatILS(rOwed)} למשותף (אפס)` : `רונן העביר ${formatILS(rOwed)} למשותף (אפס)`}
+        </button>
+      </div>
+    ` : '';
 const adiCard = aOwed > 0 ? `
-<div class="finish-step"><div class="finish-step-head"><span>${me === 'adi' ? '👩🏻 עלייך להעביר למשותף' : '👩🏻 עדי צריכה להעביר למשותף'}</span><span class="mono" style="color:var(--teal);font-size:18px;font-weight:900">${formatILS(aOwed)}</span></div><button type="button" data-act="confirm-joint-transfer" data-who="adi" data-agorot="${aOwed}" class="btn-emerald" style="width:100%;padding:12px">
-✅ ${me === 'adi' ? `העברתי ${formatILS(aOwed)} למשותף (אפס)` : `עדי העבירה ${formatILS(aOwed)} למשותף (אפס)`}
-</button></div>
-` : '';
+      <div class="finish-step">
+        <div class="finish-step-head">
+          <span>${me === 'adi' ? '👩🏻 עלייך להעביר למשותף' : '👩🏻 עדי צריכה להעביר למשותף'}</span>
+          <span class="mono" style="color:var(--teal);font-size:18px;font-weight:900">${formatILS(aOwed)}</span>
+        </div>
+        <button type="button" data-act="confirm-joint-transfer" data-who="adi" data-agorot="${aOwed}" class="btn-emerald" style="width:100%;padding:12px">
+          ✅ ${me === 'adi' ? `העברתי ${formatILS(aOwed)} למשותף (אפס)` : `עדי העבירה ${formatILS(aOwed)} למשותף (אפס)`}
+        </button>
+      </div>
+    ` : '';
 return `
-<div class="sheet-head"><strong style="font-size:16px">🏦 כסף להעברה לחשבון המשותף</strong><button type="button" data-act="close-sheet" class="close-btn">✕</button></div><div style="font-size:12px;color:var(--text-2);line-height:1.45">
-נכנס כסף לפרטי (מתנה, החזר, ביט) ששייך למשותף? רושמים כאן כמה צריך להעביר, ובסוף לוחצים "הועבר" כדי לאפס — <strong>לא מתערבב</strong> עם ההתחשבנות ביניכם.
-</div>
-${(!rOwed && !aOwed)
+      <div class="sheet-head">
+        <strong style="font-size:16px">🏦 כסף להעברה לחשבון המשותף</strong>
+        <button type="button" data-act="close-sheet" class="close-btn">✕</button>
+      </div>
+      <div style="font-size:12px;color:var(--text-2);line-height:1.45">
+        נכנס כסף לפרטי (מתנה, החזר, ביט) ששייך למשותף? רושמים כאן כמה צריך להעביר, ובסוף לוחצים "הועבר" כדי לאפס — <strong>לא מתערבב</strong> עם ההתחשבנות ביניכם.
+      </div>
+
+      ${(!rOwed && !aOwed)
 ? `<div class="impact-box" style="background:var(--emerald-soft);color:var(--emerald)">✨ אין כרגע כסף שממתין להעברה לחשבון המשותף!</div>`
 : `<div class="stack-sm">${me === 'adi' ? (adiCard + ronenCard) : (ronenCard + adiCard)}</div>`}
-<form id="v68-to-joint-form" class="v68-tj-form-box"><strong style="font-size:13px">+ הוסף סכום שצריך להעביר למשותף</strong><div class="grid-2"><button type="button" data-act="v68-tj-who" data-val="ronen" class="payer-card ${picked === 'ronen' ? 'active-ronen' : ''}">👨🏻‍💻 ${me === 'ronen' ? 'אצלי (רונן)' : 'אצל רונן'}</button><button type="button" data-act="v68-tj-who" data-val="adi" class="payer-card ${picked === 'adi' ? 'active-adi' : ''}">👩🏻 ${me === 'adi' ? 'אצלי (עדי)' : 'אצל עדי'}</button></div><div class="grid-2"><input type="number" step="0.01" min="0.01" inputmode="decimal" id="v68-tj-amount" required placeholder="סכום ב-₪" class="field mono" style="font-weight:900" /><input type="text" id="v68-tj-title" placeholder="על מה? (מתנה, ביט...)" class="field" autocomplete="off" /></div><button type="submit" class="btn-teal" style="width:100%;padding:11px;font-size:13.5px">🏦 שמור להעברה למשותף</button></form>
-${fin.openToJoint.length ? `
-<div class="stack-sm"><span class="lbl">פירוט סכומים פתוחים להעברה (${fin.openToJoint.length})</span>
-${fin.openToJoint.map(e => `
-<div class="peek-item"><div style="min-width:0;flex:1"><div class="truncate" style="font-weight:700">${USERS[e.paidBy]?.avatar || ''} ${esc(e.title)}</div><div style="font-size:11px;color:var(--text-2)">${esc(formatShortHebDate(e.date))} • ${e.splitType === 'to_joint' ? 'צריך להעביר' : 'הועבר חלקית'}</div></div><strong class="mono">${formatILS(e.amountAgorot)}</strong><button type="button" data-act="v68-del-tojoint" data-id="${esc(e.id)}" class="peek-act-btn is-del" title="מחק">🗑️</button></div>
-`).join('')}
-</div>
-` : ''}
-`;
+
+      <form id="v68-to-joint-form" class="v68-tj-form-box">
+        <strong style="font-size:13px">+ הוסף סכום שצריך להעביר למשותף</strong>
+        <div class="grid-2">
+          <button type="button" data-act="v68-tj-who" data-val="ronen" class="payer-card ${picked === 'ronen' ? 'active-ronen' : ''}">👨🏻‍💻 ${me === 'ronen' ? 'אצלי (רונן)' : 'אצל רונן'}</button>
+          <button type="button" data-act="v68-tj-who" data-val="adi" class="payer-card ${picked === 'adi' ? 'active-adi' : ''}">👩🏻 ${me === 'adi' ? 'אצלי (עדי)' : 'אצל עדי'}</button>
+        </div>
+        <div class="grid-2">
+          <input type="number" step="0.01" min="0.01" inputmode="decimal" id="v68-tj-amount" required placeholder="סכום ב-₪" class="field mono" style="font-weight:900" />
+          <input type="text" id="v68-tj-title" placeholder="על מה? (מתנה, ביט...)" class="field" autocomplete="off" />
+        </div>
+        <button type="submit" class="btn-teal" style="width:100%;padding:11px;font-size:13.5px">🏦 שמור להעברה למשותף</button>
+      </form>
+
+      ${fin.openToJoint.length ? `
+        <div class="stack-sm">
+          <span class="lbl">פירוט סכומים פתוחים להעברה (${fin.openToJoint.length})</span>
+          ${fin.openToJoint.map(e => `
+            <div class="peek-item">
+              <div style="min-width:0;flex:1">
+                <div class="truncate" style="font-weight:700">${USERS[e.paidBy]?.avatar || ''} ${esc(e.title)}</div>
+                <div style="font-size:11px;color:var(--text-2)">${esc(formatShortHebDate(e.date))} • ${e.splitType === 'to_joint' ? 'צריך להעביר' : 'הועבר חלקית'}</div>
+              </div>
+              <strong class="mono">${formatILS(e.amountAgorot)}</strong>
+              <button type="button" data-act="v68-del-tojoint" data-id="${esc(e.id)}" class="peek-act-btn is-del" title="מחק">🗑️</button>
+            </div>
+          `).join('')}
+        </div>
+      ` : ''}
+    `;
 };
 Proto.buildSettleJointSheet = buildV68SettleJointSheet;
 const prevRenderSheetV68 = Proto.renderSheet;
@@ -1704,8 +1821,11 @@ const richFull = buildRichToJointPillHtml(fin, false);
 html = html.replace(/<button[^>]*class="to-joint-pill[^"]*"[^>]*>[\s\S]*?<\/button>/, richFull);
 }
 const quickJointBtn = `
-<button type="button" data-act="v68-open-tojoint" class="v68-wallet-joint-btn"><span>🏦</span><span>${hasOpen ? `נהל / אפס העברה למשותף (${formatILS(fin.owedToJointTotalAgorot)})` : '+ הוסף כסף להעברה למשותף'}</span></button>
-`;
+      <button type="button" data-act="v68-open-tojoint" class="v68-wallet-joint-btn">
+        <span>🏦</span>
+        <span>${hasOpen ? `נהל / אפס העברה למשותף (${formatILS(fin.owedToJointTotalAgorot)})` : '+ הוסף כסף להעברה למשותף'}</span>
+      </button>
+    `;
 html = html.replace('<div class="hero-stats">', `${quickJointBtn}<div class="hero-stats">`);
 return html;
 };
@@ -1856,8 +1976,26 @@ const other = me === 'ronen' ? 'adi' : 'ronen';
 const isToJoint = ed.splitType === 'to_joint' || ed.splitType === 'joint_transfer';
 const otherLbl = other === 'adi' ? 'עדי שילמה' : 'רונן שילם';
 const newPillsBlock = `
-<div class="qa-mini-pills v681-payer-4"><button type="button" data-act="v681-qa-payer-self" id="qa-pill-self" class="qa-pill-btn"><span class="qa-ico">${USERS[me].avatar}</span><span>אני שילמתי</span></button><button type="button" data-act="v681-qa-payer-other" id="qa-pill-other" class="qa-pill-btn"><span class="qa-ico">${USERS[other].avatar}</span><span>${otherLbl}</span></button><button type="button" data-act="v681-qa-tojoint-mode" id="v681-pill-tojoint" class="qa-pill-btn ${isToJoint ? 'active-tojoint' : ''}"><span class="qa-ico">🏦</span><span>למשותף</span></button><button type="button" data-act="toggle-exp-more" id="qa-exp-more-btn" class="qa-pill-btn"><span class="qa-ico">⚙️</span><span>עוד ▾</span></button></div><div id="v681-qa-tojoint-bar" class="v681-qa-tojoint-bar ${isToJoint ? '' : 'hidden'}"><div class="v681-qa-tojoint-hdr"><span>🏦 כסף להעברה למשותף (נפרד מהמאזן ביניכם)</span></div><div class="grid-2"><button type="button" data-act="v681-qa-tj-who" data-val="ronen" id="v681-qa-tj-ronen" class="payer-card ${ed.paidBy === 'ronen' ? 'active-ronen' : ''}">👨🏻‍💻 ${me === 'ronen' ? 'עליי להעביר (רונן)' : 'על רונן להעביר'}</button><button type="button" data-act="v681-qa-tj-who" data-val="adi" id="v681-qa-tj-adi" class="payer-card ${ed.paidBy === 'adi' ? 'active-adi' : ''}">👩🏻 ${me === 'adi' ? 'עליי להעביר (עדי)' : 'על עדי להעביר'}</button></div><div class="grid-2"><button type="button" data-act="qa-exp-split" data-val="to_joint" id="v681-qa-tj-add" class="qa-pill-btn ${ed.splitType === 'to_joint' ? 'active-tojoint' : ''}">🏦 צריך להעביר למשותף</button><button type="button" data-act="qa-exp-split" data-val="joint_transfer" id="v681-qa-tj-done" class="qa-pill-btn ${ed.splitType === 'joint_transfer' ? 'active' : ''}">✅ כבר העברתי (קיזוז)</button></div></div>
-`;
+      <div class="qa-mini-pills v681-payer-4">
+        <button type="button" data-act="v681-qa-payer-self" id="qa-pill-self" class="qa-pill-btn"><span class="qa-ico">${USERS[me].avatar}</span><span>אני שילמתי</span></button>
+        <button type="button" data-act="v681-qa-payer-other" id="qa-pill-other" class="qa-pill-btn"><span class="qa-ico">${USERS[other].avatar}</span><span>${otherLbl}</span></button>
+        <button type="button" data-act="v681-qa-tojoint-mode" id="v681-pill-tojoint" class="qa-pill-btn ${isToJoint ? 'active-tojoint' : ''}"><span class="qa-ico">🏦</span><span>למשותף</span></button>
+        <button type="button" data-act="toggle-exp-more" id="qa-exp-more-btn" class="qa-pill-btn"><span class="qa-ico">⚙️</span><span>עוד ▾</span></button>
+      </div>
+      <div id="v681-qa-tojoint-bar" class="v681-qa-tojoint-bar ${isToJoint ? '' : 'hidden'}">
+        <div class="v681-qa-tojoint-hdr">
+          <span>🏦 כסף להעברה למשותף (נפרד מהמאזן ביניכם)</span>
+        </div>
+        <div class="grid-2">
+          <button type="button" data-act="v681-qa-tj-who" data-val="ronen" id="v681-qa-tj-ronen" class="payer-card ${ed.paidBy === 'ronen' ? 'active-ronen' : ''}">👨🏻‍💻 ${me === 'ronen' ? 'עליי להעביר (רונן)' : 'על רונן להעביר'}</button>
+          <button type="button" data-act="v681-qa-tj-who" data-val="adi" id="v681-qa-tj-adi" class="payer-card ${ed.paidBy === 'adi' ? 'active-adi' : ''}">👩🏻 ${me === 'adi' ? 'עליי להעביר (עדי)' : 'על עדי להעביר'}</button>
+        </div>
+        <div class="grid-2">
+          <button type="button" data-act="qa-exp-split" data-val="to_joint" id="v681-qa-tj-add" class="qa-pill-btn ${ed.splitType === 'to_joint' ? 'active-tojoint' : ''}">🏦 צריך להעביר למשותף</button>
+          <button type="button" data-act="qa-exp-split" data-val="joint_transfer" id="v681-qa-tj-done" class="qa-pill-btn ${ed.splitType === 'joint_transfer' ? 'active' : ''}">✅ כבר העברתי (קיזוז)</button>
+        </div>
+      </div>
+    `;
 html = html.replace(
 /<div class="qa-mini-pills">\s*<button[^>]*id="qa-pill-self"[\s\S]*?id="qa-exp-more-btn"[\s\S]*?<\/div>/,
 newPillsBlock
@@ -1998,9 +2136,9 @@ app.hubTiles.vouchers = true;
 if (app.hubTiles.vouchers === undefined) app.hubTiles.vouchers = true;
 }
 app.voucherSearch = '';
-app.voucherFilterExpiry = 'all';
+app.voucherFilterExpiry = 'all'; 
 app.voucherFilterMerchant = 'all';
-app.voucherSort = 'expiry';
+app.voucherSort = 'expiry'; 
 app.showUsedVouchers = false;
 app.voucherDraft = null;
 app.editingVoucherId = null;
@@ -2041,7 +2179,7 @@ let _lazyDayStudioPromise = null;
 app.ensureLazyVouchersLoaded = async () => {
 if (app._v70LazyVouchersInstalled) return true;
 if (_lazyVouchersPromise) return _lazyVouchersPromise;
-_lazyVouchersPromise = import('./lazy-vouchers-vision.js?v=7.0.9')
+_lazyVouchersPromise = import('./lazy-vouchers-vision.js?v=7.3.0')
 .then(mod => {
 if (typeof mod?.installLazyVouchersVision === 'function') {
 mod.installLazyVouchersVision(app, {
@@ -2055,7 +2193,7 @@ return true;
 })
 .catch(err => {
 _lazyVouchersPromise = null;
-console.warn('[PulseDuo v7.0.9] lazy-vouchers load error:', err);
+console.warn('[PulseDuo v7.3.0] lazy-vouchers load error:', err);
 return false;
 });
 return _lazyVouchersPromise;
@@ -2063,7 +2201,7 @@ return _lazyVouchersPromise;
 app.ensureLazyDayStudioLoaded = async () => {
 if (app._v70LazyDayStudioInstalled) return true;
 if (_lazyDayStudioPromise) return _lazyDayStudioPromise;
-_lazyDayStudioPromise = import('./lazy-day-studio.js?v=7.0.9')
+_lazyDayStudioPromise = import('./lazy-day-studio.js?v=7.3.0')
 .then(mod => {
 if (typeof mod?.installLazyDayStudio === 'function') {
 mod.installLazyDayStudio(app, {
@@ -2078,7 +2216,7 @@ return true;
 })
 .catch(err => {
 _lazyDayStudioPromise = null;
-console.warn('[PulseDuo v7.0.9] lazy-day-studio load error:', err);
+console.warn('[PulseDuo v7.3.0] lazy-day-studio load error:', err);
 return false;
 });
 return _lazyDayStudioPromise;
@@ -2168,11 +2306,30 @@ if (v.used || !v.expiryDate) return false;
 const st = getVoucherExpiryInfo(v.expiryDate).status;
 return st === 'expiring' || st === 'expired';
 });
-const balText = fin.netAgorot === 0
+const netAg = Number(fin.balanceAgorot) || 0;
+const balText = netAg === 0
 ? 'מאוזנים לגמרי ⚖️'
-: fin.netAgorot > 0
-? `עדי חייבת לרונן ${formatILS(fin.netAgorot)}`
-: `רונן חייב לעדי ${formatILS(Math.abs(fin.netAgorot))}`;
+: netAg > 0
+? `עדי חייבת לרונן ${formatILS(netAg)}`
+: `רונן חייב לעדי ${formatILS(Math.abs(netAg))}`;
+const activeTripObj = (app.tripsList || []).find(tr => tr && tr.status === 'active' && (!tr.endDate || tr.endDate >= today));
+let activeTripBrief = null;
+if (activeTripObj) {
+const tExps = (app.tripExpensesList || []).filter(e => e.tripId === activeTripObj.id && e.entryType !== 'settlement' && e.entryType !== 'pool_deposit' && e.entryType !== 'pool_close');
+const tripTotalAg = tExps.reduce((acc, e) => acc + (e.amountAgorot || 0), 0);
+const rawStart = String(activeTripObj.startDate || '').trim();
+const startD = /^\d{4}-\d{2}-\d{2}$/.test(rawStart) ? rawStart : today;
+const rawDays = Math.round((new Date(today + 'T12:00:00') - new Date(startD + 'T12:00:00')) / 86400000) + 1;
+const daysElapsed = Number.isFinite(rawDays) && rawDays >= 1 ? rawDays : 1;
+activeTripBrief = {
+name: activeTripObj.name || 'טיול פעיל',
+currency: activeTripObj.currency || 'EUR',
+count: tExps.length,
+totalAg: tripTotalAg,
+dailyAvgAg: Math.round(tripTotalAg / daysElapsed),
+daysElapsed
+};
+}
 const lines = [
 `📊 סיכום שבועי — Pulse Duo (${formatShortHebDate(weekAgo)}–${formatShortHebDate(today)})`,
 `✅ הושלמו השבוע: ${completedWeek.length} משימות | פתוחות דחופות: ${openUrgent.length}`,
@@ -2190,26 +2347,69 @@ lines.push(`🎟️ שוברים בתוקף קרוב: ${expiringVouchers.length}
 }
 return {
 today, weekAgo, completedWeek, openUrgent, weekExpenses, weekTotalAg,
-fin, balText, upcomingEvents, expiringVouchers, shareText: lines.join('\n')
+fin, balText, upcomingEvents, expiringVouchers, activeTripBrief,
+shareText: (activeTripBrief ? [`✈️ טיול פעיל (${activeTripBrief.name}): ${formatILS(activeTripBrief.totalAg)} (${activeTripBrief.count} הוצאות • ממוצע ${formatILS(activeTripBrief.dailyAvgAg)}/יום)`, ...lines] : lines).join('\n')
 };
 };
 Proto.buildWeeklySummarySheet = function () {
 const s = computeWeeklySummaryData();
 return `
-<div class="sheet-head"><div><h3 style="margin:0;font-size:16px;font-weight:900">📊 סיכום שבועי מהיר</h3><div style="font-size:11px;color:var(--text-2);margin-top:2px">7 ימים אחרונים • אופליין מיידי</div></div><button type="button" data-act="close-sheet" class="close-btn" aria-label="סגור">✕</button></div><div class="stack-sm"><div class="v70-wk-grid"><div class="v70-wk-kpi"><div class="v70-wk-lbl">✅ הושלמו השבוע</div><div class="v70-wk-val mono">${s.completedWeek.length}</div><div class="v70-wk-sub">${s.openUrgent.length} פתוחות קרובות</div></div><div class="v70-wk-kpi"><div class="v70-wk-lbl">💳 הוצאות השבוע</div><div class="v70-wk-val mono">${formatILS(s.weekTotalAg)}</div><div class="v70-wk-sub">${s.weekExpenses.length} רשומות</div></div></div>
-<div class="card" style="padding:11px 12px"><div style="font-size:12px;font-weight:900;margin-bottom:4px">⚖️ מצב חשבון נוכחי</div><div style="font-size:13px;font-weight:800;color:var(--indigo)">${esc(s.balText)}</div>
-${s.fin.owedToJointTotalAgorot > 0 ? `<div style="font-size:11.5px;color:var(--teal);font-weight:800;margin-top:4px">🏦 להעברה למשותף: ${formatILS(s.fin.owedToJointTotalAgorot)} (🩷 ${formatILS(s.fin.owedToJointAdiAgorot)} • 🔵 ${formatILS(s.fin.owedToJointRonenAgorot)})</div>` : ''}
-</div>
-${s.upcomingEvents.length ? `
-<div class="card" style="padding:11px 12px"><div style="font-size:12px;font-weight:900;margin-bottom:6px">📅 השבוע הקרוב בלוז</div><div class="stack-xs">
-${s.upcomingEvents.map(ev => `<div style="font-size:12px;display:flex;justify-content:space-between;gap:8px"><span class="truncate" style="font-weight:700">${esc(ev.title)}</span><span class="mono" style="font-size:11px;color:var(--text-2);flex-shrink:0">${esc(formatShortHebDate(ev.date))}${ev.startTime ? ' ' + esc(ev.startTime) : ''}</span></div>`).join('')}
-</div></div>
-` : ''}
-${s.expiringVouchers.length ? `
-<div class="card" style="padding:11px 12px;border-right:3px solid var(--amber)"><div style="font-size:12px;font-weight:900;color:var(--amber)">🎟️ ${s.expiringVouchers.length} שוברים שפגים בקרוב</div><div style="font-size:11.5px;color:var(--text-2);margin-top:3px">${esc(s.expiringVouchers.slice(0, 4).map(v => getVoucherPrimaryName(v)).join(' • '))}</div></div>
-` : ''}
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px"><button type="button" data-act="v70-copy-weekly-summary" class="btn-soft" style="padding:11px;font-weight:800">📋 העתק סיכום</button><button type="button" data-act="v70-share-weekly-wa" class="btn-primary" style="padding:11px;font-weight:800">💬 שלח לוואטסאפ</button></div></div>
-`;
+      <div class="sheet-head">
+        <div>
+          <h3 style="margin:0;font-size:16px;font-weight:900">📊 סיכום שבועי מהיר</h3>
+          <div style="font-size:11px;color:var(--text-2);margin-top:2px">7 ימים אחרונים • אופליין מיידי</div>
+        </div>
+        <button type="button" data-act="close-sheet" class="close-btn" aria-label="סגור">✕</button>
+      </div>
+      <div class="stack-sm">
+        ${s.activeTripBrief ? `
+          <div class="card" style="padding:11px 12px;border:1.5px solid rgba(14,165,233,0.42);background:linear-gradient(135deg,rgba(14,165,233,0.12),rgba(79,70,229,0.08))">
+            <div style="font-size:12.5px;font-weight:900;color:#0284c7;margin-bottom:3px">✈️ תדריך טיול פעיל — ${esc(s.activeTripBrief.name)}</div>
+            <div style="font-size:13px;font-weight:900">סה״כ בטיול: <span class="mono">${formatILS(s.activeTripBrief.totalAg)}</span> (${s.activeTripBrief.count} הוצאות)</div>
+            <div style="font-size:11.5px;color:var(--text-2);font-weight:700;margin-top:2px">יום ${s.activeTripBrief.daysElapsed} לטיול • ממוצע יומי: <span class="mono">${formatILS(s.activeTripBrief.dailyAvgAg)}</span></div>
+          </div>
+        ` : ''}
+        <div class="v70-wk-grid">
+          <div class="v70-wk-kpi">
+            <div class="v70-wk-lbl">✅ הושלמו השבוע</div>
+            <div class="v70-wk-val mono">${s.completedWeek.length}</div>
+            <div class="v70-wk-sub">${s.openUrgent.length} פתוחות קרובות</div>
+          </div>
+          <div class="v70-wk-kpi">
+            <div class="v70-wk-lbl">💳 הוצאות השבוע</div>
+            <div class="v70-wk-val mono">${formatILS(s.weekTotalAg)}</div>
+            <div class="v70-wk-sub">${s.weekExpenses.length} רשומות</div>
+          </div>
+        </div>
+
+        <div class="card" style="padding:11px 12px">
+          <div style="font-size:12px;font-weight:900;margin-bottom:4px">⚖️ מצב חשבון נוכחי</div>
+          <div style="font-size:13px;font-weight:800;color:var(--indigo)">${esc(s.balText)}</div>
+          ${s.fin.owedToJointTotalAgorot > 0 ? `<div style="font-size:11.5px;color:var(--teal);font-weight:800;margin-top:4px">🏦 להעברה למשותף: ${formatILS(s.fin.owedToJointTotalAgorot)} (🩷 ${formatILS(s.fin.owedToJointAdiAgorot)} • 🔵 ${formatILS(s.fin.owedToJointRonenAgorot)})</div>` : ''}
+        </div>
+
+        ${s.upcomingEvents.length ? `
+          <div class="card" style="padding:11px 12px">
+            <div style="font-size:12px;font-weight:900;margin-bottom:6px">📅 השבוע הקרוב בלוז</div>
+            <div class="stack-xs">
+              ${s.upcomingEvents.map(ev => `<div style="font-size:12px;display:flex;justify-content:space-between;gap:8px"><span class="truncate" style="font-weight:700">${esc(ev.title)}</span><span class="mono" style="font-size:11px;color:var(--text-2);flex-shrink:0">${esc(formatShortHebDate(ev.date))}${ev.startTime ? ' ' + esc(ev.startTime) : ''}</span></div>`).join('')}
+            </div>
+          </div>
+        ` : ''}
+
+        ${s.expiringVouchers.length ? `
+          <div class="card" style="padding:11px 12px;border-right:3px solid var(--amber)">
+            <div style="font-size:12px;font-weight:900;color:var(--amber)">🎟️ ${s.expiringVouchers.length} שוברים שפגים בקרוב</div>
+            <div style="font-size:11.5px;color:var(--text-2);margin-top:3px">${esc(s.expiringVouchers.slice(0, 4).map(v => getVoucherPrimaryName(v)).join(' • '))}</div>
+          </div>
+        ` : ''}
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px">
+          <button type="button" data-act="v70-copy-weekly-summary" class="btn-soft" style="padding:11px;font-weight:800">📋 העתק סיכום</button>
+          <button type="button" data-act="v70-share-weekly-wa" class="btn-primary" style="padding:11px;font-weight:800">💬 שלח לוואטסאפ</button>
+        </div>
+      </div>
+    `;
 };
 const prevRenderSheetWeekly = Proto.renderSheet;
 Proto.renderSheet = function (...args) {
@@ -2238,8 +2438,21 @@ const sub = expiring.length
 ? active.slice(0, 2).map(v => `${v.imageId ? '🖼️ ' : ''}${getVoucherPrimaryName(v)}`).join(' • ')
 : 'צילומי מסך לשליפה בקופה';
 return `
-<div class="hub-tile tile-vouchers" data-act="tab" data-tab="vouchers" data-peek="vouchers" role="button" tabindex="0"><div class="hub-tile-top"><div class="hub-ico">🎟️</div><span class="hub-tile-arrow">לשוברים ←</span></div><div><div class="hub-label">שוברים ומתנות</div><div class="hub-kpi mono">${esc(kpi)}</div><div class="hub-sub truncate" style="margin-top:4px">${esc(sub)}</div></div><div class="hub-cta-row"><button type="button" data-act="v681-open-add-voucher" class="hub-cta-btn">+ שובר / צילום</button></div></div>
-`;
+      <div class="hub-tile tile-vouchers" data-act="tab" data-tab="vouchers" data-peek="vouchers" role="button" tabindex="0">
+        <div class="hub-tile-top">
+          <div class="hub-ico">🎟️</div>
+          <span class="hub-tile-arrow">לשוברים ←</span>
+        </div>
+        <div>
+          <div class="hub-label">שוברים ומתנות</div>
+          <div class="hub-kpi mono">${esc(kpi)}</div>
+          <div class="hub-sub truncate" style="margin-top:4px">${esc(sub)}</div>
+        </div>
+        <div class="hub-cta-row">
+          <button type="button" data-act="v681-open-add-voucher" class="hub-cta-btn">+ שובר / צילום</button>
+        </div>
+      </div>
+    `;
 };
 const isOngoingActiveTrip = (tr) => {
 if (!tr || tr.status !== 'active') return false;
@@ -2247,12 +2460,12 @@ if (tr.endDate && /^\d{4}-\d{2}-\d{2}$/.test(tr.endDate) && tr.endDate < todayIS
 return true;
 };
 try {
-if (localStorage.getItem('ra_v709_travel_tile_auto') !== '1') {
+if (localStorage.getItem('ra_v710_travel_tile_auto') !== '1') {
 if (!app.hubTiles._travelPinnedByUser) {
 app.hubTiles.travel = false;
 localStorage.setItem(KEYS.HUB_TILES, JSON.stringify(app.hubTiles));
 }
-localStorage.setItem('ra_v709_travel_tile_auto', '1');
+localStorage.setItem('ra_v710_travel_tile_auto', '1');
 }
 } catch {}
 const origSaveTripV709 = Proto.saveTrip;
@@ -2389,32 +2602,60 @@ const low = normShopTitleKey(st);
 return !inListSet.has(low) && !shownRegSet.has(low);
 });
 return `
-<section class="shop-hero"><div><div style="font-size:12px;font-weight:800;opacity:.92">🛒 רשימת קניות משותפת</div><div class="mono" style="font-size:24px;font-weight:900;line-height:1.15;margin-top:2px">${toBuy.length ? `${toBuy.length} פריטים לקנות` : 'הרשימה ריקה ✨'}</div><div style="font-size:11px;opacity:.88;margin-top:2px">${checked.length ? `${checked.length} מסומנים בעגלה` : 'הקלד כמה פריטים בפסיקים (למשל: חלב, טורטיות, אנטריקוט)'}</div></div><div class="shop-hero-btns">
-${list.length ? `<button type="button" data-act="start-shop-mode" class="shop-mode-launch-btn">🛍️ יצאתי לקניות</button>` : ''}
-<button type="button" data-act="wa-share-shopping" style="background:rgba(255,255,255,0.22);color:#fff;padding:6px 11px;border-radius:11px;font-size:11px;font-weight:800">📲 שתף רשימה</button></div></section>
-<div id="shop-add-wrap" class="shop-add-wrap"><form id="shop-add-form" style="display:flex;gap:6px"><input type="text" id="shop-add-input" placeholder='התחל להקליד פריט... (למשל "עג" ← עגבניות)' class="field" style="flex:1;font-weight:700" autocomplete="off" />
-${hasVoice ? `<button type="button" id="shop-voice-btn" data-act="shop-voice-input" class="icon-btn" style="width:44px;height:44px;font-size:18px" title="הכתבה קולית לקניות">🎤</button>` : ''}
-<button type="submit" class="btn-primary" style="padding:0 16px;font-size:16px;font-weight:900;background:var(--amber)">+</button></form><div id="shop-suggest-box" class="shop-suggest-list hidden"></div></div>
-${(mostBought.length || hiddenRegularsCount > 0) ? `
-<section class="shop-reg-wrap"><div class="shop-reg-head"><span>🏆 נקנה הכי הרבה • הקבועים שלכם (${mostBought.length})</span><div style="display:flex;gap:8px;align-items:center">
-${this.editShopRegulars && hiddenRegularsCount > 0 ? `<button type="button" data-act="restore-shop-regulars" style="color:var(--indigo);font-weight:800;font-size:11px">↺ שחזר (${hiddenRegularsCount})</button>` : ''}
-<button type="button" data-act="toggle-edit-regulars" style="color:${this.editShopRegulars ? 'var(--rose)' : 'var(--text-3)'};font-weight:800;font-size:11px">${this.editShopRegulars ? '✓ סיום' : '✏️ נהל'}</button></div></div>
-${mostBought.length ? `<div class="chip-strip no-scroll">${mostBought.map(r => this.editShopRegulars
+      <section class="shop-hero">
+        <div>
+          <div style="font-size:12px;font-weight:800;opacity:.92">🛒 רשימת קניות משותפת</div>
+          <div class="mono" style="font-size:24px;font-weight:900;line-height:1.15;margin-top:2px">${toBuy.length ? `${toBuy.length} פריטים לקנות` : 'הרשימה ריקה ✨'}</div>
+          <div style="font-size:11px;opacity:.88;margin-top:2px">${checked.length ? `${checked.length} מסומנים בעגלה` : 'הקלד כמה פריטים בפסיקים (למשל: חלב, טורטיות, אנטריקוט)'}</div>
+        </div>
+        <div class="shop-hero-btns">
+          ${list.length ? `<button type="button" data-act="start-shop-mode" class="shop-mode-launch-btn">🛍️ יצאתי לקניות</button>` : ''}
+          <button type="button" data-act="wa-share-shopping" style="background:rgba(255,255,255,0.22);color:#fff;padding:6px 11px;border-radius:11px;font-size:11px;font-weight:800">📲 שתף רשימה</button>
+        </div>
+      </section>
+
+      <div id="shop-add-wrap" class="shop-add-wrap">
+        <form id="shop-add-form" style="display:flex;gap:6px">
+          <input type="text" id="shop-add-input" placeholder='התחל להקליד פריט... (למשל "עג" ← עגבניות)' class="field" style="flex:1;font-weight:700" autocomplete="off" />
+          ${hasVoice ? `<button type="button" id="shop-voice-btn" data-act="shop-voice-input" class="icon-btn" style="width:44px;height:44px;font-size:18px" title="הכתבה קולית לקניות">🎤</button>` : ''}
+          <button type="submit" class="btn-primary" style="padding:0 16px;font-size:16px;font-weight:900;background:var(--amber)">+</button>
+        </form>
+        <div id="shop-suggest-box" class="shop-suggest-list hidden"></div>
+      </div>
+
+      ${(mostBought.length || hiddenRegularsCount > 0) ? `
+        <section class="shop-reg-wrap">
+          <div class="shop-reg-head">
+            <span>🏆 נקנה הכי הרבה • הקבועים שלכם (${mostBought.length})</span>
+            <div style="display:flex;gap:8px;align-items:center">
+              ${this.editShopRegulars && hiddenRegularsCount > 0 ? `<button type="button" data-act="restore-shop-regulars" style="color:var(--indigo);font-weight:800;font-size:11px">↺ שחזר (${hiddenRegularsCount})</button>` : ''}
+              <button type="button" data-act="toggle-edit-regulars" style="color:${this.editShopRegulars ? 'var(--rose)' : 'var(--text-3)'};font-weight:800;font-size:11px">${this.editShopRegulars ? '✓ סיום' : '✏️ נהל'}</button>
+            </div>
+          </div>
+          ${mostBought.length ? `<div class="chip-strip no-scroll">${mostBought.map(r => this.editShopRegulars
 ? `<button type="button" data-act="hide-shop-regular" data-id="${esc(r.id)}" class="chip-regular is-editing">✕ ${esc(r.icon)} ${esc(r.title)}</button>`
 : `<button type="button" data-act="shop-staple" data-val="${esc(r.title)}" class="chip-regular">+ ${esc(r.icon)} ${esc(r.title)}${r.count >= 2 ? `<span class="chip-regular-cnt mono">×${r.count}</span>` : ''}</button>`
 ).join('')}</div>` : `<div style="font-size:11px;color:var(--text-3);padding:2px">כל הפריטים הקבועים כבר ברשימה או מוסתרים.</div>`}
-</section>
-` : ''}
-${quickStaples.length ? `<div class="chip-strip no-scroll">${quickStaples.map(st => `<button type="button" data-act="shop-staple" data-val="${esc(st)}" class="chip">+ ${esc(guessShoppingIcon(st))} ${esc(st)}</button>`).join('')}</div>` : ''}
-<div class="stack-sm">
-${toBuy.length ? toBuy.map(s => this.buildShoppingRow(s)).join('') : `<div class="card empty-box"><div style="font-size:32px">🛒</div><strong style="font-size:15px">אין פריטים פתוחים כרגע</strong><span style="font-size:12px;color:var(--text-2)">הוסף למעלה בהקלדה, במיקרופון או בנגיעה על אחד הקבועים.</span></div>`}
-</div>
-${checked.length ? `
-<section class="stack-sm" style="margin-top:4px"><div class="group-head" style="color:var(--emerald)"><span>✅ כבר בעגלה (${checked.length})</span><button type="button" data-act="shop-clear-checked" style="font-size:11px;font-weight:800;color:var(--text-3)">🧹 נקה מסומנים</button></div>
-${checked.map(s => this.buildShoppingRow(s)).join('')}
-</section><div class="shop-finish-bar"><button type="button" data-act="open-shop-checkout" class="btn-emerald" style="flex:1;padding:11px;font-size:13px">🏁 סיימתי קניות (${checked.length} נקנו${toBuy.length ? ` • ${toBuy.length} יישארו` : ''})</button><button type="button" data-act="shop-clear-checked" class="btn-soft" style="padding:11px 12px" title="נקה מסומנים מיד">🧹</button></div>
-` : ''}
-`;
+        </section>
+      ` : ''}
+
+      ${quickStaples.length ? `<div class="chip-strip no-scroll">${quickStaples.map(st => `<button type="button" data-act="shop-staple" data-val="${esc(st)}" class="chip">+ ${esc(guessShoppingIcon(st))} ${esc(st)}</button>`).join('')}</div>` : ''}
+
+      <div class="stack-sm">
+        ${toBuy.length ? toBuy.map(s => this.buildShoppingRow(s)).join('') : `<div class="card empty-box"><div style="font-size:32px">🛒</div><strong style="font-size:15px">אין פריטים פתוחים כרגע</strong><span style="font-size:12px;color:var(--text-2)">הוסף למעלה בהקלדה, במיקרופון או בנגיעה על אחד הקבועים.</span></div>`}
+      </div>
+
+      ${checked.length ? `
+        <section class="stack-sm" style="margin-top:4px">
+          <div class="group-head" style="color:var(--emerald)"><span>✅ כבר בעגלה (${checked.length})</span><button type="button" data-act="shop-clear-checked" style="font-size:11px;font-weight:800;color:var(--text-3)">🧹 נקה מסומנים</button></div>
+          ${checked.map(s => this.buildShoppingRow(s)).join('')}
+        </section>
+        <div class="shop-finish-bar">
+          <button type="button" data-act="open-shop-checkout" class="btn-emerald" style="flex:1;padding:11px;font-size:13px">🏁 סיימתי קניות (${checked.length} נקנו${toBuy.length ? ` • ${toBuy.length} יישארו` : ''})</button>
+          <button type="button" data-act="shop-clear-checked" class="btn-soft" style="padding:11px 12px" title="נקה מסומנים מיד">🧹</button>
+        </div>
+      ` : ''}
+    `;
 };
 const origBuildShopModeV709 = Proto.buildShoppingModeView;
 if (typeof origBuildShopModeV709 === 'function') {
@@ -2440,8 +2681,14 @@ const items = getShoppingSuggestions(rawVal, [...learnedTitles, ...(this.shopHis
 this.shopSuggestIdx = -1;
 if (!items.length) { box.innerHTML = ''; box.classList.add('hidden'); return; }
 box.innerHTML = items.map((it, idx) => `
-<button type="button" data-act="shop-pick-suggest" data-val="${esc(it.title)}" data-sidx="${idx}" class="shop-suggest-item ${it.inList ? 'is-in-list' : ''}"><span class="shop-suggest-left"><span style="font-size:18px;flex-shrink:0">${esc(it.icon)}</span><span class="truncate">${highlightMatchHTML(it.title, rawVal)}</span></span><span class="shop-suggest-pill ${it.inList ? 'in-list' : ''}">${it.inList ? '✓ ברשימה' : '+ הוסף'}</span></button>
-`).join('');
+      <button type="button" data-act="shop-pick-suggest" data-val="${esc(it.title)}" data-sidx="${idx}" class="shop-suggest-item ${it.inList ? 'is-in-list' : ''}">
+        <span class="shop-suggest-left">
+          <span style="font-size:18px;flex-shrink:0">${esc(it.icon)}</span>
+          <span class="truncate">${highlightMatchHTML(it.title, rawVal)}</span>
+        </span>
+        <span class="shop-suggest-pill ${it.inList ? 'in-list' : ''}">${it.inList ? '✓ ברשימה' : '+ הוסף'}</span>
+      </button>
+    `).join('');
 box.classList.remove('hidden');
 };
 const prevRenderMainLazy = Proto.renderMain;
@@ -2452,7 +2699,7 @@ if (this._v70LazyVouchersInstalled && typeof this.buildVouchersView === 'functio
 if (m) m.innerHTML = this.buildVouchersView();
 return;
 }
-if (m) m.innerHTML = '<div class="card" style="padding:28px 16px;text-align:center;font-weight:800;color:var(--text-2)">🎟️ טוען מודול שוברים ו-AI Vision...</div>';
+if (m) m.innerHTML = '<div class="v73-skel-wrap"><div class="v73-skel-hero"></div><div class="v73-skel-row"></div><div class="v73-skel-row"></div><div class="v73-skel-row"></div></div>';
 this.ensureLazyVouchersLoaded().then(ok => {
 if (this.tab !== 'vouchers') return;
 if (ok) this.renderMain();
@@ -2462,7 +2709,7 @@ return;
 }
 if (this.tab === 'calendar' && !this._v70LazyDayStudioInstalled) {
 const m = document.getElementById('main-root');
-if (m) m.innerHTML = '<div class="card" style="padding:28px 16px;text-align:center;font-weight:800;color:var(--text-2)">📅 טוען סטודיו היום והלוז...</div>';
+if (m) m.innerHTML = '<div class="v73-skel-wrap"><div class="v73-skel-row"></div><div class="v73-skel-hero" style="height:340px"></div></div>';
 this.ensureLazyDayStudioLoaded().then(ok => {
 if (this.tab !== 'calendar') return;
 if (ok) this.renderMain();
@@ -2470,7 +2717,25 @@ else if (m) m.innerHTML = '<div class="card" style="padding:22px 16px;text-align
 });
 return;
 }
-return prevRenderMainLazy.apply(this, args);
+const res = prevRenderMainLazy.apply(this, args);
+if (this.tab === 'travel') {
+const m = document.getElementById('main-root');
+if (m && !m.querySelector('#v73-travel-bar')) {
+const curTrip = (this.currentTripId && this.tripsMap?.[this.currentTripId]) || this.activeTrip;
+const pendingQ = (this.cloud?.queue || []).filter(q => q && (q.col === 'trip_expenses' || q.col === 'trips')).length;
+const bar = document.createElement('section');
+bar.id = 'v73-travel-bar';
+bar.className = 'v73-travel-bar';
+bar.innerHTML = `
+          ${curTrip ? `<button type="button" data-act="v73-open-batch-receipts" class="v73-travel-btn is-primary">🧾 באץ׳ קבלות (AI)</button>` : ''}
+          <button type="button" data-act="v73-open-travel-passes" class="v73-travel-btn">✈️ כרטיסי טיול</button>
+          <button type="button" data-act="v72-view-archive" class="v73-travel-btn">📦 ארכיון טיולים</button>
+          ${pendingQ > 0 ? `<div class="v73-offline-pill">⏳ ${pendingQ} פעולות טיול ממתינות לסנכרון Wi-Fi</div>` : ''}
+        `;
+m.appendChild(bar);
+}
+}
+return res;
 };
 const prevRenderHeaderV681 = Proto.renderHeader;
 Proto.renderHeader = function (...args) {
@@ -2530,10 +2795,15 @@ if (!root) return;
 const active = this.vouchersList.filter(v => !v.used);
 const totalVal = active.reduce((a, v) => a + (v.amountAgorot || 0), 0);
 const rows = active.slice(0, 8).map(v => `
-<div class="peek-item"><div style="min-width:0;flex:1;cursor:pointer" data-act="v681-peek-open-voucher" data-id="${esc(v.id)}"><div class="truncate" style="font-weight:800">${v.imageId ? '🖼️ ' : '🎟️ '}${esc(getVoucherFullLabel(v))}</div><div style="font-size:11px;color:var(--text-2)">${v.amountAgorot > 0 ? formatILS(v.amountAgorot) + ' • ' : ''}${v.imageId ? 'גע לפתיחת צילום מסך' : (v.code || 'גע לפרטים')}</div></div>
-${v.amountAgorot > 0 ? `<button type="button" data-act="v683-peek-redeem-voucher" data-id="${esc(v.id)}" class="vch-redeem-btn" title="מימוש חלקי">💸</button>` : ''}
-<button type="button" data-act="v681-toggle-voucher-used" data-id="${esc(v.id)}" class="peek-act-btn is-check" title="סמן נוצל">✓</button></div>
-`);
+        <div class="peek-item">
+          <div style="min-width:0;flex:1;cursor:pointer" data-act="v681-peek-open-voucher" data-id="${esc(v.id)}">
+            <div class="truncate" style="font-weight:800">${v.imageId ? '🖼️ ' : '🎟️ '}${esc(getVoucherFullLabel(v))}</div>
+            <div style="font-size:11px;color:var(--text-2)">${v.amountAgorot > 0 ? formatILS(v.amountAgorot) + ' • ' : ''}${v.imageId ? 'גע לפתיחת צילום מסך' : (v.code || 'גע לפרטים')}</div>
+          </div>
+          ${v.amountAgorot > 0 ? `<button type="button" data-act="v683-peek-redeem-voucher" data-id="${esc(v.id)}" class="vch-redeem-btn" title="מימוש חלקי">💸</button>` : ''}
+          <button type="button" data-act="v681-toggle-voucher-used" data-id="${esc(v.id)}" class="peek-act-btn is-check" title="סמן נוצל">✓</button>
+        </div>
+      `);
 if (!rows.length) rows.push('<div style="text-align:center;font-size:13px;color:var(--text-2);padding:10px">אין שוברים פתוחים כרגע 🎟️</div>');
 const wasOpen = this.peekActive;
 this.peekActive = true;
@@ -2541,8 +2811,20 @@ this.peekKey = 'vouchers';
 if (!wasOpen) this.peekOpenedAt = Date.now();
 if (!opts.silentVibrate && navigator.vibrate) try { navigator.vibrate(14); } catch {}
 root.innerHTML = `
-<div id="peek-backdrop" class="peek-backdrop"><div class="peek-card"><div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px"><div style="min-width:0"><div style="font-size:15px;font-weight:900">🎟️ שוברים (${active.length}${totalVal > 0 ? ` • ${formatILS(totalVal)}` : ''})</div><div style="font-size:11px;color:var(--text-3);margin-top:2px">גע בשורה לפתיחת צילום המסך מיד • גע ברקע לסגירה</div></div><button type="button" data-act="close-peek" class="close-btn" style="width:30px;height:30px;font-size:13px;flex-shrink:0" aria-label="סגור">✕</button></div><div class="stack-sm">${rows.join('')}</div><button type="button" data-act="v681-peek-to-vouchers" class="btn-soft" style="width:100%;padding:10px;font-size:13px;font-weight:800;color:var(--indigo)">לכל השוברים ←</button></div></div>
-`;
+        <div id="peek-backdrop" class="peek-backdrop">
+          <div class="peek-card">
+            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px">
+              <div style="min-width:0">
+                <div style="font-size:15px;font-weight:900">🎟️ שוברים (${active.length}${totalVal > 0 ? ` • ${formatILS(totalVal)}` : ''})</div>
+                <div style="font-size:11px;color:var(--text-3);margin-top:2px">גע בשורה לפתיחת צילום המסך מיד • גע ברקע לסגירה</div>
+              </div>
+              <button type="button" data-act="close-peek" class="close-btn" style="width:30px;height:30px;font-size:13px;flex-shrink:0" aria-label="סגור">✕</button>
+            </div>
+            <div class="stack-sm">${rows.join('')}</div>
+            <button type="button" data-act="v681-peek-to-vouchers" class="btn-soft" style="width:100%;padding:10px;font-size:13px;font-weight:800;color:var(--indigo)">לכל השוברים ←</button>
+          </div>
+        </div>
+      `;
 this.syncBodyScrollLock();
 return;
 }
@@ -2572,8 +2854,11 @@ const origBuildToolsCore = Proto.buildToolsSheet;
 Proto.buildToolsSheet = function (...args) {
 let html = origBuildToolsCore.apply(this, args).replace(/v6\.4\.0/g, `v${V65_VERSION}`);
 const vchToggle = `
-<button type="button" data-act="toggle-hub-tile" data-key="vouchers" class="switch-row"><div style="text-align:right"><div style="font-size:12px;font-weight:800">🎟️ שוברים וצילומי מסך</div><div style="font-size:10px;color:var(--text-2)">רשימת שוברים עם צילומי מסך לשליפה מהירה בקופה</div></div><span class="toggle-pill ${this.hubTiles.vouchers !== false ? 'on' : ''}"></span></button>
-`;
+      <button type="button" data-act="toggle-hub-tile" data-key="vouchers" class="switch-row">
+        <div style="text-align:right"><div style="font-size:12px;font-weight:800">🎟️ שוברים וצילומי מסך</div><div style="font-size:10px;color:var(--text-2)">רשימת שוברים עם צילומי מסך לשליפה מהירה בקופה</div></div>
+        <span class="toggle-pill ${this.hubTiles.vouchers !== false ? 'on' : ''}"></span>
+      </button>
+    `;
 if (!html.includes('data-key="vouchers"')) {
 html = html.replace(
 '<button type="button" data-act="toggle-hub-tile" data-key="radar"',
@@ -2582,8 +2867,11 @@ html = html.replace(
 }
 if (!html.includes('v70-open-weekly-summary') && html.includes('data-act="toggle-hub-tile"')) {
 const wkBtn = `
-<button type="button" data-act="v70-open-weekly-summary" class="switch-row" style="border-color:rgba(99,102,241,.35);background:linear-gradient(135deg,rgba(99,102,241,.08),rgba(20,184,166,.06))"><div style="text-align:right"><div style="font-size:12px;font-weight:900">📊 סיכום שבועי מהיר</div><div style="font-size:10px;color:var(--text-2)">משימות, הוצאות, מאזן זוגי ושוברים בשיתוף מהיר</div></div><span style="font-size:13px;font-weight:900;color:var(--indigo)">פתח ‹</span></button>
-`;
+        <button type="button" data-act="v70-open-weekly-summary" class="switch-row" style="border-color:rgba(99,102,241,.35);background:linear-gradient(135deg,rgba(99,102,241,.08),rgba(20,184,166,.06))">
+          <div style="text-align:right"><div style="font-size:12px;font-weight:900">📊 סיכום שבועי מהיר</div><div style="font-size:10px;color:var(--text-2)">משימות, הוצאות, מאזן זוגי ושוברים בשיתוף מהיר</div></div>
+          <span style="font-size:13px;font-weight:900;color:var(--indigo)">פתח ‹</span>
+        </button>
+      `;
 html = html.replace(
 '<button type="button" data-act="toggle-hub-tile"',
 `${wkBtn}<button type="button" data-act="toggle-hub-tile"`
@@ -3020,6 +3308,435 @@ window.__v682RequestedVouchersTab = false;
 app.tab = 'vouchers';
 app.explicitTabFromUrl = true;
 app.renderNav();
+}
+const origBuildHomeViewV710 = Proto.buildHomeView;
+if (typeof origBuildHomeViewV710 === 'function') {
+Proto.buildHomeView = function (...args) {
+let html = origBuildHomeViewV710.apply(this, args);
+try {
+const fin = FinanceEngine.computeSummary(this.expensesList);
+const me = this.user === 'adi' ? 'adi' : 'ronen';
+let balHtml = '';
+if (!fin.balanceAgorot) {
+balHtml = '<div class="v710-bento-bal"><div class="v710-bento-bal-dir" style="color:var(--emerald)">מאוזנים לגמרי ✨</div></div>';
+} else {
+const iOwe = fin.direction.debtor === me;
+const color = iOwe ? 'var(--rose)' : 'var(--emerald)';
+const dirTxt = iOwe
+? (me === 'adi' ? 'את מחזירה לרונן' : 'אתה מחזיר לעדי')
+: (me === 'adi' ? 'רונן מחזיר לך' : 'עדי מחזירה לך');
+balHtml = `<div class="v710-bento-bal"><div class="v710-bento-bal-dir" style="color:${color}">${esc(dirTxt)}</div><div class="v710-bento-bal-amt mono" style="color:${color}">${formatILS(Math.abs(fin.balanceAgorot))}</div></div>`;
+}
+html = html.replace(
+/(data-act="tab" data-tab="wallet"[\s\S]*?)<div class="mono truncate"[^>]*>[\s\S]*?<\/div>/,
+`$1${balHtml}`
+);
+} catch {}
+if (!html.includes('v73-tasks-arch-bar')) {
+html += `<section id="v73-tasks-arch-bar" class="v73-quick-bar"><span style="font-size:11.5px;font-weight:800;color:var(--text-2)">📦 ארכיון משימות ישנות (מעל 30 יום)</span><button type="button" data-act="v72-view-archive" class="mini-act indigo">צפה / שחזר</button></section>`;
+}
+return html;
+};
+}
+const TIME_OF_DAY_LEAD_RE = /^(?:ל)?(?:היום\s+|מחר\s+|מחרתיים\s+)?(?:בערב|הערב|לערב|בבוקר|הבוקר|לבוקר|בצהריים|אחה["״]?צ|אחר\s+הצהריים|בלילה|הלילה)\s*[,:\-–—]?\s+/;
+const TIME_OF_DAY_TRAIL_RE = /\s+(?:ל)?(?:היום\s+|מחר\s+)?(?:בערב|הערב|לערב|בבוקר|הבוקר|לבוקר|בצהריים|אחה["״]?צ|אחר\s+הצהריים|בלילה|הלילה)$/;
+const cleanTimeOfDayFromTaskTitle = (title = '', hasDueTime = false) => {
+let t = String(title || '').replace(/[\u200E\u200F]/g, '').replace(/\s+/g, ' ').trim();
+if (!t || !hasDueTime) return t;
+const strippedLead = t.replace(TIME_OF_DAY_LEAD_RE, '').trim();
+if (strippedLead.length >= 2) t = strippedLead;
+const strippedTrail = t.replace(TIME_OF_DAY_TRAIL_RE, '').trim();
+if (strippedTrail.length >= 2) t = strippedTrail;
+return t;
+};
+if (NLPEngine && typeof NLPEngine.parseQuickTaskInput === 'function' && !NLPEngine._v710Wrapped) {
+const origParseQuickTask = NLPEngine.parseQuickTaskInput.bind(NLPEngine);
+NLPEngine.parseQuickTaskInput = function (raw, activeUser) {
+const res = origParseQuickTask(raw, activeUser);
+if (res && res.title && res.dueTime) {
+res.title = cleanTimeOfDayFromTaskTitle(res.title, true);
+}
+return res;
+};
+const HEB_ACTION_INF_SET = new Set([
+'לקנות', 'לשטוף', 'לקפל', 'להוריד', 'להכין', 'לבשל', 'לנקות', 'לסדר', 'להתקשר', 'לשלם',
+'לבדוק', 'להזמין', 'לשלוח', 'לתאם', 'לקבוע', 'לאסוף', 'להחזיר', 'לתלות', 'לגהץ', 'לצלם',
+'לחפש', 'לכתוב', 'לסגור', 'לעדכן', 'לתקן', 'להחליף', 'למלא', 'לפנות', 'לזרוק', 'לקחת',
+'להביא', 'להוציא', 'להעביר', 'להירשם', 'להפקיד', 'לשריין', 'לארוז', 'להטעין', 'לפתוח',
+'לבטל', 'להאריך', 'לחדש', 'להדפיס', 'להשקות', 'להאכיל', 'לטייל', 'למדוד', 'לחתוך',
+'לפרק', 'להרכיב', 'לצבוע', 'לשאוב', 'לדבר', 'לשאול', 'לברר', 'לוודא', 'להזכיר', 'לקבל',
+'להעלות', 'לשים', 'לתת', 'להכניס', 'לסרוק', 'לחבר', 'לנתק', 'לשמור', 'למחוק', 'לערוך',
+'לבחור', 'להשוות', 'לעבור', 'לגשת', 'לנסוע', 'להגיע', 'לחזור', 'ליצור', 'להגיש', 'לחתום'
+]);
+const COMPOUND_VERB_PAIRS = new Set([
+'לבדוק+לסגור', 'לבדוק+להזמין', 'לשטוף+לייבש', 'לנקות+לסדר', 'לסדר+לנקות',
+'לקנות+להביא', 'להכין+לבשל', 'לכתוב+לשלוח', 'לארוז+לקחת', 'להוריד+לזרוק',
+'להתקשר+לתאם', 'להתקשר+לקבוע', 'לדבר+לסגור', 'לברר+לסגור', 'לקפל+לסדר'
+]);
+NLPEngine.parseMultipleTasksInput = function (rawText = '', activeUser = 'ronen') {
+const clean = String(rawText || '').replace(/[\u200E\u200F]/g, '').replace(/\s+/g, ' ').trim();
+if (!clean) return [];
+const envelope = NLPEngine.parseQuickTaskInput(clean, activeUser);
+const sharedDate = envelope.dueDate || '';
+const sharedTime = envelope.dueTime || '';
+const sharedAssignee = envelope.assignee || activeUser;
+let body = clean
+.replace(/^(?:ל)?(?:היום|מחר|מחרתיים)(?:\s+(?:בערב|הערב|בבוקר|הבוקר|בצהריים|אחה["״]?צ|אחר\s+הצהריים|בלילה|הלילה))?\s*[,:\-–—]?\s+/, '')
+.replace(/^(?:בערב|הערב|לערב|בבוקר|הבוקר|בצהריים|בלילה|הלילה)\s*[,:\-–—]?\s+/, '')
+.trim();
+if (body.length < 3) body = clean;
+let rawChunks = body
+.split(/\r?\n|;|•|(?:\s*,\s*)|(?:\s+(?:וגם|ועוד|ואחר\s*כך|אחר\s*כך|ובנוסף)\s+)/)
+.map(s => s.trim())
+.filter(Boolean);
+const finalChunks = [];
+for (const chunk of rawChunks) {
+const words = chunk.split(/\s+/).filter(Boolean);
+if (words.length < 3) {
+finalChunks.push(chunk);
+continue;
+}
+const parts = [];
+let cur = [words[0]];
+let lastVerb = words[0].replace(/^ו(?=ל)/, '');
+for (let i = 1; i < words.length; i++) {
+const w = words[i];
+const baseInf = w.replace(/^ו(?=ל)/, '');
+const isActionInf = HEB_ACTION_INF_SET.has(baseInf);
+const isCompound = COMPOUND_VERB_PAIRS.has(`${lastVerb}+${baseInf}`) && cur.length === 1;
+const prevW = words[i - 1];
+const prevIsHelper = /^(?:צריך|צריכה|צריכים|רוצה|רוצים|חייב|חייבת|כדי|בלי|לא|לפני|אחרי|אפשר|לנסות|זכור|לזכור|תזכיר|תזכירי|אל\s*תשכח)$/.test(prevW);
+if (isActionInf && !isCompound && !prevIsHelper && cur.length >= 2) {
+parts.push(cur.join(' '));
+cur = [baseInf]; 
+lastVerb = baseInf;
+} else {
+cur.push(w);
+if (isActionInf) lastVerb = baseInf;
+}
+}
+if (cur.length) parts.push(cur.join(' '));
+finalChunks.push(...parts);
+}
+const results = [];
+const seenTitles = new Set();
+for (const ch of finalChunks) {
+const cleanedCh = ch.replace(/^[,:\-–—•\s]+|[,:\-–—•\s]+$/g, '').trim();
+if (cleanedCh.length < 2) continue;
+const parsed = NLPEngine.parseQuickTaskInput(cleanedCh, activeUser);
+const finalDueDate = parsed.dueDate || sharedDate;
+const finalDueTime = parsed.dueTime || sharedTime;
+const finalTitle = cleanTimeOfDayFromTaskTitle(parsed.title || cleanedCh, Boolean(finalDueTime));
+if (!finalTitle || finalTitle.length < 2) continue;
+const key = finalTitle.toLowerCase();
+if (seenTitles.has(key)) continue;
+seenTitles.add(key);
+results.push({
+...parsed,
+title: finalTitle,
+dueDate: finalDueDate,
+dueTime: finalDueTime,
+assignee: parsed.assignee && parsed.assignee !== activeUser ? parsed.assignee : sharedAssignee
+});
+}
+return results;
+};
+NLPEngine._v710Wrapped = true;
+}
+app._v710KeepSingleTask = false;
+const syncQuickTaskSplitPreview = () => {
+const inp = document.getElementById('qt-title');
+if (!inp) return;
+let bar = document.getElementById('v710-qt-split-bar');
+const raw = String(inp.value || '').trim();
+const items = (raw && !app._v710KeepSingleTask && typeof NLPEngine?.parseMultipleTasksInput === 'function')
+? NLPEngine.parseMultipleTasksInput(raw, app.user)
+: [];
+if (items.length < 2) {
+if (bar) bar.remove();
+return;
+}
+if (!bar) {
+bar = document.createElement('div');
+bar.id = 'v710-qt-split-bar';
+bar.className = 'v710-qt-split-bar';
+const anchor = document.getElementById('qt-nlp-preview') || inp.parentElement;
+anchor?.insertAdjacentElement('afterend', bar);
+}
+const timeTag = items[0].dueDate
+? ` (${formatShortHebDate(items[0].dueDate)}${items[0].dueTime ? ` • ${items[0].dueTime}` : ''})`
+: '';
+bar.innerHTML = `
+      <div class="v710-qt-split-head">
+        <span>✂️ זוהו ${items.length} משימות${esc(timeTag)}</span>
+        <button type="button" data-act="v710-qt-keep-single" class="mini-act" style="font-size:10.5px">השאר כאחת</button>
+      </div>
+      <div class="v710-qt-split-chips">
+        ${items.slice(0, 6).map(it => `<span class="v710-qt-split-chip">${esc(it.title)}</span>`).join('')}
+        ${items.length > 6 ? `<span class="v710-qt-split-chip">+${items.length - 6}</span>` : ''}
+      </div>
+    `;
+};
+document.addEventListener('input', (e) => {
+if (e.target?.id === 'qt-title') {
+if (!String(e.target.value || '').trim()) app._v710KeepSingleTask = false;
+syncQuickTaskSplitPreview();
+}
+});
+document.addEventListener('click', (e) => {
+const btn = e.target?.closest?.('[data-act="v710-qt-keep-single"]');
+if (!btn) return;
+e.preventDefault();
+e.stopImmediatePropagation();
+app._v710KeepSingleTask = true;
+document.getElementById('v710-qt-split-bar')?.remove();
+app.toast('יישמר כמשימה אחת', 'indigo');
+}, true);
+document.addEventListener('submit', (e) => {
+if (e.target?.id !== 'quick-task-form') return;
+if (app.editingTaskId || app._v710KeepSingleTask) {
+app._v710KeepSingleTask = false;
+return;
+}
+const inp = document.getElementById('qt-title');
+const raw = String(inp?.value || '').trim();
+if (!raw || typeof NLPEngine?.parseMultipleTasksInput !== 'function') return;
+const items = NLPEngine.parseMultipleTasksInput(raw, app.user);
+if (items.length < 2) return;
+e.preventDefault();
+e.stopImmediatePropagation();
+const draft = app.quickTaskDraft || {};
+const created = [];
+for (const it of items) {
+const t = safeNormTask({
+title: it.title,
+category: it.category || draft.category || 'home',
+assignee: draft.assignee || it.assignee || app.user,
+priority: it.priority || draft.priority || 'normal',
+dueDate: draft.dueDate || it.dueDate || '',
+dueTime: draft.dueTime || it.dueTime || '',
+notes: draft.notes || '',
+recurrence: draft.recurrence || '',
+tripId: draft.tripId || ''
+}, app.user);
+app.saveTask(t, 'הוסיף/ה משימה (פיצול)');
+created.push(t);
+}
+app.sheet = null;
+app.quickTaskDraft = null;
+app._v710KeepSingleTask = false;
+app.renderSheet();
+app.renderNav();
+FeedbackEngine.play('complete', app.settings.soundEnabled);
+app.toast(`✂️ נוספו ${created.length} משימות נפרדות!`, 'emerald', {
+label: '↩️ בטל הכל',
+onClick: () => {
+for (const c of created) {
+delete app.tasksMap[c.id];
+app.cloud.atomicWrite('tasks', c.id, null);
+}
+app.saveLocal('tasks');
+app.renderMainPreservingFocus();
+app.toast('המשימות בוטלו', 'indigo');
+}
+}, 7000);
+}, true);
+const prevBgRefineV710 = Proto.runBackgroundTaskRefine;
+Proto.runBackgroundTaskRefine = async function (taskId, rawText, touched = {}) {
+const origTask = this.tasksMap[taskId];
+if (!origTask || origTask.done) return;
+const startSnap = origTask.updatedAt || '';
+const words = String(rawText || origTask.title || '').trim().split(/\s+/).filter(Boolean);
+const hasAiKey = Boolean(this.aiKeys?.groq || this.aiKeys?.gemini || this.aiKeys?.openrouter || this.geminiKey || this.getEdgeGateway?.());
+if (words.length >= 4 && !this._v710KeepSingleTask && hasAiKey && FastAIEngine && typeof FastAIEngine.call === 'function') {
+const guardStillUntouched = () => {
+const latest = this.tasksMap[taskId];
+return Boolean(latest && !latest.done && (!startSnap || latest.updatedAt === startSnap));
+};
+try {
+const splitPrompt = `אתה עוזר חכם לניהול משימות זוגיות בעברית (רונן ועדי). היום: ${todayISO(0)}.
+טקסט המשימה שנכתב: "${String(rawText || origTask.title).slice(0, 260)}"
+האם מדובר במשימה אחת או במספר משימות/פריטים נפרדים שנכתבו ברצף ללא פסיקים?
+החזר JSON תקני בלבד (בלי markdown):
+- אם זו משימה אחת: {"action":"single","title":"כותרת נקייה בלי שמות חיבה (מאמי/אהבה שלי/יפה שלי) ובלי מילות זמן מיותרות כמו בערב/להיום","category":"home|shopping|wedding|trip|bills|other","dueDate":"YYYY-MM-DD או ריק","dueTime":"HH:MM או ריק","assignee":"ronen|adi|both"}
+- אם אלו 2 עד 8 משימות נפרדות: {"action":"split","tasks":[{"title":"...","category":"home|shopping|wedding|trip|bills|other","dueDate":"...","dueTime":"...","assignee":"ronen|adi|both"}]}
+כללים קריטיים:
+1. שמור צירופי סמיכות יחד! למשל: "חומרי יצירה" = 1 פריט, "ביטוח רכב" = 1 פריט, "ניקוי הספה" = 1 פריט.
+2. הורש תאריך ושעה משותפים (כמו "להיום בערב" -> 19:00) לכל המשימות והסר את מילות הזמן מהכותרות.
+3. אל תמציא פריטים שלא נאמרו. החזר split רק כשבאמת יש 2+ משימות/קניות מובחנות.`;
+const aiRes = await FastAIEngine.call(splitPrompt, {
+provider: this.aiProvider,
+keys: this.aiKeys,
+modelsMap: this.aiModelsMap,
+geminiKey: this.geminiKey,
+temperature: 0.1,
+maxTokens: 480,
+timeoutMs: 6500
+});
+if (!guardStillUntouched()) return;
+const parsed = GeminiAIEngine.extractJSON(aiRes?.text || '');
+if (parsed && parsed.action === 'split' && Array.isArray(parsed.tasks) && parsed.tasks.length >= 2) {
+const cleanList = parsed.tasks
+.map(it => ({
+title: cleanTimeOfDayFromTaskTitle(String(it?.title || '').trim().slice(0, 90), Boolean(it?.dueTime || origTask.dueTime)),
+category: ['home', 'shopping', 'wedding', 'trip', 'bills', 'other'].includes(it?.category) ? it.category : origTask.category,
+dueDate: /^\d{4}-\d{2}-\d{2}$/.test(String(it?.dueDate || '')) ? it.dueDate : (origTask.dueDate || ''),
+dueTime: /^\d{2}:\d{2}$/.test(String(it?.dueTime || '')) ? it.dueTime : (origTask.dueTime || ''),
+assignee: ['ronen', 'adi', 'both'].includes(it?.assignee) ? it.assignee : origTask.assignee
+}))
+.filter(it => it.title.length >= 2)
+.slice(0, 8);
+if (cleanList.length >= 2) {
+const origBackup = JSON.parse(JSON.stringify(origTask));
+delete this.tasksMap[taskId];
+this.cloud.atomicWrite('tasks', taskId, null);
+const created = [];
+for (const it of cleanList) {
+const nt = safeNormTask({
+...it,
+priority: origTask.priority,
+notes: origTask.notes,
+recurrence: origTask.recurrence,
+tripId: origTask.tripId
+}, this.user);
+this.tasksMap[nt.id] = nt;
+this.cloud.atomicWrite('tasks', nt.id, nt);
+created.push(nt);
+}
+this.logAudit('פיצול משימות חכם (AI)', `${created.length} משימות`);
+this.saveLocal('tasks', 'audit');
+this.renderMainPreservingFocus();
+this.refreshPeekIfOpen();
+FeedbackEngine.play('pop', this.settings.soundEnabled);
+this.toast(`✨ פוצל אוטומטית ל-${created.length} משימות`, 'indigo', {
+label: '↩️ אחד חזרה',
+onClick: () => {
+for (const c of created) {
+delete this.tasksMap[c.id];
+this.cloud.atomicWrite('tasks', c.id, null);
+}
+this.tasksMap[origBackup.id] = origBackup;
+this.cloud.atomicWrite('tasks', origBackup.id, origBackup);
+this.saveLocal('tasks');
+this.renderMainPreservingFocus();
+this.toast('אוחד חזרה למשימה אחת', 'emerald');
+}
+}, 7500);
+return;
+}
+} else if (parsed && parsed.action === 'single' && parsed.title) {
+const suggestedSplit = Array.isArray(aiRes?.splitSuggested) && aiRes.splitSuggested.length >= 2 ? aiRes.splitSuggested : null;
+const strippedPet = NLPEngine?.stripPetNameResidual ? NLPEngine.stripPetNameResidual(parsed.title) : parsed.title;
+const cleanTitle = cleanTimeOfDayFromTaskTitle(strippedPet, Boolean(parsed.dueTime || origTask.dueTime));
+const nextCat = (!touched.category && ['home', 'shopping', 'wedding', 'trip', 'bills', 'other'].includes(parsed.category)) ? parsed.category : origTask.category;
+const nextDueDate = (!touched.dueDate && /^\d{4}-\d{2}-\d{2}$/.test(String(parsed.dueDate || ''))) ? parsed.dueDate : origTask.dueDate;
+const nextDueTime = (!touched.dueTime && /^\d{2}:\d{2}$/.test(String(parsed.dueTime || ''))) ? parsed.dueTime : origTask.dueTime;
+const nextAssignee = (!touched.assignee && ['ronen', 'adi', 'both'].includes(parsed.assignee)) ? parsed.assignee : origTask.assignee;
+const changed = (cleanTitle && cleanTitle !== origTask.title) ||
+nextCat !== origTask.category ||
+nextDueDate !== origTask.dueDate ||
+nextDueTime !== origTask.dueTime ||
+nextAssignee !== origTask.assignee;
+const untouchedNow = guardStillUntouched();
+if (changed && untouchedNow) {
+this.saveTask({
+...origTask,
+title: cleanTitle || origTask.title,
+category: nextCat,
+dueDate: nextDueDate,
+dueTime: nextDueTime,
+assignee: nextAssignee
+}, 'טיוב חכם (AI)');
+}
+if (suggestedSplit && untouchedNow) {
+const cleanSug = suggestedSplit
+.map(it => ({
+title: cleanTimeOfDayFromTaskTitle(String(it?.title || '').trim().slice(0, 90), Boolean(it?.dueTime || origTask.dueTime)),
+category: ['home', 'shopping', 'wedding', 'trip', 'bills', 'other'].includes(it?.category) ? it.category : origTask.category,
+dueDate: /^\d{4}-\d{2}-\d{2}$/.test(String(it?.dueDate || '')) ? String(it.dueDate) : (origTask.dueDate || ''),
+dueTime: /^\d{2}:\d{2}$/.test(String(it?.dueTime || '')) ? String(it.dueTime) : (origTask.dueTime || ''),
+assignee: ['ronen', 'adi', 'both'].includes(it?.assignee) ? it.assignee : origTask.assignee
+}))
+.filter(it => it.title.length >= 2)
+.slice(0, 8);
+if (cleanSug.length >= 2) {
+this.toast(`✂️ נראו כאן ${cleanSug.length} משימות — לפצל?`, 'indigo', {
+label: `פצל ל-${cleanSug.length}`,
+onClick: () => {
+const curLatest = this.tasksMap[taskId];
+if (!curLatest) return;
+const origBak = JSON.parse(JSON.stringify(curLatest));
+delete this.tasksMap[taskId];
+this.cloud.atomicWrite('tasks', taskId, null);
+const created = [];
+for (const it of cleanSug) {
+const nt = safeNormTask({ ...it, priority: origBak.priority, notes: origBak.notes, recurrence: origBak.recurrence, tripId: origBak.tripId }, this.user);
+this.tasksMap[nt.id] = nt;
+this.cloud.atomicWrite('tasks', nt.id, nt);
+created.push(nt);
+}
+this.logAudit('פיצול משימות (בחירת משתמש)', `${created.length} משימות`);
+this.saveLocal('tasks', 'audit');
+this.renderMainPreservingFocus();
+this.toast(`✨ פוצל ל-${created.length} משימות`, 'emerald', {
+label: '↩️ אחד חזרה',
+onClick: () => {
+for (const c of created) { delete this.tasksMap[c.id]; this.cloud.atomicWrite('tasks', c.id, null); }
+this.tasksMap[origBak.id] = origBak;
+this.cloud.atomicWrite('tasks', origBak.id, origBak);
+this.saveLocal('tasks');
+this.renderMainPreservingFocus();
+}
+}, 7000);
+}
+}, 8000);
+}
+}
+return;
+}
+} catch {}
+}
+return prevBgRefineV710.call(this, taskId, rawText, touched);
+};
+if (typeof document !== 'undefined' && !window._v73SheetDragBound) {
+window._v73SheetDragBound = true;
+let shDrag = null;
+document.addEventListener('touchstart', (ev) => {
+if (!ev.touches || ev.touches.length !== 1) return;
+const head = ev.target?.closest?.('.sheet-head');
+if (!head || ev.target?.closest?.('button, input, a, select')) return;
+const panel = head.closest('.sheet-panel');
+if (!panel || (panel.scrollTop || 0) > 2) return;
+shDrag = { panel, startY: ev.touches[0].clientY, curDy: 0 };
+}, { passive: true });
+document.addEventListener('touchmove', (ev) => {
+if (!shDrag || !ev.touches || ev.touches.length !== 1) return;
+const dy = ev.touches[0].clientY - shDrag.startY;
+if (dy > 8) {
+shDrag.curDy = Math.min(260, dy);
+shDrag.panel.classList.add('is-sheet-dragging');
+shDrag.panel.style.transform = `translate3d(0, ${shDrag.curDy}px, 0)`;
+}
+}, { passive: true });
+const endSheetDrag = () => {
+if (!shDrag) return;
+const { panel, curDy } = shDrag;
+shDrag = null;
+panel.classList.remove('is-sheet-dragging');
+panel.style.transform = '';
+if (curDy >= 76) {
+const closeBtn = panel.querySelector('#v72-batch-close, #v73-rec-close, [data-act="close-sheet"]');
+if (closeBtn) {
+closeBtn.click();
+} else if (app.sheet) {
+app.sheet = null;
+app.renderSheet();
+app.renderNav();
+}
+}
+};
+document.addEventListener('touchend', endSheetDrag, { passive: true });
+document.addEventListener('touchcancel', endSheetDrag, { passive: true });
 }
 app.applyTheme();
 app.renderHeader();

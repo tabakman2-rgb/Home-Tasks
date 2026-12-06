@@ -1,5 +1,5 @@
-// Pulse Duo v7.0.9
-const CACHE_NAME = 'pulse-duo-v7.0.9';
+// Pulse Duo v7.3.0
+const CACHE_NAME = 'pulse-duo-v7.3.0';
 const MEDIA_CACHE_PREFIX = 'pulse-duo-media';
 const CORE_REQUIRED_ASSETS = [
 './index.html',
@@ -16,10 +16,12 @@ const CORE_REQUIRED_ASSETS = [
 './js/v65-preinit.js',
 './js/v65-hardening.js',
 './js/v70-turbo-core.js',
+'./js/v72-parallel-backend.js',
 './js/v65-boot.js'
 ];
 const OPTIONAL_ASSETS = [
 './js/lazy-vouchers-vision.js',
+'./js/v72-batch-vouchers.js',
 './js/lazy-day-studio.js',
 './js/img-compress-worker.js',
 './apple-touch-icon.png',
@@ -128,7 +130,7 @@ await self.registration.navigationPreload.disable();
 } catch {}
 })
 .then(() => self.clients.claim())
-.then(() => notifyClients({ type: 'PD_SW_ACTIVATED', version: '7.0.9' }))
+.then(() => notifyClients({ type: 'PD_SW_ACTIVATED', version: '7.3.0' }))
 );
 });
 self.addEventListener('message', event => {
@@ -146,12 +148,14 @@ if (req.method !== 'GET') return;
 const url = new URL(req.url);
 if (
 url.hostname.includes('firebaseio.com') ||
+url.hostname.includes('firebasedatabase.app') ||
 url.hostname.includes('frankfurter.dev') ||
 url.hostname.includes('er-api.com') ||
 url.hostname.includes('ntfy.sh') ||
 url.hostname.includes('generativelanguage.googleapis.com') ||
 url.hostname.includes('api.groq.com') ||
-url.hostname.includes('openrouter.ai')
+url.hostname.includes('openrouter.ai') ||
+url.hostname.endsWith('.workers.dev')
 ) {
 return;
 }
@@ -162,7 +166,7 @@ if (isSameOrigin && /\/sw\.js$/i.test(url.pathname)) return;
 const isNav = isSameOrigin && req.mode === 'navigate';
 const isAppAsset = isSameOrigin && /\.(?:html|js|css|json)$/i.test(url.pathname);
 const reqVer = url.searchParams.get('v') || '';
-const versionMismatch = Boolean(isAppAsset && reqVer && reqVer !== '7.0.9' && reqVer !== '6.4.0');
+const versionMismatch = Boolean(isAppAsset && reqVer && reqVer !== '7.3.0' && reqVer !== '6.4.0');
 const forceNet = isSameOrigin && (url.searchParams.has('r') || url.searchParams.has('force') || versionMismatch);
 const indexCanonical = canonicalUrlFor(new URL('./index.html', self.location.href));
 const cacheKey = isNav ? indexCanonical : (isSameOrigin ? canonicalUrlFor(url) : req);

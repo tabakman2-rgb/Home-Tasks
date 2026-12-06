@@ -1,4 +1,4 @@
-// Pulse Duo v7.0.9
+// Pulse Duo v7.3.0
 function detectBrightCardCropOffscreen(bmp, origW, origH) {
 let c = null;
 try {
@@ -85,7 +85,7 @@ fr.onerror = () => reject(new Error('filereader_failed'));
 fr.readAsDataURL(blob);
 });
 }
-async function renderRegionOffscreen(bmp, sx, sy, sw, sh, maxDim, qHigh, qLow, maxLen) {
+async function renderRegionOffscreen(bmp, sx, sy, sw, sh, maxDim, qHigh, qLow, maxLen, enhanceContrast = false) {
 const scale = Math.min(1, maxDim / Math.max(sw, sh));
 const w = Math.max(1, Math.round(sw * scale));
 const h = Math.max(1, Math.round(sh * scale));
@@ -97,7 +97,9 @@ ctx.imageSmoothingEnabled = true;
 ctx.imageSmoothingQuality = 'high';
 ctx.fillStyle = '#ffffff';
 ctx.fillRect(0, 0, w, h);
+if (enhanceContrast) { try { ctx.filter = 'contrast(1.08)'; } catch {} }
 ctx.drawImage(bmp, sx, sy, sw, sh, 0, 0, w, h);
+if (enhanceContrast) { try { ctx.filter = 'none'; } catch {} }
 let blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: qHigh });
 let url = await blobToDataUrl(blob);
 if (maxLen && url.length > maxLen) {
@@ -127,10 +129,10 @@ const cardBox = detectBrightCardCropOffscreen(bmp, origW, origH);
 const storeRes = opts.scanOnly
 ? null
 : await renderRegionOffscreen(bmp, 0, 0, origW, origH, 1280, 0.78, 0.66, 300000);
-const scanMaxDim = hdMode ? 1536 : 1024;
-const scanQHigh = hdMode ? 0.86 : 0.76;
-const scanQLow = hdMode ? 0.76 : 0.66;
-const scanMaxLen = hdMode ? 480000 : 185000;
+const scanMaxDim = hdMode ? 1536 : 896;
+const scanQHigh = hdMode ? 0.86 : 0.78;
+const scanQLow = hdMode ? 0.76 : 0.68;
+const scanMaxLen = hdMode ? 480000 : 165000;
 let sx = 0, sy = 0, sw = origW, sh = origH;
 if (cardBox && !opts.ignoreCrop) {
 sx = cardBox.sx; sy = cardBox.sy; sw = cardBox.cw; sh = cardBox.ch;
@@ -143,7 +145,7 @@ sy = trimTop;
 sh = Math.max(120, origH - trimTop - trimBot);
 }
 }
-const scanRes = await renderRegionOffscreen(bmp, sx, sy, sw, sh, scanMaxDim, scanQHigh, scanQLow, scanMaxLen);
+const scanRes = await renderRegionOffscreen(bmp, sx, sy, sw, sh, scanMaxDim, scanQHigh, scanQLow, scanMaxLen, true);
 self.postMessage({
 id,
 ok: true,

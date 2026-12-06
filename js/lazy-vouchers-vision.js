@@ -1,4 +1,4 @@
-// Pulse Duo v7.0.9
+// Pulse Duo v7.3.0
 import {
 KEYS, USERS, isoFromDate, todayISO, addDaysISO, parseLocalDate, formatShortHebDate,
 formatILS, esc, uid
@@ -501,6 +501,13 @@ expiryDate: { type: 'STRING' },
 relativeValidity: { type: 'STRING' },
 notes: { type: 'STRING' }
 },
+propertyOrdering: [
+'merchant', 'voucherKind', 'title',
+'initialAmount', 'remainingAmount', 'paidAmount',
+'code', 'platform',
+'purchaseOrIssueDate', 'purchaseOrIssueRaw',
+'expiryRaw', 'expiryDate', 'relativeValidity', 'notes'
+],
 required: ['merchant', 'voucherKind']
 };
 const buildVoucherVisionPrompt = () => `Extract Israeli voucher as 1 compact JSON (no markdown, omit empty fields, values in Hebrew):
@@ -651,9 +658,9 @@ let h = 5381;
 for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
 return `${s.slice(0, 3)}_${h.toString(36)}`;
 };
-const vchModelCacheKey = (provider, apiKey) => `ra_v709_vmodels_${provider}_${vchKeyFingerprint(apiKey)}`;
-const vchWinnerKey = (provider, apiKey) => `ra_v709_vwin_${provider}_${vchKeyFingerprint(apiKey)}`;
-const vchCooldownKey = (provider, apiKey) => `ra_v709_vcd_${provider}_${vchKeyFingerprint(apiKey)}`;
+const vchModelCacheKey = (provider, apiKey) => `ra_v710_vmodels_${provider}_${vchKeyFingerprint(apiKey)}`;
+const vchWinnerKey = (provider, apiKey) => `ra_v710_vwin_${provider}_${vchKeyFingerprint(apiKey)}`;
+const vchCooldownKey = (provider, apiKey) => `ra_v710_vcd_${provider}_${vchKeyFingerprint(apiKey)}`;
 const readVisionModelCache = (provider, apiKey) => {
 try {
 const obj = JSON.parse(localStorage.getItem(vchModelCacheKey(provider, apiKey)) || 'null');
@@ -875,7 +882,8 @@ try {
 const keys = getAllSavedAIKeys();
 if (keys.gemini && !readVisionModelCache('gemini', keys.gemini)) {
 discoverGeminiVisionModels(keys.gemini, false).catch(() => {});
-} else if (!keys.gemini && keys.groq && !readVisionModelCache('groq', keys.groq)) {
+}
+if (keys.groq && !readVisionModelCache('groq', keys.groq)) {
 discoverGroqVisionModels(keys.groq, false).catch(() => {});
 }
 } catch {}
@@ -1228,6 +1236,843 @@ fallbackNote: errSummary,
 durationMs: Date.now() - tStart
 };
 };
+const vchScanHashCache = new Map();
+const computeScanImageHash = (dataUrl = '') => {
+const s = String(dataUrl || '');
+if (!s) return '';
+const sample = s.slice(0, 24000) + '|' + s.slice(-8000) + '|' + s.length;
+let h = 0x811c9dc5;
+for (let i = 0; i < sample.length; i++) {
+h ^= sample.charCodeAt(i);
+h = Math.imul(h, 0x01000193) >>> 0;
+}
+return `${s.length}_${h.toString(36)}`;
+};
+const createStreamingVoucherJsonExtractor = () => {
+let buffer = '';
+const emitted = {};
+const scanCompletedFields = (src) => {
+const out = {};
+const n = src.length;
+let i = src.indexOf('{');
+if (i === -1) return out;
+i++;
+const skipWs = () => {
+while (i < n && (src[i] === ' ' || src[i] === '\n' || src[i] === '\r' || src[i] === '\t')) i++;
+};
+const readJsonString = () => {
+if (i >= n || src[i] !== '"') return { done: false, val: '' };
+const start = i;
+i++;
+while (i < n) {
+const ch = src[i];
+if (ch === '\\') { i += 2; continue; }
+if (ch === '"') {
+const lit = src.slice(start, i + 1);
+i++;
+try { return { done: true, val: JSON.parse(lit) }; } catch { return { done: true, val: lit.slice(1, -1) }; }
+}
+i++;
+}
+return { done: false, val: '' };
+};
+while (i < n) {
+skipWs();
+if (i >= n) break;
+if (src[i] === ',') { i++; continue; }
+if (src[i] === '}') break;
+if (src[i] !== '"') break;
+const kRes = readJsonString();
+if (!kRes.done) break;
+skipWs();
+if (i >= n || src[i] !== ':') break;
+i++;
+skipWs();
+if (i >= n) break;
+const ch = src[i];
+if (ch === '"') {
+const vRes = readJsonString();
+if (!vRes.done) break;
+out[kRes.val] = vRes.val;
+} else if (ch === '-' || (ch >= '0' && ch <= '9')) {
+const start = i;
+while (i < n && /[\d.eE+\-]/.test(src[i])) i++;
+const rawNum = src.slice(start, i);
+skipWs();
+if (i >= n || (src[i] !== ',' && src[i] !== '}')) break;
+const num = Number(rawNum);
+if (Number.isFinite(num)) out[kRes.val] = num;
+} else if (src.startsWith('true', i) || src.startsWith('false', i) || src.startsWith('null', i)) {
+const tok = src.startsWith('true', i) ? 'true' : src.startsWith('false', i) ? 'false' : 'null';
+i += tok.length;
+skipWs();
+if (i >= n || (src[i] !== ',' && src[i] !== '}')) break;
+out[kRes.val] = tok === 'true' ? true : tok === 'false' ? false : null;
+} else {
+break;
+}
+}
+return out;
+};
+return {
+push(delta) {
+if (!delta) return { changed: false, newlyCompleted: {}, snapshot: emitted };
+buffer += delta;
+const cleaned = buffer.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/^```(?:json)?\s*/i, '');
+const parsed = scanCompletedFields(cleaned);
+const newlyCompleted = {};
+let changed = false;
+for (const [k, v] of Object.entries(parsed)) {
+if (!(k in emitted)) {
+emitted[k] = v;
+newlyCompleted[k] = v;
+changed = true;
+}
+}
+return { changed, newlyCompleted, snapshot: { ...emitted } };
+},
+getFullText() { return buffer; },
+getSnapshot() { return { ...emitted }; }
+};
+};
+const scoreVoucherConfidence = (norm, rawMeta = {}) => {
+const today = todayISO(0);
+const scores = { merchant: 0, voucherKind: 0, amount: 1, code: 0, expiryDate: 0 };
+const uncertainFields = [];
+const reasons = [];
+if (!norm) {
+return { overall: 0, scores, uncertainFields: ['merchant', 'amount', 'code', 'expiryDate'], reasons: ['empty'], needsCrossCheck: true };
+}
+const mClean = String(norm.merchant || '').trim();
+if (!mClean) { scores.merchant = 0; uncertainFields.push('merchant'); reasons.push('missing_merchant'); }
+else if (isClubPlatformName(mClean)) { scores.merchant = 0.4; uncertainFields.push('merchant'); reasons.push('merchant_is_club'); }
+else if (rescueMerchantFromText(mClean)) { scores.merchant = 0.98; }
+else if (mClean.length >= 2 && mClean.length <= 36) { scores.merchant = 0.82; }
+else { scores.merchant = 0.55; uncertainFields.push('merchant'); reasons.push('unusual_merchant'); }
+const isMonetary = norm.voucherKind === 'monetary';
+scores.voucherKind = (norm.voucherKind === 'monetary' || norm.voucherKind === 'item') ? 0.9 : 0.4;
+if (isMonetary) {
+if (norm.initialAmount >= 5 && norm.initialAmount <= 10000) {
+const mentionsClub = Boolean(rescueClubFromText(`${norm.notes} ${norm.rawText}`));
+if (mentionsClub && norm.paidAmount > 0 && norm.initialAmount === norm.paidAmount && norm.initialAmount % 10 !== 0) {
+scores.amount = 0.55; uncertainFields.push('amount'); reasons.push('club_paid_eq_val');
+} else { scores.amount = 0.92; }
+} else { scores.amount = 0.3; uncertainFields.push('amount'); reasons.push('missing_amount'); }
+}
+const code = String(norm.code || '').trim();
+if (!code) { scores.code = 0.35; uncertainFields.push('code'); reasons.push('missing_code'); }
+else if (isPhoneOrDateLike(code) || code.length < 5) { scores.code = 0.25; uncertainFields.push('code'); reasons.push('suspect_code'); }
+else if (/^\d{8,20}$/.test(code) || /^[A-Z0-9\-]{6,22}$/i.test(code)) { scores.code = 0.92; }
+else { scores.code = 0.65; uncertainFields.push('code'); reasons.push('ambiguous_code'); }
+const exp = String(norm.expiryDate || '').trim();
+const hasNoExp = /ללא תוקף/i.test(`${norm.notes} ${norm.expiryRaw}`);
+if (hasNoExp) { scores.expiryDate = 0.95; }
+else if (exp) {
+if (exp === today) { scores.expiryDate = 0.3; uncertainFields.push('expiryDate'); reasons.push('expiry_eq_today'); }
+else if (exp < today) { scores.expiryDate = 0.55; uncertainFields.push('expiryDate'); reasons.push('expiry_past'); }
+else if (STRICT_EXPIRY_RE.test(norm.expiryRaw || '')) { scores.expiryDate = 0.96; }
+else { scores.expiryDate = 0.80; }
+} else {
+const likelyHasExp = Boolean(isMonetary || rescueClubFromText(`${norm.notes} ${norm.rawText}`));
+scores.expiryDate = likelyHasExp ? 0.55 : 0.85;
+if (likelyHasExp) { uncertainFields.push('expiryDate'); reasons.push('missing_expiry'); }
+}
+const overall = +((scores.merchant * 0.30) + (scores.amount * 0.25) + (scores.code * 0.25) + (scores.expiryDate * 0.20)).toFixed(2);
+const needsCrossCheck = Boolean(
+rawMeta.primaryProvider !== 'gemini' ||
+scores.merchant < 0.7 || scores.code < 0.6 || scores.expiryDate < 0.6 || scores.amount < 0.6 || overall < 0.78
+);
+return { overall, scores, uncertainFields, reasons, needsCrossCheck };
+};
+const buildTargetedVerifyPrompt = (fields = []) => {
+const fSet = new Set(fields);
+const wanted = [];
+const rules = [];
+if (fSet.has('merchant')) {
+wanted.push('merchant', 'platform');
+rules.push('merchant: exact store/chain name in Hebrew (NOT consumer club like ביחד בשבילך/הייטקזון).');
+}
+if (fSet.has('amount')) {
+wanted.push('voucherKind', 'initialAmount', 'remainingAmount', 'paidAmount');
+rules.push('voucherKind: "monetary" or "item". initialAmount=redeemable value (0 for item), paidAmount=cost.');
+}
+if (fSet.has('code')) {
+wanted.push('code');
+rules.push('code: exact barcode/coupon digits or alphanumeric code (no spaces, never phone numbers/dates).');
+}
+if (fSet.has('expiryDate')) {
+wanted.push('purchaseOrIssueDate', 'expiryRaw', 'expiryDate');
+rules.push('Dates DD/MM/YYYY! Purchase/order date ONLY in purchaseOrIssueDate. Fill expiryDate ("YYYY-MM-DD") ONLY if explicit expiry ("בתוקף עד","למימוש עד","Valid until"), else "".');
+}
+if (!wanted.length) return buildVoucherVisionPrompt();
+return `Read ONLY these fields from the Israeli voucher image and return 1 compact JSON (no markdown, omit unseen fields):\nKeys: ${wanted.join(', ')}.\n${rules.join('\n')}`;
+};
+const reconcileTwoVoucherResults = (geminiNorm, groqNorm) => {
+if (geminiNorm && !groqNorm) return { merged: geminiNorm, verifiedFields: [], conflicts: {}, mode: 'gemini_only' };
+if (!geminiNorm && groqNorm) return { merged: groqNorm, verifiedFields: [], conflicts: {}, mode: 'groq_only' };
+if (!geminiNorm && !groqNorm) return { merged: null, verifiedFields: [], conflicts: {}, mode: 'none' };
+const gScore = scoreVoucherConfidence(geminiNorm, { primaryProvider: 'gemini' });
+const qScore = scoreVoucherConfidence(groqNorm, { primaryProvider: 'groq' });
+const merged = { ...geminiNorm };
+const verifiedFields = [];
+const conflicts = {};
+const normS = (s) => cleanVoucherTextNoise(String(s || '')).toLowerCase();
+const gMer = geminiNorm.merchant || '', qMer = groqNorm.merchant || '';
+if (gMer && qMer && (normS(gMer) === normS(qMer) || normS(gMer).includes(normS(qMer)) || normS(qMer).includes(normS(gMer)))) {
+merged.merchant = gMer.length >= qMer.length ? gMer : qMer;
+verifiedFields.push('merchant');
+} else if (!gMer && qMer) {
+merged.merchant = qMer;
+} else if (gMer && qMer) {
+if (isClubPlatformName(gMer) && !isClubPlatformName(qMer)) {
+merged.merchant = qMer;
+} else if (qScore.scores.merchant > gScore.scores.merchant + 0.25) {
+merged.merchant = qMer;
+conflicts.merchant = [{ value: qMer, source: 'Groq' }, { value: gMer, source: 'Gemini' }];
+} else {
+merged.merchant = gMer;
+if (!isClubPlatformName(qMer) && qMer.length >= 2) {
+conflicts.merchant = [{ value: gMer, source: 'Gemini' }, { value: qMer, source: 'Groq' }];
+}
+}
+}
+if (!merged.title && groqNorm.title) merged.title = groqNorm.title;
+const gAmt = geminiNorm.initialAmount || 0, qAmt = groqNorm.initialAmount || 0;
+if (gAmt > 0 && qAmt > 0 && Math.abs(gAmt - qAmt) < 0.01) {
+verifiedFields.push('amount');
+} else if (gAmt === 0 && qAmt > 0 && geminiNorm.voucherKind !== 'item') {
+merged.initialAmount = qAmt;
+merged.remainingAmount = groqNorm.remainingAmount || qAmt;
+merged.redeemedAmount = groqNorm.redeemedAmount || 0;
+merged.voucherKind = 'monetary';
+} else if (gAmt > 0 && qAmt > 0 && Math.abs(gAmt - qAmt) >= 0.01) {
+const prefGroq = qScore.scores.amount > gScore.scores.amount + 0.15;
+if (prefGroq) {
+merged.initialAmount = qAmt;
+merged.remainingAmount = groqNorm.remainingAmount || qAmt;
+}
+conflicts.amount = prefGroq
+? [{ value: String(qAmt), source: 'Groq', label: `₪${qAmt}` }, { value: String(gAmt), source: 'Gemini', label: `₪${gAmt}` }]
+: [{ value: String(gAmt), source: 'Gemini', label: `₪${gAmt}` }, { value: String(qAmt), source: 'Groq', label: `₪${qAmt}` }];
+}
+const gCode = String(geminiNorm.code || '').replace(/\s+/g, '');
+const qCode = String(groqNorm.code || '').replace(/\s+/g, '');
+if (gCode && qCode && gCode.toUpperCase() === qCode.toUpperCase()) {
+merged.code = gCode;
+verifiedFields.push('code');
+} else if (!gCode && qCode) {
+merged.code = qCode;
+} else if (gCode && qCode) {
+const gOk = !isPhoneOrDateLike(gCode) && gCode.length >= 6;
+const qOk = !isPhoneOrDateLike(qCode) && qCode.length >= 6;
+if (!gOk && qOk) merged.code = qCode;
+else if (gOk && !qOk) merged.code = gCode;
+else {
+merged.code = gCode;
+conflicts.code = [{ value: gCode, source: 'Gemini' }, { value: qCode, source: 'Groq' }];
+}
+}
+const gExp = geminiNorm.expiryDate || '', qExp = groqNorm.expiryDate || '';
+const today = todayISO(0);
+if (gExp && qExp && gExp === qExp) {
+merged.expiryDate = gExp;
+verifiedFields.push('expiryDate');
+} else if (!gExp && qExp && qExp > today) {
+merged.expiryDate = qExp;
+merged.expiryRaw = groqNorm.expiryRaw || merged.expiryRaw;
+} else if (gExp && qExp) {
+const gFut = gExp > today, qFut = qExp > today;
+if (!gFut && qFut) merged.expiryDate = qExp;
+else if (gFut && !qFut) merged.expiryDate = gExp;
+else {
+merged.expiryDate = gExp;
+conflicts.expiryDate = [
+{ value: gExp, source: 'Gemini', label: formatShortHebDate(gExp) },
+{ value: qExp, source: 'Groq', label: formatShortHebDate(qExp) }
+];
+}
+}
+if (!merged.notes && groqNorm.notes) merged.notes = groqNorm.notes;
+return { merged, verifiedFields, conflicts, mode: 'consensus' };
+};
+const callGeminiVisionStream = async (apiKey, dataUrl, prompt, opts = {}) => {
+const m = String(dataUrl || '').match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+if (!m) throw new Error('bad_image');
+const mimeType = m[1], base64Data = m[2];
+const preferStrong = Boolean(opts.preferStrong);
+const ttftMs = preferStrong ? 8500 : 5200;
+const stallMs = 3800;
+const disc = await discoverGeminiVisionModels(apiKey, Boolean(opts.forceRefresh));
+const cooldowns = readVisionCooldownMap('gemini', apiKey);
+const stickyWin = !preferStrong ? readStickyVisionWinner('gemini', apiKey) : '';
+const rankedAll = [...disc.models].sort((a, b) => scoreGeminiVisionModel(b, preferStrong) - scoreGeminiVisionModel(a, preferStrong));
+const healthy = [], cooled = [], seen = new Set();
+const pushM = (id) => {
+const c = String(id || '').replace(/^models\//, '').trim();
+if (!c || seen.has(c) || scoreGeminiVisionModel(c, preferStrong) <= 0 || GeminiAIEngine.isZeroQuota(c, apiKey)) return;
+seen.add(c);
+if (cooldowns[c]) cooled.push(c); else healthy.push(c);
+};
+if (stickyWin && !cooldowns[stickyWin] && rankedAll.includes(stickyWin)) pushM(stickyWin);
+rankedAll.forEach(pushM);
+const queue = [...healthy, ...cooled];
+if (!queue.length && rankedAll.length) rankedAll.slice(0, 2).forEach(c => { if (!queue.includes(c)) queue.push(c); });
+if (!queue.length) throw new Error('no active Gemini models');
+const tried = new Set();
+let refreshedOn404 = !disc.fromCache;
+const attemptLogs = [];
+const executeStream = async (model, textPrompt, useSchema, useJsonMime, thinkMode) => {
+const genCfg = { temperature: 0.05, maxOutputTokens: useJsonMime ? 1024 : 900 };
+if (useJsonMime) genCfg.responseMimeType = 'application/json';
+if (useJsonMime && useSchema) genCfg.responseSchema = VOUCHER_GEMINI_SCHEMA;
+if (thinkMode === 'budget0' && (/^gemini-2\.5/i.test(model) || /^gemini-[3-9]/i.test(model) || /flash-lite-latest/i.test(model))) {
+genCfg.thinkingConfig = { thinkingBudget: 0 };
+}
+const ctrl = new AbortController();
+const onExt = () => ctrl.abort(new Error('cancelled'));
+if (opts.signal) {
+if (opts.signal.aborted) throw new Error('cancelled');
+opts.signal.addEventListener('abort', onExt, { once: true });
+}
+let timer = setTimeout(() => ctrl.abort(new Error('ttft_timeout')), ttftMs);
+const bumpStall = () => {
+clearTimeout(timer);
+timer = setTimeout(() => ctrl.abort(new Error('stream_stall')), stallMs);
+};
+const extractor = createStreamingVoucherJsonExtractor();
+let gotToken = false;
+try {
+opts.onStatus?.(`📡 Gemini (${shortVisionModelName(model)})...`);
+const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`;
+const res = await fetch(url, {
+method: 'POST',
+headers: { 'Content-Type': 'application/json' },
+signal: ctrl.signal,
+body: JSON.stringify({
+contents: [{ role: 'user', parts: [{ inline_data: { mime_type: mimeType, data: base64Data } }, { text: textPrompt }] }],
+generationConfig: genCfg
+})
+});
+if (!res.ok) {
+let detail = '';
+try { detail = (await res.json())?.error?.message || ''; } catch {}
+clearTimeout(timer);
+if (res.status === 400 && thinkMode !== 'none') return await executeStream(model, textPrompt, useSchema, useJsonMime, 'none');
+if (res.status === 400 && useSchema) return await executeStream(model, textPrompt, false, useJsonMime, 'none');
+if (res.status === 400 && useJsonMime) return await executeStream(model, textPrompt, false, false, 'none');
+const err = new Error(detail || `HTTP ${res.status}`);
+err.status = res.status;
+if (res.status === 429 && /limit:\s*0\b/i.test(detail)) GeminiAIEngine.markZeroQuota(model, apiKey);
+throw err;
+}
+if (!res.body || typeof res.body.getReader !== 'function') {
+const fullTxt = await res.text();
+return { fullTxt, partialSnap: extractor.getSnapshot() };
+}
+const reader = res.body.getReader();
+const decoder = new TextDecoder('utf-8');
+let sseBuf = '';
+let acc = '';
+while (true) {
+const { value, done } = await reader.read();
+if (done) break;
+bumpStall();
+sseBuf += decoder.decode(value, { stream: true });
+const lines = sseBuf.split('\n');
+sseBuf = lines.pop() || '';
+for (const rawLine of lines) {
+const line = rawLine.replace(/\r$/, '').trim();
+if (!line.startsWith('data:')) continue;
+const pStr = line.slice(5).trim();
+if (!pStr || pStr === '[DONE]') continue;
+try {
+const obj = JSON.parse(pStr);
+const parts = (obj?.candidates?.[0]?.content?.parts || []).filter(p => p && !p.thought && typeof p.text === 'string');
+const delta = parts.map(p => p.text).join('');
+if (delta) {
+if (!gotToken) {
+gotToken = true;
+opts.onFirstToken?.('gemini', model);
+}
+acc += delta;
+const ex = extractor.push(delta);
+if (ex.changed) opts.onPartialFields?.(ex.snapshot, ex.newlyCompleted, 'gemini', model);
+}
+} catch {}
+}
+}
+decoder.decode();
+return { fullTxt: acc.trim(), partialSnap: extractor.getSnapshot() };
+} catch (err) {
+const snap = extractor.getSnapshot();
+if (gotToken && Object.keys(snap).length >= 1 && !opts.signal?.aborted) {
+return { fullTxt: extractor.getFullText(), partialSnap: snap, partialRecovered: true };
+}
+throw err;
+} finally {
+clearTimeout(timer);
+if (opts.signal) opts.signal.removeEventListener('abort', onExt);
+}
+};
+let activeAttempts = 0;
+let totalIters = 0;
+while (activeAttempts < 3 && totalIters < 6 && queue.length) {
+if (opts.signal?.aborted) throw new Error('cancelled');
+const model = queue.shift();
+if (tried.has(model)) continue;
+tried.add(model);
+totalIters++;
+try {
+const out = await executeStream(model, prompt, true, true, 'budget0');
+activeAttempts++;
+const clean = parseModelTextToVoucher(out.fullTxt) || (Object.keys(out.partialSnap || {}).length ? normalizeScannedVoucherJSON(out.partialSnap) : null);
+if (clean) {
+if (!preferStrong) saveStickyVisionWinner('gemini', apiKey, model);
+if (out.partialRecovered) attemptLogs.push(`${shortVisionModelName(model)}: partial-recovered`);
+return { data: clean, provider: 'gemini', providerLabel: 'Gemini', modelUsed: model, attemptLogs };
+}
+attemptLogs.push(`${shortVisionModelName(model)}: empty`);
+} catch (err) {
+if (opts.signal?.aborted || err.message === 'cancelled') throw err;
+const shortErr = formatShortScanErr(err);
+attemptLogs.push(`${shortVisionModelName(model)}: ${shortErr}`);
+if (err.status === 401 || err.status === 403) { err.attemptLogs = attemptLogs; throw err; }
+if (err.status === 404) {
+markVisionModelCooldown('gemini', apiKey, model, 6 * 3600000);
+if (!refreshedOn404) {
+refreshedOn404 = true;
+const fresh = await discoverGeminiVisionModels(apiKey, true);
+const liveSorted = [...fresh.models].sort((a, b) => scoreGeminiVisionModel(b, preferStrong) - scoreGeminiVisionModel(a, preferStrong));
+liveSorted.forEach(id => {
+const c = String(id || '').replace(/^models\//, '').trim();
+if (c && !tried.has(c) && !queue.includes(c)) queue.unshift(c);
+});
+}
+continue;
+}
+activeAttempts++;
+if (err.status === 429 || err.status === 503 || shortErr === 'timeout' || err.message === 'ttft_timeout') {
+markVisionModelCooldown('gemini', apiKey, model);
+}
+}
+}
+const outErr = new Error(attemptLogs.join(', ') || 'Gemini Vision failed');
+outErr.attemptLogs = attemptLogs;
+throw outErr;
+};
+const callOpenAICompatVisionStream = async (provider, apiKey, dataUrl, prompt, opts = {}) => {
+const cfg = AI_PROVIDERS[provider];
+if (!cfg?.endpoint) throw new Error('no_endpoint');
+const ttftMs = opts.preferStrong ? 9000 : 5500;
+const stallMs = 3800;
+let models = [];
+let refreshedOn404 = true;
+if (provider === 'groq') {
+const disc = await discoverGroqVisionModels(apiKey, Boolean(opts.forceRefresh));
+if (disc.noVisionModels) {
+const err = new Error('no active vision models');
+err.attemptLogs = ['groq: no active vision models'];
+throw err;
+}
+models = [...disc.models];
+refreshedOn404 = !disc.fromCache;
+} else {
+models = ['google/gemini-2.5-flash:free', 'meta-llama/llama-4-scout:free', 'qwen/qwen2.5-vl-72b-instruct:free', 'openrouter/free'];
+}
+const cooldowns = readVisionCooldownMap(provider, apiKey);
+const stickyWin = readStickyVisionWinner(provider, apiKey);
+const healthy = [], cooled = [], seen = new Set();
+const pushM = (id) => {
+if (!id || seen.has(id)) return;
+seen.add(id);
+if (cooldowns[id]) cooled.push(id); else healthy.push(id);
+};
+if (stickyWin && !cooldowns[stickyWin] && models.includes(stickyWin)) pushM(stickyWin);
+models.forEach(pushM);
+const queue = [...healthy, ...cooled];
+const tried = new Set();
+const attemptLogs = [];
+const executeStream = async (model, textPrompt, useJsonFmt) => {
+const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` };
+if (provider === 'openrouter') {
+headers['HTTP-Referer'] = window.location.origin || 'https://tabakman2-rgb.github.io';
+headers['X-Title'] = 'Pulse Duo';
+}
+const body = {
+model,
+temperature: 0.05,
+max_tokens: opts.maxTokens || 520,
+stream: true,
+messages: [{
+role: 'user',
+content: [
+{ type: 'text', text: textPrompt },
+{ type: 'image_url', image_url: { url: dataUrl } }
+]
+}]
+};
+if (useJsonFmt) body.response_format = { type: 'json_object' };
+const ctrl = new AbortController();
+const onExt = () => ctrl.abort(new Error('cancelled'));
+if (opts.signal) {
+if (opts.signal.aborted) throw new Error('cancelled');
+opts.signal.addEventListener('abort', onExt, { once: true });
+}
+let timer = setTimeout(() => ctrl.abort(new Error('ttft_timeout')), ttftMs);
+const bumpStall = () => {
+clearTimeout(timer);
+timer = setTimeout(() => ctrl.abort(new Error('stream_stall')), stallMs);
+};
+const extractor = createStreamingVoucherJsonExtractor();
+let gotToken = false;
+try {
+opts.onStatus?.(`⚡ ${cfg.name} (${shortVisionModelName(model)})...`);
+const res = await fetch(cfg.endpoint, { method: 'POST', headers, signal: ctrl.signal, body: JSON.stringify(body) });
+if (!res.ok) {
+let detail = '';
+try { const ej = await res.json(); detail = ej?.error?.message || ej?.message || ''; } catch {}
+clearTimeout(timer);
+if (res.status === 400 && useJsonFmt) return await executeStream(model, textPrompt, false);
+const err = new Error(detail || `HTTP ${res.status}`);
+err.status = res.status;
+throw err;
+}
+if (!res.body || typeof res.body.getReader !== 'function') {
+const fullTxt = await res.text();
+return { fullTxt, partialSnap: extractor.getSnapshot() };
+}
+const reader = res.body.getReader();
+const decoder = new TextDecoder('utf-8');
+let sseBuf = '';
+let acc = '';
+while (true) {
+const { value, done } = await reader.read();
+if (done) break;
+bumpStall();
+sseBuf += decoder.decode(value, { stream: true });
+const lines = sseBuf.split('\n');
+sseBuf = lines.pop() || '';
+for (const rawLine of lines) {
+const line = rawLine.replace(/\r$/, '').trim();
+if (!line.startsWith('data:')) continue;
+const pStr = line.slice(5).trim();
+if (!pStr || pStr === '[DONE]') continue;
+try {
+const obj = JSON.parse(pStr);
+const delta = String(obj?.choices?.[0]?.delta?.content || '');
+if (delta) {
+if (!gotToken) {
+gotToken = true;
+opts.onFirstToken?.(provider, model);
+}
+acc += delta;
+const ex = extractor.push(delta);
+if (ex.changed) opts.onPartialFields?.(ex.snapshot, ex.newlyCompleted, provider, model);
+}
+} catch {}
+}
+}
+decoder.decode();
+return { fullTxt: acc.trim(), partialSnap: extractor.getSnapshot() };
+} catch (err) {
+const snap = extractor.getSnapshot();
+if (gotToken && Object.keys(snap).length >= 1 && !opts.signal?.aborted) {
+return { fullTxt: extractor.getFullText(), partialSnap: snap, partialRecovered: true };
+}
+throw err;
+} finally {
+clearTimeout(timer);
+if (opts.signal) opts.signal.removeEventListener('abort', onExt);
+}
+};
+for (let attempt = 0; attempt < 3 && queue.length; attempt++) {
+if (opts.signal?.aborted) throw new Error('cancelled');
+const model = queue.shift();
+if (!model || tried.has(model)) continue;
+tried.add(model);
+try {
+const out = await executeStream(model, prompt, true);
+const clean = parseModelTextToVoucher(out.fullTxt) || (Object.keys(out.partialSnap || {}).length ? normalizeScannedVoucherJSON(out.partialSnap) : null);
+if (clean) {
+saveStickyVisionWinner(provider, apiKey, model);
+return { data: clean, provider, providerLabel: cfg.name, modelUsed: model, attemptLogs };
+}
+attemptLogs.push(`${shortVisionModelName(model)}: empty`);
+} catch (err) {
+if (opts.signal?.aborted || err.message === 'cancelled') throw err;
+const shortErr = formatShortScanErr(err);
+attemptLogs.push(`${shortVisionModelName(model)}: ${shortErr}`);
+if (err.status === 401 || err.status === 403) { err.attemptLogs = attemptLogs; throw err; }
+if (err.status === 429 || err.status === 503 || shortErr === 'timeout' || err.message === 'ttft_timeout') {
+markVisionModelCooldown(provider, apiKey, model);
+}
+if (provider === 'groq' && err.status === 404 && !refreshedOn404) {
+refreshedOn404 = true;
+const fresh = await discoverGroqVisionModels(apiKey, true);
+fresh.models.forEach(m => { if (!tried.has(m) && !queue.includes(m)) queue.push(m); });
+}
+}
+}
+const outErr = new Error(attemptLogs.join(', ') || `${cfg.name} Vision failed`);
+outErr.attemptLogs = attemptLogs;
+throw outErr;
+};
+const scanVoucherImageStreamingAdaptive = async (dataUrl, opts = {}) => {
+const keys = getAllSavedAIKeys();
+const hasGem = Boolean(keys.gemini);
+const hasGroq = Boolean(keys.groq);
+const hasOr = Boolean(keys.openrouter);
+let hasEdge = false;
+try { hasEdge = Boolean((localStorage.getItem('ra_v72_edge_url') || '').trim()); } catch {}
+if (!hasGem && !hasGroq && !hasOr && !hasEdge) {
+return { status: 'no_key', data: null, providerLabel: '', modelUsed: '', fallbackNote: '', durationMs: 0 };
+}
+const imgHash = computeScanImageHash(dataUrl);
+if (!opts.forceRefresh && !opts.preferStrong && imgHash && vchScanHashCache.has(imgHash)) {
+const cached = vchScanHashCache.get(imgHash);
+return { ...cached, fromCache: true, durationMs: 5 };
+}
+const tStart = Date.now();
+const prompt = buildVoucherVisionPrompt();
+const logs = [];
+let liveOwner = ''; 
+if (!opts.bypassEdge && hasEdge && !opts.signal?.aborted) {
+let edgeUrl = '', edgeToken = '';
+try {
+edgeUrl = (localStorage.getItem('ra_v72_edge_url') || '').trim().replace(/\/$/, '');
+edgeToken = (localStorage.getItem('ra_v72_edge_token') || '').trim();
+} catch {}
+if (edgeUrl) {
+const dm = String(dataUrl || '').match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+if (dm) {
+const edgeCtrl = new AbortController();
+const edgeTimer = setTimeout(() => edgeCtrl.abort(new Error('edge_timeout')), 14000);
+const onExtAbort = () => edgeCtrl.abort(new Error('cancelled'));
+if (opts.signal) opts.signal.addEventListener('abort', onExtAbort, { once: true });
+try {
+opts.onStatus?.('🌐 סורק במקביל דרך שער TLV Edge...');
+const eRes = await fetch(`${edgeUrl}/ai/parallel-vision`, {
+method: 'POST',
+signal: edgeCtrl.signal,
+headers: {
+'Content-Type': 'application/json',
+...(edgeToken ? { Authorization: `Bearer ${edgeToken}` } : {})
+},
+body: JSON.stringify({ mimeType: dm[1], base64Data: dm[2], prompt, multiVoucher: false })
+});
+if (eRes && eRes.ok) {
+const eData = await eRes.json();
+const gNorm = eData.gemini?.parsed ? normalizeScannedVoucherJSON(eData.gemini.parsed) : null;
+const qNorm = eData.groq?.parsed ? normalizeScannedVoucherJSON(eData.groq.parsed) : null;
+const rec = reconcileTwoVoucherResults(gNorm, qNorm);
+if (rec?.merged) {
+opts.onPartialFields?.(rec.merged, rec.merged, 'edge', eData.colo || 'TLV');
+const out = {
+status: 'ok',
+data: rec.merged,
+providerLabel: (gNorm && qNorm) ? 'TLV Edge (Gemini+Groq)' : (gNorm ? 'TLV Edge (Gemini)' : 'TLV Edge (Groq)'),
+modelUsed: eData.colo ? `${eData.colo}` : 'edge',
+fallbackNote: '',
+verifiedFields: rec.verifiedFields || [],
+conflicts: rec.conflicts || {},
+durationMs: Date.now() - tStart
+};
+if (imgHash) {
+if (vchScanHashCache.size > 24) vchScanHashCache.delete(vchScanHashCache.keys().next().value);
+vchScanHashCache.set(imgHash, out);
+}
+return out;
+}
+logs.push('edge: empty');
+} else if (eRes) {
+logs.push(`edge: HTTP ${eRes.status}`);
+}
+} catch (eErr) {
+if (opts.signal?.aborted) {
+return { status: 'cancelled', data: null, durationMs: Date.now() - tStart };
+}
+logs.push(`edge: ${formatShortScanErr(eErr)}`);
+} finally {
+clearTimeout(edgeTimer);
+if (opts.signal) opts.signal.removeEventListener('abort', onExtAbort);
+}
+}
+}
+}
+const makeCallbacks = (prov) => ({
+signal: opts.signal,
+forceRefresh: Boolean(opts.forceRefresh),
+preferStrong: Boolean(opts.preferStrong),
+onStatus: (msg) => { if (!liveOwner) opts.onStatus?.(msg); },
+onFirstToken: (p, m) => {
+if (!liveOwner) {
+liveOwner = p;
+opts.onStatus?.(`✨ מפענח חי (${p === 'gemini' ? 'Gemini' : p === 'groq' ? 'Groq' : 'AI'} • ${shortVisionModelName(m)})...`);
+}
+},
+onPartialFields: (snap, newly, p, m) => {
+if (liveOwner === p || !liveOwner) {
+liveOwner = p;
+opts.onPartialFields?.(snap, newly, p, m);
+}
+}
+});
+if (hasGem && hasGroq) {
+const HEDGE_DELAY_MS = 2200;
+let groqPromise = null;
+let hedgeTimer = null;
+let gemSettled = false;
+let gemRes = null, gemErr = null;
+let groqRes = null, groqErr = null;
+const launchGroq = (reasonTag) => {
+if (groqPromise || opts.signal?.aborted) return;
+logs.push(`hedge:${reasonTag}`);
+if (!liveOwner) opts.onStatus?.('⚡ Gemini מתעכב — מזניק Groq במקביל...');
+groqPromise = callOpenAICompatVisionStream('groq', keys.groq, dataUrl, prompt, makeCallbacks('groq'))
+.then(r => { groqRes = r; return r; })
+.catch(e => { groqErr = e; logs.push(`groq[${(e?.attemptLogs || [formatShortScanErr(e)]).slice(0, 3).join(', ')}]`); return null; });
+};
+const gemPromise = callGeminiVisionStream(keys.gemini, dataUrl, prompt, makeCallbacks('gemini'))
+.then(r => { gemSettled = true; gemRes = r; clearTimeout(hedgeTimer); return r; })
+.catch(e => {
+gemSettled = true; gemErr = e; clearTimeout(hedgeTimer);
+logs.push(`gemini[${(e?.attemptLogs || [formatShortScanErr(e)]).slice(0, 3).join(', ')}]`);
+if (!opts.signal?.aborted) launchGroq('gemini_fail');
+return null;
+});
+hedgeTimer = setTimeout(() => {
+if (!liveOwner && !gemSettled && !opts.signal?.aborted) {
+launchGroq('2.2s_ttft');
+}
+}, HEDGE_DELAY_MS);
+await gemPromise;
+clearTimeout(hedgeTimer);
+if (opts.signal?.aborted) {
+return { status: 'cancelled', data: null, durationMs: Date.now() - tStart };
+}
+if (groqPromise) {
+await Promise.race([groqPromise, new Promise(r => setTimeout(r, 3500))]);
+}
+if (gemRes?.data && !groqPromise) {
+const conf = scoreVoucherConfidence(gemRes.data, { primaryProvider: 'gemini' });
+if (conf.needsCrossCheck && conf.uncertainFields.length && !opts.signal?.aborted) {
+const verifyPrompt = buildTargetedVerifyPrompt(conf.uncertainFields);
+opts.onShadowVerifyStart?.(conf.uncertainFields);
+callOpenAICompatVisionStream('groq', keys.groq, dataUrl, verifyPrompt, {
+signal: opts.signal,
+maxTokens: 200
+}).then(qVerify => {
+if (opts.signal?.aborted || !qVerify?.data) {
+opts.onShadowVerifyDone?.(null);
+return;
+}
+const rec = reconcileTwoVoucherResults(gemRes.data, qVerify.data);
+opts.onShadowVerifyDone?.({
+...rec,
+secondProvider: 'Groq',
+secondModel: qVerify.modelUsed || ''
+});
+}).catch(() => {
+opts.onShadowVerifyDone?.(null);
+});
+}
+const out = {
+status: 'ok',
+data: gemRes.data,
+providerLabel: gemRes.providerLabel,
+modelUsed: gemRes.modelUsed || '',
+fallbackNote: [...logs, ...(gemRes.attemptLogs || [])].filter(Boolean).join(' | '),
+verifiedFields: [],
+conflicts: {},
+durationMs: Date.now() - tStart
+};
+if (imgHash) {
+if (vchScanHashCache.size > 24) vchScanHashCache.delete(vchScanHashCache.keys().next().value);
+vchScanHashCache.set(imgHash, out);
+}
+return out;
+}
+if (gemRes?.data || groqRes?.data) {
+const rec = reconcileTwoVoucherResults(gemRes?.data || null, groqRes?.data || null);
+const provLbl = (gemRes?.data && groqRes?.data)
+? 'Gemini + Groq'
+: (gemRes?.data ? gemRes.providerLabel : groqRes.providerLabel);
+const modLbl = (gemRes?.data && groqRes?.data)
+? `${shortVisionModelName(gemRes.modelUsed)} + ${shortVisionModelName(groqRes.modelUsed)}`
+: (gemRes?.modelUsed || groqRes?.modelUsed || '');
+const out = {
+status: 'ok',
+data: rec.merged,
+providerLabel: provLbl,
+modelUsed: modLbl,
+fallbackNote: [...logs, ...(gemRes?.attemptLogs || []), ...(groqRes?.attemptLogs || [])].filter(Boolean).join(' | '),
+verifiedFields: rec.verifiedFields || [],
+conflicts: rec.conflicts || {},
+durationMs: Date.now() - tStart
+};
+if (imgHash) {
+if (vchScanHashCache.size > 24) vchScanHashCache.delete(vchScanHashCache.keys().next().value);
+vchScanHashCache.set(imgHash, out);
+}
+return out;
+}
+if (hasOr && !opts.signal?.aborted) {
+try {
+const orRes = await callOpenAICompatVisionStream('openrouter', keys.openrouter, dataUrl, prompt, makeCallbacks('openrouter'));
+if (orRes?.data) {
+return {
+status: 'ok',
+data: orRes.data,
+providerLabel: orRes.providerLabel,
+modelUsed: orRes.modelUsed || '',
+fallbackNote: [...logs, ...(orRes.attemptLogs || [])].filter(Boolean).join(' | '),
+verifiedFields: [],
+conflicts: {},
+durationMs: Date.now() - tStart
+};
+}
+} catch (e) {
+logs.push(`openrouter: ${formatShortScanErr(e)}`);
+}
+}
+const errSummary = logs.join(' | ') || 'שגיאת סריקה';
+return { status: 'error', data: null, error: errSummary, fallbackNote: errSummary, durationMs: Date.now() - tStart };
+}
+const singleOrder = [];
+if (hasGem) singleOrder.push({ provider: 'gemini', key: keys.gemini });
+if (hasGroq) singleOrder.push({ provider: 'groq', key: keys.groq });
+if (hasOr) singleOrder.push({ provider: 'openrouter', key: keys.openrouter });
+for (const item of singleOrder) {
+if (opts.signal?.aborted) return { status: 'cancelled', data: null, durationMs: Date.now() - tStart };
+try {
+const res = item.provider === 'gemini'
+? await callGeminiVisionStream(item.key, dataUrl, prompt, makeCallbacks('gemini'))
+: await callOpenAICompatVisionStream(item.provider, item.key, dataUrl, prompt, makeCallbacks(item.provider));
+if (res?.data) {
+const out = {
+status: 'ok',
+data: res.data,
+providerLabel: res.providerLabel,
+modelUsed: res.modelUsed || '',
+fallbackNote: [...logs, ...(res.attemptLogs || [])].filter(Boolean).join(' | '),
+verifiedFields: [],
+conflicts: {},
+durationMs: Date.now() - tStart
+};
+if (imgHash) {
+if (vchScanHashCache.size > 24) vchScanHashCache.delete(vchScanHashCache.keys().next().value);
+vchScanHashCache.set(imgHash, out);
+}
+return out;
+}
+} catch (e) {
+if (opts.signal?.aborted || e.message === 'cancelled') return { status: 'cancelled', data: null, durationMs: Date.now() - tStart };
+logs.push(`${item.provider}[${(e?.attemptLogs || [formatShortScanErr(e)]).slice(0, 3).join(', ')}]`);
+}
+}
+const errSummary = logs.join(' | ') || 'שגיאת סריקה';
+return { status: 'error', data: null, error: errSummary, fallbackNote: errSummary, durationMs: Date.now() - tStart };
+};
 const mediaMemCache = new Map();
 const loadPendingMediaSet = () => {
 try {
@@ -1332,6 +2177,8 @@ return { dataUrl: '', error: 'offline' };
 };
 const deleteVoucherMedia = async (imageId) => {
 if (!imageId) return;
+const stillReferenced = Object.values(app.vouchersMap || {}).some(v => v && v.imageId === imageId);
+if (stillReferenced) return;
 await removeMediaLocalCache(imageId);
 const mBase = getMediaBaseUrl();
 if (!mBase) return;
@@ -1497,7 +2344,7 @@ try { URL.revokeObjectURL(objUrl); } catch {}
 throw err;
 }
 };
-const renderVoucherCanvasRegion = (imgSrc, sx, sy, sw, sh, maxDim, qHigh, qLow, maxLen) => {
+const renderVoucherCanvasRegion = (imgSrc, sx, sy, sw, sh, maxDim, qHigh, qLow, maxLen, enhanceContrast = false) => {
 const scale = Math.min(1, maxDim / Math.max(sw, sh));
 const w = Math.max(1, Math.round(sw * scale));
 const h = Math.max(1, Math.round(sh * scale));
@@ -1510,7 +2357,9 @@ ctx.imageSmoothingEnabled = true;
 ctx.imageSmoothingQuality = 'high';
 ctx.fillStyle = '#ffffff';
 ctx.fillRect(0, 0, w, h);
+if (enhanceContrast) { try { ctx.filter = 'contrast(1.08)'; } catch {} }
 ctx.drawImage(imgSrc, sx, sy, sw, sh, 0, 0, w, h);
+if (enhanceContrast) { try { ctx.filter = 'none'; } catch {} }
 let url = canvas.toDataURL('image/jpeg', qHigh);
 if (maxLen && url.length > maxLen) {
 url = canvas.toDataURL('image/jpeg', qLow);
@@ -1533,10 +2382,10 @@ const cardBox = detectBrightCardCrop(loaded.src, origW, origH);
 const storeRes = opts.scanOnly
 ? null
 : renderVoucherCanvasRegion(loaded.src, 0, 0, origW, origH, 1280, 0.78, 0.66, 300000);
-const scanMaxDim = hdMode ? 1536 : 1024;
-const scanQHigh = hdMode ? 0.86 : 0.76;
-const scanQLow = hdMode ? 0.76 : 0.66;
-const scanMaxLen = hdMode ? 480000 : 185000;
+const scanMaxDim = hdMode ? 1536 : 896;
+const scanQHigh = hdMode ? 0.86 : 0.78;
+const scanQLow = hdMode ? 0.76 : 0.68;
+const scanMaxLen = hdMode ? 480000 : 165000;
 let sx = 0, sy = 0, sw = origW, sh = origH;
 if (cardBox && !opts.ignoreCrop) {
 sx = cardBox.sx; sy = cardBox.sy; sw = cardBox.cw; sh = cardBox.ch;
@@ -1549,7 +2398,7 @@ sy = trimTop;
 sh = Math.max(120, origH - trimTop - trimBot);
 }
 }
-const scanRes = renderVoucherCanvasRegion(loaded.src, sx, sy, sw, sh, scanMaxDim, scanQHigh, scanQLow, scanMaxLen);
+const scanRes = renderVoucherCanvasRegion(loaded.src, sx, sy, sw, sh, scanMaxDim, scanQHigh, scanQLow, scanMaxLen, true);
 return {
 dataUrl: storeRes ? storeRes.url : '',
 scanDataUrl: scanRes.url,
@@ -1574,7 +2423,7 @@ return null;
 }
 if (_imgWorker) return _imgWorker;
 try {
-const wUrl = new URL('./img-compress-worker.js?v=7.0.9', import.meta.url);
+const wUrl = new URL('./img-compress-worker.js?v=7.3.0', import.meta.url);
 const w = new Worker(wUrl);
 w.onmessage = (ev) => {
 const { id, ok, result, error } = ev.data || {};
@@ -1637,6 +2486,8 @@ d.expMonth = read('vch-exp-month', d.expMonth);
 d.expYear = read('vch-exp-year', d.expYear);
 d.code = read('vch-code', d.code);
 d.notes = read('vch-notes', d.notes);
+const tpEl = document.getElementById('vch-is-travel-pass');
+if (tpEl) d.isTravelPass = Boolean(tpEl.checked);
 d.pasteTextDraft = read('vch-paste-text-input', d.pasteTextDraft);
 };
 const updateVoucherFormRemainingPreview = () => {
@@ -1730,30 +2581,194 @@ d.aiMessage = filledCount
 FeedbackEngine.play('pop', app.settings.soundEnabled);
 return filledCount;
 };
+let _vchActiveScanAbort = null;
+let _vchElapsedTimer = null;
+const stopActiveVoucherScan = (silent = false) => {
+if (_vchElapsedTimer) { clearInterval(_vchElapsedTimer); _vchElapsedTimer = null; }
+if (_vchActiveScanAbort) {
+try { _vchActiveScanAbort.abort(new Error('cancelled')); } catch {}
+_vchActiveScanAbort = null;
+}
+document.querySelectorAll('.vch-field-shimmer').forEach(el => el.classList.remove('vch-field-shimmer'));
+if (!silent && app.voucherDraft && app.voucherDraft.aiStatus === 'scanning') {
+app._vchScanSeq++;
+app.voucherDraft.aiStatus = 'idle';
+app.voucherDraft.aiMessage = '';
+if (app.sheet === 'v681-voucher-form') app.renderSheet();
+}
+};
+const setEmptyFieldsShimmer = (active) => {
+const ids = ['vch-merchant', 'vch-title', 'vch-amount', 'vch-code', 'vch-exp-day', 'vch-exp-month', 'vch-exp-year', 'vch-notes'];
+for (const id of ids) {
+const el = document.getElementById(id);
+if (!el) continue;
+if (active && !String(el.value || '').trim()) el.classList.add('vch-field-shimmer');
+else el.classList.remove('vch-field-shimmer');
+}
+};
+const patchVoucherInputLive = (elId, draftKey, value, overwrite = false) => {
+const d = app.voucherDraft;
+if (!d || !value) return false;
+if (d._userTouched && d._userTouched.has(draftKey)) return false;
+if (!overwrite && String(d[draftKey] || '').trim()) return false;
+if (String(d[draftKey] || '') === String(value)) return false;
+d[draftKey] = String(value);
+const el = document.getElementById(elId);
+if (el) {
+el.value = String(value);
+el.classList.remove('vch-field-shimmer', 'vch-field-popped');
+void el.offsetWidth;
+el.classList.add('vch-field-popped');
+}
+return true;
+};
+const renderConflictPillsInDOM = (conflicts = {}) => {
+const d = app.voucherDraft;
+if (!d) return;
+d.aiConflicts = conflicts || {};
+const fields = ['merchant', 'amount', 'code', 'expiryDate'];
+for (const f of fields) {
+const box = document.getElementById(`vch-conflict-${f}`);
+if (!box) continue;
+const opts = conflicts[f];
+const touchKey = f === 'expiryDate' ? 'expiry' : (f === 'amount' ? 'amountStr' : f);
+if (!Array.isArray(opts) || opts.length < 2 || d._userTouched?.has(touchKey)) {
+box.classList.add('hidden');
+box.innerHTML = '';
+continue;
+}
+box.classList.remove('hidden');
+box.innerHTML = `<span>🔎 2 קריאות:</span>${opts.map(o => `<button type="button" data-act="v710-pick-conflict" data-field="${esc(f)}" data-val="${esc(o.value)}" class="vch-conflict-pick">${esc(o.source)}: ${esc(o.label || o.value)}</button>`).join('')}`;
+}
+};
+const applyStreamingVoucherProgress = (partialRaw, overwriteExisting = false) => {
+const d = app.voucherDraft;
+if (!d || !partialRaw) return;
+const hasKind = partialRaw.voucherKind === 'monetary' || partialRaw.voucherKind === 'item';
+const safeRaw = hasKind ? partialRaw : { ...partialRaw, initialAmount: 0, remainingAmount: 0 };
+const norm = normalizeScannedVoucherJSON(safeRaw);
+if (!norm) return;
+const found = [];
+if (patchVoucherInputLive('vch-merchant', 'merchant', norm.merchant, overwriteExisting)) found.push('בית עסק');
+if (patchVoucherInputLive('vch-title', 'title', norm.title, overwriteExisting)) found.push('תיאור');
+if (hasKind && norm.initialAmount > 0 && patchVoucherInputLive('vch-amount', 'amountStr', String(norm.initialAmount), overwriteExisting)) found.push(`₪${norm.initialAmount}`);
+if (hasKind && norm.redeemedAmount > 0) patchVoucherInputLive('vch-redeemed', 'redeemedStr', String(norm.redeemedAmount), overwriteExisting);
+if (patchVoucherInputLive('vch-code', 'code', norm.code, overwriteExisting)) found.push('קוד');
+if (norm.expiryDate && !d._userTouched?.has('expiry')) {
+const canExp = overwriteExisting || (!d.expDay && !d.expMonth && !d.expYear);
+if (canExp) {
+const parts = splitIsoDateParts(norm.expiryDate);
+d.expDay = parts.d; d.expMonth = parts.m; d.expYear = parts.y;
+[['vch-exp-day', parts.d], ['vch-exp-month', parts.m], ['vch-exp-year', parts.y]].forEach(([id, val]) => {
+const el = document.getElementById(id);
+if (el) {
+el.value = val;
+el.classList.remove('vch-field-shimmer', 'vch-field-popped');
+void el.offsetWidth;
+el.classList.add('vch-field-popped');
+}
+});
+found.push('תוקף');
+}
+}
+if (patchVoucherInputLive('vch-notes', 'notes', norm.notes, overwriteExisting)) found.push('הערות');
+if (found.length) {
+updateVoucherFormRemainingPreview();
+if (navigator.vibrate) try { navigator.vibrate(5); } catch {}
+}
+};
 const runVoucherAIScanOnDraft = async (dataUrl, overwriteExisting = false, opts = {}) => {
 if (!dataUrl || !app.voucherDraft) return;
+stopActiveVoucherScan(true);
 const seq = ++app._vchScanSeq;
-app.voucherDraft.aiStatus = 'scanning';
-app.voucherDraft.aiMessage = opts.hdRetry
-? '🔍 סורק שוב באיכות HD ובמודל חזק...'
-: (opts.forceRefresh ? '🔄 מרענן מודלים חיים וסורק שוב...' : '⚡ AI סורק את השובר...');
-if (!opts.skipPreRender && app.sheet === 'v681-voucher-form') app.renderSheet();
-const res = await scanVoucherImageWithAI(dataUrl, {
-forceRefresh: Boolean(opts.forceRefresh),
-preferStrong: Boolean(opts.hdRetry)
-});
-if (seq !== app._vchScanSeq || !app.voucherDraft) return;
-captureVoucherFormDraftFromDOM();
+const ctrl = new AbortController();
+_vchActiveScanAbort = ctrl;
 const d = app.voucherDraft;
+d._userTouched = d._userTouched || new Set();
+d.aiVerifiedFields = [];
+d.aiConflicts = {};
+d.aiStatus = 'scanning';
+let liveStageMsg = opts.hdRetry
+? '🔍 סורק שוב באיכות HD ובמודל חזק...'
+: (opts.forceRefresh ? '🔄 מרענן מודלים חיים וסורק...' : '📡 מתחבר ל-Gemini בשידור חי...');
+d.aiMessage = liveStageMsg;
+if (!opts.skipPreRender && app.sheet === 'v681-voucher-form') app.renderSheet();
+setEmptyFieldsShimmer(true);
+const t0 = Date.now();
+const updateTickerDom = () => {
+const el = document.getElementById('vch-ai-live-text');
+if (el) {
+const sec = ((Date.now() - t0) / 1000).toFixed(1);
+el.textContent = `${liveStageMsg} (${sec} שנ׳)`;
+}
+};
+updateTickerDom();
+_vchElapsedTimer = setInterval(updateTickerDom, 200);
+const res = await scanVoucherImageStreamingAdaptive(dataUrl, {
+forceRefresh: Boolean(opts.forceRefresh),
+preferStrong: Boolean(opts.hdRetry),
+signal: ctrl.signal,
+onStatus: (msg) => {
+if (seq !== app._vchScanSeq) return;
+liveStageMsg = msg;
+updateTickerDom();
+},
+onPartialFields: (snap) => {
+if (seq !== app._vchScanSeq || app.sheet !== 'v681-voucher-form') return;
+applyStreamingVoucherProgress(snap, overwriteExisting);
+},
+onShadowVerifyStart: (fields) => {
+if (seq !== app._vchScanSeq || app.sheet !== 'v681-voucher-form') return;
+const barEl = document.getElementById('vch-ai-live-text');
+if (barEl) barEl.textContent = `🔎 מאמת ${fields.length === 1 ? 'שדה' : 'שדות'} עם Groq ברקע...`;
+},
+onShadowVerifyDone: (rec) => {
+if (seq !== app._vchScanSeq || !app.voucherDraft || app.sheet !== 'v681-voucher-form') return;
+if (!rec || !rec.merged) return;
+const dr = app.voucherDraft;
+applyStreamingVoucherProgress(rec.merged, false);
+dr.aiVerifiedFields = rec.verifiedFields || [];
+dr.aiConflicts = rec.conflicts || {};
+renderConflictPillsInDOM(dr.aiConflicts);
+const verCnt = dr.aiVerifiedFields.length;
+const confCnt = Object.keys(dr.aiConflicts).length;
+const barEl = document.getElementById('vch-ai-live-text');
+if (barEl) {
+if (confCnt > 0) barEl.textContent = `✨ Gemini + Groq • נמצאה אי-התאמה ב-${confCnt} שדות (בחר למטה)`;
+else if (verCnt > 0) barEl.textContent = `✅ אומת ב-2 AI (${verCnt} שדות זהים)`;
+}
+}
+});
+if (_vchElapsedTimer) { clearInterval(_vchElapsedTimer); _vchElapsedTimer = null; }
+if (_vchActiveScanAbort === ctrl) _vchActiveScanAbort = null;
+setEmptyFieldsShimmer(false);
+if (seq !== app._vchScanSeq || !app.voucherDraft) return;
+if (res.status === 'cancelled') return;
+captureVoucherFormDraftFromDOM();
 if (res.status === 'ok' && res.data) {
+d.aiVerifiedFields = res.verifiedFields || [];
+d.aiConflicts = res.conflicts || {};
+const verTag = d.aiVerifiedFields.length ? `✓ אומת (${d.aiVerifiedFields.length})` : '';
+const modeTag = [opts.hdRetry ? 'HD' : (d.hasBrightCrop ? 'זום כרטיס' : ''), res.fromCache ? 'מטמון 0ms' : '', verTag].filter(Boolean).join(' • ');
+const prevTouchedVals = {};
+if (d._userTouched?.size) {
+for (const k of d._userTouched) {
+if (k === 'expiry') prevTouchedVals.expiry = [d.expDay, d.expMonth, d.expYear];
+else prevTouchedVals[k] = d[k];
+}
+}
 applyParsedVoucherToDraft(res.data, {
 overwriteExisting,
 providerLabel: res.providerLabel || 'AI',
 modelUsed: res.modelUsed || '',
 fallbackNote: res.fallbackNote || '',
-modeTag: opts.hdRetry ? 'HD' : (d.hasBrightCrop ? 'זום כרטיס' : ''),
+modeTag,
 durationMs: res.durationMs || 0
 });
+for (const [k, v] of Object.entries(prevTouchedVals)) {
+if (k === 'expiry') [d.expDay, d.expMonth, d.expYear] = v;
+else d[k] = v;
+}
 } else if (res.status === 'no_key') {
 d.aiStatus = 'no_key';
 d.aiDurationMs = 0;
@@ -1770,6 +2785,7 @@ d.aiMessage = 'לא הצלחתי לפענח אוטומטית — אפשר לנס
 if (app.sheet === 'v681-voucher-form') {
 app.renderSheet();
 updateVoucherFormRemainingPreview();
+renderConflictPillsInDOM(d.aiConflicts || {});
 }
 };
 Proto.saveVoucher = function (rawVoucher, verb = 'עדכן/ה שובר') {
@@ -1844,8 +2860,14 @@ const merFilter = this.voucherFilterMerchant || 'all';
 const sortMode = this.voucherSort || 'expiry';
 const matchesSearch = (v) => !q || `${v.merchant} ${v.title} ${v.code} ${v.notes}`.toLowerCase().includes(q);
 const matchesMerchant = (v) => merFilter === 'all' || getVoucherMerchantKey(v).toLowerCase() === merFilter;
+const isTravelPassVoucher = (v) => Boolean(
+v?.isTravelPass ||
+/(?:טיסה|בורדינג|boarding|flight|רכבת|train|מלון|hotel|airbnb|יקב|winery|pass|כרטיס\s*עלייה|שכירת\s*רכב|shuttle|ferry)/i.test(`${v?.merchant || ''} ${v?.title || ''} ${v?.notes || ''}`)
+);
+const travelPassCnt = activeAll.filter(isTravelPassVoucher).length;
 const matchesExpiry = (v) => {
 if (expFilter === 'all') return true;
+if (expFilter === 'travel_pass') return isTravelPassVoucher(v);
 if (expFilter === 'has_img') return Boolean(v.imageId);
 const info = getVoucherExpiryInfo(v.expiryDate);
 if (expFilter === 'expiring') return info.status === 'expiring';
@@ -1886,71 +2908,128 @@ const valHtml = v.amountAgorot > 0
 : (initAg > 0 && v.used ? `<div class="mono" style="font-size:12px;color:var(--text-3);text-decoration:line-through">${formatILS(initAg)}</div>` : '');
 const rowCls = v.used ? 'is-used' : (exp.status === 'expired' ? 'is-expired' : exp.status === 'expiring' ? 'is-expiring' : '');
 return `
-<article class="card vch-row ${rowCls}"><div class="vch-row-main" data-act="v681-open-voucher" data-id="${esc(v.id)}" role="button" tabindex="0"><div class="vch-ico-badge ${hasImg ? 'has-img' : ''}" title="${hasImg ? 'יש צילום מסך — לחץ לפתיחה' : 'שובר מלל'}">${hasImg ? '🖼️' : '🎟️'}</div><div style="min-width:0;flex:1"><div class="truncate vch-merchant-line" style="${v.used ? 'text-decoration:line-through;color:var(--text-3)' : ''}">${esc(primary)}</div>
-${desc ? `<div class="truncate vch-desc-line">${esc(desc)}</div>` : ''}
-<div class="vch-row-meta">
-${hasImg ? '<span class="vch-img-tag">🖼️ צילום</span>' : ''}
-${v.used ? (() => { const dl = getUsedVoucherDaysLeft(v); return `<span class="vch-prune-tag">${dl <= 1 ? '🧹 יימחק בקרוב' : `🧹 יימחק בעוד ${dl} ימים`}</span>`; })() : ''}
-${exp.label ? `<span class="badge ${exp.status === 'expired' ? 'badge-overdue' : exp.status === 'expiring' ? 'badge-today' : ''}">${esc(exp.label)}</span>` : ''}
-${v.code ? `<span class="mono" style="font-size:10.5px;opacity:.85" dir="ltr">${esc(v.code.slice(0, 18))}</span>` : ''}
-${(!hasImg && !exp.label && !v.code && v.notes) ? `<span class="truncate">${esc(v.notes)}</span>` : ''}
-</div>
-${isPartial ? `<div class="vch-progress" title="נותרו ${remPct}% למימוש"><div class="vch-progress-fill" style="width:${remPct}%"></div></div>` : ''}
-</div></div><div class="vch-row-side">
-${valHtml}
-<div class="vch-row-acts">
-${(!v.used && v.amountAgorot > 0) ? `<button type="button" data-act="v681-open-balance" data-id="${esc(v.id)}" class="vch-redeem-btn" title="רשום מימוש חלקי או עדכן יתרה">💸 מומש</button>` : ''}
-<button type="button" data-act="v681-edit-voucher" data-id="${esc(v.id)}" class="peek-act-btn" title="ערוך שובר">✏️</button><button type="button" data-act="v681-toggle-voucher-used" data-id="${esc(v.id)}" class="peek-act-btn is-check" title="${v.used ? 'החזר לפעילים' : 'סמן נוצל'}">${v.used ? '↺' : '✓'}</button></div></div></article>
-`;
+        <article class="card vch-row ${rowCls}">
+          <div class="vch-row-main" data-act="v681-open-voucher" data-id="${esc(v.id)}" role="button" tabindex="0">
+            <div class="vch-ico-badge ${hasImg ? 'has-img' : ''}" title="${hasImg ? 'יש צילום מסך — לחץ לפתיחה' : 'שובר מלל'}">${hasImg ? '🖼️' : '🎟️'}</div>
+            <div style="min-width:0;flex:1">
+              <div class="truncate vch-merchant-line" style="${v.used ? 'text-decoration:line-through;color:var(--text-3)' : ''}">${esc(primary)}</div>
+              ${desc ? `<div class="truncate vch-desc-line">${esc(desc)}</div>` : ''}
+              <div class="vch-row-meta">
+                ${isTravelPassVoucher(v) ? '<span class="vch-pass-tag">✈️ כרטיס טיול</span>' : ''}
+                ${hasImg ? '<span class="vch-img-tag">🖼️ צילום</span>' : ''}
+                ${v.used ? (() => { const dl = getUsedVoucherDaysLeft(v); return `<span class="vch-prune-tag">${dl <= 1 ? '🧹 יימחק בקרוב' : `🧹 יימחק בעוד ${dl} ימים`}</span>`; })() : ''}
+                ${exp.label ? `<span class="badge ${exp.status === 'expired' ? 'badge-overdue' : exp.status === 'expiring' ? 'badge-today' : ''}">${esc(exp.label)}</span>` : ''}
+                ${v.code ? `<span class="mono" style="font-size:10.5px;opacity:.85" dir="ltr">${esc(v.code.slice(0, 18))}</span>` : ''}
+                ${(!hasImg && !exp.label && !v.code && v.notes) ? `<span class="truncate">${esc(v.notes)}</span>` : ''}
+              </div>
+              ${isPartial ? `<div class="vch-progress" title="נותרו ${remPct}% למימוש"><div class="vch-progress-fill" style="width:${remPct}%"></div></div>` : ''}
+            </div>
+          </div>
+          <div class="vch-row-side">
+            ${valHtml}
+            <div class="vch-row-acts">
+              ${(!v.used && v.amountAgorot > 0) ? `<button type="button" data-act="v681-open-balance" data-id="${esc(v.id)}" class="vch-redeem-btn" title="רשום מימוש חלקי או עדכן יתרה">💸 מומש</button>` : ''}
+              <button type="button" data-act="v681-edit-voucher" data-id="${esc(v.id)}" class="peek-act-btn" title="ערוך שובר">✏️</button>
+              <button type="button" data-act="v681-toggle-voucher-used" data-id="${esc(v.id)}" class="peek-act-btn is-check" title="${v.used ? 'החזר לפעילים' : 'סמן נוצל'}">${v.used ? '↺' : '✓'}</button>
+            </div>
+          </div>
+        </article>
+      `;
 };
 const sortLabels = { expiry: '📅 תוקף קרוב', amount: '💰 יתרה גבוהה', recent: '🕒 חדש ביותר' };
 return `
-<section class="vch-hero"><div class="vch-hero-top"><div style="min-width:0;flex:1"><div style="font-size:12px;font-weight:800;opacity:.92">🎟️ שוברים וצילומי מסך</div><div class="mono" style="font-size:25px;font-weight:900;line-height:1.15;margin-top:2px">
-${activeAll.length ? `${activeAll.length} פעילים${totalValAg > 0 ? ` • ${formatILS(totalValAg)}` : ''}` : 'אין שוברים עדיין ✨'}
-</div><div style="font-size:11.5px;opacity:.90;margin-top:3px">
-${expiringCnt ? `⚠️ ${expiringCnt} ${expiringCnt === 1 ? 'שובר עומד לפוג / פג' : 'שוברים עומדים לפוג / פגו'}` : 'צילום מסך נסרק אוטומטית עם AI ונפתח בגדול בקופה'}
-</div></div><button type="button" data-act="tab" data-tab="hub" class="vch-back-btn">→ בית</button></div><div class="vch-hero-actions"><button type="button" data-act="v681-open-add-voucher" class="vch-add-hero-btn">📷 הוסף שובר / צילום מסך (AI)</button></div></section>
-${(pendingMediaCnt > 0 || this._vchMediaAuthBlocked) ? `
-<section class="vch-pending-banner"><div style="font-weight:900;color:var(--amber)">
-${this._vchMediaAuthBlocked
+      <section class="vch-hero">
+        <div class="vch-hero-top">
+          <div style="min-width:0;flex:1">
+            <div style="font-size:12px;font-weight:800;opacity:.92">🎟️ שוברים וצילומי מסך</div>
+            <div class="mono" style="font-size:25px;font-weight:900;line-height:1.15;margin-top:2px">
+              ${activeAll.length ? `${activeAll.length} פעילים${totalValAg > 0 ? ` • ${formatILS(totalValAg)}` : ''}` : 'אין שוברים עדיין ✨'}
+            </div>
+            <div style="font-size:11.5px;opacity:.90;margin-top:3px">
+              ${expiringCnt ? `⚠️ ${expiringCnt} ${expiringCnt === 1 ? 'שובר עומד לפוג / פג' : 'שוברים עומדים לפוג / פגו'}` : 'צילום מסך נסרק אוטומטית עם AI ונפתח בגדול בקופה'}
+            </div>
+          </div>
+          <button type="button" data-act="tab" data-tab="hub" class="vch-back-btn">→ בית</button>
+        </div>
+        <div class="vch-hero-actions">
+          <button type="button" data-act="v681-open-add-voucher" class="vch-add-hero-btn">📷 הוסף שובר (AI)</button>
+          <button type="button" data-act="v72-open-batch-vouchers" class="vch-batch-hero-btn">📚 באץ׳ שוברים</button>
+        </div>
+      </section>
+
+      ${(pendingMediaCnt > 0 || this._vchMediaAuthBlocked) ? `
+        <section class="vch-pending-banner">
+          <div style="font-weight:900;color:var(--amber)">
+            ${this._vchMediaAuthBlocked
 ? '🔒 צילום המסך נשמר בטלפון, אך Firebase חסם את נתיב המדיה (_media) — עדכן שורה אחת ב-Rules לסנכרון לעדי:'
 : `⏳ ${pendingMediaCnt} צילומי מסך ממתינים להעלאה לענן`}
-</div><div class="grid-2"><button type="button" data-act="v681-copy-media-rules" class="btn-primary" style="font-size:11.5px;padding:8px">📋 העתק Firebase Rules</button><button type="button" data-act="v681-sync-pending-media" class="btn-soft" style="font-size:11.5px;padding:8px">☁️ נסה לסנכרן עכשיו</button></div></section>
-` : ''}
-<section class="vch-controls-stack"><div class="vch-search-wrap"><input type="search" id="vch-search-input" value="${esc(this.voucherSearch)}" placeholder="🔍 חפש לפי בית עסק, תיאור, קוד או הערה..." class="field field-sm" autocomplete="off" />
-${q ? '<button type="button" data-act="v683-vch-clear-search" class="vch-search-clear" title="נקה חיפוש">✕</button>' : ''}
-</div>
-<div class="vch-filter-row" aria-label="סינון לפי תוקף וצילום"><button type="button" data-act="v683-vch-filter-exp" data-val="all" class="vch-chip ${expFilter === 'all' ? 'is-active' : ''}">הכל <span class="vch-chip-cnt">${activeAll.length}</span></button><button type="button" data-act="v683-vch-filter-exp" data-val="expiring" class="vch-chip ${expFilter === 'expiring' ? 'is-active' : ''}">⏳ עומד לפוג${expiringOnlyCnt ? ` <span class="vch-chip-cnt">${expiringOnlyCnt}</span>` : ''}</button>
-${expiredOnlyCnt > 0 || expFilter === 'expired' ? `<button type="button" data-act="v683-vch-filter-exp" data-val="expired" class="vch-chip ${expFilter === 'expired' ? 'is-active' : ''}">⚠️ פג תוקף <span class="vch-chip-cnt">${expiredOnlyCnt}</span></button>` : ''}
-<button type="button" data-act="v683-vch-filter-exp" data-val="has_expiry" class="vch-chip ${expFilter === 'has_expiry' ? 'is-active' : ''}">📅 עם תוקף</button><button type="button" data-act="v683-vch-filter-exp" data-val="has_img" class="vch-chip ${expFilter === 'has_img' ? 'is-active' : ''}">🖼️ עם צילום</button></div>
-${merchants.length >= 2 || merFilter !== 'all' ? `
-<div class="vch-filter-row" aria-label="סינון לפי בית עסק"><button type="button" data-act="v683-vch-filter-merchant" data-val="all" class="vch-chip is-merchant ${merFilter === 'all' ? 'is-active' : ''}">🏪 כל בתי העסק</button>
-${merchants.map(m => `<button type="button" data-act="v683-vch-filter-merchant" data-val="${esc(m.key)}" class="vch-chip is-merchant ${merFilter === m.key ? 'is-active' : ''}">${esc(m.label)} <span class="vch-chip-cnt">${m.count}</span></button>`).join('')}
-</div>
-` : ''}
-${activeAll.length > 0 ? `
-<div class="vch-sort-row"><span>${isFiltered ? `מוצגים ${active.length} מתוך ${activeAll.length}${filteredValAg > 0 ? ` (${formatILS(filteredValAg)})` : ''}` : `סה״כ ${activeAll.length} שוברים פעילים`}</span><div style="display:flex;align-items:center;gap:6px">
-${isFiltered ? '<button type="button" data-act="v683-vch-reset-filters" class="mini-act rose">✕ נקה סינון</button>' : ''}
-<button type="button" data-act="v683-vch-cycle-sort" class="mini-act indigo" title="החלף סדר מיון">מיון: ${sortLabels[sortMode] || sortLabels.expiry}</button></div></div>
-` : ''}
-</section>
-<section class="stack-sm">
-${active.length ? active.map(renderRow).join('') : `
-<div class="card empty-box"><div style="font-size:34px">🎟️</div><strong style="font-size:15px">${isFiltered ? 'לא נמצאו שוברים תואמים לסינון' : 'האוסף מוכן לשובר הראשון!'}</strong><span style="font-size:12px;color:var(--text-2);line-height:1.45">${isFiltered ? 'נסה לשנות מילת חיפוש או לנקות את הסינון.' : 'בחר צילום מסך מהגלריה — ה-AI יזהה בית עסק, סכום, קוד ותוקף אוטומטית, ובקופה נגיעה אחת פותחת אותו בגדול.'}</span>
-${isFiltered
+          </div>
+          <div class="grid-2">
+            <button type="button" data-act="v681-copy-media-rules" class="btn-primary" style="font-size:11.5px;padding:8px">📋 העתק Firebase Rules</button>
+            <button type="button" data-act="v681-sync-pending-media" class="btn-soft" style="font-size:11.5px;padding:8px">☁️ נסה לסנכרן עכשיו</button>
+          </div>
+        </section>
+      ` : ''}
+
+      <section class="vch-controls-stack">
+        <div class="vch-search-wrap">
+          <input type="search" id="vch-search-input" value="${esc(this.voucherSearch)}" placeholder="🔍 חפש לפי בית עסק, תיאור, קוד או הערה..." class="field field-sm" autocomplete="off" />
+          ${q ? '<button type="button" data-act="v683-vch-clear-search" class="vch-search-clear" title="נקה חיפוש">✕</button>' : ''}
+        </div>
+
+        <div class="vch-filter-row" aria-label="סינון לפי תוקף וצילום">
+          <button type="button" data-act="v683-vch-filter-exp" data-val="all" class="vch-chip ${expFilter === 'all' ? 'is-active' : ''}">הכל <span class="vch-chip-cnt">${activeAll.length}</span></button>
+          <button type="button" data-act="v683-vch-filter-exp" data-val="expiring" class="vch-chip ${expFilter === 'expiring' ? 'is-active' : ''}">⏳ עומד לפוג${expiringOnlyCnt ? ` <span class="vch-chip-cnt">${expiringOnlyCnt}</span>` : ''}</button>
+          ${expiredOnlyCnt > 0 || expFilter === 'expired' ? `<button type="button" data-act="v683-vch-filter-exp" data-val="expired" class="vch-chip ${expFilter === 'expired' ? 'is-active' : ''}">⚠️ פג תוקף <span class="vch-chip-cnt">${expiredOnlyCnt}</span></button>` : ''}
+          <button type="button" data-act="v683-vch-filter-exp" data-val="has_expiry" class="vch-chip ${expFilter === 'has_expiry' ? 'is-active' : ''}">📅 עם תוקף</button>
+          <button type="button" data-act="v683-vch-filter-exp" data-val="travel_pass" class="vch-chip ${expFilter === 'travel_pass' ? 'is-active' : ''}">✈️ כרטיסי טיול${travelPassCnt ? ` <span class="vch-chip-cnt">${travelPassCnt}</span>` : ''}</button>
+          <button type="button" data-act="v683-vch-filter-exp" data-val="has_img" class="vch-chip ${expFilter === 'has_img' ? 'is-active' : ''}">🖼️ עם צילום</button>
+        </div>
+
+        ${merchants.length >= 2 || merFilter !== 'all' ? `
+          <div class="vch-filter-row" aria-label="סינון לפי בית עסק">
+            <button type="button" data-act="v683-vch-filter-merchant" data-val="all" class="vch-chip is-merchant ${merFilter === 'all' ? 'is-active' : ''}">🏪 כל בתי העסק</button>
+            ${merchants.map(m => `<button type="button" data-act="v683-vch-filter-merchant" data-val="${esc(m.key)}" class="vch-chip is-merchant ${merFilter === m.key ? 'is-active' : ''}">${esc(m.label)} <span class="vch-chip-cnt">${m.count}</span></button>`).join('')}
+          </div>
+        ` : ''}
+
+        ${activeAll.length > 0 ? `
+          <div class="vch-sort-row">
+            <span>${isFiltered ? `מוצגים ${active.length} מתוך ${activeAll.length}${filteredValAg > 0 ? ` (${formatILS(filteredValAg)})` : ''}` : `סה״כ ${activeAll.length} שוברים פעילים`}</span>
+            <div style="display:flex;align-items:center;gap:6px">
+              ${isFiltered ? '<button type="button" data-act="v683-vch-reset-filters" class="mini-act rose">✕ נקה סינון</button>' : ''}
+              <button type="button" data-act="v683-vch-cycle-sort" class="mini-act indigo" title="החלף סדר מיון">מיון: ${sortLabels[sortMode] || sortLabels.expiry}</button>
+            </div>
+          </div>
+        ` : ''}
+      </section>
+
+      <section class="stack-sm">
+        ${active.length ? active.map(renderRow).join('') : `
+          <div class="card empty-box">
+            <div style="font-size:34px">🎟️</div>
+            <strong style="font-size:15px">${isFiltered ? 'לא נמצאו שוברים תואמים לסינון' : 'האוסף מוכן לשובר הראשון!'}</strong>
+            <span style="font-size:12px;color:var(--text-2);line-height:1.45">${isFiltered ? 'נסה לשנות מילת חיפוש או לנקות את הסינון.' : 'בחר צילום מסך מהגלריה — ה-AI יזהה בית עסק, סכום, קוד ותוקף אוטומטית, ובקופה נגיעה אחת פותחת אותו בגדול.'}</span>
+            ${isFiltered
 ? '<button type="button" data-act="v683-vch-reset-filters" class="btn-soft" style="margin-top:8px">✕ נקה סינון</button>'
 : '<button type="button" data-act="v681-open-add-voucher" class="btn-primary" style="margin-top:8px">📷 הוסף שובר עכשיו</button>'}
-</div>
-`}
-</section>
-${used.length ? `
-<section style="margin-top:4px"><div class="vch-used-bar"><button type="button" data-act="v681-toggle-used-vouchers" style="font-size:12px;font-weight:800;color:var(--text-3);display:flex;align-items:center;gap:6px"><span>${this.showUsedVouchers ? '▾' : '◂'}</span><span>✅ שוברים שנוצלו (${used.length})</span></button>
-${this.showUsedVouchers ? `<button type="button" data-act="v684-clear-used-vouchers" class="mini-act rose" title="מחק את כל השוברים המנוצלים והתמונות שלהם">🧹 נקה ארכיון (${usedAll.length})</button>` : ''}
-</div>
-${this.showUsedVouchers ? `<div class="vch-prune-note">🧹 שוברים שנוצלו (כולל צילום המסך בענן) נמחקים אוטומטית אחרי ${VOUCHER_ARCHIVE_RETENTION_DAYS} יום.</div><div class="stack-sm">${used.map(renderRow).join('')}</div>` : ''}
-</section>
-` : ''}
-`;
+          </div>
+        `}
+      </section>
+
+      ${used.length ? `
+        <section style="margin-top:4px">
+          <div class="vch-used-bar">
+            <button type="button" data-act="v681-toggle-used-vouchers" style="font-size:12px;font-weight:800;color:var(--text-3);display:flex;align-items:center;gap:6px">
+              <span>${this.showUsedVouchers ? '▾' : '◂'}</span>
+              <span>✅ שוברים שנוצלו (${used.length})</span>
+            </button>
+            ${this.showUsedVouchers ? `<button type="button" data-act="v684-clear-used-vouchers" class="mini-act rose" title="מחק את כל השוברים המנוצלים והתמונות שלהם">🧹 נקה ארכיון (${usedAll.length})</button>` : ''}
+          </div>
+          ${this.showUsedVouchers ? `<div class="vch-prune-note">🧹 שוברים שנוצלו (כולל צילום המסך בענן) נמחקים אוטומטית אחרי ${VOUCHER_ARCHIVE_RETENTION_DAYS} יום.</div><div class="stack-sm">${used.map(renderRow).join('')}</div>` : ''}
+        </section>
+      ` : ''}
+    `;
 };
 Proto.openVoucherFormSheet = function (voucherId = null) {
 this.stopVoiceRecognition(true);
@@ -1990,6 +3069,7 @@ expMonth: expParts.m,
 expYear: expParts.y,
 code: existing.code || '',
 notes: existing.notes || '',
+isTravelPass: Boolean(existing.isTravelPass),
 imageId: existing.imageId || '',
 ...baseExtra
 } : {
@@ -2002,6 +3082,7 @@ expMonth: '',
 expYear: '',
 code: '',
 notes: '',
+isTravelPass: this.voucherFilterExpiry === 'travel_pass',
 imageId: '',
 ...baseExtra
 };
@@ -2034,62 +3115,157 @@ const uniqueMerchants = [...new Set(this.vouchersList.map(v => getVoucherMerchan
 const retryLabel = d._rawFile ? '🔍 נסה שוב (HD)' : '🔄 נסה שוב';
 const rescanLabel = d._rawFile ? '🔍 סרוק HD' : '🔄 סרוק שוב';
 const aiBarHtml = d.aiStatus === 'scanning' ? `
-<div class="vch-ai-bar"><span>⚡ ${esc(d.aiMessage || 'AI סורק שובר...')}</span></div>
-` : d.aiStatus === 'ok' ? `
-<div class="vch-ai-bar is-ok"><span>${esc(d.aiMessage)}</span><button type="button" data-act="v683-vch-rescan-ai" class="mini-act indigo" style="flex-shrink:0">${rescanLabel}</button></div>
-` : d.aiStatus === 'error' ? `
-<div class="vch-ai-bar is-warn"><span>⚠️ ${esc(d.aiMessage)}</span><button type="button" data-act="v683-vch-rescan-ai" class="mini-act indigo" style="flex-shrink:0">${retryLabel}</button></div>
-` : d.aiStatus === 'no_key' ? `
-<div class="vch-ai-bar is-warn"><span>💡 ${esc(d.aiMessage)}</span></div>
-` : (hasNewImg || hasExistingImg) ? `
-<div class="vch-ai-bar"><span>✨ רוצה שה-AI ימלא פרטים מהצילום?</span><button type="button" data-act="v683-vch-rescan-ai" class="mini-act indigo" style="flex-shrink:0">✨ סרוק עם AI</button></div>
-` : '';
+      <div class="vch-ai-bar">
+        <span id="vch-ai-live-text">⚡ ${esc(d.aiMessage || 'AI סורק שובר...')}</span>
+        <button type="button" data-act="v710-stop-scan" class="mini-act rose" style="flex-shrink:0">⏹️ עצור</button>
+      </div>
+    ` : d.aiStatus === 'ok' ? `
+      <div class="vch-ai-bar is-ok">
+        <span id="vch-ai-live-text">${esc(d.aiMessage)}</span>
+        <button type="button" data-act="v683-vch-rescan-ai" class="mini-act indigo" style="flex-shrink:0">${rescanLabel}</button>
+      </div>
+    ` : d.aiStatus === 'error' ? `
+      <div class="vch-ai-bar is-warn">
+        <span>⚠️ ${esc(d.aiMessage)}</span>
+        <button type="button" data-act="v683-vch-rescan-ai" class="mini-act indigo" style="flex-shrink:0">${retryLabel}</button>
+      </div>
+    ` : d.aiStatus === 'no_key' ? `
+      <div class="vch-ai-bar is-warn"><span>💡 ${esc(d.aiMessage)}</span></div>
+    ` : (hasNewImg || hasExistingImg) ? `
+      <div class="vch-ai-bar">
+        <span>✨ רוצה שה-AI ימלא פרטים מהצילום?</span>
+        <button type="button" data-act="v683-vch-rescan-ai" class="mini-act indigo" style="flex-shrink:0">✨ סרוק עם AI</button>
+      </div>
+    ` : '';
 const diagDurTxt = d.aiDurationMs > 0 ? `${(d.aiDurationMs / 1000).toFixed(1)} שנ׳` : '';
 const diagImgTxt = d.scanKb > 0 ? `${d.scanKb}KB${d.scanDims ? ` (${d.scanDims})` : ''}` : '';
 const showAiDiag = Boolean(d.aiStatus === 'ok' || d.aiStatus === 'error' || d.aiRawText || d.aiFallbackNote);
 const aiDiagHtml = showAiDiag ? `
-<details class="vch-ai-diag" ${d.aiStatus === 'error' ? 'open' : ''}><summary><span>🔎 פרטי סריקת AI</span><span style="font-size:10px;opacity:.82">${esc([d.aiProvider, d.aiModel, diagDurTxt].filter(Boolean).join(' • '))}${d.aiFallbackNote ? ' • ⚠️ פירוט' : ''}</span></summary><div class="vch-ai-diag-body"><div class="vch-ai-diag-stats"><span>${esc([d.aiProvider ? `${d.aiProvider}${d.aiModel ? ` (${d.aiModel})` : ''}` : 'ללא ספק פעיל', diagDurTxt ? `⏱️ ${diagDurTxt}` : '', diagImgTxt ? `🖼️ ${diagImgTxt}` : ''].filter(Boolean).join(' • '))}</span><button type="button" data-act="v687-vch-copy-diag" class="mini-act" style="flex-shrink:0">📋 העתק</button></div>
-${d.aiFallbackNote ? `<div class="vch-ai-diag-err">${esc(d.aiFallbackNote)}</div>` : ''}
-${d.aiRawText ? `<pre class="vch-ai-diag-pre">${esc(d.aiRawText)}</pre>` : ''}
-</div></details>
-` : '';
+      <details class="vch-ai-diag" ${d.aiStatus === 'error' ? 'open' : ''}>
+        <summary>
+          <span>🔎 פרטי סריקת AI</span>
+          <span style="font-size:10px;opacity:.82">${esc([d.aiProvider, d.aiModel, diagDurTxt].filter(Boolean).join(' • '))}${d.aiFallbackNote ? ' • ⚠️ פירוט' : ''}</span>
+        </summary>
+        <div class="vch-ai-diag-body">
+          <div class="vch-ai-diag-stats">
+            <span>${esc([d.aiProvider ? `${d.aiProvider}${d.aiModel ? ` (${d.aiModel})` : ''}` : 'ללא ספק פעיל', diagDurTxt ? `⏱️ ${diagDurTxt}` : '', diagImgTxt ? `🖼️ ${diagImgTxt}` : ''].filter(Boolean).join(' • '))}</span>
+            <button type="button" data-act="v687-vch-copy-diag" class="mini-act" style="flex-shrink:0">📋 העתק</button>
+          </div>
+          ${d.aiFallbackNote ? `<div class="vch-ai-diag-err">${esc(d.aiFallbackNote)}</div>` : ''}
+          ${d.aiRawText ? `<pre class="vch-ai-diag-pre">${esc(d.aiRawText)}</pre>` : ''}
+        </div>
+      </details>
+    ` : '';
 const textPasteSection = d.showTextPaste ? `
-<div class="vch-text-paste-box"><span style="font-size:11.5px;font-weight:900;color:var(--indigo)">📝 הדבק טקסט שובר (SMS / וואטסאפ / העתקת טקסט מתמונה באייפון)</span><textarea id="vch-paste-text-input" class="vch-text-paste-area" placeholder="הדבק כאן את הודעת השובר או טקסט שהעתקת מהתמונה...">${esc(d.pasteTextDraft || '')}</textarea><div class="vch-text-paste-actions"><button type="button" data-act="v687-vch-close-text-paste" class="mini-act rose">✕ סגור</button><button type="button" data-act="v687-vch-parse-text" class="mini-act indigo" style="padding:5px 12px">✨ פענח ומלא שדות (אופליין)</button></div></div>
-` : `
-<div class="vch-text-paste-bar"><button type="button" data-act="v687-vch-toggle-text-paste" class="vch-text-paste-trigger">📝 או הדבק טקסט שובר (SMS / וואטסאפ / טקסט מתמונה — אופליין)</button></div>
-`;
+      <div class="vch-text-paste-box">
+        <span style="font-size:11.5px;font-weight:900;color:var(--indigo)">📝 הדבק טקסט שובר (SMS / וואטסאפ / העתקת טקסט מתמונה באייפון)</span>
+        <textarea id="vch-paste-text-input" class="vch-text-paste-area" placeholder="הדבק כאן את הודעת השובר או טקסט שהעתקת מהתמונה...">${esc(d.pasteTextDraft || '')}</textarea>
+        <div class="vch-text-paste-actions">
+          <button type="button" data-act="v687-vch-close-text-paste" class="mini-act rose">✕ סגור</button>
+          <button type="button" data-act="v687-vch-parse-text" class="mini-act indigo" style="padding:5px 12px">✨ פענח ומלא שדות (אופליין)</button>
+        </div>
+      </div>
+    ` : `
+      <div class="vch-text-paste-bar">
+        <button type="button" data-act="v687-vch-toggle-text-paste" class="vch-text-paste-trigger">📝 או הדבק טקסט שובר (SMS / וואטסאפ / טקסט מתמונה — אופליין)</button>
+      </div>
+    `;
 const photoSection = (hasNewImg ? `
-<div class="vch-preview-wrap"><img src="${d.newImageDataUrl}" alt="תצוגה מקדימה" class="vch-preview-img" /><div class="vch-preview-bar"><span style="color:var(--emerald)">✓ צילום נדחס (${d.newImageKb}KB)${d.hasBrightCrop ? ' • 🎯 זום כרטיס' : ''}</span><div style="display:flex;gap:5px"><label class="mini-act indigo" style="cursor:pointer">🔄 החלף<input type="file" id="vch-photo-input" accept="image/*" class="hidden" /></label><button type="button" data-act="v681-vch-clear-photo" class="mini-act rose">✕ הסר</button></div></div>
-${aiBarHtml}${aiDiagHtml}
-</div>
-` : hasExistingImg ? `
-<div class="vch-preview-wrap"><img id="vch-form-existing-img" src="${d.existingImageDataUrl || ''}" alt="צילום שובר קיים" class="vch-preview-img ${d.existingImageDataUrl ? '' : 'hidden'}" /><div class="vch-preview-bar"><span style="color:var(--indigo)">🖼️ קיים צילום מסך מצורף</span><div style="display:flex;gap:5px"><label class="mini-act indigo" style="cursor:pointer">🔄 החלף<input type="file" id="vch-photo-input" accept="image/*" class="hidden" /></label><button type="button" data-act="v681-vch-clear-photo" class="mini-act rose">✕ הסר</button></div></div>
-${aiBarHtml}${aiDiagHtml}
-</div>
-` : `
-<div class="vch-photo-actions"><label class="vch-photo-drop"><span style="font-size:28px;line-height:1">📷</span><strong style="font-size:13.5px;color:var(--indigo)">בחר צילום מסך מהגלריה</strong><span style="font-size:11px;color:var(--text-2)">ה-AI ימלא אוטומטית בית עסק, סכום, קוד ותוקף • נדחס ל-~90KB</span><input type="file" id="vch-photo-input" accept="image/*" class="hidden" /></label>
-${canClipPaste ? '<button type="button" data-act="v683-vch-paste-photo" class="vch-paste-btn">📋 או הדבק צילום מסך מהלוח</button>' : ''}
-</div>
-`) + textPasteSection;
+      <div class="vch-preview-wrap">
+        <img src="${d.newImageDataUrl}" alt="תצוגה מקדימה" class="vch-preview-img" />
+        <div class="vch-preview-bar">
+          <span style="color:var(--emerald)">✓ צילום נדחס (${d.newImageKb}KB)${d.hasBrightCrop ? ' • 🎯 זום כרטיס' : ''}</span>
+          <div style="display:flex;gap:5px">
+            <label class="mini-act indigo" style="cursor:pointer">🔄 החלף<input type="file" id="vch-photo-input" accept="image/*" class="hidden" /></label>
+            <button type="button" data-act="v681-vch-clear-photo" class="mini-act rose">✕ הסר</button>
+          </div>
+        </div>
+        ${aiBarHtml}${aiDiagHtml}
+      </div>
+    ` : hasExistingImg ? `
+      <div class="vch-preview-wrap">
+        <img id="vch-form-existing-img" src="${d.existingImageDataUrl || ''}" alt="צילום שובר קיים" class="vch-preview-img ${d.existingImageDataUrl ? '' : 'hidden'}" />
+        <div class="vch-preview-bar">
+          <span style="color:var(--indigo)">🖼️ קיים צילום מסך מצורף</span>
+          <div style="display:flex;gap:5px">
+            <label class="mini-act indigo" style="cursor:pointer">🔄 החלף<input type="file" id="vch-photo-input" accept="image/*" class="hidden" /></label>
+            <button type="button" data-act="v681-vch-clear-photo" class="mini-act rose">✕ הסר</button>
+          </div>
+        </div>
+        ${aiBarHtml}${aiDiagHtml}
+      </div>
+    ` : `
+      <div class="vch-photo-actions">
+        <label class="vch-photo-drop">
+          <span style="font-size:28px;line-height:1">📷</span>
+          <strong style="font-size:13.5px;color:var(--indigo)">בחר צילום מסך מהגלריה</strong>
+          <span style="font-size:11px;color:var(--text-2)">ה-AI ימלא אוטומטית בית עסק, סכום, קוד ותוקף • נדחס ל-~90KB</span>
+          <input type="file" id="vch-photo-input" accept="image/*" class="hidden" />
+        </label>
+        ${canClipPaste ? '<button type="button" data-act="v683-vch-paste-photo" class="vch-paste-btn">📋 או הדבק צילום מסך מהלוח</button>' : ''}
+      </div>
+    `) + textPasteSection;
 return `
-<div class="sheet-head"><strong style="font-size:16px">${isEdit ? '✏️ עריכת שובר' : '🎟️ הוספת שובר חדש'}</strong><button type="button" data-act="close-sheet" class="close-btn">✕</button></div><form id="v681-voucher-form" class="stack-sm">
-${photoSection}
-<div class="grid-2"><label><span class="lbl">בית עסק *</span><input type="text" id="vch-merchant" list="vch-merchants-list" required value="${esc(d.merchant)}" placeholder='BuyMe / ארומה / גולף' class="field field-sm" style="font-weight:900" autocomplete="off" /></label><label><span class="lbl">תיאור השובר (אופ׳)</span><input type="text" id="vch-title" value="${esc(d.title)}" placeholder='מסעדות שף / ארוחת בוקר' class="field field-sm" autocomplete="off" /></label></div><datalist id="vch-merchants-list">
-${uniqueMerchants.map(m => `<option value="${esc(m)}"></option>`).join('')}
-</datalist>
-<div class="grid-2"><label><span class="lbl">שווי השובר (₪)</span><input type="number" step="0.01" min="0" inputmode="decimal" id="vch-amount" value="${esc(d.amountStr)}" placeholder="למשל: 200" class="field field-sm mono" style="font-weight:900" /></label><label><span class="lbl">כבר מומש (₪) (אופ׳)</span><input type="number" step="0.01" min="0" inputmode="decimal" id="vch-redeemed" value="${esc(d.redeemedStr)}" placeholder="0" class="field field-sm mono" style="font-weight:800" /></label></div><div id="vch-form-rem-preview" class="vch-form-rem-preview hidden"></div>
-<div><span class="lbl">תאריך תוקף (ידני או ממולא ע״י AI)</span><div class="vch-date-split"><label><span class="lbl" style="font-size:10px;text-align:center">יום</span><input type="text" inputmode="numeric" maxlength="2" id="vch-exp-day" value="${esc(d.expDay)}" placeholder="31" class="field field-sm mono" autocomplete="off" /></label><label><span class="lbl" style="font-size:10px;text-align:center">חודש</span><input type="text" inputmode="numeric" maxlength="2" id="vch-exp-month" value="${esc(d.expMonth)}" placeholder="12" class="field field-sm mono" autocomplete="off" /></label><label><span class="lbl" style="font-size:10px;text-align:center">שנה</span><input type="text" inputmode="numeric" maxlength="4" id="vch-exp-year" value="${esc(d.expYear)}" placeholder="2026" class="field field-sm mono" autocomplete="off" /></label>
-${hasDateVal ? '<button type="button" data-act="v683-vch-clear-date" class="vch-date-clear-btn" title="נקה תאריך">✕</button>' : '<span></span>'}
-</div></div>
-<div class="grid-2"><label><span class="lbl">קוד שובר (אופ׳)</span><input type="text" id="vch-code" value="${esc(d.code)}" placeholder="להעתקה מהירה" class="field field-sm mono" dir="ltr" autocomplete="off" /></label><label><span class="lbl">הערות / תנאים (אופ׳)</span><input type="text" id="vch-notes" value="${esc(d.notes)}" placeholder="סניפים / אמצע שבוע..." class="field field-sm" autocomplete="off" /></label></div>
-<button type="submit" id="vch-submit-btn" class="btn-primary" style="width:100%;padding:13px;font-size:14px;background:linear-gradient(135deg,#7c3aed,#4f46e5)">
-${isEdit ? '💾 שמור שינויים' : '🎟️ שמור שובר'}
-</button>
-${isEdit ? `
-<button type="button" data-act="v681-del-voucher" data-id="${esc(this.editingVoucherId)}" class="btn-soft" style="width:100%;color:var(--rose)">🗑️ מחק שובר</button>
-` : ''}
-</form>
-`;
+      <div class="sheet-head">
+        <strong style="font-size:16px">${isEdit ? '✏️ עריכת שובר' : '🎟️ הוספת שובר חדש'}</strong>
+        <button type="button" data-act="close-sheet" class="close-btn">✕</button>
+      </div>
+      <form id="v681-voucher-form" class="stack-sm">
+        ${photoSection}
+
+        <div class="grid-2">
+          <label>
+            <span class="lbl">בית עסק *</span>
+            <input type="text" id="vch-merchant" list="vch-merchants-list" required value="${esc(d.merchant)}" placeholder='BuyMe / ארומה / גולף' class="field field-sm" style="font-weight:900" autocomplete="off" />
+          </label>
+          <label>
+            <span class="lbl">תיאור השובר (אופ׳)</span>
+            <input type="text" id="vch-title" value="${esc(d.title)}" placeholder='מסעדות שף / ארוחת בוקר' class="field field-sm" autocomplete="off" />
+          </label>
+        </div>
+        <div id="vch-conflict-merchant" class="vch-conflict-box hidden"></div>
+        <datalist id="vch-merchants-list">
+          ${uniqueMerchants.map(m => `<option value="${esc(m)}"></option>`).join('')}
+        </datalist>
+
+        <div class="grid-2">
+          <label><span class="lbl">שווי השובר (₪)</span><input type="number" step="0.01" min="0" inputmode="decimal" id="vch-amount" value="${esc(d.amountStr)}" placeholder="למשל: 200" class="field field-sm mono" style="font-weight:900" /></label>
+          <label><span class="lbl">כבר מומש (₪) (אופ׳)</span><input type="number" step="0.01" min="0" inputmode="decimal" id="vch-redeemed" value="${esc(d.redeemedStr)}" placeholder="0" class="field field-sm mono" style="font-weight:800" /></label>
+        </div>
+        <div id="vch-conflict-amount" class="vch-conflict-box hidden"></div>
+        <div id="vch-form-rem-preview" class="vch-form-rem-preview hidden"></div>
+
+        <div>
+          <span class="lbl">תאריך תוקף (ידני או ממולא ע״י AI)</span>
+          <div class="vch-date-split">
+            <label><span class="lbl" style="font-size:10px;text-align:center">יום</span><input type="text" inputmode="numeric" maxlength="2" id="vch-exp-day" value="${esc(d.expDay)}" placeholder="31" class="field field-sm mono" autocomplete="off" /></label>
+            <label><span class="lbl" style="font-size:10px;text-align:center">חודש</span><input type="text" inputmode="numeric" maxlength="2" id="vch-exp-month" value="${esc(d.expMonth)}" placeholder="12" class="field field-sm mono" autocomplete="off" /></label>
+            <label><span class="lbl" style="font-size:10px;text-align:center">שנה</span><input type="text" inputmode="numeric" maxlength="4" id="vch-exp-year" value="${esc(d.expYear)}" placeholder="2026" class="field field-sm mono" autocomplete="off" /></label>
+            ${hasDateVal ? '<button type="button" data-act="v683-vch-clear-date" class="vch-date-clear-btn" title="נקה תאריך">✕</button>' : '<span></span>'}
+          </div>
+        </div>
+
+        <div id="vch-conflict-expiryDate" class="vch-conflict-box hidden"></div>
+        <div class="grid-2">
+          <label><span class="lbl">קוד שובר (אופ׳)</span><input type="text" id="vch-code" value="${esc(d.code)}" placeholder="להעתקה מהירה" class="field field-sm mono" dir="ltr" autocomplete="off" /></label>
+          <label><span class="lbl">הערות / תנאים (אופ׳)</span><input type="text" id="vch-notes" value="${esc(d.notes)}" placeholder="סניפים / אמצע שבוע..." class="field field-sm" autocomplete="off" /></label>
+        </div>
+
+        <label class="v67-ce-rec-box" style="margin-top:2px">
+          <input type="checkbox" id="vch-is-travel-pass" ${d.isTravelPass ? 'checked' : ''} style="width:17px;height:17px;accent-color:#0284c7;flex-shrink:0" />
+          <span>✈️ שמור ככרטיס טיול (Boarding Pass / רכבת / מלון — זמין אופליין בטיסה)</span>
+        </label>
+
+        <div id="vch-conflict-code" class="vch-conflict-box hidden"></div>
+        <button type="submit" id="vch-submit-btn" class="btn-primary" style="width:100%;padding:13px;font-size:14px;background:linear-gradient(135deg,#7c3aed,#4f46e5)">
+          ${isEdit ? '💾 שמור שינויים' : '🎟️ שמור שובר'}
+        </button>
+
+        ${isEdit ? `
+          <button type="button" data-act="v681-del-voucher" data-id="${esc(this.editingVoucherId)}" class="btn-soft" style="width:100%;color:var(--rose)">🗑️ מחק שובר</button>
+        ` : ''}
+      </form>
+    `;
 };
 Proto.buildVoucherDetailSheet = function () {
 const v = this.vouchersMap?.[this.activeVoucherDetailId];
@@ -2100,21 +3276,41 @@ const desc = getVoucherDesc(v);
 const initAg = Math.max(v.initialAmountAgorot || 0, v.amountAgorot || 0);
 const usedAg = Math.max(0, initAg - (v.amountAgorot || 0));
 return `
-<div class="sheet-head"><strong style="font-size:16px">🎟️ ${esc(primary)}</strong><button type="button" data-act="close-sheet" class="close-btn">✕</button></div>
-${desc ? `<div style="font-size:13px;font-weight:800;color:var(--text-2)">${esc(desc)}</div>` : ''}
-<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-${v.amountAgorot > 0 ? `<span class="badge badge-indigo mono" style="font-size:13px;padding:4px 10px">נותרו: ${formatILS(v.amountAgorot)}</span>` : ''}
-${usedAg > 0 ? `<span class="badge badge-emerald mono" style="font-size:11.5px;padding:3px 9px">מומש ${formatILS(usedAg)} מתוך ${formatILS(initAg)}</span>` : ''}
-${exp.label ? `<span class="badge ${exp.status === 'expired' ? 'badge-overdue' : exp.status === 'expiring' ? 'badge-today' : ''}">${esc(exp.label)}</span>` : ''}
-${v.used ? '<span class="badge badge-emerald">✅ נוצל</span>' : ''}
-</div>
-${v.code ? `
-<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:12px;background:var(--bg-elev);border:1px solid var(--border)"><span class="mono" dir="ltr" style="font-size:15px;font-weight:900;letter-spacing:0.5px">${esc(v.code)}</span><button type="button" data-act="copy-val" data-val="${esc(v.code)}" class="mini-act indigo">📋 העתק קוד</button></div>
-` : ''}
-${v.notes ? `<div style="font-size:13px;color:var(--text-2);white-space:pre-wrap;line-height:1.5;padding:8px 10px;border-radius:11px;background:var(--bg-elev)">📝 ${esc(v.notes)}</div>` : ''}
-<label class="vch-photo-drop" style="padding:13px 12px"><span style="font-size:22px;line-height:1">📷</span><strong style="font-size:13px;color:var(--indigo)">צרף צילום מסך לשובר זה</strong><span style="font-size:11px;color:var(--text-2)">יישמר וייפתח אוטומטית בלחיצה הבאה על השורה</span><input type="file" id="vch-attach-photo-input" data-id="${esc(v.id)}" accept="image/*" class="hidden" /></label>
-<div class="grid-2"><button type="button" data-act="v681-open-balance" data-id="${esc(v.id)}" class="btn-teal">💸 מומש חלקית / יתרה</button><button type="button" data-act="v681-edit-voucher" data-id="${esc(v.id)}" class="btn-soft">✏️ ערוך פרטים</button></div><div class="grid-2"><button type="button" data-act="v681-toggle-voucher-used" data-id="${esc(v.id)}" class="btn-emerald">${v.used ? '↺ החזר לפעילים' : '✅ סמן כנוצל'}</button><button type="button" data-act="v681-del-voucher" data-id="${esc(v.id)}" class="btn-soft" style="color:var(--rose)">🗑️ מחק</button></div>
-`;
+      <div class="sheet-head">
+        <strong style="font-size:16px">🎟️ ${esc(primary)}</strong>
+        <button type="button" data-act="close-sheet" class="close-btn">✕</button>
+      </div>
+      ${desc ? `<div style="font-size:13px;font-weight:800;color:var(--text-2)">${esc(desc)}</div>` : ''}
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        ${v.amountAgorot > 0 ? `<span class="badge badge-indigo mono" style="font-size:13px;padding:4px 10px">נותרו: ${formatILS(v.amountAgorot)}</span>` : ''}
+        ${usedAg > 0 ? `<span class="badge badge-emerald mono" style="font-size:11.5px;padding:3px 9px">מומש ${formatILS(usedAg)} מתוך ${formatILS(initAg)}</span>` : ''}
+        ${exp.label ? `<span class="badge ${exp.status === 'expired' ? 'badge-overdue' : exp.status === 'expiring' ? 'badge-today' : ''}">${esc(exp.label)}</span>` : ''}
+        ${v.used ? '<span class="badge badge-emerald">✅ נוצל</span>' : ''}
+      </div>
+      ${v.code ? `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:12px;background:var(--bg-elev);border:1px solid var(--border)">
+          <span class="mono" dir="ltr" style="font-size:15px;font-weight:900;letter-spacing:0.5px">${esc(v.code)}</span>
+          <button type="button" data-act="copy-val" data-val="${esc(v.code)}" class="mini-act indigo">📋 העתק קוד</button>
+        </div>
+      ` : ''}
+      ${v.notes ? `<div style="font-size:13px;color:var(--text-2);white-space:pre-wrap;line-height:1.5;padding:8px 10px;border-radius:11px;background:var(--bg-elev)">📝 ${esc(v.notes)}</div>` : ''}
+
+      <label class="vch-photo-drop" style="padding:13px 12px">
+        <span style="font-size:22px;line-height:1">📷</span>
+        <strong style="font-size:13px;color:var(--indigo)">צרף צילום מסך לשובר זה</strong>
+        <span style="font-size:11px;color:var(--text-2)">יישמר וייפתח אוטומטית בלחיצה הבאה על השורה</span>
+        <input type="file" id="vch-attach-photo-input" data-id="${esc(v.id)}" accept="image/*" class="hidden" />
+      </label>
+
+      <div class="grid-2">
+        <button type="button" data-act="v681-open-balance" data-id="${esc(v.id)}" class="btn-teal">💸 מומש חלקית / יתרה</button>
+        <button type="button" data-act="v681-edit-voucher" data-id="${esc(v.id)}" class="btn-soft">✏️ ערוך פרטים</button>
+      </div>
+      <div class="grid-2">
+        <button type="button" data-act="v681-toggle-voucher-used" data-id="${esc(v.id)}" class="btn-emerald">${v.used ? '↺ החזר לפעילים' : '✅ סמן כנוצל'}</button>
+        <button type="button" data-act="v681-del-voucher" data-id="${esc(v.id)}" class="btn-soft" style="color:var(--rose)">🗑️ מחק</button>
+      </div>
+    `;
 };
 Proto.buildVoucherBalanceSheet = function () {
 const v = this.vouchersMap?.[this.voucherBalanceId];
@@ -2126,23 +3322,42 @@ const curStr = +(curAg / 100).toFixed(2);
 const presets = [20, 50, 100, 150, 200].filter(n => n * 100 < curAg);
 const hist = Array.isArray(v.redemptions) ? [...v.redemptions].reverse().slice(0, 5) : [];
 return `
-<div class="sheet-head"><strong style="font-size:16px">💸 מימוש חלקי — ${esc(getVoucherPrimaryName(v))}</strong><button type="button" data-act="close-sheet" class="close-btn">✕</button></div><div id="vch-bal-live-preview" class="impact-box">
-יתרה נוכחית: <strong class="mono">${formatILS(curAg)}</strong>${prevUsedAg > 0 ? ` (מומשו ${formatILS(prevUsedAg)} מתוך ${formatILS(initAg)})` : ''}
-</div><form id="v681-voucher-bal-form" class="stack-sm">
-${curAg > 0 ? `
-<div><span class="lbl">כמה מומש עכשיו? (₪) — יורד אוטומטית מהיתרה</span><input type="number" step="0.01" min="0" inputmode="decimal" id="vch-bal-spent" placeholder="למשל: 60" class="field mono" style="font-weight:900;font-size:18px" /></div><div class="vch-bal-presets">
-${presets.map(n => `<button type="button" data-act="v683-bal-preset" data-val="${n}" class="vch-bal-preset-btn">−₪${n}</button>`).join('')}
-<button type="button" data-act="v683-bal-preset" data-val="${curStr}" class="vch-bal-preset-btn is-all">✅ מומש הכל (${formatILS(curAg)})</button></div><div style="text-align:center;font-size:11px;font-weight:800;color:var(--text-3)">— או הזן ישירות יתרה שנותרה —</div>
-` : ''}
-<label><span class="lbl">יתרה חדשה שנותרה בשובר (₪)</span><input type="number" step="0.01" min="0" inputmode="decimal" id="vch-bal-new" value="${curStr}" class="field mono" style="font-weight:900" /></label><button type="submit" id="vch-bal-submit-btn" class="btn-emerald" style="width:100%;padding:13px;font-size:14px">💾 שמור יתרה מעודכנת</button></form>
-${hist.length ? `
-<div class="stack-sm" style="margin-top:4px"><span class="lbl">היסטוריית מימושים (${hist.length})</span>
-${hist.map(h => `
-<div class="peek-item" style="padding:7px 10px"><span style="font-size:12px;font-weight:700">${USERS[h.by]?.avatar || ''} מומש חלקית • ${esc(formatShortHebDate(String(h.at || '').slice(0, 10)))}</span><strong class="mono" style="color:var(--teal)">−${formatILS(h.amountAgorot)}</strong></div>
-`).join('')}
-</div>
-` : ''}
-`;
+      <div class="sheet-head">
+        <strong style="font-size:16px">💸 מימוש חלקי — ${esc(getVoucherPrimaryName(v))}</strong>
+        <button type="button" data-act="close-sheet" class="close-btn">✕</button>
+      </div>
+      <div id="vch-bal-live-preview" class="impact-box">
+        יתרה נוכחית: <strong class="mono">${formatILS(curAg)}</strong>${prevUsedAg > 0 ? ` (מומשו ${formatILS(prevUsedAg)} מתוך ${formatILS(initAg)})` : ''}
+      </div>
+      <form id="v681-voucher-bal-form" class="stack-sm">
+        ${curAg > 0 ? `
+          <div>
+            <span class="lbl">כמה מומש עכשיו? (₪) — יורד אוטומטית מהיתרה</span>
+            <input type="number" step="0.01" min="0" inputmode="decimal" id="vch-bal-spent" placeholder="למשל: 60" class="field mono" style="font-weight:900;font-size:18px" />
+          </div>
+          <div class="vch-bal-presets">
+            ${presets.map(n => `<button type="button" data-act="v683-bal-preset" data-val="${n}" class="vch-bal-preset-btn">−₪${n}</button>`).join('')}
+            <button type="button" data-act="v683-bal-preset" data-val="${curStr}" class="vch-bal-preset-btn is-all">✅ מומש הכל (${formatILS(curAg)})</button>
+          </div>
+          <div style="text-align:center;font-size:11px;font-weight:800;color:var(--text-3)">— או הזן ישירות יתרה שנותרה —</div>
+        ` : ''}
+        <label><span class="lbl">יתרה חדשה שנותרה בשובר (₪)</span>
+          <input type="number" step="0.01" min="0" inputmode="decimal" id="vch-bal-new" value="${curStr}" class="field mono" style="font-weight:900" />
+        </label>
+        <button type="submit" id="vch-bal-submit-btn" class="btn-emerald" style="width:100%;padding:13px;font-size:14px">💾 שמור יתרה מעודכנת</button>
+      </form>
+      ${hist.length ? `
+        <div class="stack-sm" style="margin-top:4px">
+          <span class="lbl">היסטוריית מימושים (${hist.length})</span>
+          ${hist.map(h => `
+            <div class="peek-item" style="padding:7px 10px">
+              <span style="font-size:12px;font-weight:700">${USERS[h.by]?.avatar || ''} מומש חלקית • ${esc(formatShortHebDate(String(h.at || '').slice(0, 10)))}</span>
+              <strong class="mono" style="color:var(--teal)">−${formatILS(h.amountAgorot)}</strong>
+            </div>
+          `).join('')}
+        </div>
+      ` : ''}
+    `;
 };
 Proto.openVoucherLightbox = function (voucherId) {
 const v = this.vouchersMap?.[voucherId];
@@ -2167,12 +3382,21 @@ if (dataUrl) {
 stage.innerHTML = `<img id="vch-lb-img" src="${dataUrl}" data-act="v681-lb-toggle-zoom" alt="${esc(getVoucherFullLabel(v))}" class="vch-lb-img" />`;
 } else if (error === 'auth') {
 stage.innerHTML = `
-<div class="vch-lb-status"><div style="font-size:32px">🔒</div><div>Firebase חסם את קריאת צילום המסך (_media).</div><div style="font-size:11.5px;opacity:.85">עדכן את ה-Rules ב-Firebase Console פעם אחת בלבד:</div><button type="button" data-act="v681-copy-media-rules" class="btn-primary" style="padding:10px 16px">📋 העתק Firebase Rules המעודכנים</button></div>
-`;
+          <div class="vch-lb-status">
+            <div style="font-size:32px">🔒</div>
+            <div>Firebase חסם את קריאת צילום המסך (_media).</div>
+            <div style="font-size:11.5px;opacity:.85">עדכן את ה-Rules ב-Firebase Console פעם אחת בלבד:</div>
+            <button type="button" data-act="v681-copy-media-rules" class="btn-primary" style="padding:10px 16px">📋 העתק Firebase Rules המעודכנים</button>
+          </div>
+        `;
 } else {
 stage.innerHTML = `
-<div class="vch-lb-status"><div style="font-size:30px">⚠️</div><div>לא הצלחתי לטעון את צילום המסך (${error === 'offline' ? 'אין קליטה' : 'לא נמצא בענן'}).</div><button type="button" data-act="v681-edit-voucher" data-id="${esc(v.id)}" class="btn-primary" style="padding:9px 14px">📷 צרף מחדש צילום מסך</button></div>
-`;
+          <div class="vch-lb-status">
+            <div style="font-size:30px">⚠️</div>
+            <div>לא הצלחתי לטעון את צילום המסך (${error === 'offline' ? 'אין קליטה' : 'לא נמצא בענן'}).</div>
+            <button type="button" data-act="v681-edit-voucher" data-id="${esc(v.id)}" class="btn-primary" style="padding:9px 14px">📷 צרף מחדש צילום מסך</button>
+          </div>
+        `;
 }
 });
 };
@@ -2185,16 +3409,40 @@ const desc = getVoucherDesc(v);
 const initAg = Math.max(v.initialAmountAgorot || 0, v.amountAgorot || 0);
 const usedAg = Math.max(0, initAg - (v.amountAgorot || 0));
 return `
-<div id="vch-lightbox-backdrop" class="vch-lightbox-backdrop"><div class="vch-lb-top"><div style="min-width:0;flex:1"><div class="truncate" style="font-size:15.5px;font-weight:900">🎟️ ${esc(primary)}${desc ? ` • ${esc(desc)}` : ''}</div><div style="font-size:11.5px;color:#cbd5e1;margin-top:1px">
-${v.amountAgorot > 0 ? `נותרו: <strong class="mono" style="color:#ffffff">${formatILS(v.amountAgorot)}</strong>${usedAg > 0 ? ` (מומש ${formatILS(usedAg)})` : ''}` : 'גע בתמונה להגדלה (זום לברקוד)'}
-${exp.label ? ` • ${esc(exp.label)}` : ''}
-</div></div><button type="button" data-act="close-sheet" class="close-btn" style="background:rgba(255,255,255,0.16);color:#ffffff">✕</button></div>
-${v.code ? `
-<div class="vch-lb-code-bar"><span class="mono truncate" dir="ltr">קוד: ${esc(v.code)}</span><button type="button" data-act="copy-val" data-val="${esc(v.code)}" class="mini-act indigo" style="flex-shrink:0">📋 העתק</button></div>
-` : ''}
-<div id="vch-lb-stage" class="vch-lb-stage"><div class="vch-lb-status"><div style="font-size:28px">⏳</div><div>טוען צילום מסך...</div></div></div>
-<div class="vch-lb-bottom"><button type="button" data-act="v681-open-balance" data-id="${esc(v.id)}" class="vch-lb-btn"><span>💸</span><span>מומש חלקית</span></button><button type="button" data-act="v681-edit-voucher" data-id="${esc(v.id)}" class="vch-lb-btn"><span>✏️</span><span>ערוך</span></button><button type="button" data-act="v681-lb-mark-used" data-id="${esc(v.id)}" class="vch-lb-btn is-emerald"><span>${v.used ? '↺' : '✅'}</span><span>${v.used ? 'החזר' : 'נוצל'}</span></button><button type="button" data-act="v681-del-voucher" data-id="${esc(v.id)}" class="vch-lb-btn is-rose"><span>🗑️</span><span>מחק</span></button></div></div>
-`;
+      <div id="vch-lightbox-backdrop" class="vch-lightbox-backdrop">
+        <div class="vch-lb-top">
+          <div style="min-width:0;flex:1">
+            <div class="truncate" style="font-size:15.5px;font-weight:900">🎟️ ${esc(primary)}${desc ? ` • ${esc(desc)}` : ''}</div>
+            <div style="font-size:11.5px;color:#cbd5e1;margin-top:1px">
+              ${v.amountAgorot > 0 ? `נותרו: <strong class="mono" style="color:#ffffff">${formatILS(v.amountAgorot)}</strong>${usedAg > 0 ? ` (מומש ${formatILS(usedAg)})` : ''}` : 'גע בתמונה להגדלה (זום לברקוד)'}
+              ${exp.label ? ` • ${esc(exp.label)}` : ''}
+            </div>
+          </div>
+          <button type="button" data-act="close-sheet" class="close-btn" style="background:rgba(255,255,255,0.16);color:#ffffff">✕</button>
+        </div>
+
+        ${v.code ? `
+          <div class="vch-lb-code-bar">
+            <span class="mono truncate" dir="ltr">קוד: ${esc(v.code)}</span>
+            <button type="button" data-act="copy-val" data-val="${esc(v.code)}" class="mini-act indigo" style="flex-shrink:0">📋 העתק</button>
+          </div>
+        ` : ''}
+
+        <div id="vch-lb-stage" class="vch-lb-stage">
+          <div class="vch-lb-status">
+            <div style="font-size:28px">⏳</div>
+            <div>טוען צילום מסך...</div>
+          </div>
+        </div>
+
+        <div class="vch-lb-bottom">
+          <button type="button" data-act="v681-open-balance" data-id="${esc(v.id)}" class="vch-lb-btn"><span>💸</span><span>מומש חלקית</span></button>
+          <button type="button" data-act="v681-edit-voucher" data-id="${esc(v.id)}" class="vch-lb-btn"><span>✏️</span><span>ערוך</span></button>
+          <button type="button" data-act="v681-lb-mark-used" data-id="${esc(v.id)}" class="vch-lb-btn is-emerald"><span>${v.used ? '↺' : '✅'}</span><span>${v.used ? 'החזר' : 'נוצל'}</span></button>
+          <button type="button" data-act="v681-del-voucher" data-id="${esc(v.id)}" class="vch-lb-btn is-rose"><span>🗑️</span><span>מחק</span></button>
+        </div>
+      </div>
+    `;
 };
 const prevRenderSheetV681 = Proto.renderSheet;
 Proto.renderSheet = function (...args) {
@@ -2267,6 +3515,41 @@ app.renderMainPreservingFocus();
 app.toast('ארכיון השוברים שוחזר ✨', 'indigo');
 }
 }, 7000);
+return;
+}
+if (act === 'v710-stop-scan') {
+e.preventDefault(); e.stopImmediatePropagation();
+stopActiveVoucherScan(false);
+app.toast('הסריקה נעצרה — השדות שזוהו נשמרו', 'indigo');
+return;
+}
+if (act === 'v710-pick-conflict' && app.voucherDraft) {
+e.preventDefault(); e.stopImmediatePropagation();
+const field = btn.dataset.field;
+const val = btn.dataset.val || '';
+const d = app.voucherDraft;
+d._userTouched = d._userTouched || new Set();
+if (field === 'merchant') {
+d.merchant = val; d._userTouched.add('merchant');
+const el = document.getElementById('vch-merchant'); if (el) el.value = val;
+} else if (field === 'amount') {
+d.amountStr = val; d._userTouched.add('amountStr');
+const el = document.getElementById('vch-amount'); if (el) el.value = val;
+updateVoucherFormRemainingPreview();
+} else if (field === 'code') {
+d.code = val; d._userTouched.add('code');
+const el = document.getElementById('vch-code'); if (el) el.value = val;
+} else if (field === 'expiryDate') {
+const parts = splitIsoDateParts(val);
+d.expDay = parts.d; d.expMonth = parts.m; d.expYear = parts.y;
+d._userTouched.add('expiry');
+const dEl = document.getElementById('vch-exp-day'); if (dEl) dEl.value = parts.d;
+const mEl = document.getElementById('vch-exp-month'); if (mEl) mEl.value = parts.m;
+const yEl = document.getElementById('vch-exp-year'); if (yEl) yEl.value = parts.y;
+}
+if (d.aiConflicts) delete d.aiConflicts[field];
+renderConflictPillsInDOM(d.aiConflicts || {});
+FeedbackEngine.play('pop', app.settings.soundEnabled);
 return;
 }
 if (act === 'v683-vch-clear-search') {
@@ -2595,6 +3878,7 @@ return;
 }
 if (act === 'v681-vch-clear-photo' && app.voucherDraft) {
 e.preventDefault(); e.stopImmediatePropagation();
+stopActiveVoucherScan(true);
 app._vchScanSeq++;
 captureVoucherFormDraftFromDOM();
 app.voucherDraft.newImageDataUrl = '';
@@ -2650,6 +3934,19 @@ return;
 }, true);
 document.addEventListener('input', (e) => {
 const el = e.target;
+if (app.voucherDraft && el?.id) {
+const touchMap = {
+'vch-merchant': 'merchant', 'vch-title': 'title', 'vch-amount': 'amountStr',
+'vch-redeemed': 'redeemedStr', 'vch-code': 'code', 'vch-notes': 'notes',
+'vch-exp-day': 'expiry', 'vch-exp-month': 'expiry', 'vch-exp-year': 'expiry'
+};
+const tk = touchMap[el.id];
+if (tk) {
+app.voucherDraft._userTouched = app.voucherDraft._userTouched || new Set();
+app.voucherDraft._userTouched.add(tk);
+el.classList.remove('vch-field-shimmer');
+}
+}
 if (el?.id === 'vch-search-input') {
 app.voucherSearch = el.value;
 app.renderMainPreservingFocus();
@@ -2819,11 +4116,13 @@ initialAmountAgorot,
 expiryDate,
 code,
 notes,
+isTravelPass: Boolean(document.getElementById('vch-is-travel-pass')?.checked),
 imageId: finalImageId,
 used: autoMarkUsed ? true : (existing ? existing.used : false),
 usedAt: autoMarkUsed ? new Date().toISOString() : (existing ? existing.usedAt : '')
 }, existing ? 'ערך/ה שובר' : 'הוסיף/ה שובר');
 if (oldImageToDelete) deleteVoucherMedia(oldImageToDelete);
+stopActiveVoucherScan(true);
 app._vchScanSeq++;
 app.sheet = null;
 app.editingVoucherId = null;
@@ -2896,6 +4195,11 @@ pruneExpiredUsedVouchers,
 flushPendingVoucherMedia,
 compressVoucherImage,
 deleteVoucherMedia,
-workerSupported: typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined'
+workerSupported: typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined',
+streamingEnabled: true,
+hedgedRaceEnabled: true,
+createStreamingVoucherJsonExtractor,
+scoreVoucherConfidence,
+reconcileTwoVoucherResults
 };
 }
