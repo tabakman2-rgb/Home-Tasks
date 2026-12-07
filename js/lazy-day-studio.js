@@ -1,4 +1,4 @@
-// Pulse Duo v7.4.1
+// Pulse Duo v7.5.1
 import {
 USERS, HEB_MONTHS, HEB_DOW_FULL, HEB_DOW_SHORT, CAL_CATEGORIES,
 isoFromDate, todayISO, addDaysISO, parseLocalDate, formatShortHebDate, timeToMin, minToTime,

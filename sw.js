@@ -1,5 +1,5 @@
-// Pulse Duo v7.4.1
-const CACHE_NAME = 'pulse-duo-v7.4.1';
+// Pulse Duo v7.5.1
+const CACHE_NAME = 'pulse-duo-v7.5.1';
 const MEDIA_CACHE_PREFIX = 'pulse-duo-media';
 const CORE_REQUIRED_ASSETS = [
 './index.html',
@@ -18,6 +18,7 @@ const CORE_REQUIRED_ASSETS = [
 './js/v70-turbo-core.js',
 './js/v72-parallel-backend.js',
   './js/v74-calendar-turbo.js',
+  './js/v75-web-push.js',
 './js/v65-boot.js'
 ];
 const OPTIONAL_ASSETS = [
@@ -131,7 +132,7 @@ await self.registration.navigationPreload.disable();
 } catch {}
 })
 .then(() => self.clients.claim())
-.then(() => notifyClients({ type: 'PD_SW_ACTIVATED', version: '7.4.1' }))
+.then(() => notifyClients({ type: 'PD_SW_ACTIVATED', version: '7.5.1' }))
 );
 });
 self.addEventListener('message', event => {
@@ -167,7 +168,7 @@ if (isSameOrigin && /\/sw\.js$/i.test(url.pathname)) return;
 const isNav = isSameOrigin && req.mode === 'navigate';
 const isAppAsset = isSameOrigin && /\.(?:html|js|css|json)$/i.test(url.pathname);
 const reqVer = url.searchParams.get('v') || '';
-const versionMismatch = Boolean(isAppAsset && reqVer && reqVer !== '7.4.1' && reqVer !== '6.4.0');
+const versionMismatch = Boolean(isAppAsset && reqVer && reqVer !== '7.5.1' && reqVer !== '6.4.0');
 const forceNet = isSameOrigin && (url.searchParams.has('r') || url.searchParams.has('force') || versionMismatch);
 const indexCanonical = canonicalUrlFor(new URL('./index.html', self.location.href));
 const cacheKey = isNav ? indexCanonical : (isSameOrigin ? canonicalUrlFor(url) : req);
@@ -230,4 +231,43 @@ return (await cache.match(indexCanonical)) || (await cache.match('./')) || new R
 }
 return new Response('', { status: 503, statusText: 'Offline' });
 })());
+});
+
+
+// v7.5.1: Native iOS & Desktop Web Push Handlers
+self.addEventListener('push', event => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    try { data = { title: 'Pulse Duo', body: event.data ? event.data.text() : '' }; } catch {}
+  }
+  const title = String(data.title || 'Pulse Duo ⚡');
+  const options = {
+    body: String(data.body || ''),
+    icon: './icon-192.png',
+    badge: './icon-192.png',
+    tag: String(data.tag || 'pulse-duo-alert'),
+    renotify: true,
+    dir: 'rtl',
+    lang: 'he',
+    data: { url: String(data.url || './?tab=vouchers&filter=expiring') }
+  };
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  const relUrl = event.notification?.data?.url || './?tab=vouchers&filter=expiring';
+  const targetUrl = new URL(relUrl, self.location.href).href;
+  event.waitUntil((async () => {
+    const allClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of allClients) {
+      if (client.url.startsWith(self.location.origin)) {
+        try { client.postMessage({ type: 'PD_PUSH_NAV', url: targetUrl }); } catch {}
+        if ('focus' in client) return client.focus();
+      }
+    }
+    if (self.clients.openWindow) return self.clients.openWindow(targetUrl);
+  })());
 });

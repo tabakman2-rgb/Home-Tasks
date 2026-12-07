@@ -1,4 +1,4 @@
-// Pulse Duo v7.4.1
+// Pulse Duo v7.5.1
 import { KEYS, TRIP_CURRENCIES, TRIP_CATEGORIES, todayISO, getTripDefaultCurrency, formatILS, normTripExpense } from './constants.js';
 import { GeminiAIEngine, AI_PROVIDERS } from './nlp-ai.js';
 export const BATCH_CONCURRENCY = 2;
@@ -11,11 +11,19 @@ const MEDIA_CACHE_NAME = 'pulse-duo-media-v1';
 const PENDING_MEDIA_LS_KEY = 'ra_v68_pending_media';
 const EDGE_URL_LS_KEY = 'ra_v72_edge_url';
 const EDGE_TOKEN_LS_KEY = 'ra_v72_edge_token';
-const GEMINI_VISION_FALLBACKS = ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.0-flash'];
-const GROQ_VISION_FALLBACKS = [
-'meta-llama/llama-4-scout-17b-16e-instruct',
-'meta-llama/llama-4-maverick-17b-128e-instruct'
+const GEMINI_VISION_FALLBACKS = [
+  'gemini-3-flash-preview',
+  'gemini-3.1-flash-lite-preview',
+  'gemini-2.5-flash',
+  'gemini-flash-latest',
+  'gemini-2.5-flash-lite',
+  'gemini-2.0-flash'
 ];
+const GROQ_VISION_FALLBACKS = [
+  'meta-llama/llama-4-scout-17b-16e-instruct',
+  'meta-llama/llama-4-maverick-17b-128e-instruct'
+];
+const _v751VisionModelCache = { gemini: { ts: 0, list: null }, groq: { ts: 0, list: null } };
 const CONSUMER_CLUBS = [
 'ביחד בשבילך', 'מועדון טוב', 'מצר', 'htzone', 'הייטקזון', 'hot', 'מועדון הוט',
 'max', 'מקס', 'ישראכרט', 'כאל', 'cal', 'בהצדעה', 'חבר', 'buyme', 'ביימי',
@@ -307,99 +315,200 @@ clearTimeout(t);
 if (externalSignal && onExt) externalSignal.removeEventListener('abort', onExt);
 }
 }
+async function discoverDirectGeminiVisionModels(apiKey, signal = null) {
+  const now = Date.now();
+  if (_v751VisionModelCache.gemini.list && (now - _v751VisionModelCache.gemini.ts) < 600000) {
+    return _v751VisionModelCache.gemini.list;
+  }
+  const scored = [];
+  const scoreId = (id = '') => {
+    const s = String(id || '').toLowerCase();
+    if (!s.startsWith('gemini-') || /(embedding|aqa|imagen|veo|tts|audio|robotics|computer-use|deep-research|live)/.test(s)) return -1;
+    let sc = 0;
+    if (/gemini-3(\.\d+)?-flash/.test(s)) sc += 130;
+    else if (/gemini-3/.test(s)) sc += 105;
+    else if (/gemini-2\.5-flash/.test(s)) sc += 95;
+    else if (s === 'gemini-flash-latest') sc += 90;
+    else if (/gemini-2\.0-flash/.test(s)) sc += 50;
+    else return -1;
+    if (/flash-lite/.test(s)) sc -= 4;
+    if (/pro/.test(s)) sc -= 20;
+    return sc;
+  };
+  try {
+    const stored = GeminiAIEngine?.discoveredCache?.models || GeminiAIEngine?.loadStoredModels?.() || [];
+    for (const m of stored) {
+      const id = String(m?.id || m || '').replace(/^models\//, '').trim();
+      const sc = scoreId(id);
+      if (sc > 0) scored.push({ id, sc });
+    }
+  } catch {}
+  if (!scored.length) {
+    try {
+      const res = await fetchJsonWithTimeout(
+        `https://generativelanguage.googleapis.com/v1beta/models?pageSize=100&key=${encodeURIComponent(apiKey)}`,
+        { method: 'GET' }, 4000, signal
+      );
+      if (res?.ok) {
+        const data = await res.json();
+        for (const m of (data?.models || [])) {
+          if (!Array.isArray(m?.supportedGenerationMethods) || !m.supportedGenerationMethods.includes('generateContent')) continue;
+          const id = String(m.name || '').replace(/^models\//, '').trim();
+          const sc = scoreId(id);
+          if (sc > 0) scored.push({ id, sc });
+        }
+      }
+    } catch {}
+  }
+  scored.sort((a, b) => b.sc - a.sc);
+  const out = [];
+  const seen = new Set();
+  for (const x of scored) { if (!seen.has(x.id)) { seen.add(x.id); out.push(x.id); } }
+  for (const fb of GEMINI_VISION_FALLBACKS) { if (!seen.has(fb)) { seen.add(fb); out.push(fb); } }
+  const finalList = out.slice(0, 5);
+  if (scored.length) _v751VisionModelCache.gemini = { ts: now, list: finalList };
+  return finalList;
+}
+
+async function discoverDirectGroqVisionModels(apiKey, signal = null) {
+  const now = Date.now();
+  if (_v751VisionModelCache.groq.list && (now - _v751VisionModelCache.groq.ts) < 600000) {
+    return _v751VisionModelCache.groq.list;
+  }
+  const scored = [];
+  try {
+    const res = await fetchJsonWithTimeout(
+      'https://api.groq.com/openai/v1/models',
+      { method: 'GET', headers: { Authorization: `Bearer ${apiKey}` } }, 4000, signal
+    );
+    if (res?.ok) {
+      const data = await res.json();
+      for (const m of (data?.data || [])) {
+        if (m?.active === false) continue;
+        const id = String(m?.id || '').trim();
+        const s = id.toLowerCase();
+        if (!id || /(whisper|tts|orpheus|playai|guard|safeguard|embed|rerank|compound)/.test(s)) continue;
+        if (/llama-4-scout/.test(s)) scored.push({ id, sc: 120 });
+        else if (/llama-4-maverick/.test(s)) scored.push({ id, sc: 110 });
+        else if (/(llama-4|vision|pixtral|qwen.*vl|multimodal)/.test(s)) scored.push({ id, sc: 90 });
+      }
+    }
+  } catch {}
+  scored.sort((a, b) => b.sc - a.sc);
+  const out = [];
+  const seen = new Set();
+  for (const x of scored) { if (!seen.has(x.id)) { seen.add(x.id); out.push(x.id); } }
+  for (const fb of GROQ_VISION_FALLBACKS) { if (!seen.has(fb)) { seen.add(fb); out.push(fb); } }
+  const finalList = out.slice(0, 4);
+  if (scored.length) _v751VisionModelCache.groq = { ts: now, list: finalList };
+  return finalList;
+}
+
 async function callGeminiVisionFallbackChain(apiKey, mimeType, base64Data, prompt, signal = null) {
-let lastErr = '';
-for (const model of GEMINI_VISION_FALLBACKS) {
-if (signal?.aborted) throw new Error('cancelled');
-try {
-const isThinking = /gemini-(?:2\.5|3)/i.test(model);
-const genCfg = {
-temperature: 0.1,
-maxOutputTokens: 900,
-responseMimeType: 'application/json'
-};
-if (isThinking) genCfg.thinkingConfig = { thinkingBudget: 0 };
-const res = await fetchJsonWithTimeout(
-`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
-{
-method: 'POST',
-headers: { 'Content-Type': 'application/json' },
-body: JSON.stringify({
-contents: [{
-role: 'user',
-parts: [
-{ inlineData: { mimeType, data: base64Data } },
-{ text: prompt }
-]
-}],
-generationConfig: genCfg
-})
-},
-13000,
-signal
-);
-if (!res.ok) {
-lastErr = `Gemini HTTP ${res.status}`;
-if (res.status === 401 || res.status === 403) break;
-continue;
+  const models = await discoverDirectGeminiVisionModels(apiKey, signal);
+  let lastErr = '';
+  for (const model of models) {
+    if (signal?.aborted) throw new Error('cancelled');
+    const modes = [{ noThink: false, noJson: false }, { noThink: true, noJson: false }, { noThink: true, noJson: true }];
+    for (const mode of modes) {
+      try {
+        const genCfg = { temperature: 0.1, maxOutputTokens: 1400 };
+        if (!mode.noJson) genCfg.responseMimeType = 'application/json';
+        if (!mode.noThink) {
+          if (/gemini-3/i.test(model)) genCfg.thinkingConfig = { thinkingLevel: 'minimal' };
+          else if (/gemini-2\.5-flash/i.test(model)) genCfg.thinkingConfig = { thinkingBudget: 0 };
+        }
+        const res = await fetchJsonWithTimeout(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ role: 'user', parts: [
+                { inlineData: { mimeType, data: base64Data } },
+                { text: prompt }
+              ] }],
+              generationConfig: genCfg
+            })
+          },
+          16000,
+          signal
+        );
+        if (!res.ok) {
+          lastErr = `Gemini HTTP ${res.status} (${model})`;
+          if (res.status === 400 && !mode.noJson) continue;
+          if (res.status === 401 || res.status === 403) return { parsed: null, error: lastErr };
+          break;
+        }
+        const data = await res.json();
+        const parts = data?.candidates?.[0]?.content?.parts || [];
+        const txt = parts.filter(p => !p.thought).map(p => p.text || '').join('\n').trim();
+        if (txt) {
+          const parsed = GeminiAIEngine.extractJSON(txt);
+          if (parsed && typeof parsed === 'object') return { parsed, error: '' };
+          lastErr = 'Gemini JSON לא תקין';
+        }
+        break;
+      } catch (e) {
+        if (signal?.aborted) throw e;
+        lastErr = String(e?.message || 'Gemini err');
+        break;
+      }
+    }
+  }
+  return { parsed: null, error: lastErr };
 }
-const data = await res.json();
-const parts = data?.candidates?.[0]?.content?.parts || [];
-const txt = parts.filter(p => !p.thought).map(p => p.text || '').join('\n').trim();
-if (txt) {
-const parsed = GeminiAIEngine.extractJSON(txt);
-if (parsed && typeof parsed === 'object') return { parsed, error: '' };
-lastErr = 'Gemini JSON לא תקין';
-}
-} catch (e) {
-if (signal?.aborted) throw e;
-lastErr = String(e?.message || 'Gemini err');
-}
-}
-return { parsed: null, error: lastErr };
-}
+
 async function callGroqVisionFallbackChain(apiKey, mimeType, base64Data, prompt, signal = null) {
-const endpoint = AI_PROVIDERS?.groq?.endpoint || 'https://api.groq.com/openai/v1/chat/completions';
-let lastErr = '';
-for (const model of GROQ_VISION_FALLBACKS) {
-if (signal?.aborted) throw new Error('cancelled');
-try {
-const res = await fetchJsonWithTimeout(endpoint, {
-method: 'POST',
-headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-body: JSON.stringify({
-model,
-temperature: 0.1,
-max_tokens: 900,
-response_format: { type: 'json_object' },
-messages: [{
-role: 'user',
-content: [
-{ type: 'image_url', image_url: { url: `data:${mimeType};base64,${base64Data}` } },
-{ type: 'text', text: prompt }
-]
-}]
-})
-}, 13000, signal);
-if (!res.ok) {
-lastErr = `Groq HTTP ${res.status}`;
-if (res.status === 401 || res.status === 403) break;
-continue;
+  const endpoint = AI_PROVIDERS?.groq?.endpoint || 'https://api.groq.com/openai/v1/chat/completions';
+  const models = await discoverDirectGroqVisionModels(apiKey, signal);
+  let lastErr = '';
+  for (const model of models) {
+    if (signal?.aborted) throw new Error('cancelled');
+    for (const useJsonFmt of [true, false]) {
+      try {
+        const payload = {
+          model,
+          temperature: 0.1,
+          max_tokens: 1400,
+          messages: [{
+            role: 'user',
+            content: [
+              { type: 'image_url', image_url: { url: `data:${mimeType};base64,${base64Data}` } },
+              { type: 'text', text: prompt }
+            ]
+          }]
+        };
+        if (useJsonFmt) payload.response_format = { type: 'json_object' };
+        const res = await fetchJsonWithTimeout(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+          body: JSON.stringify(payload)
+        }, 15000, signal);
+        if (!res.ok) {
+          lastErr = `Groq HTTP ${res.status} (${model})`;
+          if (res.status === 400 && useJsonFmt) continue;
+          if (res.status === 401 || res.status === 403) return { parsed: null, error: lastErr };
+          break;
+        }
+        const data = await res.json();
+        const txt = data?.choices?.[0]?.message?.content || '';
+        if (txt) {
+          const parsed = GeminiAIEngine.extractJSON(txt);
+          if (parsed && typeof parsed === 'object') return { parsed, error: '' };
+          lastErr = 'Groq JSON לא תקין';
+        }
+        break;
+      } catch (e) {
+        if (signal?.aborted) throw e;
+        lastErr = String(e?.message || 'Groq err');
+        break;
+      }
+    }
+  }
+  return { parsed: null, error: lastErr };
 }
-const data = await res.json();
-const txt = data?.choices?.[0]?.message?.content || '';
-if (txt) {
-const parsed = GeminiAIEngine.extractJSON(txt);
-if (parsed && typeof parsed === 'object') return { parsed, error: '' };
-lastErr = 'Groq JSON לא תקין';
-}
-} catch (e) {
-if (signal?.aborted) throw e;
-lastErr = String(e?.message || 'Groq err');
-}
-}
-return { parsed: null, error: lastErr };
-}
+
 async function scanSingleImageVision(app, scanDataUrl, signal = null) {
 const { mimeType, base64Data } = splitDataUrl(scanDataUrl);
 if (!base64Data) throw new Error('empty_image');
@@ -419,8 +528,8 @@ headers: {
 'Content-Type': 'application/json',
 ...(edgeToken ? { Authorization: `Bearer ${edgeToken}` } : {})
 },
-body: JSON.stringify({ mimeType, base64Data, prompt, multiVoucher: true, maxTokens: 680, budgetMs: 8200 })
-}, 11000, signal);
+body: JSON.stringify({ mimeType, base64Data, prompt, multiVoucher: true, maxTokens: 1600, budgetMs: 22000 })
+      }, 26000, signal);
 if (res.ok) {
 const data = await res.json();
 app?._recordEdgeVisionTelemetry?.(data);
@@ -816,7 +925,7 @@ bodyHtml = `
 overlay.innerHTML = `
       <div class="sheet-panel">
         <div class="sheet-head">
-          <strong style="font-size:16px">📚 סריקת באץ׳ שוברים (v7.4.1)</strong>
+          <strong style="font-size:16px">📚 סריקת באץ׳ שוברים (v7.5.1)</strong>
           <button type="button" id="v72-batch-close" class="close-btn" aria-label="סגור">✕</button>
         </div>
         ${bodyHtml}
@@ -1002,8 +1111,8 @@ headers: {
 'Content-Type': 'application/json',
 ...(edgeToken ? { Authorization: `Bearer ${edgeToken}` } : {})
 },
-body: JSON.stringify({ mimeType, base64Data, prompt, mode: 'travel_receipt', defaultCurrency, maxTokens: 480, budgetMs: 7800 })
-}, 11000, signal);
+body: JSON.stringify({ mimeType, base64Data, prompt, mode: 'travel_receipt', defaultCurrency, maxTokens: 800, budgetMs: 18000 })
+      }, 22000, signal);
 if (res.ok) {
 const data = await res.json();
 app?._recordEdgeVisionTelemetry?.(data);

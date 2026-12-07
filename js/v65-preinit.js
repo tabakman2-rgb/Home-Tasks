@@ -1,4 +1,5 @@
-// Pulse Duo v7.4.1
+if (typeof window !== 'undefined') window._v68VVBound = true;
+// Pulse Duo v7.5.1
 import { KEYS, formatILS, todayISO } from './constants.js';
 import { CloudSyncEngine, FinanceEngine } from './engines.js';
 (function captureVouchersDeepLinkBeforeBoot() {
@@ -6,6 +7,8 @@ try {
 const sp = new URLSearchParams(window.location.search);
 if (sp.get('tab') === 'vouchers') {
 window.__v682RequestedVouchersTab = true;
+const flt = sp.get('filter') || '';
+if (flt) window.__v75RequestedVoucherFilter = flt;
 }
 } catch {}
 })();

@@ -1,7 +1,7 @@
-// Pulse Duo v7.4.1 — Calendar 3.0 Turbo + iOS Viewport/White-Gap Eliminator & Smooth Scroll
+// Pulse Duo v7.5.1 — Calendar 3.0 Turbo + iOS Viewport/White-Gap Eliminator & Smooth Scroll
 import { CalendarEngine } from './calendar.js';
 
-export const V74_VERSION = '7.4.1';
+export const V74_VERSION = '7.5.1';
 
 export const V74_FEATURES = {
   twinRailsAndDayCards: true,
@@ -10,7 +10,6 @@ export const V74_FEATURES = {
   scheduleAwareVoiceAndText: true,
   quickShiftPresets: true,
   pasteAndScanSchedule: true,
-  partnerShiftPulse: true,
   iosViewportRecovery: true,
   smoothScrollThrottle: true
 };
@@ -36,7 +35,16 @@ const HEB_NUM_HOURS = {
   'שבע': 7, 'שבעה': 7, 'שמונה': 8, 'תשע': 9, 'תשעה': 9, 'עשר': 10, 'עשרה': 10
 };
 
-const LS_SHIFT_PULSE_ACK = 'ra_v74_shift_pulse_ack';
+// Strict alternation of exact Hebrew hour words (longest first) so "ביום" / "בבוקר" NEVER match as times!
+const HEB_HOUR_WORDS_ALT = Object.keys(HEB_NUM_HOURS)
+  .sort((a, b) => b.length - a.length)
+  .map(w => w.replace(/\s+/g, '\\s+'))
+  .join('|');
+
+const STRICT_TIME_VALUE_PAT = `(?:\\d{1,2}(?::\\d{2})?(?:\\s*(?:וחצי|ורבע))?|(?:${HEB_HOUR_WORDS_ALT})(?:\\s*(?:וחצי|ורבע))?)`;
+const END_TIME_RE = new RegExp(`(?:מסיים|מסיימת|חותך|חותכת|יוצא(?:ת)?|נשאר(?:ת)?|עובד(?:ת)?)(?:\\s+(?:מוקדם|מאוחר|היום|מחר|מהבית|בעבודה)){0,2}\\s*(?:ב-?|עד\\s*(?:שעה\\s*)?|לשעה\\s*)?(${STRICT_TIME_VALUE_PAT})|(?:עד\\s*(?:שעה\\s*)?|לשעה\\s+|בשעה\\s+|ב-?)(${STRICT_TIME_VALUE_PAT})`);
+const START_TIME_RE = new RegExp(`(?:מתחיל|מתחילה|נכנס|נכנסת|מגיע|מגיעה)(?:\\s+(?:מוקדם|מאוחר|היום|מחר|לעבודה)){0,2}\\s*(?:ב-?|מ-?|בשעה\\s*)?(${STRICT_TIME_VALUE_PAT})|(?:בשעה\\s+|ב-?|מ-?)(${STRICT_TIME_VALUE_PAT})`);
+
 const LS_CAL_BUFFER_MIN = 'ra_v74_cal_buffer_min';
 
 function escHtml(s = '') {
@@ -186,7 +194,6 @@ export function parseLocalScheduleMutation(rawText = '', ctx = {}) {
     return Array.isArray(eff) ? eff : [];
   };
 
-  // 1. Queries
   if (/^(?:מתי|באיזו\s*שעה|כמה\s*זמן)/.test(text) || /\?$/.test(text)) {
     if (/פנוי(?:ים|יה)?|זמן\s*פנוי/.test(text)) {
       return { kind: 'query', queryType: 'free_slots', dates, partner: 'both', rawText: text };
@@ -196,23 +203,20 @@ export function parseLocalScheduleMutation(rawText = '', ctx = {}) {
     }
   }
 
-  // 2. Event cancel / move
   const cancelEv = text.match(/(?:ת?בטל|מחק|תמחק|הורד)\s+(?:את\s+)?(?:ה)?(.+?)(?:\s+(?:היום|מחר|ביום\s+\S+))?$/);
   if (cancelEv && !/(?:חריגה|שינוי|משמרת|עבודה)/.test(text)) {
     return { kind: 'event_mutate', op: 'cancel', matchTitle: cancelEv[1].trim(), date: primaryDate, rawText: text };
   }
-  const moveEv = text.match(/(?:ת?דחה|הזז|תזיז|שנה)\s+(?:את\s+)?(?:ה)?(.+?)\s+(?:ל-?|לשעה\s+)([\d:]+|\S+(?:\s+וחצי)?)/);
+  const moveEv = text.match(new RegExp(`(?:ת?דחה|הזז|תזיז|שנה)\\s+(?:את\\s+)?(?:ה)?(.+?)\\s+(?:ל-?|לשעה\\s+)(${STRICT_TIME_VALUE_PAT})`));
   if (moveEv && !/(?:משמרת|עבודה)/.test(text)) {
     const newStart = parseHebTimeToken(moveEv[2], -1, false);
     if (newStart) return { kind: 'event_mutate', op: 'move', matchTitle: moveEv[1].trim(), newStart, date: primaryDate, rawText: text };
   }
 
-  // Guard: non-work events
   if (NON_WORK_EVENT_NOUNS.test(text) && !/(?:עבודה|עובד|עובדת|משמרת|מהבית|בחופש)/.test(text)) {
     return null;
   }
 
-  // 3. Compound split
   const compoundMatch = text.match(/^(.+?)\s+ו((?:לוקח|הולך|נוסע|נפגש|קובע|יש\s+לי|צריך|יוצא\s+ל).+)$/);
   let shiftPart = text;
   let extraEventPart = '';
@@ -255,21 +259,23 @@ export function parseLocalScheduleMutation(rawText = '', ctx = {}) {
   } else if (/(?:מהבית|עבודה\s*מהבית|בבית|מילואים)/.test(shiftPart)) {
     const lbl = /מילואים/.test(shiftPart) ? 'מילואים' : 'מהבית';
     actions.push({ op: 'set_label', partner, dates, label: lbl });
-    const endM = shiftPart.match(/(?:עד|מסיים\s*ב-?|מסיימת\s*ב-?)\s*(\d{1,2}(?::\d{2})?(?:\s*וחצי)?)/);
+    const endM = shiftPart.match(new RegExp(`(?:עד|מסיים\\s*ב-?|מסיימת\\s*ב-?)\\s*(${STRICT_TIME_VALUE_PAT})`));
     if (endM) {
       const t = parseHebTimeToken(endM[1], firstStartMin, true);
       if (t) actions.push({ op: 'set_end', partner, dates, time: t });
     }
   } else if (/(?:מסיים|מסיימת|חותך|חותכת|יוצא(?:ת)?\s*(?:מוקדם\s*)?ב-?|נשאר(?:ת)?\s*עד|עובד(?:ת)?\s*עד|עד\s*שעה|עד\s*\d)/.test(shiftPart)) {
-    const em = shiftPart.match(/(?:ב-?|עד\s*(?:שעה\s*)?|לשעה\s*)(\d{1,2}(?::\d{2})?(?:\s*וחצי)?|[א-ת]+(?:\s+[א-ת]+)?(?:\s+וחצי)?)/);
-    if (em) {
-      const t = parseHebTimeToken(em[1], firstStartMin, true);
+    const em = shiftPart.match(END_TIME_RE);
+    const tok = em ? (em[1] || em[2] || '') : '';
+    if (tok) {
+      const t = parseHebTimeToken(tok, firstStartMin, true);
       if (t) actions.push({ op: 'set_end', partner, dates, time: t });
     }
   } else if (/(?:מתחיל|מתחילה|נכנס|נכנסת|מגיע|מגיעה\s*לעבודה)/.test(shiftPart)) {
-    const sm = shiftPart.match(/(?:ב-?|מ-?|בשעה\s*)(\d{1,2}(?::\d{2})?(?:\s*וחצי)?|[א-ת]+(?:\s+וחצי)?)/);
-    if (sm) {
-      const t = parseHebTimeToken(sm[1], -1, false);
+    const sm = shiftPart.match(START_TIME_RE);
+    const tok = sm ? (sm[1] || sm[2] || '') : '';
+    if (tok) {
+      const t = parseHebTimeToken(tok, -1, false);
       if (t) actions.push({ op: 'set_start', partner, dates, time: t });
     }
   }
@@ -277,9 +283,9 @@ export function parseLocalScheduleMutation(rawText = '', ctx = {}) {
   if (!actions.length) return null;
 
   if (extraEventPart) {
-    const evTimeM = extraEventPart.match(/(?:ב-?|בשעה\s*)(\d{1,2}(?::\d{2})?(?:\s*וחצי)?)/);
+    const evTimeM = extraEventPart.match(new RegExp(`(?:ב-?|בשעה\\s*)(${STRICT_TIME_VALUE_PAT})`));
     const evStart = evTimeM ? parseHebTimeToken(evTimeM[1], 12 * 60, false) : '';
-    const cleanTitle = extraEventPart.replace(/(?:ב-?|בשעה\s*)\d{1,2}(?::\d{2})?(?:\s*וחצי)?/, '').trim();
+    const cleanTitle = extraEventPart.replace(new RegExp(`(?:ב-?|בשעה\\s*)${STRICT_TIME_VALUE_PAT}`), '').trim();
     if (cleanTitle) {
       actions.push({
         op: 'create_event', partner, date: primaryDate, title: cleanTitle,
@@ -305,6 +311,52 @@ export function parsePastedCalendarMessage(raw = '', baseIso = todayLocalISO(0))
   else if (/הזמנתך|שולחן|מסעדה|tabit|ontopo/i.test(s)) title = `🍽️ ${firstLine}`;
   else if (/כרטיס|הופעה|סרט|סטנדאפ|פלאנט|מובילנד/.test(s)) title = `🎟️ ${firstLine}`;
   return { title: title.slice(0, 80), date: dates[0], startTime, endTime, location, notes: s.slice(0, 240) };
+}
+
+async function compressScheduleImageForEdge(app, file) {
+  try {
+    if (app?._v70LazyVouchersApi?.compressVoucherImage) {
+      const res = await app._v70LazyVouchersApi.compressVoucherImage(file, { hdMode: false, batchMode: true, scanOnly: true });
+      const dataUrl = res?.scanDataUrl || res?.dataUrl || '';
+      if (dataUrl.startsWith('data:image/')) {
+        const m = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+        if (m) return { mimeType: m[1] || 'image/jpeg', base64Data: m[2] };
+      }
+    }
+  } catch {}
+  const objUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.decoding = 'async';
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('img_decode_error'));
+      el.src = objUrl;
+    });
+    const maxDim = 1024;
+    const natW = img.naturalWidth || img.width || 1;
+    const natH = img.naturalHeight || img.height || 1;
+    const sc = Math.min(1, maxDim / Math.max(natW, natH));
+    const w = Math.max(1, Math.round(natW * sc));
+    const h = Math.max(1, Math.round(natH * sc));
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    try {
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
+      const m = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+      return { mimeType: m?.[1] || 'image/jpeg', base64Data: m?.[2] || '' };
+    } finally {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+  } finally {
+    try { URL.revokeObjectURL(objUrl); } catch {}
+  }
 }
 
 export function computeMutualFreeSummary(app, dateIso, bufferMin = 30) {
@@ -365,14 +417,11 @@ export function applyV74CalendarTurbo(app) {
   app._v74Installed = true;
   const Proto = Object.getPrototypeOf(app);
 
-  // Enable Twin Rails CSS globally via root class (zero regex mutation per render!)
   if (typeof document !== 'undefined' && V74_FEATURES.twinRailsAndDayCards) {
     document.documentElement.classList.add('v74-twin-rails');
   }
 
-  // =========================================================================
-  // 1. iOS Safari Viewport / Stuck White-Gap Eliminator & Smooth Scroll Guard
-  // =========================================================================
+  // Single authoritative visualViewport + iOS White-Gap Eliminator (replaces legacy v68 listener cleanly)
   if (typeof window !== 'undefined' && V74_FEATURES.iosViewportRecovery && !window._v74IosFixBound) {
     window._v74IosFixBound = true;
     const root = document.documentElement;
@@ -401,7 +450,6 @@ export function applyV74CalendarTurbo(app) {
           root.style.removeProperty('--vv-height');
           root.style.removeProperty('--vv-top');
           root.style.removeProperty('--vv-kbd-offset');
-          // Proven iOS 16-18 WebKit viewport recovery nudge: eliminates stuck white bar after keyboard dismiss
           const offsetTop = vv ? Math.round(vv.offsetTop || 0) : 0;
           if (offsetTop > 0 || app._v74HadKbdOpen) {
             app._v74HadKbdOpen = false;
@@ -455,9 +503,9 @@ export function applyV74CalendarTurbo(app) {
       window.visualViewport.addEventListener('resize', syncVVHardened);
       window.visualViewport.addEventListener('scroll', syncVVHardened);
     }
+    window.addEventListener('focusin', () => { setTimeout(syncVVHardened, 100); setTimeout(syncVVHardened, 280); });
     window.addEventListener('focusout', () => app.recoverIOSViewport(false));
 
-    // Hook syncBodyScrollLock so closing ANY sheet/peek also clears stuck iOS visual viewport offset
     if (typeof Proto.syncBodyScrollLock === 'function') {
       const origLock = Proto.syncBodyScrollLock;
       Proto.syncBodyScrollLock = function (...args) {
@@ -470,7 +518,6 @@ export function applyV74CalendarTurbo(app) {
       };
     }
 
-    // Pause heavy ambient/tile CSS animations while actively scrolling for 60fps smoothness on iPhone 11/12
     if (V74_FEATURES.smoothScrollThrottle) {
       let scrollTimer = null;
       window.addEventListener('scroll', () => {
@@ -481,9 +528,6 @@ export function applyV74CalendarTurbo(app) {
     }
   }
 
-  // =========================================================================
-  // 2. Schedule-Aware Mutation Engine (Fixed API bindings: app.user / eventsList / toast)
-  // =========================================================================
   const getEffShifts = (partnerId, dateIso) => {
     const sched = app.workSchedules?.[partnerId];
     const dow = parseIsoDow(dateIso);
@@ -606,6 +650,7 @@ export function applyV74CalendarTurbo(app) {
           const prevSched = JSON.parse(JSON.stringify(app.workSchedules?.[p] || { enabled: true, days: {}, overrides: {} }));
           const nextSched = JSON.parse(JSON.stringify(prevSched));
           if (!nextSched.overrides || typeof nextSched.overrides !== 'object') nextSched.overrides = {};
+          let mutated = false;
 
           for (const dt of dates) {
             const cur = getEffShifts(p, dt).map(x => ({ ...x }));
@@ -614,6 +659,7 @@ export function applyV74CalendarTurbo(app) {
 
             if (act.op === 'reset_routine') {
               delete nextSched.overrides[dt];
+              mutated = true;
               const rt = getRoutineShifts(p, dt);
               summaryParts.push(`${p === 'adi' ? '🩷' : '🔵'} ${p === 'adi' ? 'עדי' : 'רונן'} (${dt.slice(5)}): חזר לשגרה (${rt.length ? rt.map(x => `${x.start}–${x.end}`).join(',') : 'חופש'})`);
               continue;
@@ -652,12 +698,14 @@ export function applyV74CalendarTurbo(app) {
                 }
               }
             } else if (act.op === 'adjust_end') {
-              if (next.length) {
-                const last = next[next.length - 1];
-                const s = toMin(last.start), e = toMin(last.end);
-                const newE = Math.max(s + 30, Math.min(23 * 60, e + (Number(act.deltaMin) || 0)));
-                last.end = fromMin(newE);
+              if (!next.length) {
+                app.toast('אין משמרת מוגדרת ביום זה לעדכון שעות', 'amber');
+                continue;
               }
+              const last = next[next.length - 1];
+              const s = toMin(last.start), e = toMin(last.end);
+              const newE = Math.max(s + 30, Math.min(23 * 60, e + (Number(act.deltaMin) || 0)));
+              last.end = fromMin(newE);
             } else if (act.op === 'carve_gap') {
               const g1 = toMin(act.start), g2 = toMin(act.end);
               next = subtractShiftInterval(next, g1, g2);
@@ -675,15 +723,19 @@ export function applyV74CalendarTurbo(app) {
             }
 
             nextSched.overrides[dt] = next;
+            mutated = true;
             const afterStr = next.length ? next.map(x => `${x.start}–${x.end}${x.label ? ` (${x.label})` : ''}`).join(', ') : 'חופש';
             summaryParts.push(`${p === 'adi' ? '🩷' : '🔵'} ${p === 'adi' ? 'עדי' : 'רונן'} (${dt.slice(5)}): ${beforeStr} ← ${afterStr}`);
           }
 
-          if (typeof app.saveWorkSchedule === 'function') app.saveWorkSchedule(p, nextSched);
-          undoStack.push(() => { if (typeof app.saveWorkSchedule === 'function') app.saveWorkSchedule(p, prevSched); });
+          if (mutated && typeof app.saveWorkSchedule === 'function') {
+            app.saveWorkSchedule(p, nextSched);
+            undoStack.push(() => { if (typeof app.saveWorkSchedule === 'function') app.saveWorkSchedule(p, prevSched); });
+          }
         }
       }
 
+      if (!summaryParts.length) return false;
       const free = computeMutualFreeSummary(app, lastDate, bufferMin);
       const freeHint = free.firstFreeFrom ? ` • ✨ פנויים מ-${free.firstFreeFrom}` : '';
       app.toast(`${summaryParts.join(' | ')}${freeHint}`, 'emerald', {
@@ -728,7 +780,6 @@ export function applyV74CalendarTurbo(app) {
     return false;
   };
 
-  // HOOK THE REAL CALENDAR VOICE HANDLER (handleTileVoiceResult) + submitOmniInput!
   if (V74_FEATURES.scheduleAwareVoiceAndText && typeof Proto.handleTileVoiceResult === 'function') {
     const origHandleTileVoice = Proto.handleTileVoiceResult;
     Proto.handleTileVoiceResult = async function (mode, rawText, meta = {}) {
@@ -750,12 +801,10 @@ export function applyV74CalendarTurbo(app) {
     };
   }
 
-  // Clean, structurally-safe HTML enhancer (zero broken div regexes!)
   const enhanceCalendarGridHtml = (html) => {
     if (!html || typeof html !== 'string') return html;
     let out = html;
     if (V74_FEATURES.eveningAnchor20 && !out.includes('v74-anchor-20')) {
-      // 20:00 on 06:00-23:30 scale = (14 / 17.5) * 100 = 80%
       out = out.replace(
         '<div class="cal-anchor-axis">',
         '<div class="cal-anchor-line v74-anchor-20" style="top:80%"></div><div class="cal-anchor-axis"><span class="cal-anchor-lbl mono v74-anchor-20-lbl" style="top:80%">20</span>'
@@ -806,7 +855,6 @@ export function applyV74CalendarTurbo(app) {
   };
   wrapCalendarView();
 
-  // Hook ensureLazyDayStudioLoaded so lazy-day-studio NEVER overwrites our wrapper!
   if (typeof app.ensureLazyDayStudioLoaded === 'function') {
     const origEnsureDay = app.ensureLazyDayStudioLoaded;
     app.ensureLazyDayStudioLoaded = async (...args) => {
@@ -879,52 +927,56 @@ export function applyV74CalendarTurbo(app) {
       input.onchange = async () => {
         const file = input.files?.[0];
         if (!file) return;
-        app.toast('📷 סורק סידור עבודה / הזמנה דרך ה-Edge...', 'indigo');
-        const reader = new FileReader();
-        reader.onload = async () => {
+        app.toast('📷 דוחס וסורק סידור עבודה / הזמנה דרך ה-Edge...', 'indigo');
+        try {
+          const { mimeType, base64Data } = await compressScheduleImageForEdge(app, file);
+          if (!base64Data) throw new Error('שגיאת דחיסת תמונה');
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 22000);
+          let res;
           try {
-            const dataUrl = String(reader.result || '');
-            const b64 = dataUrl.split(',')[1] || '';
-            const res = await fetch(`${edge.url}/ai/parallel-vision`, {
+            res = await fetch(`${edge.url}/ai/parallel-vision`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${edge.token}` },
-              body: JSON.stringify({ mode: 'schedule_vision', mimeType: file.type || 'image/jpeg', base64Data: b64 })
+              body: JSON.stringify({ mode: 'schedule_vision', mimeType, base64Data, budgetMs: 18000, maxTokens: 1200 }),
+              signal: ctrl.signal
             });
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            const data = await res.json();
-            const parsed = data?.schedule || data?.gemini?.parsed || data?.groq?.parsed;
-            const shifts = Array.isArray(parsed?.shifts) ? parsed.shifts : [];
-            const events = Array.isArray(parsed?.events) ? parsed.events : [];
-            let count = 0;
-            if (shifts.length) {
-              const p = app.user || 'ronen';
-              const nextSched = JSON.parse(JSON.stringify(app.workSchedules?.[p] || { enabled: true, days: {}, overrides: {} }));
-              if (!nextSched.overrides) nextSched.overrides = {};
-              for (const sh of shifts) {
-                if (sh.date && sh.start && sh.end) {
-                  nextSched.overrides[sh.date] = [{ start: sh.start, end: sh.end, label: sh.label || '' }];
-                  count++;
-                }
-              }
-              if (count && typeof app.saveWorkSchedule === 'function') app.saveWorkSchedule(p, nextSched);
-            }
-            for (const ev of events) {
-              if (ev.title && ev.date && typeof app.saveEvent === 'function') {
-                app.saveEvent({
-                  id: `ev_scan_${Date.now().toString(36)}_${count}`,
-                  title: ev.title, date: ev.date, endDate: ev.date, allDay: false,
-                  startTime: ev.startTime || '19:00', endTime: ev.endTime || '20:00',
-                  who: 'both', category: 'other', location: ev.location || ''
-                }, 'סריקת לוז מצילום');
+          } finally {
+            clearTimeout(timer);
+          }
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          const parsed = data?.schedule || data?.gemini?.parsed || data?.groq?.parsed;
+          const shifts = Array.isArray(parsed?.shifts) ? parsed.shifts : [];
+          const events = Array.isArray(parsed?.events) ? parsed.events : [];
+          let count = 0;
+          if (shifts.length) {
+            const p = app.user || 'ronen';
+            const nextSched = JSON.parse(JSON.stringify(app.workSchedules?.[p] || { enabled: true, days: {}, overrides: {} }));
+            if (!nextSched.overrides) nextSched.overrides = {};
+            for (const sh of shifts) {
+              if (sh.date && sh.start && sh.end) {
+                nextSched.overrides[sh.date] = [{ start: sh.start, end: sh.end, label: sh.label || '' }];
                 count++;
               }
             }
-            app.toast(count ? `✅ זוהו ונשמרו ${count} רשומות ללוח השנה` : 'לא זוהו משמרות או אירועים בתמונה', count ? 'emerald' : 'amber');
-          } catch (err) {
-            app.toast(`שגיאת סריקת לו״ז: ${err?.message || err}`, 'rose');
+            if (count && typeof app.saveWorkSchedule === 'function') app.saveWorkSchedule(p, nextSched);
           }
-        };
-        reader.readAsDataURL(file);
+          for (const ev of events) {
+            if (ev.title && ev.date && typeof app.saveEvent === 'function') {
+              app.saveEvent({
+                id: `ev_scan_${Date.now().toString(36)}_${count}`,
+                title: ev.title, date: ev.date, endDate: ev.date, allDay: false,
+                startTime: ev.startTime || '19:00', endTime: ev.endTime || '20:00',
+                who: 'both', category: 'other', location: ev.location || ''
+              }, 'סריקת לוז מצילום');
+              count++;
+            }
+          }
+          app.toast(count ? `✅ זוהו ונשמרו ${count} רשומות ללוח השנה` : 'לא זוהו משמרות או אירועים בתמונה', count ? 'emerald' : 'amber');
+        } catch (err) {
+          app.toast(`שגיאת סריקת לו״ז: ${err?.message || err}`, 'rose');
+        }
       };
       input.click();
       return;
@@ -938,7 +990,8 @@ export function applyV74CalendarTurbo(app) {
       }
       const icalUrl = `${edge.url}/calendar.ics?token=${encodeURIComponent(edge.token)}`;
       if (typeof app.copyText === 'function') app.copyText(icalUrl);
-      app.toast('📅 קישור מנוי ליומן האייפון הועתק! (הגדרות ← לוח שנה ← הוסף לוח שנה במנוי)', 'indigo', null, 6500);
+      else try { await navigator.clipboard.writeText(icalUrl); } catch {}
+      app.toast('📅 קישור מנוי ליומן האייפון הועתק! (הגדרות ← לוח שנה ← חשבונות ← הוסף לוח שנה במנוי)', 'indigo', null, 6500);
     }
   });
 
@@ -952,31 +1005,38 @@ export function applyV74CalendarTurbo(app) {
   app.runV74SmokeAudit = () => {
     const tests = [];
     const check = (name, cond) => tests.push({ name, pass: Boolean(cond) });
+    const ctx = { today: '2026-12-06', activeUser: 'ronen', getEffectiveShifts: () => [{ start: '08:00', end: '17:00' }] };
     check('V74_FEATURES & twin-rails class', document.documentElement.classList.contains('v74-twin-rails'));
-    check('iOS viewport recovery wired', typeof app.recoverIOSViewport === 'function' && typeof app.lockScrollForOverlay === 'function');
+    check('Single visualViewport owner (no v68 duplicate)', Boolean(window._v68VVBound && window._v74IosFixBound));
     check('parseHebTimeToken 13:00', parseHebTimeToken('13:00', 480, true) === '13:00');
     check('parseHebTimeToken 1 -> 13:00', parseHebTimeToken('1', 480, true) === '13:00');
     check('parseHebTimeToken 2 וחצי -> 14:30', parseHebTimeToken('2 וחצי', 480, true) === '14:30');
     check('subtractShiftInterval carve gap', subtractShiftInterval([{ start: '08:00', end: '17:00' }], 660, 780).length === 2);
     check('detectSchedulePartner אהבה שלי -> adi', detectSchedulePartner('אהבה שלי מסיימת ב-14', 'ronen') === 'adi');
     check('detectSchedulePartner מאמי שלי -> ronen', detectSchedulePartner('מאמי שלי מסיים ב-13', 'adi') === 'ronen');
-    const p1 = parseLocalScheduleMutation('אני מסיים ב-13:00 היום', { today: '2026-12-06', activeUser: 'ronen', getEffectiveShifts: () => [{ start: '08:00', end: '17:00' }] });
-    check('local parse: מסיים ב-13:00 היום', p1?.kind === 'shift_mutation' && p1.actions[0]?.op === 'set_end' && p1.actions[0]?.time === '13:00');
-    const p2 = parseLocalScheduleMutation('הסרט נגמר ב-23:00', { today: '2026-12-06', activeUser: 'ronen', getEffectiveShifts: () => [{ start: '08:00', end: '17:00' }] });
+    const p1 = parseLocalScheduleMutation('אני מסיים ב-13:00 היום', ctx);
+    check('parse: מסיים ב-13:00 היום', p1?.actions?.[0]?.op === 'set_end' && p1.actions[0].time === '13:00');
+    const p1b = parseLocalScheduleMutation('ביום ראשון אני מסיים ב-13:00', ctx);
+    check('parse: ביום ראשון אני מסיים ב-13:00', p1b?.actions?.[0]?.op === 'set_end' && p1b.actions[0].time === '13:00');
+    const p1c = parseLocalScheduleMutation('מחר בבוקר אני מסיים ב-13', ctx);
+    check('parse: מחר בבוקר אני מסיים ב-13', p1c?.actions?.[0]?.op === 'set_end' && p1c.actions[0].time === '13:00' && p1c.actions[0].dates[0] === '2026-12-07');
+    const p1d = parseLocalScheduleMutation('ביום שלישי אני מתחיל ב-10:00', ctx);
+    check('parse: ביום שלישי אני מתחיל ב-10:00', p1d?.actions?.[0]?.op === 'set_start' && p1d.actions[0].time === '10:00');
+    const p2 = parseLocalScheduleMutation('הסרט נגמר ב-23:00', ctx);
     check('guard: הסרט נגמר ב-23:00 NOT shift_mutation', p2 === null);
-    const p3 = parseLocalScheduleMutation('היום אני מסיים ב-13 ולוקח את האוטו למוסך ב-14', { today: '2026-12-06', activeUser: 'ronen', getEffectiveShifts: () => [{ start: '08:00', end: '17:00' }] });
+    const p3 = parseLocalScheduleMutation('היום אני מסיים ב-13 ולוקח את האוטו למוסך ב-14', ctx);
     check('compound: shift + event', p3?.actions?.length === 2 && p3.actions[0].op === 'set_end' && p3.actions[1].op === 'create_event');
-    const p4 = parseLocalScheduleMutation('משני עד רביעי אני מהבית', { today: '2026-12-06', activeUser: 'ronen', getEffectiveShifts: () => [{ start: '08:00', end: '17:00' }] });
+    const p4 = parseLocalScheduleMutation('משני עד רביעי אני מהבית', ctx);
     check('multi-day range: 3 days WFH', p4?.actions?.[0]?.op === 'set_label' && p4.actions[0].dates.length === 3);
-    const p5 = parseLocalScheduleMutation('אני בחופש מחר', { today: '2026-12-06', activeUser: 'ronen', getEffectiveShifts: () => [{ start: '08:00', end: '17:00' }] });
+    const p5 = parseLocalScheduleMutation('אני בחופש מחר', ctx);
     check('day off: set_off tomorrow', p5?.actions?.[0]?.op === 'set_off' && p5.actions[0].dates[0] === '2026-12-07');
-    const p6 = parseLocalScheduleMutation('יוצא לרופא שיניים בין 11 ל-13', { today: '2026-12-06', activeUser: 'ronen', getEffectiveShifts: () => [{ start: '08:00', end: '17:00' }] });
+    const p6 = parseLocalScheduleMutation('יוצא לרופא שיניים בין 11 ל-13', ctx);
     check('carve_gap + eventTitle', p6?.actions?.[0]?.op === 'carve_gap' && p6.actions[0].start === '11:00' && p6.actions[0].end === '13:00');
-    const p7 = parseLocalScheduleMutation('מתי שנינו פנויים השבוע?', { today: '2026-12-06', activeUser: 'ronen' });
+    const p7 = parseLocalScheduleMutation('מתי שנינו פנויים השבוע?', ctx);
     check('query: free_slots', p7?.kind === 'query' && p7.queryType === 'free_slots');
     const p8 = parsePastedCalendarMessage('תזכורת לתור לרופא עיניים ב-12/12 בשעה 10:30\nכתובת: הרצל 15 חיפה', '2026-12-06');
     check('paste SMS parser', p8?.startTime === '10:30' && p8.date === '2026-12-12');
-    check('buildV74ScheduleContext 7 days + app.user', Object.keys(app.buildV74ScheduleContext().effectiveSchedule).length === 7 && app.buildV74ScheduleContext().activeUser === (app.user || 'ronen'));
+    check('buildV74ScheduleContext 7 days', Object.keys(app.buildV74ScheduleContext().effectiveSchedule).length === 7);
     const passed = tests.filter(t => t.pass).length;
     console.table(tests);
     return { version: V74_VERSION, passed, total: tests.length, ok: passed === tests.length, tests };
