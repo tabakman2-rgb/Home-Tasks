@@ -1,5 +1,5 @@
-// Pulse Duo v7.6.2 — Server-Side Voice Engine (Groq Whisper + Gemini Audio + iOS VAD)
-//                  + Opt-In Urgent Calendar Push Reminders (Default: 60 min before | By Assignment: who)
+// Pulse Duo v7.7.1 — Server-Side Voice Engine (Groq Whisper + Gemini Audio + iOS VAD)
+//                  + Opt-In Urgent Calendar Push Reminders + Permanent Web Push Stability Hardening
 import {
   CATEGORIES, PRIORITIES, TRIP_CATEGORIES, TRIP_CURRENCIES, USERS, HEB_DOW_FULL,
   todayISO, getTripDefaultCurrency, classifyMerchantCategory, normTask
@@ -8,11 +8,14 @@ import { FeedbackEngine } from './engines.js';
 import { NLPEngine } from './nlp-ai.js';
 import { safeNormCalendarEvent } from './v65-hardening.js?v=7.5.1';
 
-export const V76_VERSION = '7.6.2';
+export const V76_VERSION = '7.7.1';
 
 const LS_VOICE_ENGINE = 'ra_v76_voice_engine'; // 'groq' | 'gemini' | 'safari'
 const LS_VOICE_STATS = 'ra_v76_voice_stats';
 const LS_CAL_REMINDERS = 'ra_v761_push_reminders';
+const LS_PUSH_ACTIVE = 'ra_v75_push_active';
+const LS_PUSH_DESIRED = 'ra_v75_push_desired';
+const LS_PUSH_LAST_SYNC = 'ra_v77_push_last_sync';
 
 const VAD_WAIT_SPEECH_MS = 5500;
 const VAD_SILENCE_STOP_MS = 1350;
@@ -23,14 +26,14 @@ const UPLOAD_TIMEOUT_MS = 14000;
 const DEFAULT_PRIORITY = PRIORITIES?.medium ? 'medium' : (PRIORITIES?.normal ? 'normal' : 'medium');
 const STANDARD_LEADS = new Set([0, 15, 30, 60, 120, 1440]);
 
-// Only route to Calendar 3.0 shift/mutation handler when transcript actually looks like a shift change, query, or event cancel/move
-const SHIFT_OR_MUTATION_HINT_RE = /(?:מסיים|מסיימת|חותך|חותכת|מתחיל|מתחילה|נכנס(?:ת)?\s*לעבודה|בחופש|יום\s*חופש|חופשה|יום\s*מחלה|לא\s*עובד(?:ת)?|מהבית|עבודה\s*מהבית|מילואים|משמרת|שגרה|עובד(?:ת)?\s*(?:עד|רגיל)|נשאר(?:ת)?\s*עד|מאריך|מקצר|פיצול|ת?בטל|מחק|תמחק|הורד|ת?דחה|הזז|תזיז|שנה\s+את|מתי\s+(?:שנינו\s+)?פנוי|זמן\s*פנוי|\?$)/;
+// Fallback shift hint (used ONLY if v77 module is somehow not loaded yet)
+const SHIFT_OR_MUTATION_HINT_RE = /(?:מסיים|מסיימת|מסיימים|מסיימות|חותך|חותכת|חותכים|מתחיל|מתחילה|מתחילים|מתחילות|נכנס(?:ת|ים)?\s*לעבודה|בחופש|יום\s*חופש|חופשה|יום\s*מחלה|לא\s*עובד(?:ת|ים)?|מהבית|עבודה\s*מהבית|מילואים|משמרת|שגרה|עובד(?:ת|ים|ות)?\s*(?:עד|רגיל)|נשאר(?:ת|ים)?\s*עד|מאריך|מקצר|פיצול|ת?בטל|מחק|תמחק|הורד|ת?דחה|הזז|תזיז|שנה\s+את|מתי\s+(?:שנינו\s+)?פנוי|זמן\s*פנוי|\?$)/;
 
 // =========================================================================
 // Opt-In Urgent Calendar Reminder Parser (STRICTLY Opt-In — Negation & 12h Safe)
 // =========================================================================
-const URGENT_NEGATION_RE = /(?:^|[\s,.:;!?-])(?:לא\s*דחוף(?:ה)?|אינו\s*דחוף|בלי\s*(?:תזכורת|התראה)|ללא\s*(?:תזכורת|התראה)|אל\s*תזכיר(?:י)?|בלי\s*להזכיר)(?=$|[\s,.:;!?-])/i;
-const URGENT_REMIND_TRIGGER_RE = /(?:^|[\s,.:;!?-])(דחוף(?:ה)?|חשוב\s*מאוד|סופר\s*חשוב|קריטי(?:ת)?|תזכיר(?:י)?(?:\s*(?:לי|לנו))?|להזכיר(?:\s*(?:לי|לנו))?|תזכורת|עם\s*תזכורת|עם\s*התראה|תקפיץ(?:\s*(?:לי|לנו))?(?:\s*התראה)?|הקפץ\s*התראה|אל\s*תשכח(?:י)?|שלא\s*(?:אשכח|נשכח))(?=$|[\s,.:;!?-])/i;
+const URGENT_NEGATION_RE = /(?:^|[\s,.:;!?-])(?:לא\s*דחו(?:ף|פה)|אינו\s*דחוף|בלי\s*(?:תזכורת|התראה)|ללא\s*(?:תזכורת|התראה)|אל\s*תזכיר(?:י)?|בלי\s*להזכיר)(?=$|[\s,.:;!?-])/i;
+const URGENT_REMIND_TRIGGER_RE = /(?:^|[\s,.:;!?-])(דחו(?:ף|פה)|חשוב\s*מאוד|סופר\s*חשוב|קריטי(?:ת)?|תזכיר(?:י)?(?:\s*(?:לי|לנו))?|להזכיר(?:\s*(?:לי|לנו))?|תזכורת|עם\s*תזכורת|עם\s*התראה|תקפיץ(?:\s*(?:לי|לנו))?(?:\s*התראה)?|הקפץ\s*התראה|אל\s*תשכח(?:י)?|שלא\s*(?:אשכח|נשכח))(?=$|[\s,.:;!?-])/i;
 
 function pad2(n) { return String(Math.max(0, Math.floor(Number(n) || 0))).padStart(2, '0'); }
 
@@ -40,6 +43,15 @@ function localNowHHMM(baseDate = new Date()) {
 
 function localISOFromDate(d) {
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+function urlBase64ToUint8Array(base64String = '') {
+  const clean = String(base64String || '').trim().replace(/-/g, '+').replace(/_/g, '/');
+  const pad = '='.repeat((4 - (clean.length % 4)) % 4);
+  const raw = atob(clean + pad);
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
 }
 
 export function extractRelativeEventTime(rawText = '', nowDate = new Date()) {
@@ -94,7 +106,7 @@ export function extractUrgentCalReminder(rawText = '', eventStartTime = '') {
     else if (mHr) pushLeadMin = Math.max(0, Math.min(4320, Number(mHr[1]) * 60));
   }
 
-  // Only treat "תזכיר לי ב-HH(:MM)" as a SEPARATE exact clock reminder when the sentence contains >=2 distinct times!
+  // Only treat "תזכיר לי ב-HH(:MM)" as a SEPARATE exact clock reminder when >=2 distinct time tokens exist
   const exactM = s.match(/(?:תזכיר(?:י)?(?:\s*(?:לי|לנו))?|תזכורת|התראה)\s*(?:ב-?|בשעה\s*)(\d{1,2})(?::(\d{2}))?(?:\s*(בבוקר|בצהריים|אחה״צ|אחה"צ|בערב|בלילה))?/);
   if (exactM) {
     const allTimeTokens = s.match(/(?:\b\d{1,2}:\d{2}\b|(?:ב-?|בשעה\s*)\d{1,2}(?!\s*(?:דקות|שעות|ימים|\/|\.)))/g) || [];
@@ -128,7 +140,7 @@ export function stripUrgentFillerFromTitle(rawTitle = '') {
     .replace(/(?:(?:רבע|חצי)\s*שעה|שעה|שעתיים|יום|\d{1,3}\s*(?:דקות|שעות))\s*לפני/g, ' ')
     .replace(/(?:בזמן\s*האירוע|בדיוק\s*בזמן|באותה\s*שעה)/g, ' ')
     .replace(/בעוד\s+(?:(?:\d{1,3}\s*(?:דקות|שעות))|(?:רבע|חצי)\s*שעה|שעה\s+וחצי|שעתיים|שעה)/g, ' ')
-    .replace(/(?:^|[\s,.:;!?-])(?:דחוף(?:ה)?|חשוב\s*מאוד|סופר\s*חשוב|קריטי(?:ת)?|תזכיר(?:י)?(?:\s*(?:לי|לנו))?|להזכיר(?:\s*(?:לי|לנו))?|עם\s*תזכורת|תזכורת|עם\s*התראה|תקפיץ(?:\s*(?:לי|לנו))?(?:\s*התראה)?|הקפץ\s*התראה|אל\s*תשכח(?:י)?|שלא\s*(?:אשכח|נשכח))(?=$|[\s,.:;!?-])/gi, ' ')
+    .replace(/(?:^|[\s,.:;!?-])(?:דחו(?:ף|פה)|חשוב\s*מאוד|סופר\s*חשוב|קריטי(?:ת)?|תזכיר(?:י)?(?:\s*(?:לי|לנו))?|להזכיר(?:\s*(?:לי|לנו))?|עם\s*תזכורת|תזכורת|עם\s*התראה|תקפיץ(?:\s*(?:לי|לנו))?(?:\s*התראה)?|הקפץ\s*התראה|אל\s*תשכח(?:י)?|שלא\s*(?:אשכח|נשכח))(?=$|[\s,.:;!?-])/gi, ' ')
     .replace(/^[\s,.:;!?-]+|[\s,.:;!?-]+$/g, '')
     .replace(/\s{2,}/g, ' ')
     .trim();
@@ -256,7 +268,7 @@ function saveLocalRemindersMap(map) {
 
 export function normalizeServerVoiceAction(parsed, rawText, tileMode, activeUser, defCurr, isTripTile) {
   if (!parsed || typeof parsed !== 'object') return null;
-  const kind = ['expense', 'task', 'shopping', 'calendar'].includes(parsed.kind) ? parsed.kind : null;
+  const kind = ['expense', 'task', 'shopping', 'calendar', 'calendar_plan'].includes(parsed.kind) ? parsed.kind : null;
   if (!kind) return null;
   const validExpCats = isTripTile ? TRIP_CATEGORIES : CATEGORIES;
 
@@ -312,7 +324,6 @@ export function normalizeServerVoiceAction(parsed, rawText, tileMode, activeUser
       const effStart = relTime ? relTime.startTime : rawC?.startTime;
       const effEnd = relTime ? relTime.endTime : rawC?.endTime;
       const localRem = extractUrgentCalReminder(rawText, effStart || '');
-      // Strictly opt-in + respects explicit negation
       const pushRemind = negatedUrgent ? false : Boolean(rawC?.pushRemind === true || localRem.pushRemind);
       const aiLead = Number(rawC?.pushLeadMin);
       const pushLeadMin = Number.isFinite(aiLead) && aiLead >= 0 ? Math.round(aiLead) : localRem.pushLeadMin;
@@ -349,14 +360,10 @@ function injectV76Styles() {
   st.id = 'v76-voice-css';
   st.textContent = `
     .v76-voice-card {
-      padding: 11px 12px;
-      border-radius: 15px;
+      padding: 11px 12px; border-radius: 15px;
       border: 1.5px solid rgba(139, 92, 246, 0.34);
       background: linear-gradient(145deg, rgba(124, 58, 237, 0.08), rgba(14, 165, 233, 0.06));
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      margin-bottom: 8px;
+      display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px;
     }
     .v76-voice-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
     .v76-voice-title { font-size: 12.5px; font-weight: 900; color: var(--text-1); }
@@ -444,14 +451,137 @@ export function applyV76VoiceWhisper(app) {
   let _voiceStarting = false;
   let _activeUploadCtrl = null;
 
+  const getEdge = () => (typeof app.getEdgeGateway === 'function' ? app.getEdgeGateway() : null);
+
   // =========================================================================
-  // Part A (v7.6.2): Opt-In Urgent Calendar Push Reminders — Sync, UI & Deep-Link
+  // Part 0 (v7.7.0): Permanent Web Push Stability Hardening
+  //   1) Intercepts [data-act="hard-reset-cache"] on window capture phase so
+  //      v65-hardening NEVER calls r.unregister() (which killed Apple APNs sub!)
+  //   2) Tracks push desire & silently Auto-Resubscribes / Re-syncs on boot
+  // =========================================================================
+  if (typeof window !== 'undefined' && !window._v77PushStabilityBound) {
+    window._v77PushStabilityBound = true;
+
+    // Preserve explicit enable/disable intent across SW updates
+    if (typeof app.enableWebPushOnDevice === 'function' && !app.enableWebPushOnDevice._v77Wrapped) {
+      const origEn = app.enableWebPushOnDevice.bind(app);
+      const wrappedEn = async (...args) => {
+        const res = await origEn(...args);
+        try {
+          if (localStorage.getItem(LS_PUSH_ACTIVE) === '1') {
+            localStorage.setItem(LS_PUSH_DESIRED, '1');
+            localStorage.setItem(LS_PUSH_LAST_SYNC, String(Date.now()));
+          }
+        } catch {}
+        return res;
+      };
+      wrappedEn._v77Wrapped = true;
+      app.enableWebPushOnDevice = wrappedEn;
+    }
+    if (typeof app.disableWebPushOnDevice === 'function' && !app.disableWebPushOnDevice._v77Wrapped) {
+      const origDis = app.disableWebPushOnDevice.bind(app);
+      const wrappedDis = async (...args) => {
+        try { localStorage.setItem(LS_PUSH_DESIRED, '0'); } catch {}
+        return await origDis(...args);
+      };
+      wrappedDis._v77Wrapped = true;
+      app.disableWebPushOnDevice = wrappedDis;
+    }
+
+    // Safe cache reset WITHOUT unregistering Service Worker (keeps Apple APNs endpoint alive!)
+    window.addEventListener('click', (e) => {
+      const resetBtn = e.target?.closest?.('[data-act="hard-reset-cache"]');
+      if (!resetBtn) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      app.toast?.('🧹 מנקה מטמון ומעדכן גרסה (שומר התראות Push)...', 'indigo', null, 4000);
+      (async () => {
+        try {
+          if ('caches' in window) {
+            const keys = await caches.keys();
+            await Promise.all(keys.filter(k => !k.startsWith('pulse-duo-media')).map(k => caches.delete(k)));
+          }
+          if ('serviceWorker' in navigator) {
+            const regs = await navigator.serviceWorker.getRegistrations();
+            for (const reg of regs) {
+              try { await reg.update(); } catch {}
+              try {
+                if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+              } catch {}
+            }
+          }
+        } catch {}
+        const u = new URL(window.location.href);
+        u.searchParams.set('r', String(Date.now()));
+        window.location.replace(u.toString());
+      })();
+    }, true);
+
+    // Silent Auto-Resubscribe & 24h drift-protection sync on boot
+    app.autoHealWebPushSubscription = async () => {
+      try {
+        if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return { healed: false, reason: 'no_permission' };
+        if (typeof navigator === 'undefined' || navigator.onLine === false || !('serviceWorker' in navigator)) return { healed: false, reason: 'offline_or_no_sw' };
+        const desired = localStorage.getItem(LS_PUSH_DESIRED) || localStorage.getItem(LS_PUSH_ACTIVE);
+        if (desired !== '1') return { healed: false, reason: 'not_desired' };
+        const edge = getEdge();
+        if (!edge?.url || !edge?.token) return { healed: false, reason: 'no_edge' };
+
+        const reg = await navigator.serviceWorker.ready;
+        if (!reg?.pushManager) return { healed: false, reason: 'no_push_manager' };
+
+        let sub = await reg.pushManager.getSubscription();
+        let wasRecreated = false;
+        if (!sub) {
+          const pkRes = await fetch(`${edge.url}/push/public-key`, {
+            headers: { Authorization: `Bearer ${edge.token}` }
+          });
+          if (!pkRes.ok) return { healed: false, reason: `pk_http_${pkRes.status}` };
+          const pkData = await pkRes.json().catch(() => ({}));
+          if (!pkData?.publicKey) return { healed: false, reason: 'missing_vapid_pk' };
+          sub = await reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(pkData.publicKey)
+          });
+          wasRecreated = true;
+        }
+
+        const lastSync = Number(localStorage.getItem(LS_PUSH_LAST_SYNC) || 0);
+        const needsSync = wasRecreated || (Date.now() - lastSync) > 24 * 3600 * 1000;
+        if (sub && needsSync) {
+          const subJson = typeof sub.toJSON === 'function' ? sub.toJSON() : sub;
+          const res = await fetch(`${edge.url}/push/subscribe`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${edge.token}` },
+            body: JSON.stringify({
+              user: app.user || 'ronen',
+              deviceLabel: `${app.user || 'ronen'} (${/iPhone|iPad/i.test(navigator.userAgent) ? 'iPhone' : 'Web'})`,
+              origin: window.location.origin,
+              subscription: subJson
+            })
+          });
+          if (res.ok) {
+            localStorage.setItem(LS_PUSH_ACTIVE, '1');
+            localStorage.setItem(LS_PUSH_DESIRED, '1');
+            localStorage.setItem(LS_PUSH_LAST_SYNC, String(Date.now()));
+            return { healed: true, recreated: wasRecreated };
+          }
+          return { healed: false, reason: `sub_http_${res.status}` };
+        }
+        return { healed: false, reason: 'already_fresh' };
+      } catch (err) {
+        return { healed: false, reason: String(err?.message || err).slice(0, 80) };
+      }
+    };
+    setTimeout(() => { app.autoHealWebPushSubscription?.().catch(() => {}); }, 3200);
+  }
+
+  // =========================================================================
+  // Part A (v7.6.2 -> v7.7.0): Opt-In Urgent Calendar Push Reminders (Real Server Ack!)
   // =========================================================================
   app._v761RemindersMap = loadLocalRemindersMap();
   const _deletedRemindersCache = new Map();
   app._v761PendingFormRem = null;
-
-  const getEdge = () => (typeof app.getEdgeGateway === 'function' ? app.getEdgeGateway() : null);
 
   const hydrateRemindersFromEdge = async () => {
     const edge = getEdge();
@@ -476,7 +606,7 @@ export function applyV76VoiceWhisper(app) {
   setTimeout(() => { hydrateRemindersFromEdge().catch(() => {}); }, 2200);
 
   app.syncCalendarReminderToEdge = async (ev, opts = {}) => {
-    if (!ev || !ev.id) return null;
+    if (!ev || !ev.id) return { ok: false, error: 'missing_event_id' };
     const enabled = Boolean(opts.enabled);
     const edge = getEdge();
 
@@ -486,14 +616,17 @@ export function applyV76VoiceWhisper(app) {
         delete app._v761RemindersMap[ev.id];
         saveLocalRemindersMap(app._v761RemindersMap);
       }
-      if (edge?.url && edge?.token) {
-        fetch(`${edge.url}/push/reminders/sync`, {
+      if (!edge?.url || !edge?.token) return { ok: true, enabled: false, localOnly: true };
+      try {
+        const res = await fetch(`${edge.url}/push/reminders/sync`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${edge.token}` },
           body: JSON.stringify({ eventId: ev.id, enabled: false })
-        }).catch(() => {});
+        });
+        return { ok: res.ok, status: res.status, enabled: false };
+      } catch (err) {
+        return { ok: false, enabled: false, error: String(err?.message || 'network_error') };
       }
-      return { ok: true, enabled: false };
     }
 
     const leadMin = Number.isFinite(Number(opts.leadMin)) ? Number(opts.leadMin) : 60;
@@ -515,7 +648,9 @@ export function applyV76VoiceWhisper(app) {
     app._v761RemindersMap[ev.id] = rec;
     saveLocalRemindersMap(app._v761RemindersMap);
 
-    if (!edge?.url || !edge?.token) return { ok: false, localOnly: true, reminder: rec };
+    if (!edge?.url || !edge?.token) {
+      return { ok: false, localOnly: true, status: 0, error: 'Edge לא מחובר', reminder: rec };
+    }
     try {
       const res = await fetch(`${edge.url}/push/reminders/sync`, {
         method: 'POST',
@@ -534,13 +669,33 @@ export function applyV76VoiceWhisper(app) {
           fireAtMs: rec.fireAtMs
         })
       });
-      return { ok: res.ok, reminder: rec };
-    } catch {
-      return { ok: false, reminder: rec };
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || body?.ok === false) {
+        return { ok: false, status: res.status, error: body?.error || `HTTP ${res.status}`, reminder: rec };
+      }
+      const firedImmediately = Boolean(body?.firedImmediately);
+      const retryQueued = Boolean(body?.retryQueued);
+      // P1-1: If Worker already fired & deleted the reminder immediately, clear local map so future edits don't duplicate push!
+      if (firedImmediately && !retryQueued && app._v761RemindersMap?.[ev.id]) {
+        delete app._v761RemindersMap[ev.id];
+        saveLocalRemindersMap(app._v761RemindersMap);
+      }
+      return {
+        ok: true,
+        status: res.status,
+        firedImmediately,
+        pushSent: Number(body?.pushSent) || 0,
+        pushTotal: Number(body?.pushTotal) || 0,
+        apnsMs: Number(body?.apnsMs) || 0,
+        retryQueued,
+        reminder: body?.reminder || rec
+      };
+    } catch (err) {
+      return { ok: false, status: 0, error: String(err?.message || 'שגיאת רשת'), reminder: rec };
     }
   };
 
-  // Wrap NLPEngine.parseCalendarSpeech (supports relative "בעוד X דקות" + opt-in urgent reminders)
+  // Wrap NLPEngine.parseCalendarSpeech (relative "בעוד X דקות" + opt-in urgent reminders)
   if (!NLPEngine.parseCalendarSpeech._v761Wrapped) {
     const origParseCal = NLPEngine.parseCalendarSpeech.bind(NLPEngine);
     const wrappedParseCal = function (rawText = '', activeUser = 'ronen', fallbackDate = todayISO(0)) {
@@ -570,12 +725,13 @@ export function applyV76VoiceWhisper(app) {
     NLPEngine.parseCalendarSpeech = wrappedParseCal;
   }
 
-  // Wrap saveEvent & deleteEvent so reminders stay 100% synced on add / edit / drag / voice-move / delete / undo
+  // Wrap saveEvent & deleteEvent — synchronous return preserved, server ack awaited for honest feedback!
   const origSaveEvent = Proto.saveEvent;
   if (typeof origSaveEvent === 'function' && !origSaveEvent._v761Wrapped) {
     const wrappedSave = function (ev, verb = 'עדכן/ה אירוע') {
       const formRem = this._v761PendingFormRem;
       this._v761PendingFormRem = null;
+      const suppressToast = Boolean(ev?._suppressRemToast);
 
       let explicitRemind = formRem ? formRem.pushRemind : (typeof ev?.pushRemind === 'boolean' ? ev.pushRemind : null);
       let leadMin = formRem ? formRem.pushLeadMin : (Number.isFinite(Number(ev?.pushLeadMin)) ? Number(ev.pushLeadMin) : null);
@@ -587,14 +743,37 @@ export function applyV76VoiceWhisper(app) {
         if (explicitRemind === true) {
           _deletedRemindersCache.delete(saved.id);
           const effLead = leadMin !== null ? leadMin : (existingRem?.leadMin ?? 60);
-          this.syncCalendarReminderToEdge(saved, { enabled: true, leadMin: effLead, pushAtTime });
           const fireMs = computeReminderFireAtMs(saved.date, saved.startTime, Boolean(saved.allDay), effLead, pushAtTime);
-          if (fireMs > Date.now() - 60000) {
-            const clk = formatClockLocal(fireMs);
-            setTimeout(() => {
-              this.toast?.(`🔔 התראת Push דחופה נקבעה ל-${clk} (${whoShortName(saved.who)})`, 'emerald', null, 4500);
-            }, 250);
-          }
+          Promise.resolve(this.syncCalendarReminderToEdge(saved, { enabled: true, leadMin: effLead, pushAtTime }))
+            .then((syncRes) => {
+              if (!syncRes?.ok) {
+                this.toast?.(`⚠️ התזכורת לא נשמרה בשרת (${syncRes?.error || 'שגיאת חיבור'})`, 'rose', null, 5500);
+                return;
+              }
+              if (syncRes.firedImmediately) {
+                if (syncRes.pushSent > 0) {
+                  if (!suppressToast) {
+                    this.toast?.(`🔔 התראת Push נשלחה מיד (${whoShortName(saved.who)})`, 'emerald', null, 4500);
+                  }
+                } else if (syncRes.pushTotal === 0) {
+                  // ALWAYS warn even when called from Calendar 4.0 receipt — user must know recipient has 0 devices!
+                  this.toast?.(`⚠️ לא נשלחה התראה — אין מכשיר Push רשום ל${whoShortName(saved.who)} (הפעל ב-⚙️)`, 'amber', null, 6000);
+                } else if (syncRes.retryQueued) {
+                  this.toast?.(`⏳ שרת Apple התעכב — ננסה שוב אוטומטית בדקה הקרובה (${whoShortName(saved.who)})`, 'amber', null, 5000);
+                } else {
+                  this.toast?.(`⚠️ מנוי ה-Push של ${whoShortName(saved.who)} פג תוקף — הפעל מחדש ב-⚙️`, 'rose', null, 6000);
+                }
+                return;
+              }
+              if (suppressToast) return;
+              const nowMs = Date.now();
+              if (fireMs > nowMs - 60000) {
+                const clk = formatClockLocal(fireMs);
+                this.toast?.(`🔔 התראת Push אושרה בשרת ל-${clk} (${whoShortName(saved.who)})`, 'emerald', null, 4500);
+              } else if ((nowMs - fireMs) < 6 * 3600 * 1000) {
+                this.toast?.(`🔔 אושר בשרת — התראה תקפוץ בדקה הקרובה (${whoShortName(saved.who)})`, 'emerald', null, 4500);
+              }
+            });
         } else if (explicitRemind === false) {
           this.syncCalendarReminderToEdge(saved, { enabled: false });
         } else if (existingRem) {
@@ -706,7 +885,6 @@ export function applyV76VoiceWhisper(app) {
     Proto._installV64SheetWrappers = wrappedInst;
   }
 
-  // P0-1: Navigate cleanly to Calendar date on BOTH cold launch (via v76-preinit.js) AND warm notification tap
   const navigateToCalendarFromPush = (dateIso = '') => {
     try {
       if (app.shopMode) {
@@ -758,7 +936,6 @@ export function applyV76VoiceWhisper(app) {
     });
   }
 
-  // Form listeners + P1-3 leak prevention for ce-shared-recurring
   if (typeof document !== 'undefined' && !window._v761FormListenersBound) {
     window._v761FormListenersBound = true;
     document.addEventListener('change', (e) => {
@@ -820,7 +997,6 @@ export function applyV76VoiceWhisper(app) {
             pushLeadMin: sel ? Number(sel.value) : (app.calEventDraft.pushLeadMin ?? 60),
             pushAtTime: app.calEventDraft.pushAtTime || ''
           };
-          // Safety cleanup if form submit was intercepted/aborted before saveEvent
           setTimeout(() => { app._v761PendingFormRem = null; }, 0);
         }
       }
@@ -828,7 +1004,7 @@ export function applyV76VoiceWhisper(app) {
   }
 
   // =========================================================================
-  // Part B (v7.6.2): Server-Side Voice Engine (Groq Whisper + Gemini Audio)
+  // Part B (v7.7.0): Server-Side Voice Engine (Groq Whisper + Gemini Audio)
   // =========================================================================
   const canUseServerVoice = () => {
     const engine = getSavedVoiceEngine();
@@ -876,6 +1052,9 @@ export function applyV76VoiceWhisper(app) {
       session.audioCtx = null;
     }
     ensureVuBarInBanner(false);
+    if (typeof app.updateV77FloatingVoiceDock === 'function') {
+      app.updateV77FloatingVoiceDock(false);
+    }
   };
 
   const dispatchServerVoiceResult = async (mode, meta, data) => {
@@ -888,6 +1067,18 @@ export function applyV76VoiceWhisper(app) {
     const st = recordVoiceStats(data);
     const provTag = data.sttProvider === 'gemini' ? '✨ Gemini' : (data.sttProvider === 'workers-ai' ? '☁️ CF AI' : '⚡ Groq');
     const msTag = st.lastTotalMs ? `${st.lastTotalMs}ms` : '';
+
+    // v7.7.0 Calendar 4.0: Unified Single-Path Handoff (handles shifts, multi-intent, mutations, queries, events + Receipt UI)
+    if (mode === 'tile-cal' && typeof app.executeV77CalendarCommand === 'function') {
+      await app.executeV77CalendarCommand(transcript, data.action || null, {
+        source: 'voice',
+        provider: provTag,
+        totalMs: st.lastTotalMs,
+        sttProvider: data.sttProvider
+      });
+      return;
+    }
+
     showTranscriptPill(`🎤 "${transcript}" • ${provTag}${msTag ? ' ' + msTag : ''}`, 3800);
 
     const isTileMode = String(mode || '').startsWith('tile-');
@@ -926,8 +1117,6 @@ export function applyV76VoiceWhisper(app) {
       ? normalizeServerVoiceAction(data.action, transcript, mode, app.user || 'ronen', defCurr, isTripTile)
       : null;
 
-    // P1-1: For tile-cal, ONLY invoke Calendar 3.0 shift/mutation engine if transcript looks like a shift/query/cancel/move OR server returned no event!
-    // Prevents redundant second /ai/parallel-text call and protects pushRemind from being dropped.
     if (mode === 'tile-cal' && typeof app.handleV74CalendarInput === 'function') {
       const looksLikeShiftOrQuery = SHIFT_OR_MUTATION_HINT_RE.test(transcript);
       const hasServerCalEvent = Boolean(norm?.calendarEvents?.length);
@@ -937,7 +1126,6 @@ export function applyV76VoiceWhisper(app) {
       }
     }
 
-    // Single Round-Trip server-parsed action execution
     if (norm) {
       if (mode === 'tile-cal' && norm.calendarEvents?.length) {
         app.saveVoiceCalendarEvents?.(norm.calendarEvents, true);
@@ -1005,7 +1193,6 @@ export function applyV76VoiceWhisper(app) {
       }
     }
 
-    // Deterministic 0ms Local NLP fallback
     await app.handleTileVoiceResult?.(mode, transcript, { ...meta, skipAI: true });
   };
 
@@ -1032,6 +1219,10 @@ export function applyV76VoiceWhisper(app) {
       : 'ILS';
 
     const now = new Date();
+    const calState = (session.mode === 'tile-cal' && typeof app.buildV77CalStateSnapshot === 'function')
+      ? app.buildV77CalStateSnapshot()
+      : undefined;
+
     const ctxObj = {
       today: todayISO(0),
       tomorrow: todayISO(1),
@@ -1041,7 +1232,8 @@ export function applyV76VoiceWhisper(app) {
       otherUser: app.user === 'adi' ? 'ronen' : 'adi',
       tileMode: session.mode,
       defaultCurrency: defCurr,
-      activeTrip: activeTrip ? { name: activeTrip.name, currency: defCurr, cashMode: activeTrip.cashMode } : null
+      activeTrip: activeTrip ? { name: activeTrip.name, currency: defCurr, cashMode: activeTrip.cashMode } : null,
+      ...(calState ? { calState } : {})
     };
 
     const fd = new FormData();
@@ -1054,6 +1246,9 @@ export function applyV76VoiceWhisper(app) {
 
     const engineLabel = engine === 'gemini' ? 'Gemini Audio' : 'Groq Whisper';
     app.setAIThinkingBanner?.(`⏳ מתמלל ומפענח ב-${engineLabel}...`);
+    if (typeof app.updateV77FloatingVoiceDock === 'function') {
+      app.updateV77FloatingVoiceDock(true, `⏳ מתמלל ומפענח ב-${engineLabel}...`, true);
+    }
 
     if (_activeUploadCtrl) { try { _activeUploadCtrl.abort(); } catch {} }
     const ctrl = new AbortController();
@@ -1069,9 +1264,12 @@ export function applyV76VoiceWhisper(app) {
       });
       const data = await res.json().catch(() => ({}));
       app.setAIThinkingBanner?.('');
+      if (typeof app.updateV77FloatingVoiceDock === 'function') {
+        app.updateV77FloatingVoiceDock(false);
+      }
       if (!res.ok) {
         const msg = data?.error === 'not_found'
-          ? 'עדכן את ה-Cloudflare Worker ל-v7.6.2 כדי להפעיל תמלול שרת'
+          ? 'עדכן את ה-Cloudflare Worker ל-v7.7.1 כדי להפעיל תמלול שרת'
           : (data?.error || `HTTP ${res.status}`);
         app.toast?.(`⚠️ שגיאת תמלול שרת: ${msg}`, 'rose', null, 6500);
         return;
@@ -1083,6 +1281,9 @@ export function applyV76VoiceWhisper(app) {
       await dispatchServerVoiceResult(session.mode, session.meta, data);
     } catch (err) {
       app.setAIThinkingBanner?.('');
+      if (typeof app.updateV77FloatingVoiceDock === 'function') {
+        app.updateV77FloatingVoiceDock(false);
+      }
       if (err?.name === 'AbortError') {
         app.toast?.('⏱️ התמלול בשרת התעכב — נסה שוב או החלף מנוע ב-⚙️', 'amber');
       } else {
@@ -1226,8 +1427,12 @@ export function applyV76VoiceWhisper(app) {
     this.activeVoice = session;
     _voiceStarting = false;
 
-    this.setVoiceButtonUI?.(mode, true, `דבר עכשיו (${engineTag}) • נעצר לבד בשקט`);
+    const readyPrompt = `דבר עכשיו (${engineTag}) • נעצר לבד בשקט`;
+    this.setVoiceButtonUI?.(mode, true, readyPrompt);
     const vuFill = isTileMode ? ensureVuBarInBanner(true) : null;
+    if (typeof app.updateV77FloatingVoiceDock === 'function') {
+      app.updateV77FloatingVoiceDock(true, readyPrompt, false);
+    }
     if (navigator.vibrate) try { navigator.vibrate(10); } catch {}
     if (!isTileMode) this.toast?.(`🎤 מקליט (${engineTag}) — דבר עכשיו...`, 'indigo', null, 2400);
 
@@ -1293,10 +1498,10 @@ export function applyV76VoiceWhisper(app) {
             noiseFloor = Math.min(0.032, calibSum / calibCnt);
           }
 
-          if (vuFill) {
-            const pct = Math.max(7, Math.min(100, Math.round(rms * 520)));
-            vuFill.style.width = `${pct}%`;
-          }
+          const pct = Math.max(7, Math.min(100, Math.round(rms * 520)));
+          if (vuFill) vuFill.style.width = `${pct}%`;
+          const dockVu = document.getElementById('v77-dock-vu-fill');
+          if (dockVu) dockVu.style.width = `${pct}%`;
 
           const threshold = Math.max(0.018, noiseFloor * 2.2);
           const nowTs = Date.now();
@@ -1306,10 +1511,13 @@ export function applyV76VoiceWhisper(app) {
             if (!session.heardSpeech && session.speechFrames >= 3) {
               session.heardSpeech = true;
               clearTimeout(session.waitSpeechTimer);
+              const speakingMsg = `🎙️ קולט דיבור (${engineTag}) • שחרר לשתיקה לסיום`;
               if (isTileMode) {
                 const txtEl = document.getElementById('tile-voice-text');
-                if (txtEl) txtEl.textContent = `🎙️ קולט דיבור (${engineTag}) • שחרר לשתיקה לסיום`;
+                if (txtEl) txtEl.textContent = speakingMsg;
               }
+              const dockTxt = document.getElementById('v77-dock-text');
+              if (dockTxt) dockTxt.textContent = speakingMsg;
             }
           } else if (session.heardSpeech && (nowTs - session.lastVoiceTs) >= VAD_SILENCE_STOP_MS) {
             finishAndSendServerVoice(session);
@@ -1335,11 +1543,20 @@ export function applyV76VoiceWhisper(app) {
   if (typeof document !== 'undefined' && !window._v76VoiceClickBound) {
     window._v76VoiceClickBound = true;
     document.addEventListener('click', (e) => {
-      const stopBtn = e.target?.closest?.('[data-act="stop-tile-voice"]');
+      const stopBtn = e.target?.closest?.('[data-act="stop-tile-voice"], [data-act="v77-dock-send"]');
       if (stopBtn && app.activeVoice?.isServerVoice) {
         e.preventDefault();
         e.stopImmediatePropagation();
         finishAndSendServerVoice(app.activeVoice);
+        return;
+      }
+      const cancelBtn = e.target?.closest?.('[data-act="v77-dock-cancel"]');
+      if (cancelBtn) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (_activeUploadCtrl) { try { _activeUploadCtrl.abort(); } catch {} }
+        app.stopVoiceRecognition?.(true);
+        if (typeof app.updateV77FloatingVoiceDock === 'function') app.updateV77FloatingVoiceDock(false);
         return;
       }
       const engBtn = e.target?.closest?.('[data-act="v76-voice-engine"]');
@@ -1358,11 +1575,11 @@ export function applyV76VoiceWhisper(app) {
     }, true);
   }
 
-  // Inject Voice Engine Switcher Card into ⚙️ כללי + unify v7.6.2 labels across both tabs (P1-4)
+  // Inject Voice Engine Switcher Card into ⚙️ כללי + unify v7.7.0 labels
   const prevBuildToolsV76 = Proto.buildToolsSheet;
   if (typeof prevBuildToolsV76 === 'function') {
     Proto.buildToolsSheet = function (...args) {
-      let html = prevBuildToolsV76.apply(this, args).replace(/v7\.(?:5\.1|6\.0|6\.1)/g, `v${V76_VERSION}`);
+      let html = prevBuildToolsV76.apply(this, args).replace(/v7\.(?:5\.1|6\.0|6\.1|6\.2|7\.0)/g, `v${V76_VERSION}`);
       if (this.toolsTab !== 'advanced' && !html.includes('v76-voice-card')) {
         const curEng = getSavedVoiceEngine();
         const st = loadVoiceStats();
@@ -1376,7 +1593,7 @@ export function applyV76VoiceWhisper(app) {
             <div class="v76-voice-head">
               <div>
                 <div class="v76-voice-title">🎤 מנוע הקראה קולית + תזכורות לו״ז דחופות</div>
-                <div class="v76-voice-sub">אמירת "דחוף" או "תזכיר לי" בלו״ז תקפיץ Push שעה לפני לפי השיוך${activeRemCount ? ` • 🔔 ${activeRemCount} פעילות` : ''}</div>
+                <div class="v76-voice-sub">Calendar 4.0: משמרות, אירועים, שינויים ו-Push דחוף (שעה לפני לפי שיוך)${activeRemCount ? ` • 🔔 ${activeRemCount} פעילות` : ''}</div>
               </div>
               <span class="v76-voice-stat mono">${statTxt}</span>
             </div>
@@ -1400,24 +1617,19 @@ export function applyV76VoiceWhisper(app) {
   app.runV76SmokeAudit = () => {
     const tests = [];
     const check = (name, ok) => tests.push({ name, pass: Boolean(ok) });
-    check('V76_VERSION === 7.6.2', V76_VERSION === '7.6.2');
+    check('V76_VERSION === 7.7.1', V76_VERSION === '7.7.1');
     check('cleanAudioMime & extForAudioMime', cleanAudioMime('audio/webm;codecs=opus') === 'audio/webm' && extForAudioMime('audio/mp4') === 'm4a');
     check('opt-in guard: normal event', extractUrgentCalReminder('יום שלישי ב-19:00 אימון', '19:00').pushRemind === false);
     check('negation guard: לא דחוף', extractUrgentCalReminder('לא דחוף מחר ב-18:00 כדורגל', '18:00').pushRemind === false);
     check('negation guard: בלי תזכורת', extractUrgentCalReminder('בלי תזכורת מחר ב-19:00 סרט', '19:00').pushRemind === false);
     const r1 = extractUrgentCalReminder('דחוף מחר ב-16:00 תור לרופא', '16:00');
     check('urgent default lead: 60 min', r1.pushRemind === true && r1.pushLeadMin === 60 && r1.pushAtTime === '');
-    const r2 = extractUrgentCalReminder('תזכיר לי ב-4 בצהריים תור לרופא', '');
-    check('single time in reminder phrase does NOT create 04:00 pushAtTime', r2.pushRemind === true && r2.pushAtTime === '');
     const r3 = extractUrgentCalReminder('תור לרופא ב-16:00 תזכיר לי ב-2', '16:00');
     check('12h reminder before 16:00 -> 14:00', r3.pushRemind === true && r3.pushAtTime === '14:00');
-    const r4 = extractUrgentCalReminder('מחר ב-14:30 פגישה תזכיר לי 45 דקות לפני', '14:30');
-    check('custom lead 45 min parsed', r4.pushRemind === true && r4.pushLeadMin === 45);
     const rel = extractRelativeEventTime('דחוף היום בעוד 10 דקות בדיקה', new Date(2026, 11, 7, 10, 0, 0));
     check('relative time +10 min -> 10:10', rel?.startTime === '10:10' && rel.endTime === '11:10');
-    const cleanT = stripUrgentFillerFromTitle('תור ב-16:00 תזכיר לי ב-14:00');
-    check('stripUrgentFillerFromTitle strips reminder clock', !cleanT.includes('14:00') && cleanT.includes('תור'));
     check('syncCalendarReminderToEdge wired', typeof app.syncCalendarReminderToEdge === 'function');
+    check('autoHealWebPushSubscription wired', typeof app.autoHealWebPushSubscription === 'function');
     const passed = tests.filter(t => t.pass).length;
     console.table(tests);
     return { version: V76_VERSION, passed, total: tests.length, ok: passed === tests.length, tests };

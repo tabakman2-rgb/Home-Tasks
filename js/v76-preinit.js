@@ -1,4 +1,4 @@
-// Pulse Duo v7.6.2 — Pre-Boot Calendar Notification Deep-Link Capture
+// Pulse Duo v7.7.1 — Pre-Boot Calendar Notification Deep-Link Capture
 // Runs BEFORE app.js checkUrlParams() strips query parameters via history.replaceState.
 (function captureCalendarPushDeepLinkBeforeBoot() {
   try {

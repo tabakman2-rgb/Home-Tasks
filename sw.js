@@ -1,5 +1,5 @@
-// Pulse Duo v7.6.2
-const CACHE_NAME = 'pulse-duo-v7.6.2';
+// Pulse Duo v7.7.1
+const CACHE_NAME = 'pulse-duo-v7.7.1';
 const MEDIA_CACHE_PREFIX = 'pulse-duo-media';
 const CORE_REQUIRED_ASSETS = [
   './index.html',
@@ -21,6 +21,7 @@ const CORE_REQUIRED_ASSETS = [
   './js/v74-calendar-turbo.js',
   './js/v75-web-push.js',
   './js/v76-voice-whisper.js',
+  './js/v77-calendar-voice.js',
   './js/v65-boot.js'
 ];
 const OPTIONAL_ASSETS = [
@@ -143,7 +144,7 @@ self.addEventListener('activate', event => {
         } catch {}
       })
       .then(() => self.clients.claim())
-      .then(() => notifyClients({ type: 'PD_SW_ACTIVATED', version: '7.6.2' }))
+      .then(() => notifyClients({ type: 'PD_SW_ACTIVATED', version: '7.7.1' }))
   );
 });
 
@@ -183,7 +184,7 @@ self.addEventListener('fetch', event => {
   const isNav = isSameOrigin && req.mode === 'navigate';
   const isAppAsset = isSameOrigin && /\.(?:html|js|css|json)$/i.test(url.pathname);
   const reqVer = url.searchParams.get('v') || '';
-  const versionMismatch = Boolean(isAppAsset && reqVer && reqVer !== '7.6.2' && reqVer !== '7.6.1' && reqVer !== '7.6.0' && reqVer !== '7.5.1' && reqVer !== '6.4.0');
+  const versionMismatch = Boolean(isAppAsset && reqVer && !['7.7.1', '7.7.0', '7.6.2', '7.6.1', '7.6.0', '7.5.1', '6.4.0'].includes(reqVer));
   const forceNet = isSameOrigin && (url.searchParams.has('r') || url.searchParams.has('force') || versionMismatch);
   const indexCanonical = canonicalUrlFor(new URL('./index.html', self.location.href));
   const cacheKey = isNav ? indexCanonical : (isSameOrigin ? canonicalUrlFor(url) : req);
