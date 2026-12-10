@@ -1,20 +1,36 @@
-// Pulse Duo v7.9.5 — Unlimited Batch Queue, Partial Redemption Expense Bridge & Native iOS App Badge
-import { ZOMBIE_TIMEOUT_MS, getPulseConfig, rtdbFetch, sanitizeRtdbKey, todayLocalISO, parseLocaleNumber } from './config.js';
+// Pulse Duo v8.1.1 — Pulse Wallet 3.0 State, Unlimited Queue, Manual Create, Undo Redeem & Expense Bridge
+import {
+  ZOMBIE_TIMEOUT_MS, getPulseConfig, rtdbFetch, sanitizeRtdbKey,
+  todayLocalISO, parseLocaleNumber, isPlaceholderMerchant, getCanonicalMerchantKey, isVoucherZombie, isVoucherActive, triggerHaptic, formatIlsShort
+} from './config.js';
 import { prepareVoucherUploadAssets, imageStore } from './media-pipeline.js';
 
 const MAX_CONCURRENT_UPLOADS = 2;
 
+function loadCachedVouchersSync() {
+  try {
+    const raw = JSON.parse(localStorage.getItem('ra_v68_vouchers') || 'null');
+    if (raw && typeof raw === 'object') {
+      return Object.entries(raw)
+        .filter(([, v]) => v && typeof v === 'object')
+        .map(([k, v]) => ({ ...v, id: v.id || k }))
+        .sort((a, b) => (b.createdAtMs || Date.parse(b.createdAt || 0) || 0) - (a.createdAtMs || Date.parse(a.createdAt || 0) || 0));
+    }
+  } catch {}
+  return [];
+}
+
 export const voucherState = {
   queue: [],
   activeUploads: 0,
-  vouchers: [],
+  vouchers: loadCachedVouchersSync(),
   storageStats: null,
   pollTimer: null
 };
 
 const listeners = new Set();
-const batchTrackers = new Map(); // Fix #4: Accurate multi-upload settlement & partial-failure finalize
-const pendingDeletedIds = new Map(); // Fix #6: Shield Pulse Duo's 7.5s native Undo window from cloud polling resurrection
+const batchTrackers = new Map();
+const pendingDeletedIds = new Map();
 
 export function markPendingLocalDelete(id, durationMs = 8800) {
   if (!id) return;
@@ -28,7 +44,7 @@ export function clearPendingLocalDelete(id) {
   pendingDeletedIds.delete(id);
 }
 
-function isPendingDeleted(id, nowMs = Date.now()) {
+export function isPendingLocalDelete(id, nowMs = Date.now()) {
   const exp = pendingDeletedIds.get(id);
   if (!exp) return false;
   if (exp <= nowMs) {
@@ -37,8 +53,8 @@ function isPendingDeleted(id, nowMs = Date.now()) {
   }
   return true;
 }
-let toastSink = () => {};
 
+let toastSink = () => {};
 export function setToastSink(fn) {
   toastSink = typeof fn === 'function' ? fn : () => {};
 }
@@ -56,25 +72,75 @@ function emitState(reason = 'update') {
   window.dispatchEvent(new CustomEvent('pulse-v78-state', { detail: { reason } }));
 }
 
-// v7.9.5: Native iOS 16.4+ PWA App Icon Badge (shows count ONLY for actionable items: needs_review / failed / zombie)
 export function syncAppIconBadge() {
   try {
     if (typeof navigator === 'undefined' || typeof navigator.setAppBadge !== 'function') return;
-    const now = Date.now();
-    const actionable = voucherState.vouchers.filter((v) => {
-      if (!v || v.used || v.archived) return false;
-      if (v.status === 'needs_review' || v.status === 'failed') return true;
-      if (v.status === 'processing' && (now - (v.createdAtMs || Date.parse(v.updatedAt || 0) || now)) > ZOMBIE_TIMEOUT_MS) return true;
-      return false;
-    }).length;
+    const actionable = getActionableVouchers().length;
     if (actionable > 0) navigator.setAppBadge(actionable).catch(() => {});
     else if (typeof navigator.clearAppBadge === 'function') navigator.clearAppBadge().catch(() => {});
   } catch {}
 }
 
+export function getActionableVouchers(excludeId = '') {
+  const now = Date.now();
+  return voucherState.vouchers.filter((v) => {
+    if (!isVoucherActive(v)) return false;
+    if (excludeId && v.id === excludeId) return false;
+    if (v.status === 'needs_review' || v.status === 'failed' || v.duplicateMatch) return true;
+    if (isVoucherZombie(v, now)) return true;
+    return false;
+  });
+}
+
+export function getKnownMerchants() {
+  const counts = new Map();
+  for (const v of voucherState.vouchers) {
+    const m = String(v?.merchant || '').trim();
+    if (!m || isPlaceholderMerchant(m)) continue;
+    counts.set(m, (counts.get(m) || 0) + 1);
+  }
+  return Array.from(counts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .map(([name]) => name);
+}
+
 function generateId(prefix = 'v') {
   const rand = (crypto?.randomUUID ? crypto.randomUUID().slice(0, 6) : Math.random().toString(36).slice(2, 8));
   return `${prefix}_${Date.now()}_${rand}`;
+}
+
+export function syncFromAppVouchersMap(vouchersMap) {
+  if (!vouchersMap || typeof vouchersMap !== 'object') return;
+  const entries = Object.entries(vouchersMap);
+  if (!entries.length && voucherState.vouchers.length > 0) return;
+  const nowMs = Date.now();
+  const prevById = new Map(voucherState.vouchers.map((x) => [x.id, x]));
+  const list = entries
+    .filter(([k, v]) => v && typeof v === 'object' && !isPendingLocalDelete(v.id || k, nowMs))
+    .map(([k, v]) => {
+      const id = v.id || k;
+      const prev = prevById.get(id);
+      if (prev && prev.updatedAt && v.updatedAt && prev.updatedAt > v.updatedAt) {
+        return prev;
+      }
+      return prev ? { ...prev, ...v, id } : { ...v, id };
+    })
+    .sort((a, b) => (b.createdAtMs || Date.parse(b.createdAt || 0) || 0) - (a.createdAtMs || Date.parse(a.createdAt || 0) || 0));
+  voucherState.vouchers = list;
+  imageStore.prefetchActive(list);
+  emitState('sse-sync');
+}
+
+function mirrorVoucherIntoApp(voucher) {
+  if (!voucher?.id) return;
+  const idx = voucherState.vouchers.findIndex((x) => x.id === voucher.id);
+  if (idx !== -1) voucherState.vouchers[idx] = voucher;
+  else voucherState.vouchers.unshift(voucher);
+
+  if (window.app?.vouchersMap && typeof window.app.vouchersMap === 'object') {
+    window.app.vouchersMap[voucher.id] = { ...(window.app.vouchersMap[voucher.id] || {}), ...voucher };
+    try { localStorage.setItem('ra_v68_vouchers', JSON.stringify(window.app.vouchersMap)); } catch {}
+  }
 }
 
 async function processQueueNext() {
@@ -88,7 +154,7 @@ async function processQueueNext() {
 
   try {
     const { activeUser, edgeUrl, edgeToken } = getPulseConfig();
-    if (!edgeToken) throw new Error('חסר PULSE_EDGE_TOKEN — לחץ על גלגל השיניים להגדרה');
+    if (!edgeToken) throw new Error('חסר PULSE_EDGE_TOKEN — לחץ על ⚙️ להגדרת החיבור');
 
     let serverQueued = false;
     if (item.kind === 'file') {
@@ -151,15 +217,13 @@ async function processQueueNext() {
 
     if (item.batchTotal <= 1) {
       toastSink(serverQueued
-        ? '⏳ השובר נכנס לתור החכם ויעובד במקסימום דיוק — אפשר לנעול!'
+        ? '🟣 השובר נכנס לתור החכם ויעובד במקסימום דיוק — אפשר לנעול!'
         : '⚡ השובר נשלח לעיבוד במקסימום דיוק — אפשר לנעול!', 'info');
     } else if (item.batchId && batchTrackers.has(item.batchId)) {
       const tr = batchTrackers.get(item.batchId);
       tr.succeeded++;
       tr.settled++;
-      if (tr.settled >= tr.total) {
-        finalizeClientBatch(item.batchId, tr);
-      }
+      if (tr.settled >= tr.total) finalizeClientBatch(item.batchId, tr);
     }
 
     refreshVouchersFromCloud();
@@ -173,9 +237,7 @@ async function processQueueNext() {
       const tr = batchTrackers.get(item.batchId);
       tr.failed++;
       tr.settled++;
-      if (tr.settled >= tr.total) {
-        finalizeClientBatch(item.batchId, tr);
-      }
+      if (tr.settled >= tr.total) finalizeClientBatch(item.batchId, tr);
     }
     item.reject(err);
   } finally {
@@ -186,12 +248,11 @@ async function processQueueNext() {
         voucherState.queue.splice(i, 1);
         emitState('queue');
       }
-    }, 4000);
+    }, 3800);
     processQueueNext();
   }
 }
 
-// v7.9.5: Supports unlimited file count in a single batch (automatically paced by server Cron queue)
 async function finalizeClientBatch(batchId, tr) {
   batchTrackers.delete(batchId);
   if (tr.failed > 0) {
@@ -222,7 +283,7 @@ export function enqueueFiles(fileList, extraText = '') {
   const batchId = batchTotal > 1 ? generateId('b') : '';
   if (batchTotal > 1) {
     batchTrackers.set(batchId, { total: batchTotal, settled: 0, succeeded: 0, failed: 0 });
-    toastSink(`📤 מעלה ${batchTotal} תמונות לתור החכם (2 במקביל)...`, 'info');
+    toastSink(`📤 מעלה ${batchTotal} תמונות לתור החכם...`, 'info');
   }
   return files.map((file, idx) => {
     const jobId = generateId('v');
@@ -255,7 +316,7 @@ export function enqueueText(rawText) {
 export async function retryVoucherScan(jobId) {
   const { activeUser, edgeUrl, edgeToken } = getPulseConfig();
   if (!edgeToken) { toastSink('חסר מפתח Edge בהגדרות', 'error'); return; }
-  toastSink('🔄 שולח לסריקה חוזרת במקסימום דיוק (מקור)...', 'info');
+  toastSink('🔄 שולח לסריקה חוזרת במקסימום דיוק...', 'info');
   const res = await fetch(`${edgeUrl}/vouchers/retry/${encodeURIComponent(jobId)}`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${edgeToken}`, 'X-Pulse-User': activeUser }
@@ -268,6 +329,80 @@ export async function retryVoucherScan(jobId) {
   refreshVouchersFromCloud();
 }
 
+// Direct clean manual voucher creation: Direct clean manual voucher creation (with optional image attachment)
+export async function createManualVoucher(fields, optionalFile = null) {
+  const { activeUser } = getPulseConfig();
+  const id = generateId('vm');
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+
+  let imageId = '';
+  let storage = { backend: 'none', hasDisplayImage: false };
+
+  if (optionalFile) {
+    try {
+      const { displayBlob } = await prepareVoucherUploadAssets(optionalFile);
+      await imageStore.putLocal(id, displayBlob);
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('File read failed'));
+        reader.readAsDataURL(displayBlob);
+      });
+      if (dataUrl) {
+        await rtdbFetch(`_media/${encodeURIComponent(id)}`, 'PUT', { dataUrl, updatedAt: nowIso });
+        imageId = id;
+        storage = { backend: 'firebase_media', hasDisplayImage: true, displayBytes: displayBlob.size };
+      }
+    } catch {}
+  }
+
+  const record = {
+    id,
+    merchant: String(fields.merchant || '').trim(),
+    provider: String(fields.provider || '').trim(),
+    title: String(fields.title || fields.merchant || 'שובר').trim(),
+    voucherType: fields.voucherType || (fields.amountAgorot > 0 ? 'monetary' : 'benefit'),
+    category: fields.category || 'אחר',
+    amountAgorot: Math.max(0, Number(fields.amountAgorot) || 0),
+    initialAmountAgorot: Math.max(0, Number(fields.amountAgorot) || 0),
+    currency: 'ILS',
+    code: String(fields.code || '').trim(),
+    securityCode: String(fields.securityCode || '').trim(),
+    expiryDate: String(fields.expiryDate || '').trim(),
+    redemptionUrl: String(fields.redemptionUrl || '').trim(),
+    notes: String(fields.notes || '').trim(),
+    cardBox: null,
+    used: false,
+    archived: false,
+    status: 'ready',
+    confidence: 1,
+    missingFields: [],
+    conflictFields: [],
+    needsReview: false,
+    duplicateMatch: null,
+    errorReason: null,
+    imageId,
+    storage,
+    createdBy: activeUser,
+    createdAt: nowIso,
+    createdAtMs: nowMs,
+    updatedAt: nowIso
+  };
+
+  await rtdbFetch(`vouchers/${encodeURIComponent(id)}`, 'PUT', record);
+  if (record.code) {
+    const idxKey = sanitizeRtdbKey(record.code);
+    if (idxKey) await rtdbFetch(`_snapshots/voucher_code_index/${encodeURIComponent(idxKey)}`, 'PUT', id).catch(() => {});
+  }
+
+  mirrorVoucherIntoApp(record);
+  emitState('manual-create');
+  toastSink(`✅ השובר "${record.merchant || record.title}" נוסף לארנק`, 'ok');
+  refreshVouchersFromCloud();
+  return record;
+}
+
 export async function saveManualReview(voucher, patchFields) {
   const updated = {
     ...patchFields,
@@ -278,12 +413,19 @@ export async function saveManualReview(voucher, patchFields) {
     conflictFields: [],
     status: 'ready',
     errorReason: null,
+    duplicateMatch: null,
     updatedAt: new Date().toISOString()
   };
-  await Promise.all([
+  const saveOps = [
     rtdbFetch(`vouchers/${encodeURIComponent(voucher.id)}`, 'PATCH', updated),
     rtdbFetch(`_snapshots/voucher_queue/${encodeURIComponent(voucher.id)}`, 'DELETE').catch(() => {})
-  ]);
+  ];
+  if (voucher.batchId && Number(voucher.batchTotal) > 1) {
+    saveOps.push(
+      rtdbFetch(`_snapshots/voucher_batches/${encodeURIComponent(voucher.batchId)}/completedIds/${encodeURIComponent(voucher.id)}`, 'PUT', 'ready').catch(() => {})
+    );
+  }
+  await Promise.all(saveOps);
 
   const oldCodeKey = voucher.code ? sanitizeRtdbKey(voucher.code) : '';
   const newCodeKey = patchFields.code ? sanitizeRtdbKey(patchFields.code) : '';
@@ -293,18 +435,13 @@ export async function saveManualReview(voucher, patchFields) {
   if (newCodeKey) {
     await rtdbFetch(`_snapshots/voucher_code_index/${encodeURIComponent(newCodeKey)}`, 'PUT', voucher.id).catch(() => {});
   }
-  // Mirror immediately into local state so UI flips to ready without waiting for network roundtrip
+
   const mergedLocal = { ...voucher, ...updated };
-  const idx = voucherState.vouchers.findIndex((x) => x.id === voucher.id);
-  if (idx !== -1) voucherState.vouchers[idx] = mergedLocal;
-  if (window.app?.vouchersMap && window.app.vouchersMap[voucher.id]) {
-    window.app.vouchersMap[voucher.id] = { ...window.app.vouchersMap[voucher.id], ...mergedLocal };
-    try { localStorage.setItem('ra_v68_vouchers', JSON.stringify(window.app.vouchersMap)); } catch {}
-    try { window.app.renderMainPreservingFocus?.(); } catch {}
-  }
+  mirrorVoucherIntoApp(mergedLocal);
   emitState('manual-save');
   toastSink('✅ פרטי השובר נשמרו והשובר פעיל', 'ok');
   refreshVouchersFromCloud();
+  return mergedLocal;
 }
 
 export async function applyBalanceUpdateMerge(newVoucher) {
@@ -342,7 +479,6 @@ export async function applyBalanceUpdateMerge(newVoucher) {
   refreshVouchersFromCloud();
 }
 
-// v7.9.5 Checkout 2.0: Partial Redemption + 1-Tap Expense Bridge directly into Pulse Duo expenses/
 export async function applyPartialRedemption(voucher, { usedIls = 0, totalPurchaseIls = 0, recordDifferenceAsExpense = false, paymentMethod = 'personal' } = {}) {
   const prevAgorot = Math.max(0, Number(voucher.amountAgorot) || 0);
   const parsedUsed = parseLocaleNumber(usedIls);
@@ -351,7 +487,6 @@ export async function applyPartialRedemption(voucher, { usedIls = 0, totalPurcha
     toastSink('⚠️ נא להזין סכום מימוש חיובי תקין', 'error');
     return false;
   }
-  // Fix #7: Clamp redeemed voucher amount to available voucher balance so expense difference stays exact
   const usedAgorot = Math.min(prevAgorot, Math.max(0, Math.round(parsedUsed * 100)));
   if (usedAgorot <= 0) {
     toastSink('⚠️ אין יתרה זמינה למימוש בשובר זה', 'error');
@@ -368,14 +503,16 @@ export async function applyPartialRedemption(voucher, { usedIls = 0, totalPurcha
     updatedAt: nowIso
   });
 
-  await rtdbFetch(`vouchers/${encodeURIComponent(voucher.id)}`, 'PATCH', {
+  const patch = {
     amountAgorot: newAgorot,
     balanceHistory: history,
     used: newAgorot <= 0,
     status: newAgorot <= 0 ? 'used' : 'ready',
-    ...(newAgorot <= 0 ? { usedAt: nowIso } : {}),
+    ...(newAgorot <= 0 ? { usedAt: nowIso, pinned: false } : {}),
     updatedAt: nowIso
-  });
+  };
+  await rtdbFetch(`vouchers/${encodeURIComponent(voucher.id)}`, 'PATCH', patch);
+  mirrorVoucherIntoApp({ ...voucher, ...patch });
 
   const safeTotal = Number.isFinite(parsedTotal) && parsedTotal > 0 ? parsedTotal : 0;
   const diffIls = Math.max(0, Math.round((safeTotal - (usedAgorot / 100)) * 100) / 100);
@@ -400,31 +537,48 @@ export async function applyPartialRedemption(voucher, { usedIls = 0, totalPurcha
       updatedAt: nowIso
     };
     await rtdbFetch(`expenses/${encodeURIComponent(expId)}`, 'PUT', expRecord);
-    // Fix #10: Mirror immediately into native Pulse Duo local expenses state even if SSE is reconnecting
     try {
       const app = window.app;
       if (app) {
-        if (app.expenses && typeof app.expenses === 'object' && !Array.isArray(app.expenses)) {
-          app.expenses[expId] = expRecord;
-        } else if (Array.isArray(app.expenses)) {
-          app.expenses.unshift(expRecord);
-        } else if (app.state?.expenses && typeof app.state.expenses === 'object') {
-          if (Array.isArray(app.state.expenses)) app.state.expenses.unshift(expRecord);
-          else app.state.expenses[expId] = expRecord;
-        }
+        if (app.expensesMap && typeof app.expensesMap === 'object') app.expensesMap[expId] = expRecord;
+        if (app.expenses && typeof app.expenses === 'object' && !Array.isArray(app.expenses)) app.expenses[expId] = expRecord;
+        else if (Array.isArray(app.expenses)) app.expenses.unshift(expRecord);
         if (typeof app.saveLocal === 'function') app.saveLocal();
       }
     } catch {}
-    toastSink(`✅ יתרה עודכנה ל-₪${Math.round(newAgorot / 100)} ונרשמה הוצאת השלמה של ₪${diffIls}`, 'ok');
+    emitState('partial-redeem');
+    toastSink(`✅ יתרה עודכנה ל-₪${Math.round(newAgorot / 100)} ונרשמה הוצאת השלמה ₪${diffIls}`, 'ok');
   } else {
+    emitState('partial-redeem');
     toastSink(newAgorot <= 0 ? '✅ השובר נוצל במלואו וסומן כמומש' : `✅ יתרת השובר עודכנה ל-₪${Math.round(newAgorot / 100)}`, 'ok');
   }
   refreshVouchersFromCloud();
   return true;
 }
 
+export async function restoreVoucherActive(voucher) {
+  if (!voucher?.id) return;
+  const restoredAmt = (Number(voucher.amountAgorot) > 0)
+    ? Number(voucher.amountAgorot)
+    : (Number(voucher.initialAmountAgorot) || 0);
+  const patch = {
+    used: false,
+    archived: false,
+    status: 'ready',
+    usedAt: null,
+    amountAgorot: restoredAmt,
+    updatedAt: new Date().toISOString()
+  };
+  await rtdbFetch(`vouchers/${encodeURIComponent(voucher.id)}`, 'PATCH', patch);
+  mirrorVoucherIntoApp({ ...voucher, ...patch });
+  emitState('restore');
+  toastSink(`↩️ השובר "${voucher.merchant || voucher.title || 'שובר'}" הוחזר לפעילים`, 'ok');
+  refreshVouchersFromCloud();
+}
+
 export async function markVoucherRedeemed(voucher, { purgeImage = false } = {}) {
-  const patch = { used: true, status: 'used', usedAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+  const prevSnapshot = { ...voucher };
+  const patch = { used: true, pinned: false, status: 'used', usedAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
   if (purgeImage) {
     const { edgeUrl, edgeToken } = getPulseConfig();
     const mediaId = voucher.imageId || voucher.id;
@@ -441,11 +595,57 @@ export async function markVoucherRedeemed(voucher, { purgeImage = false } = {}) 
     patch.imageId = '';
   }
   await rtdbFetch(`vouchers/${encodeURIComponent(voucher.id)}`, 'PATCH', patch);
-  toastSink(purgeImage ? '✅ סומן כמומש והתמונה נמחקה' : '✅ השובר סומן כמומש', 'ok');
+  mirrorVoucherIntoApp({ ...voucher, ...patch });
+  emitState('redeem');
+
+  if (purgeImage) {
+    toastSink('✅ סומן כמומש והתמונה נמחקה', 'ok');
+  } else {
+    toastSink('✅ השובר סומן כמומש', 'ok', {
+      label: '↩️ בטל',
+      onClick: () => restoreVoucherActive(prevSnapshot)
+    });
+  }
   refreshVouchersFromCloud();
 }
 
-export async function deleteVoucherCompletely(voucher, { keepCodeIndex = false, skipImageDelete = false } = {}) {
+export async function purgeRedeemedImages() {
+  const { edgeUrl, edgeToken } = getPulseConfig();
+  const targets = voucherState.vouchers.filter((v) =>
+    v && (v.used || v.archived || v.status === 'used') && (v.imageId || v.storage?.hasDisplayImage)
+  );
+  if (!targets.length) {
+    toastSink('✨ אין תמונות ישנות של שוברים ממומשים לניקוי', 'info');
+    return 0;
+  }
+  let cleaned = 0;
+  for (const v of targets) {
+    const mediaId = v.imageId || v.id;
+    const params = new URLSearchParams({ voucherId: v.id });
+    if (v.storage?.originalKey) params.set('originalKey', v.storage.originalKey);
+    try {
+      if (edgeToken) {
+        const delRes = await fetch(`${edgeUrl}/vouchers/image/${encodeURIComponent(mediaId)}?${params}`, {
+          method: 'DELETE', headers: { Authorization: `Bearer ${edgeToken}` }
+        }).catch(() => null);
+        const delData = (delRes && delRes.ok) ? await delRes.json().catch(() => ({})) : {};
+        if (!delData.sharedByAnother) await imageStore.evict(mediaId);
+      }
+      await rtdbFetch(`vouchers/${encodeURIComponent(v.id)}`, 'PATCH', {
+        imageId: '',
+        storage: { hasDisplayImage: false, purgedAt: Date.now() },
+        updatedAt: new Date().toISOString()
+      });
+      cleaned++;
+    } catch {}
+  }
+  toastSink(`🧹 נוקו ${cleaned} תמונות משוברים ממומשים`, 'ok');
+  refreshVouchersFromCloud();
+  refreshStorageStats(true).catch(() => {});
+  return cleaned;
+}
+
+export async function deleteVoucherCompletely(voucher, { keepCodeIndex = false, skipImageDelete = false, skipRefresh = false } = {}) {
   const { edgeUrl, edgeToken } = getPulseConfig();
   const mediaId = voucher.imageId || voucher.id;
   const params = new URLSearchParams({ voucherId: voucher.id });
@@ -454,12 +654,10 @@ export async function deleteVoucherCompletely(voucher, { keepCodeIndex = false, 
   if (voucher.batchId) params.set('batchId', voucher.batchId);
   if (voucher.batchTotal > 1) params.set('batchTotal', String(voucher.batchTotal));
 
-  // Optimistic local removal so cancelled/deleted items vanish immediately from the list
   markPendingLocalDelete(voucher.id, 10000);
   if (window.app?.vouchersMap && window.app.vouchersMap[voucher.id]) {
     delete window.app.vouchersMap[voucher.id];
     try { localStorage.setItem('ra_v68_vouchers', JSON.stringify(window.app.vouchersMap)); } catch {}
-    try { window.app.renderMainPreservingFocus?.(); } catch {}
   }
 
   const ops = [
@@ -479,7 +677,7 @@ export async function deleteVoucherCompletely(voucher, { keepCodeIndex = false, 
     if (idxKey) ops.push(rtdbFetch(`_snapshots/voucher_code_index/${encodeURIComponent(idxKey)}`, 'DELETE').catch(() => {}));
   }
   await Promise.all(ops);
-  refreshVouchersFromCloud();
+  if (!skipRefresh) refreshVouchersFromCloud();
 }
 
 export async function refreshStorageStats(fullSweep = true) {
@@ -495,16 +693,19 @@ export async function refreshStorageStats(fullSweep = true) {
   return voucherState.storageStats;
 }
 
+let cloudRefreshSeq = 0;
+
 export async function refreshVouchersFromCloud() {
+  const mySeq = ++cloudRefreshSeq;
   try {
     const [vMap, stats] = await Promise.all([
       rtdbFetch('vouchers', 'GET').catch(() => null),
       rtdbFetch('_snapshots/kv_storage_stats', 'GET').catch(() => null)
     ]);
+    if (mySeq !== cloudRefreshSeq) return;
     if (vMap && typeof vMap === 'object') {
       const nowMs = Date.now();
       const app = window.app;
-      // If user clicked native Undo, app.vouchersMap[id] was restored — clear its pending-delete shield!
       if (app && app.vouchersMap) {
         for (const pid of Array.from(pendingDeletedIds.keys())) {
           if (app.vouchersMap[pid]) pendingDeletedIds.delete(pid);
@@ -512,13 +713,12 @@ export async function refreshVouchersFromCloud() {
       }
 
       const list = Object.entries(vMap)
-        .filter(([k, v]) => v && typeof v === 'object' && !isPendingDeleted(v.id || k, nowMs))
+        .filter(([k, v]) => v && typeof v === 'object' && !isPendingLocalDelete(v.id || k, nowMs))
         .map(([k, v]) => ({ ...v, id: v.id || k }))
         .sort((a, b) => (b.createdAtMs || Date.parse(b.createdAt || 0) || 0) - (a.createdAtMs || Date.parse(a.createdAt || 0) || 0));
       voucherState.vouchers = list;
       imageStore.prefetchActive(list);
 
-      // Keep native Pulse Duo app.vouchersMap in 100% sync (including v7.9 fields!)
       if (app && app.vouchersMap && typeof app.vouchersMap === 'object') {
         let changed = false;
         const nextIds = new Set(list.map((v) => v.id));
@@ -527,14 +727,36 @@ export async function refreshVouchersFromCloud() {
         }
         for (const v of list) {
           const prev = app.vouchersMap[v.id];
-          if (!prev || prev.updatedAt !== v.updatedAt || prev.status !== v.status || prev.amountAgorot !== v.amountAgorot || prev.used !== v.used) {
-            app.vouchersMap[v.id] = { ...(prev || {}), ...v };
+          const prevDupId = prev?.duplicateMatch?.existingId || '';
+          const nextDupId = v.duplicateMatch?.existingId || '';
+          if (
+            !prev ||
+            prev.updatedAt !== v.updatedAt ||
+            prev.status !== v.status ||
+            prev.amountAgorot !== v.amountAgorot ||
+            prev.used !== v.used ||
+            Boolean(prev.pinned) !== Boolean(v.pinned) ||
+            prevDupId !== nextDupId ||
+            Boolean(prev.errorReason) !== Boolean(v.errorReason)
+          ) {
+            app.vouchersMap[v.id] = {
+              ...(prev || {}),
+              ...v,
+              securityCode: v.securityCode || '',
+              cardBox: Array.isArray(v.cardBox) ? v.cardBox : null,
+              conflictFields: Array.isArray(v.conflictFields) ? v.conflictFields : [],
+              missingFields: Array.isArray(v.missingFields) ? v.missingFields : [],
+              duplicateMatch: v.duplicateMatch || null,
+              errorReason: v.errorReason || null,
+              needsReview: Boolean(v.needsReview),
+              pinned: Boolean(v.pinned)
+            };
             changed = true;
           }
         }
         if (changed) {
           try { localStorage.setItem('ra_v68_vouchers', JSON.stringify(app.vouchersMap)); } catch {}
-          if (app.tab === 'vouchers' || app.tab === 'hub') {
+          if (app.tab === 'hub') {
             try { app.renderMainPreservingFocus?.(); } catch {}
           }
         }
@@ -549,7 +771,6 @@ export async function refreshVouchersFromCloud() {
     );
     const hasQueued = voucherState.vouchers.some((v) => v.status === 'queued');
 
-    // Poll every 2.5s when processing, or every 12s while server Cron queue drains a large batch
     const desiredInterval = hasProcessing ? 2500 : (hasQueued ? 12000 : 0);
     if (desiredInterval > 0) {
       if (!voucherState.pollTimer || voucherState._pollMs !== desiredInterval) {
@@ -563,4 +784,142 @@ export async function refreshVouchersFromCloud() {
       voucherState._pollMs = 0;
     }
   } catch {}
+}
+
+export function getSameMerchantVouchers(voucher) {
+  if (!voucher) return [];
+  const mKey = getCanonicalMerchantKey(voucher);
+  if (!mKey) return [voucher];
+  const peers = voucherState.vouchers.filter((v) =>
+    isVoucherActive(v) &&
+    getCanonicalMerchantKey(v) === mKey &&
+    v.status !== 'failed' && v.status !== 'queued' && v.status !== 'processing'
+  );
+  if (!peers.some((p) => p.id === voucher.id)) peers.unshift(voucher);
+  peers.sort((a, b) => {
+    const ae = a.expiryDate || '9999-99-99';
+    const be = b.expiryDate || '9999-99-99';
+    if (ae !== be) return ae.localeCompare(be);
+    return (Number(a.amountAgorot) || 0) - (Number(b.amountAgorot) || 0);
+  });
+  return peers;
+}
+
+export async function toggleVoucherPin(voucher) {
+  if (!voucher?.id) return false;
+  const nextPinned = !Boolean(voucher.pinned);
+  const { activeUser } = getPulseConfig();
+  const patch = {
+    pinned: nextPinned,
+    pinnedBy: nextPinned ? activeUser : null,
+    updatedAt: new Date().toISOString()
+  };
+  mirrorVoucherIntoApp({ ...voucher, ...patch });
+  emitState('pin');
+  triggerHaptic('tap');
+  await rtdbFetch(`vouchers/${encodeURIComponent(voucher.id)}`, 'PATCH', patch).catch(() => {});
+  toastSink(nextPinned ? '⭐ הוצמד ל-"מוכן לקופה" (מסונכרן לשני הטלפונים)' : 'הוסר מהצמדה לקופה', 'info');
+  return nextPinned;
+}
+
+export async function executeMultiVoucherSplit(plan, { merchantName = '', recordDifferenceAsExpense = false, paymentMethod = 'personal' } = {}) {
+  if (!plan || !Array.isArray(plan.steps) || !plan.steps.length) return false;
+  const nowIso = new Date().toISOString();
+  const { activeUser } = getPulseConfig();
+
+  await Promise.all(plan.steps.map(async (st) => {
+    const v = st.voucher;
+    const history = Array.isArray(v.balanceHistory) ? [...v.balanceHistory] : [];
+    history.push({
+      previousAmountAgorot: st.availAgorot,
+      newAmountAgorot: st.leftAgorot,
+      usedAmountAgorot: st.useAgorot,
+      updatedAt: nowIso
+    });
+    const isDepleted = st.leftAgorot <= 0;
+    const patch = {
+      amountAgorot: st.leftAgorot,
+      balanceHistory: history,
+      used: isDepleted,
+      pinned: isDepleted ? false : Boolean(v.pinned),
+      status: isDepleted ? 'used' : 'ready',
+      ...(isDepleted ? { usedAt: nowIso } : {}),
+      updatedAt: nowIso
+    };
+    await rtdbFetch(`vouchers/${encodeURIComponent(v.id)}`, 'PATCH', patch);
+    mirrorVoucherIntoApp({ ...v, ...patch });
+  }));
+
+  let expLogged = false;
+  if (recordDifferenceAsExpense && plan.outOfPocketAgorot > 0) {
+    const diffIls = Math.round(plan.outOfPocketAgorot) / 100;
+    const expId = generateId('vx');
+    const title = merchantName || plan.steps[0].voucher.merchant || 'קנייה עם שוברים';
+    const expRecord = {
+      id: expId,
+      title: `${title} (השלמה אחרי ${plan.steps.length} שוברים)`,
+      amountAgorot: plan.outOfPocketAgorot,
+      originalAmount: diffIls,
+      currency: 'ILS',
+      paidBy: activeUser,
+      paymentMethod: paymentMethod === 'joint_card' ? 'joint_card' : 'personal',
+      splitType: 'equal',
+      date: todayLocalISO(),
+      category: plan.steps[0].voucher.category === 'אוכל' ? 'shopping' : 'other',
+      notes: `מומשו ${formatIlsShort(plan.totalCoveredAgorot)} מתוך ${plan.steps.length} שוברים ב-${title}`,
+      createdBy: activeUser,
+      createdAt: nowIso,
+      updatedAt: nowIso
+    };
+    await rtdbFetch(`expenses/${encodeURIComponent(expId)}`, 'PUT', expRecord);
+    try {
+      const app = window.app;
+      if (app) {
+        if (app.expensesMap && typeof app.expensesMap === 'object') app.expensesMap[expId] = expRecord;
+        if (app.expenses && typeof app.expenses === 'object' && !Array.isArray(app.expenses)) app.expenses[expId] = expRecord;
+        else if (Array.isArray(app.expenses)) app.expenses.unshift(expRecord);
+        if (typeof app.saveLocal === 'function') app.saveLocal();
+      }
+    } catch {}
+    expLogged = true;
+  }
+
+  triggerHaptic('ok');
+  emitState('multi-split');
+  toastSink(
+    expLogged
+      ? `✅ מומשו ${plan.steps.length} שוברים (${formatIlsShort(plan.totalCoveredAgorot)}) ונרשמה השלמה ${formatIlsShort(plan.outOfPocketAgorot)}`
+      : `✅ בוצע תשלום משולב עם ${plan.steps.length} שוברים (${formatIlsShort(plan.totalCoveredAgorot)})`,
+    'ok'
+  );
+  refreshVouchersFromCloud();
+  return true;
+}
+
+export async function bulkMarkRedeemed(vouchers = []) {
+  const list = Array.from(vouchers || []).filter((v) => v?.id && isVoucherActive(v));
+  if (!list.length) return 0;
+  const nowIso = new Date().toISOString();
+  await Promise.all(list.map(async (v) => {
+    const patch = { used: true, pinned: false, status: 'used', usedAt: nowIso, updatedAt: nowIso };
+    mirrorVoucherIntoApp({ ...v, ...patch });
+    await rtdbFetch(`vouchers/${encodeURIComponent(v.id)}`, 'PATCH', patch).catch(() => {});
+  }));
+  triggerHaptic('ok');
+  emitState('bulk-redeem');
+  toastSink(`✅ ${list.length} שוברים סומנו כמומשים`, 'ok');
+  refreshVouchersFromCloud();
+  return list.length;
+}
+
+export async function bulkDeleteVouchers(vouchers = []) {
+  const list = Array.from(vouchers || []).filter((v) => v?.id);
+  if (!list.length) return 0;
+  for (const v of list) {
+    await deleteVoucherCompletely(v, { skipRefresh: true });
+  }
+  triggerHaptic('warn');
+  toastSink(`🗑️ נמחקו ${list.length} שוברים`, 'ok');
+  refreshVouchersFromCloud();
+  return list.length;
 }

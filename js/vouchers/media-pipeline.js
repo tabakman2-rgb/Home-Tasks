@@ -1,4 +1,4 @@
-// Pulse Duo v7.9.5 — Dual-Payload Media Pipeline, Timed zxing-wasm 1D+2D, EXIF-Safe Camera Baking & Smart Card Crop
+// Pulse Duo v8.1.1 — Dual-Payload Media Pipeline, Timed zxing-wasm 1D+2D, EXIF-Safe Camera Baking & Smart Card Crop
 import { IMAGE_CACHE_NAME, getPulseConfig } from './config.js';
 
 const MAX_RAW_AI_BYTES = 2.5 * 1024 * 1024;
@@ -387,7 +387,7 @@ export const imageStore = {
       }
 
       const isFresh = createdAtMs > 0 && (Date.now() - createdAtMs) < 90000;
-      const delays = isFresh ? [1500, 3000, 5000] : [1000];
+      const delays = isFresh ? [1500, 3000, 5000] : [];
 
       if (edgeToken) {
         for (let attempt = 0; attempt <= delays.length; attempt++) {

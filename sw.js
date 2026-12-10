@@ -1,8 +1,8 @@
 // =========================================================================
-// Pulse Duo v7.9.5 — Network-First (1.8s Timeout) Service Worker + Media Guard + Unified Push
+// Pulse Duo v8.1.1 — Network-First (1.8s Timeout) Service Worker + Media Guard + Unified Push
 // =========================================================================
-const SW_VERSION = '7.9.5';
-const CACHE_NAME = 'pulse-duo-v7.9.5';
+const SW_VERSION = '8.1.1';
+const CACHE_NAME = 'pulse-duo-v8.1.1';
 const MEDIA_CACHE_PREFIX = 'pulse-duo-media';
 const NET_FIRST_TIMEOUT_MS = 1800;
 
@@ -36,9 +36,11 @@ const CORE_ASSETS = [
   './js/lazy-day-studio.js',
   './js/img-compress-worker.js',
   './js/vouchers/config.js',
+  './js/vouchers/barcode-gen.js',
   './js/vouchers/media-pipeline.js',
   './js/vouchers/queue-service.js',
   './js/vouchers/ui-modals.js',
+  './js/vouchers/wallet-view.js',
   './js/vouchers/index.js'
 ];
 
@@ -180,7 +182,7 @@ self.addEventListener('fetch', (event) => {
 });
 
 // =========================================================================
-// Unified Push & Notification Click Handlers + Safe iOS App Badge (v7.9.5)
+// Unified Push & Notification Click Handlers + Safe iOS App Badge (v8.1.1)
 // =========================================================================
 
 self.addEventListener('push', (event) => {

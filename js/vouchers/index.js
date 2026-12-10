@@ -1,27 +1,30 @@
-// Pulse Duo v7.9.5 — Unified Native Vouchers Runtime + Safe Version Sync + Cold-Start Deep Links
-import { APP_VERSION, ZOMBIE_TIMEOUT_MS } from './config.js';
+// Pulse Duo v8.1.1 — Pulse Wallet 3.0 Full Native Takeover + Safe Version Sync + Deep Links
+import { APP_VERSION, isVoucherZombie } from './config.js';
 import { imageStore } from './media-pipeline.js';
 import {
   voucherState, setToastSink, subscribeState, syncAppIconBadge,
   enqueueFiles, enqueueText, retryVoucherScan, deleteVoucherCompletely,
-  markPendingLocalDelete, clearPendingLocalDelete,
-  refreshStorageStats, refreshVouchersFromCloud
+  markPendingLocalDelete, clearPendingLocalDelete, isPendingLocalDelete,
+  syncFromAppVouchersMap, refreshStorageStats, refreshVouchersFromCloud
 } from './queue-service.js';
 import {
   showToast, acquireWakeLock, isCheckoutModalOpen,
-  triggerNativeFilePicker, navigateToVouchersTab, openSmartScannerSheet,
-  openCheckoutModal, openReviewModal, renderV78Tray
+  openCheckoutModal, openMultiPayModal, openReviewModal, openCreateManualModal
 } from './ui-modals.js';
+import {
+  triggerNativeFilePicker, navigateToVouchersTab, openSmartScannerSheet,
+  setWalletFilter, renderWalletTab, renderWalletOrHub
+} from './wallet-view.js';
 
-if (!window.__PULSE_V79_VOUCHERS_LOADED__) {
+if (!window.__PULSE_V80_WALLET_LOADED__) {
+  window.__PULSE_V80_WALLET_LOADED__ = true;
   window.__PULSE_V79_VOUCHERS_LOADED__ = true;
   window.PULSE_APP_VERSION = APP_VERSION;
   setToastSink(showToast);
 
-  // Fix #2: Stateless test regex (NO /g flag!) + separate replace regex; never rewrites Edge/Worker server versions
-  const STALE_VER_TEST_RE = /\bv(?:6\.\d+\.\d+|7\.[0-8]\.\d+|7\.9\.[0-4])\b/;
-  const STALE_VER_REPLACE_RE = /\bv(?:6\.\d+\.\d+|7\.[0-8]\.\d+|7\.9\.[0-4])\b/g;
-  const EDGE_VER_CONTEXT_RE = /(?:edge|worker|cloudflare|שרת)[^\n<]{0,20}\bv7\.\d+\.\d+\b/i;
+  const STALE_VER_TEST_RE = /\bv(?:6\.\d+\.\d+|7\.\d+\.\d+|8\.[01]\.\d+)\b/;
+  const STALE_VER_REPLACE_RE = /\bv(?:6\.\d+\.\d+|7\.\d+\.\d+|8\.[01]\.\d+)\b/g;
+  const EDGE_VER_CONTEXT_RE = /(?:edge|worker|cloudflare|שרת)[^\n<]{0,20}\bv(?:7|8)\.\d+\.\d+\b/i;
 
   function safeReplaceAppVersionText(txt = '') {
     if (!txt || !STALE_VER_TEST_RE.test(txt)) return txt;
@@ -29,7 +32,6 @@ if (!window.__PULSE_V79_VOUCHERS_LOADED__) {
     return txt.replace(STALE_VER_REPLACE_RE, `v${APP_VERSION}`);
   }
 
-  // Safely rewrite only text segments OUTSIDE HTML tags, preserving attributes & Edge Worker version labels
   function safeReplaceAppVersionInHtml(html = '') {
     if (!html || !STALE_VER_TEST_RE.test(html)) return html;
     return html.replace(/(>[^<]+<)/g, (seg) => safeReplaceAppVersionText(seg));
@@ -48,23 +50,23 @@ if (!window.__PULSE_V79_VOUCHERS_LOADED__) {
     } catch {}
   }
 
-  let isApplyingV79Dom = false;
-  function safeRunTrayAndVersion() {
-    if (isApplyingV79Dom) return;
-    isApplyingV79Dom = true;
-    try {
-      syncAppVersionEverywhere();
-      renderV78Tray();
-    } finally {
-      setTimeout(() => { isApplyingV79Dom = false; }, 0);
-    }
-  }
-
   function syncAppVersionEverywhere() {
     const targetTitle = `Pulse Duo ⚡ רונן ועדי v${APP_VERSION}`;
     if (document.title !== targetTitle) document.title = targetTitle;
     patchVersionTextInElement(document.getElementById('header-root'));
     patchVersionTextInElement(document.getElementById('sheet-root'));
+  }
+
+  let isUpdatingDom = false;
+  function safeSyncWalletUI() {
+    if (isUpdatingDom) return;
+    isUpdatingDom = true;
+    try {
+      syncAppVersionEverywhere();
+      renderWalletOrHub();
+    } finally {
+      setTimeout(() => { isUpdatingDom = false; }, 0);
+    }
   }
 
   function findEnrichedVoucher(id) {
@@ -85,17 +87,11 @@ if (!window.__PULSE_V79_VOUCHERS_LOADED__) {
       navigateToVouchersTab();
       return;
     }
-
-    // v7.9.5: Tapping any failed, delayed, queued, needs_review, or edited voucher opens the
-    // Unified Visual Inspection + Manual Entry Sheet (shows the image + manual fields + Retry + Cancel/Delete)!
-    const now = Date.now();
-    const ageMs = now - (target.createdAtMs || Date.parse(target.updatedAt || 0) || now);
-    const isZombie = target.status === 'processing' && ageMs > ZOMBIE_TIMEOUT_MS;
-
+    const zombie = isVoucherZombie(target);
     if (
       opts.wantReview ||
       target.status === 'failed' ||
-      isZombie ||
+      zombie ||
       target.status === 'needs_review' ||
       target.status === 'queued' ||
       target.status === 'processing' ||
@@ -107,39 +103,12 @@ if (!window.__PULSE_V79_VOUCHERS_LOADED__) {
     openCheckoutModal(target, { openPartial: Boolean(opts.openPartial) });
   }
 
-  // Intercept native Pulse Duo voucher clicks cleanly in capture phase so there is ONE unified experience!
   function bindNativeActionInterceptors() {
     document.addEventListener('click', (e) => {
-      // 0. Intercept native pencil edit button (✏️) on any voucher card so it opens the Visual Image + Manual Entry sheet!
-      const rawBtn = e.target?.closest?.('button, [role="button"]');
-      if (rawBtn) {
-        const rawAct = rawBtn.dataset?.act || '';
-        const btnTxt = (rawBtn.textContent || '').trim();
-        const btnLabel = `${rawAct} ${rawBtn.title || ''} ${rawBtn.getAttribute?.('aria-label') || ''}`;
-        const isEditPencil =
-          /v681.*edit.*voucher|v681.*voucher.*edit/i.test(rawAct) ||
-          (btnTxt === '✏️' && Boolean(rawBtn.closest?.('[data-id]')));
-        if (isEditPencil && !/del|delete|מחק/i.test(btnLabel)) {
-          const holder = rawBtn.closest?.('[data-id]');
-          const id = rawBtn.dataset?.id || holder?.dataset?.id || '';
-          if (id && (window.app?.vouchersMap?.[id] || voucherState.vouchers.some((v) => v.id === id))) {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            if (window.app?.peekActive) {
-              window.app.peekActive = false;
-              try { window.app.renderPeek?.(); } catch {}
-            }
-            openUnifiedVoucher(id, { wantReview: true });
-            return;
-          }
-        }
-      }
-
       const btn = e.target?.closest?.('[data-act]');
       if (!btn) return;
       const act = btn.dataset.act || '';
 
-      // 1. Tapping any voucher row (Vouchers Tab or Hub Peek popup) -> Unified Checkout 2.0 / Review / Retry
       if (act === 'v681-open-voucher' || act === 'v681-peek-open-voucher') {
         const id = btn.dataset.id;
         if (!id) return;
@@ -153,7 +122,6 @@ if (!window.__PULSE_V79_VOUCHERS_LOADED__) {
         return;
       }
 
-      // 2. Tapping Balance button on a voucher -> Checkout 2.0 Partial Redemption + Expense Bridge
       if (act === 'v681-open-balance') {
         const id = btn.dataset.id || window.app?.activeVoucherId;
         if (!id) return;
@@ -163,7 +131,6 @@ if (!window.__PULSE_V79_VOUCHERS_LOADED__) {
         return;
       }
 
-      // 3. Tapping legacy Batch Vouchers button -> direct v7.9.5 multi-file picker (zero old modal!)
       if (/batch.*voucher|voucher.*batch/i.test(act)) {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -171,7 +138,13 @@ if (!window.__PULSE_V79_VOUCHERS_LOADED__) {
         return;
       }
 
-      // 4. Native Delete Voucher -> shield from polling resurrection during 7.5s Undo window, then purge KV image + index
+      if (act === 'v681-add-voucher' || act === 'open-add-voucher') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        openCreateManualModal();
+        return;
+      }
+
       if (act === 'v681-del-voucher') {
         const id = btn.dataset.id;
         const snapshot = findEnrichedVoucher(id);
@@ -199,6 +172,8 @@ if (!window.__PULSE_V79_VOUCHERS_LOADED__) {
     const voucherId = params.get('voucherId');
     const wantReview = params.get('review') === '1';
     const openScanner = params.get('openScanner') === '1';
+    const filterParam = params.get('filter');
+    const tabParam = params.get('tab');
 
     const cleanParams = (...keys) => {
       for (const k of keys) params.delete(k);
@@ -206,10 +181,16 @@ if (!window.__PULSE_V79_VOUCHERS_LOADED__) {
       window.history.replaceState({}, '', `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`);
     };
 
+    if (filterParam === 'expiring') {
+      setWalletFilter('expiring');
+      cleanParams('filter');
+      if (tabParam === 'vouchers' || !voucherId) navigateToVouchersTab({ filter: 'expiring' });
+    }
+
     if (retryId) {
       cleanParams('retryVoucher');
       navigateToVouchersTab();
-      await retryVoucherScan(retryId);
+      await openUnifiedVoucher(retryId, { wantReview: true });
       return;
     }
     if (openScanner) {
@@ -218,44 +199,37 @@ if (!window.__PULSE_V79_VOUCHERS_LOADED__) {
       return;
     }
     if (voucherId) {
-      // Fix #4: Always clean voucherId & review so future reloads don't keep reopening the same voucher!
       cleanParams('voucherId', 'review');
       navigateToVouchersTab();
       await openUnifiedVoucher(voucherId, { wantReview });
     }
   }
 
-  // Hook window.app render lifecycle once v65-boot finishes (zero polling overhead after hook)
+  // Cleanly take over Proto.renderMain when app.tab === 'vouchers' — ZERO legacy v6.8 DOM flickering!
   let appHooked = false;
   function tryHookPulseDuoApp(attempt = 0) {
     if (appHooked) return;
     const app = window.app;
     if (!app) {
-      if (attempt < 40) {
-        setTimeout(() => tryHookPulseDuoApp(attempt + 1), 100);
-      } else {
-        // Fallback if window.app took longer than 4s
-        handleUrlDeepLinksOnce();
-      }
+      if (attempt < 50) setTimeout(() => tryHookPulseDuoApp(attempt + 1), 100);
+      else handleUrlDeepLinksOnce();
       return;
     }
     appHooked = true;
     const Proto = Object.getPrototypeOf(app);
 
-    if (typeof Proto.buildToolsSheet === 'function' && !Proto._v795ToolsWrapped) {
-      Proto._v795ToolsWrapped = true;
+    if (typeof Proto.buildToolsSheet === 'function' && !Proto._v80ToolsWrapped) {
+      Proto._v80ToolsWrapped = true;
       const origTools = Proto.buildToolsSheet;
       Proto.buildToolsSheet = function (...args) {
         let html = origTools.apply(this, args);
-        if (typeof html === 'string') {
-          html = safeReplaceAppVersionInHtml(html);
-        }
+        if (typeof html === 'string') html = safeReplaceAppVersionInHtml(html);
         return html;
       };
     }
 
-    if (typeof Proto.renderHeader === 'function' && !Proto._v795HeaderWrapped) {
-      Proto._v795HeaderWrapped = true;
+    if (typeof Proto.renderHeader === 'function' && !Proto._v80HeaderWrapped) {
+      Proto._v80HeaderWrapped = true;
       const origHdr = Proto.renderHeader;
       Proto.renderHeader = function (...args) {
         const out = origHdr.apply(this, args);
@@ -264,31 +238,45 @@ if (!window.__PULSE_V79_VOUCHERS_LOADED__) {
       };
     }
 
-    if (typeof Proto.renderMain === 'function' && !Proto._v795MainWrapped) {
-      Proto._v795MainWrapped = true;
+    if (typeof Proto.renderMain === 'function' && !Proto._v80MainWrapped) {
+      Proto._v80MainWrapped = true;
       const origMain = Proto.renderMain;
       Proto.renderMain = function (...args) {
+        if (this.tab === 'vouchers') {
+          this._v70LastTab = 'vouchers';
+          this._v70LastShopMode = false;
+          isUpdatingDom = true;
+          try {
+            syncAppVersionEverywhere();
+            renderWalletTab();
+          } finally {
+            setTimeout(() => { isUpdatingDom = false; }, 0);
+          }
+          return;
+        }
         const out = origMain.apply(this, args);
-        safeRunTrayAndVersion();
+        safeSyncWalletUI();
         return out;
       };
     }
 
-    // CRITICAL FIX: v70-turbo-core morphs #main-root via renderMainPreservingFocus() after cloud hydration!
-    // Wrapping it guarantees the Hub Vouchers Tile button & Tab Toolbar are NEVER wiped by morphing!
-    if (typeof Proto.renderMainPreservingFocus === 'function' && !Proto._v795MorphWrapped) {
-      Proto._v795MorphWrapped = true;
+    if (typeof Proto.renderMainPreservingFocus === 'function' && !Proto._v80MorphWrapped) {
+      Proto._v80MorphWrapped = true;
       const origMorph = Proto.renderMainPreservingFocus;
       Proto.renderMainPreservingFocus = function (...args) {
+        if (this.tab === 'vouchers') {
+          isUpdatingDom = true;
+          try { renderWalletTab(); } finally { setTimeout(() => { isUpdatingDom = false; }, 0); }
+          return;
+        }
         const out = origMorph.apply(this, args);
-        safeRunTrayAndVersion();
+        safeSyncWalletUI();
         return out;
       };
     }
 
-    // Re-apply enriched v7.9 voucher fields after hydrateFromCloudRoot runs legacy normVoucher()
-    if (typeof Proto.hydrateFromCloudRoot === 'function' && !Proto._v795HydrateWrapped) {
-      Proto._v795HydrateWrapped = true;
+    if (typeof Proto.hydrateFromCloudRoot === 'function' && !Proto._v80HydrateWrapped) {
+      Proto._v80HydrateWrapped = true;
       const origHydrate = Proto.hydrateFromCloudRoot;
       Proto.hydrateFromCloudRoot = function (root, ...rest) {
         const out = origHydrate.call(this, root, ...rest);
@@ -296,37 +284,48 @@ if (!window.__PULSE_V79_VOUCHERS_LOADED__) {
           for (const [k, rawV] of Object.entries(root.vouchers)) {
             if (!rawV || typeof rawV !== 'object') continue;
             const id = rawV.id || k;
+            if (isPendingLocalDelete(id)) {
+              delete this.vouchersMap[id];
+              continue;
+            }
             if (this.vouchersMap[id]) {
-              this.vouchersMap[id] = { ...rawV, ...this.vouchersMap[id],
-                status: rawV.status ?? this.vouchersMap[id].status,
-                securityCode: rawV.securityCode ?? this.vouchersMap[id].securityCode,
-                cardBox: rawV.cardBox ?? this.vouchersMap[id].cardBox,
-                storage: rawV.storage ?? this.vouchersMap[id].storage,
-                aiMeta: rawV.aiMeta ?? this.vouchersMap[id].aiMeta,
-                conflictFields: rawV.conflictFields ?? this.vouchersMap[id].conflictFields,
-                missingFields: rawV.missingFields ?? this.vouchersMap[id].missingFields,
-                duplicateMatch: rawV.duplicateMatch ?? this.vouchersMap[id].duplicateMatch
+              this.vouchersMap[id] = {
+                ...this.vouchersMap[id],
+                ...rawV,
+                id,
+                status: rawV.status || '',
+                securityCode: rawV.securityCode || '',
+                cardBox: Array.isArray(rawV.cardBox) ? rawV.cardBox : null,
+                storage: rawV.storage || this.vouchersMap[id].storage || { hasDisplayImage: false },
+                aiMeta: rawV.aiMeta || null,
+                conflictFields: Array.isArray(rawV.conflictFields) ? rawV.conflictFields : [],
+                missingFields: Array.isArray(rawV.missingFields) ? rawV.missingFields : [],
+                duplicateMatch: rawV.duplicateMatch || null,
+                errorReason: rawV.errorReason || null,
+                needsReview: Boolean(rawV.needsReview),
+                pinned: Boolean(rawV.pinned)
               };
             }
           }
         }
-        safeRunTrayAndVersion();
+        syncFromAppVouchersMap(this.vouchersMap);
+        safeSyncWalletUI();
         return out;
       };
     }
 
-    if (typeof Proto.renderSheet === 'function' && !Proto._v795SheetWrapped) {
-      Proto._v795SheetWrapped = true;
+    if (typeof Proto.renderSheet === 'function' && !Proto._v80SheetWrapped) {
+      Proto._v80SheetWrapped = true;
       const origSheet = Proto.renderSheet;
       Proto.renderSheet = function (...args) {
         const out = origSheet.apply(this, args);
-        safeRunTrayAndVersion();
+        syncAppVersionEverywhere();
         return out;
       };
     }
 
-    if (typeof Proto.applyCloudStreamDelta === 'function' && !Proto._v795SseWrapped) {
-      Proto._v795SseWrapped = true;
+    if (typeof Proto.applyCloudStreamDelta === 'function' && !Proto._v80SseWrapped) {
+      Proto._v80SseWrapped = true;
       const origSse = Proto.applyCloudStreamDelta;
       let sseRefreshTimer = null;
       Proto.applyCloudStreamDelta = function (path, data, isPatch) {
@@ -339,13 +338,12 @@ if (!window.__PULSE_V79_VOUCHERS_LOADED__) {
       };
     }
 
-    safeRunTrayAndVersion();
-    // Fix #4: Process Cold-Start Push Deep Links now that window.app is ready!
+    safeSyncWalletUI();
     handleUrlDeepLinksOnce();
   }
 
   subscribeState(() => {
-    safeRunTrayAndVersion();
+    safeSyncWalletUI();
   });
 
   function bindServiceWorkerMessageBridge() {
@@ -357,8 +355,11 @@ if (!window.__PULSE_V79_VOUCHERS_LOADED__) {
       if (msg.type === 'PULSE_VOUCHER_NAVIGATE') {
         const d = msg.data || {};
         navigateToVouchersTab();
-        if (d.status === 'failed' && d.jobId) await retryVoucherScan(d.jobId);
-        else if (d.jobId) await openUnifiedVoucher(d.jobId, { wantReview: d.status === 'needs_review' || d.status === 'balance_update' });
+        if (d.jobId) {
+          await openUnifiedVoucher(d.jobId, {
+            wantReview: d.status === 'failed' || d.status === 'needs_review' || d.status === 'balance_update'
+          });
+        }
         return;
       }
 
@@ -373,9 +374,9 @@ if (!window.__PULSE_V79_VOUCHERS_LOADED__) {
             onClick: () => navigateToVouchersTab()
           });
         } else if (d.status === 'failed' && d.jobId) {
-          showToast(p.body || 'פענוח השובר נכשל', 'error', {
-            label: '🔄 נסה שוב',
-            onClick: () => retryVoucherScan(d.jobId)
+          showToast(p.body || 'פענוח השובר נכשל — לחץ לצפייה והשלמה', 'error', {
+            label: '👁️ צפה והשלם',
+            onClick: () => openUnifiedVoucher(d.jobId, { wantReview: true })
           });
         } else if ((d.status === 'needs_review' || d.status === 'balance_update') && d.jobId) {
           showToast(`${p.title || 'שובר לאימות'} — ${p.body || ''}`, 'info', {
@@ -399,20 +400,19 @@ if (!window.__PULSE_V79_VOUCHERS_LOADED__) {
         if (isCheckoutModalOpen()) acquireWakeLock();
       }
     });
-    window.addEventListener('hashchange', renderV78Tray);
-    window.addEventListener('popstate', renderV78Tray);
+    window.addEventListener('hashchange', safeSyncWalletUI);
+    window.addEventListener('popstate', safeSyncWalletUI);
 
     if (typeof MutationObserver !== 'undefined') {
       let timer = null;
       const obs = new MutationObserver(() => {
-        if (isApplyingV79Dom || timer) return;
+        if (isUpdatingDom || timer || window.app?.tab === 'vouchers') return;
         timer = setTimeout(() => {
           timer = null;
-          safeRunTrayAndVersion();
-        }, 60);
+          safeSyncWalletUI();
+        }, 70);
       });
       const mainEl = document.getElementById('main-root');
-      // Observe subtree:true on #main-root so keyed morphing inside .hub-tile never silently removes our button
       if (mainEl) obs.observe(mainEl, { childList: true, subtree: true });
       for (const id of ['header-root', 'sheet-root']) {
         const el = document.getElementById(id);
@@ -430,7 +430,9 @@ if (!window.__PULSE_V79_VOUCHERS_LOADED__) {
     navigateToVouchersTab,
     openSmartScannerSheet,
     openCheckoutModal,
+    openMultiPayModal,
     openReviewModal,
+    openCreateManualModal,
     openUnifiedVoucher,
     refreshStorageStats,
     refreshVouchersFromCloud,
@@ -443,7 +445,7 @@ if (!window.__PULSE_V79_VOUCHERS_LOADED__) {
     bindServiceWorkerMessageBridge();
     bindObserversAndLifecycle();
     tryHookPulseDuoApp(0);
-    safeRunTrayAndVersion();
+    safeSyncWalletUI();
     refreshVouchersFromCloud();
   }
 
