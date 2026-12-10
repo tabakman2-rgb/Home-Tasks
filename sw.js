@@ -1,6 +1,83 @@
 // =========================================================================
-// Pulse Duo v7.9.1 — Unified Service Worker Push & Click Handlers + Safe App Badge
-// REPLACE existing `push` and `notificationclick` listeners in sw.js.
+// Pulse Duo v7.9.1 — Complete Service Worker (Offline Shell + Media Guard + Push + App Badge)
+// =========================================================================
+const CACHE_NAME = 'pulse-duo-v7.9.1';
+const MEDIA_CACHE_PREFIX = 'pulse-duo-media';
+
+const PRECACHE_URLS = [
+  './',
+  './index.html',
+  './manifest.json',
+  './css/styles.css?v=7.5.1',
+  './css/v65-polish.css?v=7.5.1',
+  './js/vouchers/config.js',
+  './js/vouchers/media-pipeline.js',
+  './js/vouchers/queue-service.js',
+  './js/vouchers/ui-modals.js',
+  './js/vouchers/index.js'
+];
+
+self.addEventListener('install', (event) => {
+  self.skipWaiting();
+  event.waitUntil(
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(PRECACHE_URLS).catch(() => {}))
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(
+      keys
+        .filter((k) => k !== CACHE_NAME && !k.startsWith(MEDIA_CACHE_PREFIX))
+        .map((k) => caches.delete(k))
+    );
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+
+  const url = new URL(req.url);
+  // Never intercept Firebase, Cloudflare Worker API, or AI providers
+  if (url.origin !== self.location.origin) return;
+
+  // Network-first for HTML navigations (always get latest index.html when online, fallback to cache offline)
+  if (req.mode === 'navigate' || req.headers.get('accept')?.includes('text/html')) {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res && res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
+          }
+          return res;
+        })
+        .catch(() => caches.match(req).then((hit) => hit || caches.match('./index.html')))
+    );
+    return;
+  }
+
+  // Stale-while-revalidate for local JS/CSS/icons
+  event.respondWith(
+    caches.match(req).then((cached) => {
+      const networkFetch = fetch(req).then((res) => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
+        }
+        return res;
+      }).catch(() => cached);
+      return cached || networkFetch;
+    })
+  );
+});
+
+// =========================================================================
+// Unified Push & Notification Click Handlers + Safe App Badge (v7.9.1)
 // =========================================================================
 
 self.addEventListener('push', (event) => {
@@ -11,8 +88,6 @@ self.addEventListener('push', (event) => {
   const isVoucherJob = payload?.data?.kind === 'voucher_job';
 
   event.waitUntil((async () => {
-    // Fix #13: Use exact badgeCount when supplied by server; otherwise use no-arg setAppBadge()
-    // so we NEVER downgrade an existing higher badge count (e.g. 3 -> 1).
     try {
       if (self.navigator && typeof self.navigator.setAppBadge === 'function') {
         const exactCount = Number(payload?.data?.badgeCount);
