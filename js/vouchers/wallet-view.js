@@ -1,8 +1,8 @@
-// Pulse Duo v8.1.2 — Pulse Wallet Pro (Brand Pass Cards, Pinned Checkout Shelf, Insights, Split-Pay & Bulk Mode)
+// Pulse Duo v8.1.5 — Pulse Wallet Pro (Brand Pass Cards, Pinned Checkout Shelf, Insights, Split-Pay & Bulk Mode)
 import {
   APP_VERSION, VOUCHER_CATEGORIES, getCategoryMeta, getBrandTheme,
   getCanonicalMerchantLabel, getCanonicalMerchantKey, getVoucherDisplayName, isVoucherZombie, isVoucherActive, isVoucherTrulyActionable,
-  formatMaskedTail, formatIlsShort, formatBytesMB, escapeHtml, getExpiryStatus,
+  formatCardDisplay, getCleanCardNotes, isPlaceholderMerchant, formatIlsShort, formatBytesMB, escapeHtml, getExpiryStatus,
   todayLocalISO, getPulseConfig, saveEdgeOverrides, triggerHaptic
 } from './config.js';
 import { imageStore } from './media-pipeline.js';
@@ -10,11 +10,12 @@ import {
   voucherState, getActionableVouchers, enqueueFiles, enqueueText,
   toggleVoucherPin, retryVoucherScan, markVoucherRedeemed, restoreVoucherActive,
   bulkMarkRedeemed, bulkDeleteVouchers, purgeRedeemedImages,
-  refreshStorageStats, refreshVouchersFromCloud
+  refreshStorageStats, refreshVouchersFromCloud,
+  findExactDuplicateVouchers, cleanAllExactDuplicates
 } from './queue-service.js';
 import {
   injectModalStyles, showToast, bindAsyncButton, copyTextWithFeedback,
-  openCheckoutModal, openMultiPayModal, openReviewModal, openCreateManualModal
+  openCheckoutModal, openQuickInfoModal, openMultiPayModal, openReviewModal, openCreateManualModal
 } from './ui-modals.js';
 
 const uiState = {
@@ -389,6 +390,18 @@ function injectWalletStyles() {
       border-color: rgba(148, 163, 184, 0.20); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.34);
     }
     .v80-pass-card:active { transform: scale(0.99); }
+    .v80-pass-card.is-pressing { transform: scale(0.978); border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.22); }
+    .v81-card-benefit { font-size: 12.5px; font-weight: 700; color: #334155; margin-top: 2px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    html.dark .v81-card-benefit { color: #cbd5e1; }
+    .v81-info-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 15px 10px 12px; }
+    .v81-code-pill { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; box-sizing: border-box; background: rgba(79, 70, 229, 0.09); border: 1px solid rgba(79, 70, 229, 0.25); color: #312e81; border-radius: 10px; padding: 5px 9px; font-size: 12.5px; font-weight: 800; cursor: pointer; font-family: inherit; }
+    html.dark .v81-code-pill { background: rgba(99, 102, 241, 0.20); border-color: rgba(129, 140, 248, 0.35); color: #e0e7ff; }
+    .v81-code-pill:active { transform: scale(0.96); }
+    .v81-code-mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace; font-size: 13px; font-weight: 900; letter-spacing: 0.02em; direction: ltr; unicode-bidi: embed; overflow-wrap: anywhere; word-break: break-word; }
+    .v81-cvv-pill { display: inline-flex; align-items: center; gap: 4px; background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(217, 119, 6, 0.35); color: #92400e; border-radius: 10px; padding: 5px 9px; font-size: 12.5px; font-weight: 900; cursor: pointer; font-family: inherit; }
+    html.dark .v81-cvv-pill { background: rgba(245, 158, 11, 0.22); border-color: rgba(251, 191, 36, 0.42); color: #fde68a; }
+    .v81-notes-preview { width: 100%; font-size: 11.8px; font-weight: 600; color: #475569; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 2px; }
+    html.dark .v81-notes-preview { color: #94a3b8; }
     .v80-pass-card.is-used { opacity: 0.82; }
     .v80-pass-card.is-selected { border-color: #4f46e5; box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.28); }
     .v80-pass-accent { position: absolute; top: 0; bottom: 0; right: 0; width: 5.5px; }
@@ -653,7 +666,11 @@ function buildPassCardHtml(v, { isArchive = false } = {}) {
   const showFuel = !isArchive && initAgorot > 0 && agorot > 0 && agorot < initAgorot;
   const fuelPct = showFuel ? Math.round((agorot / initAgorot) * 100) : 100;
   const mediaId = v.imageId || (v.storage?.hasDisplayImage ? v.id : '');
-  const tail = formatMaskedTail(v.code);
+  const fullCode = formatCardDisplay(v.code);
+  const benefitSub = (!isFailed && !isQueued && !isProc && v.title && !isPlaceholderMerchant(v.title) && v.title.trim() !== title.trim())
+    ? v.title.trim() : '';
+  const cleanNotes = (!isFailed && !isQueued && !isProc) ? getCleanCardNotes(v) : '';
+  const showInfoStrip = !isFailed && !isQueued && !isProc && Boolean(fullCode || v.securityCode || cleanNotes);
   const isSelected = uiState.selectMode && uiState.selectedIds.has(v.id);
 
   let accentBg = brand.accent;
@@ -702,8 +719,7 @@ function buildPassCardHtml(v, { isArchive = false } = {}) {
   } else {
     actionsHtml = `
       <button type="button" class="v80-qa-btn ${v.pinned ? 'pin-on' : ''}" data-v80-act="pin" data-vid="${escapeHtml(v.id)}" title="הצמד לקופה">${v.pinned ? '⭐' : '☆'}</button>
-      ${v.code ? `<button type="button" class="v80-qa-btn" data-v80-act="copy-code" data-vid="${escapeHtml(v.id)}">📋 קוד</button>` : ''}
-      ${v.securityCode ? `<button type="button" class="v80-qa-btn cvv" data-v80-act="copy-cvv" data-vid="${escapeHtml(v.id)}">🔐 ${escapeHtml(v.securityCode)}</button>` : ''}
+      <button type="button" class="v80-qa-btn" data-v80-act="quick-info" data-vid="${escapeHtml(v.id)}" title="מידע מלא (או לחיצה ארוכה)">ℹ️ מידע</button>
       ${agorot > 0 ? `<button type="button" class="v80-qa-btn" data-v80-act="partial" data-vid="${escapeHtml(v.id)}">💳 חלקי</button>` : ''}
       <span class="v80-qa-spacer"></span>
       <button type="button" class="v80-qa-btn ok" data-v80-act="redeem" data-vid="${escapeHtml(v.id)}">✓ מומש</button>
@@ -720,9 +736,10 @@ function buildPassCardHtml(v, { isArchive = false } = {}) {
         </div>
         <div class="v80-card-info">
           <div class="v80-card-title">${escapeHtml(title)}</div>
+          ${benefitSub ? `<div class="v81-card-benefit">${escapeHtml(benefitSub)}</div>` : ''}
           <div class="v80-card-sub">
             ${v.provider ? `<span class="v80-club-tag">${escapeHtml(v.provider)}</span>` : `<span>${cat.icon} ${cat.short}</span>`}
-            ${tail ? `<span class="v80-tail-mono">${escapeHtml(tail)}</span>` : ''}
+            ${exp.hasExpiry && !isArchive ? `<span style="font-size:11.5px;opacity:0.8">📅 ${escapeHtml(exp.shortDate)}</span>` : ''}
             ${v.aiMeta?.consensusVerified && !isArchive ? '<span title="אומת כפול">🛡️</span>' : ''}
           </div>
         </div>
@@ -734,6 +751,12 @@ function buildPassCardHtml(v, { isArchive = false } = {}) {
           ${showFuel ? `<span style="font-size:10.5px;font-weight:800;opacity:0.65">מתוך ${escapeHtml(formatIlsShort(initAgorot))}</span>` : ''}
         </div>
       </div>
+      ${showInfoStrip ? `
+        <div class="v81-info-strip">
+          ${fullCode ? `<button type="button" class="v81-code-pill" data-v80-act="copy-code" data-vid="${escapeHtml(v.id)}" title="הקש להעתקת הקוד המלא"><span>📋</span><span class="v81-code-mono">${escapeHtml(fullCode)}</span></button>` : ''}
+          ${v.securityCode ? `<button type="button" class="v81-cvv-pill" data-v80-act="copy-cvv" data-vid="${escapeHtml(v.id)}" title="הקש להעתקת CVV">🔐 CVV: <span class="v81-code-mono">${escapeHtml(v.securityCode)}</span></button>` : ''}
+          ${cleanNotes ? `<div class="v81-notes-preview">📝 ${escapeHtml(cleanNotes)}</div>` : ''}
+        </div>` : ''}
       ${showFuel ? `<div class="v80-fuel-mini"><div style="width:${fuelPct}%;background:${brand.accent}"></div></div>` : ''}
       <div class="v80-card-actions">${actionsHtml}</div>
     </article>
@@ -1004,8 +1027,68 @@ function ensureWalletShell(main) {
     searchInp.focus();
   };
 
+  // Native iOS-Style Long-Press Gesture (420ms press-and-hold on any voucher card -> Full Quick-Info Peek)
+  let lpTimer = null;
+  let lpPressTimer = null;
+  let lpCardEl = null;
+  let lpStartX = 0;
+  let lpStartY = 0;
+  let suppressClickUntil = 0;
+
+  const cancelLongPress = () => {
+    if (lpTimer) { clearTimeout(lpTimer); lpTimer = null; }
+    if (lpPressTimer) { clearTimeout(lpPressTimer); lpPressTimer = null; }
+    if (lpCardEl) { lpCardEl.classList.remove('is-pressing'); lpCardEl = null; }
+  };
+
+  root.addEventListener('pointerdown', (e) => {
+    if (e.button && e.button !== 0) return;
+    if (uiState.selectMode) return;
+    if (e.target.closest('button, a, input, textarea')) return;
+    const card = e.target.closest('.v80-pass-card[data-vid]');
+    if (!card) return;
+    cancelLongPress();
+    lpCardEl = card;
+    lpStartX = e.clientX || 0;
+    lpStartY = e.clientY || 0;
+    const vid = card.dataset.vid;
+    lpPressTimer = setTimeout(() => {
+      if (lpCardEl === card) card.classList.add('is-pressing');
+    }, 140);
+    lpTimer = setTimeout(() => {
+      cancelLongPress();
+      const targetV = voucherState.vouchers.find((x) => x.id === vid);
+      if (targetV) {
+        suppressClickUntil = Date.now() + 650;
+        triggerHaptic('tap');
+        openQuickInfoModal(targetV);
+      }
+    }, 420);
+  }, { passive: true });
+
+  root.addEventListener('pointermove', (e) => {
+    if (!lpTimer) return;
+    const dx = Math.abs((e.clientX || 0) - lpStartX);
+    const dy = Math.abs((e.clientY || 0) - lpStartY);
+    if (dx > 10 || dy > 10) cancelLongPress();
+  }, { passive: true });
+
+  root.addEventListener('pointerup', cancelLongPress, { passive: true });
+  root.addEventListener('pointercancel', cancelLongPress, { passive: true });
+  root.addEventListener('scroll', cancelLongPress, { passive: true });
+  root.addEventListener('contextmenu', (e) => {
+    if (e.target.closest('.v80-pass-card[data-vid]') && !e.target.closest('input, textarea')) {
+      e.preventDefault();
+    }
+  });
+
   // Single delegated click handler for all dynamic cards, filters, stacks, split-pay & bulk mode
   root.addEventListener('click', async (e) => {
+    if (Date.now() < suppressClickUntil) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     const target = e.target.closest('[data-v80-act]');
     if (!target) return;
     const act = target.dataset.v80Act;
@@ -1061,6 +1144,10 @@ function ensureWalletShell(main) {
       try { await bulkDeleteVouchers(chosen); } finally { uiState.bulkBusy = false; }
       return;
     }
+    if (act === 'clean-duplicates') {
+      await cleanAllExactDuplicates();
+      return;
+    }
     if (act === 'blitz-review') {
       const first = getActionableVouchers()[0];
       if (first) openReviewModal(first);
@@ -1097,6 +1184,8 @@ function ensureWalletShell(main) {
       } else {
         openCheckoutModal(v);
       }
+    } else if (act === 'quick-info') {
+      openQuickInfoModal(v);
     } else if (act === 'pin') {
       toggleVoucherPin(v);
     } else if (act === 'review') {
@@ -1200,7 +1289,9 @@ function updateWalletDynamicSlots(root) {
   if (acSlot) {
     const hasInFlight = ds.uploadingQ > 0 || ds.processing.length > 0 || ds.queued.length > 0;
     const hasAttn = ds.attention.length > 0;
-    if (!hasInFlight && !hasAttn) {
+    const existingDups = findExactDuplicateVouchers();
+    const hasDups = existingDups.length > 0;
+    if (!hasInFlight && !hasAttn && !hasDups) {
       acSlot.innerHTML = '';
     } else {
       const liveBits = [];
@@ -1215,6 +1306,12 @@ function updateWalletDynamicSlots(root) {
               <span style="font-size:11px;opacity:0.72">מתעדכן אוטומטית</span>
             </div>
             <div class="v80-progress-bar"><div class="v80-progress-indet"></div></div>
+          ` : ''}
+          ${hasDups ? `
+            <div class="v80-ac-row">
+              <span>♻️ ${existingDups.length === 1 ? 'זוהה שובר כפול אחד בארנק' : `זוהו ${existingDups.length} שוברים כפולים בארנק`}</span>
+              <button type="button" class="v80-btn danger sm" data-v80-act="clean-duplicates">🗑️ מחק כפולים</button>
+            </div>
           ` : ''}
           ${hasAttn ? `
             <div class="v80-ac-row">

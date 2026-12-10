@@ -1,5 +1,5 @@
 // Pulse Duo v8.1.3 — Pulse Wallet Pro Config, Israeli Brand Identity Engine & Multi-Voucher Split Planner
-export const APP_VERSION = '8.1.3';
+export const APP_VERSION = '8.1.5';
 export const IMAGE_CACHE_NAME = 'pulse-duo-media-v1';
 export const ZOMBIE_TIMEOUT_MS = 45 * 1000;
 export const DEFAULT_EDGE_URL = 'https://pulse-duo-edge.tabakman2.workers.dev';
@@ -208,10 +208,18 @@ export function formatCardDisplay(code = '') {
 }
 
 export function formatMaskedTail(code = '') {
-  const clean = String(code || '').replace(/\s+/g, '');
-  if (!clean) return '';
-  if (clean.length <= 6) return clean;
-  return `•••• ${clean.slice(-4)}`;
+  return formatCardDisplay(code);
+}
+
+export function getCleanCardNotes(v = {}) {
+  let txt = stripCvvMentionsClient(v?.notes || '');
+  if (!txt) return '';
+  const prov = String(v?.provider || '').trim();
+  if (prov) {
+    const esc = prov.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    txt = txt.replace(new RegExp(`(?:^|[•|,]\\s*)${esc}(?:\\s*[•|,]|$)`, 'gi'), ' ');
+  }
+  return txt.replace(/^[\s•|,-]+|[\s•|,-]+$/g, '').replace(/\s{2,}/g, ' ').trim();
 }
 
 export function formatIlsShort(agorot = 0) {

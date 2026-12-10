@@ -1,4 +1,4 @@
-// Pulse Duo v8.1.2 — Pulse Wallet 3.0 Full Native Takeover + Safe Version Sync + Deep Links
+// Pulse Duo v8.1.5 — Pulse Wallet 3.0 Full Native Takeover + Safe Version Sync + Deep Links
 import { APP_VERSION, isVoucherTrulyActionable } from './config.js';
 import { imageStore } from './media-pipeline.js';
 import {
@@ -9,7 +9,7 @@ import {
 } from './queue-service.js';
 import {
   showToast, acquireWakeLock, isCheckoutModalOpen,
-  openCheckoutModal, openMultiPayModal, openReviewModal, openCreateManualModal
+  openCheckoutModal, openQuickInfoModal, openMultiPayModal, openReviewModal, openCreateManualModal
 } from './ui-modals.js';
 import {
   triggerNativeFilePicker, navigateToVouchersTab, openSmartScannerSheet,
@@ -369,6 +369,11 @@ if (!window.__PULSE_V80_WALLET_LOADED__) {
             label: '📂 לשוברים',
             onClick: () => navigateToVouchersTab()
           });
+        } else if (d.status === 'duplicate_deleted') {
+          showToast(`${p.title || 'שובר כפול נמחק אוטומטית'} — ${p.body || ''}`, 'info', d.jobId ? {
+            label: '👁️ פתח קיים',
+            onClick: () => openUnifiedVoucher(d.jobId)
+          } : null);
         } else if (d.status === 'failed' && d.jobId) {
           showToast(p.body || 'פענוח השובר נכשל — לחץ לצפייה והשלמה', 'error', {
             label: '👁️ צפה והשלם',
@@ -426,6 +431,7 @@ if (!window.__PULSE_V80_WALLET_LOADED__) {
     navigateToVouchersTab,
     openSmartScannerSheet,
     openCheckoutModal,
+    openQuickInfoModal,
     openMultiPayModal,
     openReviewModal,
     openCreateManualModal,

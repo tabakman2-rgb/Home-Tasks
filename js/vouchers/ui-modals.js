@@ -3,7 +3,7 @@ import {
   VOUCHER_CATEGORIES, QUICK_CLUBS, QUICK_MERCHANTS_DEFAULT,
   getBrandTheme, inferCategoryFromMerchant, isPlaceholderMerchant,
   getVoucherDisplayName, isVoucherZombie, planMultiVoucherSplit,
-  stripCvvMentionsClient, formatCardDisplay, formatMaskedTail, formatIlsShort,
+  stripCvvMentionsClient, formatCardDisplay, formatMaskedTail, getCleanCardNotes, formatIlsShort,
   escapeHtml, safeHttpUrl, getExpiryStatus, computeQuickExpiryPreset,
   parseLocaleNumber, normalizeExpiryInputClient, triggerHaptic
 } from './config.js';
@@ -385,6 +385,13 @@ export function injectModalStyles() {
     html.dark .v81-live-note { color: #34d399; }
     .v81-badge-rem { font-size: 11px; font-weight: 800; padding: 4px 9px; border-radius: 999px; background: rgba(245, 158, 11, 0.16); color: #b45309; }
     html.dark .v81-badge-rem { background: rgba(245, 158, 11, 0.24); color: #fcd34d; }
+    /* Quick-Look Long-Press Info Sheet */
+    .v81-qi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+    .v81-qi-cell { background: rgba(148, 163, 184, 0.11); border: 1px solid rgba(148, 163, 184, 0.22); border-radius: 14px; padding: 9px 11px; }
+    .v81-qi-lbl { font-size: 11px; font-weight: 800; opacity: 0.7; margin-bottom: 3px; }
+    .v81-qi-val { font-size: 13.5px; font-weight: 900; line-height: 1.3; overflow-wrap: anywhere; }
+    .v81-qi-notes { background: rgba(79, 70, 229, 0.06); border: 1px solid rgba(99, 102, 241, 0.22); border-radius: 14px; padding: 11px 12px; font-size: 13.5px; line-height: 1.5; white-space: pre-wrap; margin-bottom: 10px; }
+    html.dark .v81-qi-notes { background: rgba(99, 102, 241, 0.14); border-color: rgba(129, 140, 248, 0.28); }
     .v78-fs-close {
       position: fixed; top: max(16px, env(safe-area-inset-top)); right: 16px; z-index: 99999;
       background: #0f172a; color: #fff; border: 0; border-radius: 999px;
@@ -495,6 +502,174 @@ function openFullscreenZoom(imgUrl, { upright = false, isVector = false } = {}) 
 // =========================================================================
 // CHECKOUT PASS 3.1 — Live Code 128 Vector Barcode + Same-Merchant Carousel + Split-Pay
 // =========================================================================
+
+// =========================================================================
+// QUICK-LOOK LONG-PRESS INFO SHEET (Full Details Without Entering Edit Mode)
+// =========================================================================
+export function openQuickInfoModal(voucher) {
+  if (!voucher) return;
+  const brand = getBrandTheme(voucher);
+  const displayName = getVoucherDisplayName(voucher, isVoucherZombie(voucher));
+  const agorot = Math.max(0, Number(voucher.amountAgorot) || 0);
+  const initAgorot = Math.max(agorot, Number(voucher.initialAmountAgorot) || 0);
+  const cleanCode = String(voucher.code || '').replace(/\s+/g, '');
+  const formattedCode = formatCardDisplay(voucher.code);
+  const exp = getExpiryStatus(voucher.expiryDate);
+  const mediaId = voucher.imageId || (voucher.storage?.hasDisplayImage ? voucher.id : '');
+  const redeemLink = safeHttpUrl(voucher.redemptionUrl);
+  const isUsed = Boolean(voucher.used || voucher.status === 'used');
+  const cleanNotes = getCleanCardNotes(voucher);
+  const benefitSub = (voucher.title && !isPlaceholderMerchant(voucher.title) && voucher.title.trim() !== displayName.trim())
+    ? voucher.title.trim() : '';
+  const addedByHeb = voucher.createdBy === 'adi' ? 'עדי' : 'רונן';
+  const createdStr = voucher.createdAt
+    ? `${voucher.createdAt.slice(8, 10)}/${voucher.createdAt.slice(5, 7)}/${voucher.createdAt.slice(2, 4)}`
+    : '';
+  const history = Array.isArray(voucher.balanceHistory) ? voucher.balanceHistory : [];
+  const typeMap = { monetary: 'כספי', benefit: 'הטבה / קופון', discount: 'הנחה', ticket: 'כרטיס' };
+
+  const copyAllText = [
+    displayName,
+    benefitSub ? `הטבה: ${benefitSub}` : '',
+    voucher.provider ? `מועדון: ${voucher.provider}` : '',
+    agorot > 0 ? `יתרה: ${formatIlsShort(agorot)}` : '',
+    formattedCode ? `קוד שובר: ${formattedCode}` : '',
+    voucher.securityCode ? `CVV: ${voucher.securityCode}` : '',
+    exp.hasExpiry ? `תוקף: ${exp.shortDate} (${exp.label})` : '',
+    cleanNotes ? `פרטים: ${cleanNotes}` : '',
+    redeemLink ? `קישור: ${redeemLink}` : ''
+  ].filter(Boolean).join('\n');
+
+  const historyHtml = history.length ? `
+    <div class="v80-box" style="margin-bottom:10px">
+      <div style="font-size:12px;font-weight:900;margin-bottom:6px">📜 היסטוריית מימושים (${history.length})</div>
+      ${history.slice().reverse().map((h) => {
+        const dt = h.updatedAt ? `${h.updatedAt.slice(8, 10)}/${h.updatedAt.slice(5, 7)}` : '';
+        const usedA = h.usedAmountAgorot ?? Math.max(0, (h.previousAmountAgorot || 0) - (h.newAmountAgorot || 0));
+        return `<div style="display:flex;justify-content:space-between;font-size:12px;padding:3px 0;border-bottom:1px dashed rgba(148,163,184,0.22)">
+          <span>${dt ? `${dt} • ` : ''}נוצל ${formatIlsShort(usedA)}</span>
+          <strong>נותר: ${formatIlsShort(h.newAmountAgorot)}</strong>
+        </div>`;
+      }).join('')}
+    </div>` : '';
+
+  openModal('quickinfo', `
+    <div class="v80-pass-hero" style="background:${brand.grad};margin-bottom:12px">
+      <div class="v80-pass-top">
+        <div style="min-width:0">
+          <div style="font-size:11px;font-weight:800;opacity:0.86;margin-bottom:3px">ℹ️ תצוגת מידע מלאה</div>
+          <div class="v80-pass-title">${brand.icon} ${escapeHtml(displayName)}</div>
+          ${benefitSub ? `<div style="font-size:13.5px;font-weight:800;margin-top:4px;opacity:0.96">${escapeHtml(benefitSub)}</div>` : ''}
+          <div class="v80-pass-sub">
+            ${voucher.provider ? `<span class="v80-pass-chip">${escapeHtml(voucher.provider)}</span>` : ''}
+            <span class="v80-pass-chip">${escapeHtml(typeMap[voucher.voucherType] || 'שובר')}</span>
+            ${voucher.aiMeta?.consensusVerified ? '<span class="v80-pass-chip">🛡️ אומת כפול</span>' : ''}
+            ${isUsed ? '<span class="v80-pass-chip">✓ מומש</span>' : ''}
+          </div>
+        </div>
+        <button type="button" class="v80-icon-circle" id="v81-qi-close" title="סגור">✕</button>
+      </div>
+    </div>
+
+    <div class="v80-code-dock">
+      ${formattedCode ? `
+        <button type="button" class="v80-copy-tile" id="v81-qi-copy-code">
+          <div>
+            <div style="font-size:11px;font-weight:800;opacity:0.7">קוד שובר / מספר כרטיס (מלא)</div>
+            <div class="v80-copy-mono">${escapeHtml(formattedCode)}</div>
+          </div>
+          <span class="v80-copy-badge" id="v81-qi-copy-code-lbl">📋 העתק</span>
+        </button>` : ''}
+      ${voucher.securityCode ? `
+        <button type="button" class="v80-copy-tile cvv" id="v81-qi-copy-cvv">
+          <div>
+            <div style="font-size:11px;font-weight:800;opacity:0.75">קוד אבטחה (CVV / PIN)</div>
+            <div class="v80-copy-mono">${escapeHtml(voucher.securityCode)}</div>
+          </div>
+          <span class="v80-copy-badge" id="v81-qi-copy-cvv-lbl">🔐 העתק</span>
+        </button>` : ''}
+    </div>
+
+    <div class="v81-qi-grid">
+      <div class="v81-qi-cell">
+        <div class="v81-qi-lbl">💰 יתרה / ערך</div>
+        <div class="v81-qi-val">${agorot > 0 ? escapeHtml(formatIlsShort(agorot)) : '🎁 הטבה / קופון'}${initAgorot > agorot && agorot > 0 ? ` <span style="font-size:11px;opacity:0.65">(מתוך ${escapeHtml(formatIlsShort(initAgorot))})</span>` : ''}</div>
+      </div>
+      <div class="v81-qi-cell">
+        <div class="v81-qi-lbl">📅 תוקף</div>
+        <div class="v81-qi-val">${exp.hasExpiry ? `${escapeHtml(exp.shortDate)} <span style="font-size:11px;opacity:0.75">(${escapeHtml(exp.label)})</span>` : 'ללא תאריך תוקף'}</div>
+      </div>
+      <div class="v81-qi-cell">
+        <div class="v81-qi-lbl">🏷️ קטגוריה ומועדון</div>
+        <div class="v81-qi-val">${escapeHtml(voucher.category || 'אחר')}${voucher.provider ? ` • ${escapeHtml(voucher.provider)}` : ''}</div>
+      </div>
+      <div class="v81-qi-cell">
+        <div class="v81-qi-lbl">👤 נוסף ע״י</div>
+        <div class="v81-qi-val">${addedByHeb}${createdStr ? ` • ${createdStr}` : ''}</div>
+      </div>
+    </div>
+
+    ${cleanNotes ? `
+      <div class="v81-qi-notes">
+        <div style="font-size:11px;font-weight:900;opacity:0.7;margin-bottom:4px">📝 תנאים והערות מלאות</div>
+        ${escapeHtml(cleanNotes)}
+      </div>` : ''}
+
+    ${redeemLink ? `
+      <a href="${escapeHtml(redeemLink)}" target="_blank" rel="noopener noreferrer" class="v80-btn primary" style="width:100%;box-sizing:border-box;text-decoration:none;margin-bottom:10px">
+        🔗 פתח קישור מימוש (${escapeHtml(redeemLink.replace(/^https?:\/\//, '').slice(0, 34))})
+      </a>` : ''}
+
+    ${historyHtml}
+
+    ${mediaId ? `
+      <div class="v80-box" style="padding:8px;text-align:center">
+        <div id="v81-qi-img-slot" style="min-height:110px;display:flex;align-items:center;justify-content:center;font-size:12px;opacity:0.7">טוען צילום מקור...</div>
+      </div>` : ''}
+
+    <div class="v80-grid-2" style="margin-bottom:8px">
+      <button type="button" class="v80-btn primary" id="v81-qi-checkout">🧾 פתח לקופה (ברקוד)</button>
+      <button type="button" class="v80-btn ghost" id="v81-qi-copy-all">📋 העתק הכל</button>
+    </div>
+    <div class="v80-grid-2">
+      <button type="button" class="v80-btn ghost" id="v81-qi-edit">✏️ ערוך פרטים</button>
+      ${isUsed
+        ? `<button type="button" class="v80-btn ok" id="v81-qi-restore">↩️ החזר לפעילים</button>`
+        : `<button type="button" class="v80-btn ok" id="v81-qi-redeem">✓ סמן כמומש</button>`}
+    </div>
+  `, async (sheet, modalSeq) => {
+    sheet.querySelector('#v81-qi-close').onclick = closeModal;
+    const cpCode = sheet.querySelector('#v81-qi-copy-code');
+    if (cpCode) cpCode.onclick = () => copyTextWithFeedback(cleanCode, 'קוד שובר', sheet.querySelector('#v81-qi-copy-code-lbl'));
+    const cpCvv = sheet.querySelector('#v81-qi-copy-cvv');
+    if (cpCvv) cpCvv.onclick = () => copyTextWithFeedback(voucher.securityCode, 'CVV', sheet.querySelector('#v81-qi-copy-cvv-lbl'));
+    sheet.querySelector('#v81-qi-copy-all').onclick = () => copyTextWithFeedback(copyAllText, 'כל פרטי השובר');
+    sheet.querySelector('#v81-qi-checkout').onclick = () => openCheckoutModal(voucher);
+    sheet.querySelector('#v81-qi-edit').onclick = () => openReviewModal(voucher);
+    bindAsyncButton(sheet.querySelector('#v81-qi-redeem'), 'שומר...', async () => {
+      await markVoucherRedeemed(voucher, { purgeImage: false });
+      triggerHaptic('ok');
+      closeModal();
+    });
+    bindAsyncButton(sheet.querySelector('#v81-qi-restore'), 'משחזר...', async () => {
+      await restoreVoucherActive(voucher);
+      closeModal();
+    });
+
+    if (mediaId) {
+      const slot = sheet.querySelector('#v81-qi-img-slot');
+      try {
+        const url = await imageStore.getUrl(mediaId, voucher.createdAtMs || 0);
+        if (modalSeq !== activeModalSeq || !slot) return;
+        slot.innerHTML = `<img src="${url}" alt="צילום שובר" style="max-width:100%;max-height:240px;object-fit:contain;border-radius:10px;cursor:zoom-in" id="v81-qi-img-el" />`;
+        slot.querySelector('#v81-qi-img-el').onclick = () => openFullscreenZoom(url, { upright: true });
+      } catch {
+        if (slot) slot.textContent = 'אין צילום זמין לצפייה';
+      }
+    }
+  });
+}
+
 export async function openCheckoutModal(voucher, opts = {}) {
   await acquireWakeLock();
   const brand = getBrandTheme(voucher);
@@ -524,7 +699,7 @@ export async function openCheckoutModal(voucher, opts = {}) {
       ${peersTotalAgorot > 0 ? `<button type="button" class="v81-peer-pill split" id="v81-open-multipay">🧮 פצל קנייה (${escapeHtml(formatIlsShort(peersTotalAgorot))})</button>` : ''}
       ${peers.map((p, idx) => `
         <button type="button" class="v81-peer-pill ${p.id === voucher.id ? 'active' : ''}" data-peer-id="${escapeHtml(p.id)}">
-          #${idx + 1} • ${Number(p.amountAgorot) > 0 ? escapeHtml(formatIlsShort(p.amountAgorot)) : '🎁'}${p.code ? ` (${escapeHtml(formatMaskedTail(p.code).replace('•••• ', ''))})` : ''}
+          #${idx + 1} • ${Number(p.amountAgorot) > 0 ? escapeHtml(formatIlsShort(p.amountAgorot)) : '🎁'}${p.code ? ` (${escapeHtml(String(p.code).replace(/\s+/g, '').slice(-6))})` : ''}
         </button>
       `).join('')}
     </div>` : '';
@@ -1013,7 +1188,7 @@ export async function openMultiPayModal(merchantName = '', vouchers = []) {
         return `
           <div class="v81-split-step">
             <div class="v81-split-step-hdr">
-              <span>כרטיס #${idx + 1} ${v.code ? `(${escapeHtml(formatMaskedTail(v.code))})` : ''} ${exp.hasExpiry ? `• ${escapeHtml(exp.label)}` : ''}</span>
+              <span>כרטיס #${idx + 1} ${v.code ? `(${escapeHtml(formatCardDisplay(v.code))})` : ''} ${exp.hasExpiry ? `• ${escapeHtml(exp.label)}` : ''}</span>
               <span style="color:${st.mode === 'full' ? '#059669' : '#d97706'}">
                 ${st.mode === 'full' ? `לסרוק ${formatIlsShort(st.useAgorot)} (מלא)` : `לסרוק ${formatIlsShort(st.useAgorot)} • נותר ${formatIlsShort(st.leftAgorot)}`}
               </span>

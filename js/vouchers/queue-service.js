@@ -168,7 +168,10 @@ async function processQueueNext() {
       fd.append('display_image', displayBlob, 'display.jpg');
       fd.append('barcodes', JSON.stringify(barcodes));
       if (item.batchId) fd.append('batchId', item.batchId);
-      if (item.batchTotal > 1) fd.append('batchTotal', String(item.batchTotal));
+      if (item.batchTotal > 1) {
+        fd.append('batchTotal', String(item.batchTotal));
+        fd.append('batchIndex', String(item.batchIndex || 0));
+      }
       if (item.extraText) fd.append('text', item.extraText);
 
       const res = await fetch(`${edgeUrl}/vouchers/ingest`, {
@@ -198,7 +201,8 @@ async function processQueueNext() {
           user: activeUser,
           text: item.text,
           batchId: item.batchId || '',
-          batchTotal: item.batchTotal || 1
+          batchTotal: item.batchTotal || 1,
+          batchIndex: item.batchIndex || 0
         })
       });
       if (!res.ok) {
@@ -696,7 +700,7 @@ const autoRetriedZombieIds = new Set();
 
 async function triggerAutoDrainIfNeeded(queuedList = []) {
   const now = Date.now();
-  if (autoDrainInflight || (now - lastAutoDrainTs) < 12000) return;
+  if (autoDrainInflight || (now - lastAutoDrainTs) < 18000) return;
   const readyToDrain = queuedList.some((v) => {
     const nextAt = Number(v.nextAttemptAtMs) || 0;
     if (nextAt > 0) return nextAt <= now;
@@ -983,4 +987,78 @@ export async function bulkDeleteVouchers(vouchers = []) {
   toastSink(`🗑️ נמחקו ${list.length} שוברים`, 'ok');
   refreshVouchersFromCloud();
   return list.length;
+}
+
+
+export function findExactDuplicateVouchers() {
+  const byCode = new Map();
+  for (const v of voucherState.vouchers) {
+    if (!v || !v.code || v.status === 'failed' || v.status === 'queued' || v.status === 'processing') continue;
+    const key = sanitizeRtdbKey(v.code);
+    if (!key) continue;
+    if (!byCode.has(key)) byCode.set(key, []);
+    byCode.get(key).push(v);
+  }
+  const duplicates = [];
+  for (const group of byCode.values()) {
+    if (group.length < 2) continue;
+    // Sort: prefer active over used, with image, richest info, oldest first
+    const ranked = group.slice().sort((a, b) => {
+      const aAct = isVoucherActive(a) ? 0 : 1;
+      const bAct = isVoucherActive(b) ? 0 : 1;
+      if (aAct !== bAct) return aAct - bAct;
+      const aImg = (a.imageId || a.storage?.hasDisplayImage) ? 0 : 1;
+      const bImg = (b.imageId || b.storage?.hasDisplayImage) ? 0 : 1;
+      if (aImg !== bImg) return aImg - bImg;
+      return (Number(a.createdAtMs) || 0) - (Number(b.createdAtMs) || 0);
+    });
+    const keeper = ranked[0];
+    const keeperAmt = Number(keeper.amountAgorot) || 0;
+    for (let i = 1; i < ranked.length; i++) {
+      const cand = ranked[i];
+      const candAmt = Number(cand.amountAgorot) || 0;
+      // Same balance (or either is 0/benefit, or duplicateMatch marked exact_duplicate)
+      if (candAmt === keeperAmt || candAmt === 0 || keeperAmt === 0 || cand.duplicateMatch?.type === 'exact_duplicate') {
+        duplicates.push({ duplicate: cand, keeper });
+      }
+    }
+  }
+  return duplicates;
+}
+
+export async function cleanAllExactDuplicates() {
+  const pairs = findExactDuplicateVouchers();
+  if (!pairs.length) {
+    toastSink('✨ אין כפילויות בארנק', 'info');
+    return 0;
+  }
+  let removed = 0;
+  for (const { duplicate, keeper } of pairs) {
+    const keepHasImg = Boolean(keeper.imageId || keeper.storage?.hasDisplayImage);
+    const dupHasImg = Boolean(duplicate.imageId || duplicate.storage?.hasDisplayImage);
+    let skipImgDel = false;
+    if (!keepHasImg && dupHasImg) {
+      try {
+        await rtdbFetch(`vouchers/${encodeURIComponent(keeper.id)}`, 'PATCH', {
+          imageId: duplicate.imageId || duplicate.id,
+          storage: duplicate.storage || { hasDisplayImage: true },
+          ...(duplicate.cardBox ? { cardBox: duplicate.cardBox } : {}),
+          updatedAt: new Date().toISOString()
+        });
+        skipImgDel = true;
+      } catch {}
+    }
+    await deleteVoucherCompletely(duplicate, { keepCodeIndex: true, skipImageDelete: skipImgDel, skipRefresh: true });
+    if (keeper.code) {
+      const idxKey = sanitizeRtdbKey(keeper.code);
+      if (idxKey) {
+        await rtdbFetch(`_snapshots/voucher_code_index/${encodeURIComponent(idxKey)}`, 'PUT', keeper.id).catch(() => {});
+      }
+    }
+    removed++;
+  }
+  triggerHaptic('ok');
+  toastSink(`♻️ נמחקו ${removed} שוברים כפולים בהצלחה`, 'ok');
+  refreshVouchersFromCloud();
+  return removed;
 }
