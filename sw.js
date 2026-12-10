@@ -1,15 +1,39 @@
 // =========================================================================
-// Pulse Duo v7.9.1 — Complete Service Worker (Offline Shell + Media Guard + Push + App Badge)
+// Pulse Duo v7.9.2 — Complete Turbo SWR Service Worker + Media Guard + Unified Push & App Badge
 // =========================================================================
-const CACHE_NAME = 'pulse-duo-v7.9.1';
+const SW_VERSION = '7.9.2';
+const CACHE_NAME = 'pulse-duo-v7.9.2';
 const MEDIA_CACHE_PREFIX = 'pulse-duo-media';
 
-const PRECACHE_URLS = [
-  './',
+const CORE_ASSETS = [
   './index.html',
   './manifest.json',
-  './css/styles.css?v=7.5.1',
-  './css/v65-polish.css?v=7.5.1',
+  './apple-touch-icon.png',
+  './icon-192.png',
+  './icon-512.png',
+  './css/styles.css',
+  './css/v65-polish.css',
+  './js/constants.js',
+  './js/calendar.js',
+  './js/engines.js',
+  './js/nlp-ai.js',
+  './js/views.js',
+  './js/sheets.js',
+  './js/app.js',
+  './js/v65-preinit.js',
+  './js/v65-hardening.js',
+  './js/v65-boot.js',
+  './js/v70-turbo-core.js',
+  './js/v72-parallel-backend.js',
+  './js/v72-batch-vouchers.js',
+  './js/v74-calendar-turbo.js',
+  './js/v75-web-push.js',
+  './js/v76-preinit.js',
+  './js/v76-voice-whisper.js',
+  './js/v77-calendar-voice.js',
+  './js/lazy-vouchers-vision.js',
+  './js/lazy-day-studio.js',
+  './js/img-compress-worker.js',
   './js/vouchers/config.js',
   './js/vouchers/media-pipeline.js',
   './js/vouchers/queue-service.js',
@@ -17,24 +41,122 @@ const PRECACHE_URLS = [
   './js/vouchers/index.js'
 ];
 
+let notifiedUpdateThisSession = false;
+let atomicRefreshPromise = null;
+
+async function notifyClients(payload) {
+  try {
+    const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of clients) c.postMessage(payload);
+  } catch {}
+}
+
+function canonicalUrlFor(urlObj) {
+  if (urlObj.pathname.endsWith('/')) {
+    return urlObj.origin + urlObj.pathname + 'index.html';
+  }
+  return urlObj.origin + urlObj.pathname;
+}
+
+function normTag(res) {
+  if (!res) return '';
+  const et = (res.headers.get('etag') || '').replace(/^W\//i, '').trim();
+  if (et) return et;
+  return (res.headers.get('last-modified') || '').trim();
+}
+
+async function isTextContentDifferent(cachedRes, freshRes) {
+  try {
+    const [oldTxt, newTxt] = await Promise.all([
+      cachedRes.clone().text(),
+      freshRes.clone().text()
+    ]);
+    return oldTxt !== newTxt;
+  } catch {
+    return false;
+  }
+}
+
+async function putCanonical(cache, key, res) {
+  try {
+    await cache.put(key, res.clone());
+    if (key.endsWith('/index.html')) {
+      const dirKey = key.slice(0, -'index.html'.length);
+      await cache.put(dirKey, res.clone());
+    }
+  } catch {}
+}
+
+async function refreshAllCoreAssets(cache, alreadyConfirmedChange = false) {
+  if (atomicRefreshPromise) return atomicRefreshPromise;
+  atomicRefreshPromise = (async () => {
+    try {
+      let anyRealChange = Boolean(alreadyConfirmedChange);
+      await Promise.all(
+        CORE_ASSETS.map(async (asset) => {
+          try {
+            const u = new URL(asset, self.location.href);
+            const k = canonicalUrlFor(u);
+            const res = await fetch(k, { cache: 'no-cache' });
+            if (res && res.status === 200) {
+              if (!anyRealChange && /\.(?:html|js|css|json)$/i.test(u.pathname)) {
+                const prev = await cache.match(k);
+                if (prev && await isTextContentDifferent(prev, res)) {
+                  anyRealChange = true;
+                }
+              }
+              await putCanonical(cache, k, res);
+            }
+          } catch {}
+        })
+      );
+      if (anyRealChange && !notifiedUpdateThisSession) {
+        notifiedUpdateThisSession = true;
+        await notifyClients({ type: 'PD_UPDATE_READY', version: SW_VERSION });
+      }
+    } finally {
+      atomicRefreshPromise = null;
+    }
+  })();
+  return atomicRefreshPromise;
+}
+
 self.addEventListener('install', (event) => {
-  self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(PRECACHE_URLS).catch(() => {}))
+      .then((cache) => Promise.all(
+        CORE_ASSETS.map(async (asset) => {
+          try {
+            const u = new URL(asset, self.location.href);
+            const k = canonicalUrlFor(u);
+            const res = await fetch(k, { cache: 'no-cache' });
+            if (res && res.status === 200) {
+              await putCanonical(cache, k, res);
+            }
+          } catch {}
+        })
+      ))
+      .then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil((async () => {
-    const keys = await caches.keys();
-    await Promise.all(
-      keys
-        .filter((k) => k !== CACHE_NAME && !k.startsWith(MEDIA_CACHE_PREFIX))
-        .map((k) => caches.delete(k))
-    );
-    await self.clients.claim();
-  })());
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(
+        keys
+          .filter((k) => k !== CACHE_NAME && !k.startsWith(MEDIA_CACHE_PREFIX))
+          .map((k) => caches.delete(k))
+      ))
+      .then(() => self.clients.claim())
+      .then(() => notifyClients({ type: 'PD_SW_ACTIVATED', version: SW_VERSION }))
+  );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('fetch', (event) => {
@@ -42,42 +164,86 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-  // Never intercept Firebase, Cloudflare Worker API, or AI providers
-  if (url.origin !== self.location.origin) return;
+  if (
+    url.hostname.includes('firebaseio.com') ||
+    url.hostname.includes('workers.dev') ||
+    url.hostname.includes('frankfurter.dev') ||
+    url.hostname.includes('er-api.com') ||
+    url.hostname.includes('ntfy.sh') ||
+    url.hostname.includes('generativelanguage.googleapis.com') ||
+    url.hostname.includes('api.groq.com') ||
+    url.hostname.includes('openrouter.ai')
+  ) {
+    return;
+  }
 
-  // Network-first for HTML navigations (always get latest index.html when online, fallback to cache offline)
-  if (req.mode === 'navigate' || req.headers.get('accept')?.includes('text/html')) {
+  const isSameOrigin = url.origin === self.location.origin;
+  const isFont = url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
+  if (!isSameOrigin && !isFont) return;
+
+  const isNav = isSameOrigin && req.mode === 'navigate';
+  const isAppAsset = isSameOrigin && /\.(?:html|js|css|json)$/i.test(url.pathname);
+  const forceNet = isSameOrigin && (url.searchParams.has('r') || url.searchParams.has('force'));
+
+  const indexCanonical = canonicalUrlFor(new URL('./index.html', self.location.href));
+  const cacheKey = isNav ? indexCanonical : (isSameOrigin ? canonicalUrlFor(url) : req);
+  const netTarget = isNav ? indexCanonical : (isAppAsset ? canonicalUrlFor(url) : req);
+
+  if (forceNet) {
     event.respondWith(
-      fetch(req)
-        .then((res) => {
-          if (res && res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
+      fetch(netTarget, { cache: 'no-cache' })
+        .then(async (res) => {
+          if (res && res.status === 200) {
+            const cache = await caches.open(CACHE_NAME);
+            await putCanonical(cache, cacheKey, res);
           }
           return res;
         })
-        .catch(() => caches.match(req).then((hit) => hit || caches.match('./index.html')))
+        .catch(() => caches.match(cacheKey) || caches.match(indexCanonical))
     );
     return;
   }
 
-  // Stale-while-revalidate for local JS/CSS/icons
-  event.respondWith(
-    caches.match(req).then((cached) => {
-      const networkFetch = fetch(req).then((res) => {
-        if (res && res.ok) {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const cached = (await cache.match(cacheKey)) || (isSameOrigin ? await cache.match(req, { ignoreSearch: true }) : null);
+
+    const netPromise = fetch(netTarget, (isNav || isAppAsset) ? { cache: 'no-cache' } : undefined)
+      .then(async (res) => {
+        if (res && res.status === 200) {
+          let realChange = false;
+          if (cached && (isNav || isAppAsset)) {
+            const oldTag = normTag(cached);
+            const newTag = normTag(res);
+            if (!oldTag || !newTag || oldTag !== newTag) {
+              realChange = await isTextContentDifferent(cached, res);
+            }
+          }
+          await putCanonical(cache, cacheKey, res);
+          if (realChange && !notifiedUpdateThisSession) {
+            await refreshAllCoreAssets(cache, true);
+          }
         }
         return res;
-      }).catch(() => cached);
-      return cached || networkFetch;
-    })
-  );
+      })
+      .catch(() => null);
+
+    if (cached) {
+      event.waitUntil(netPromise);
+      return cached;
+    }
+
+    const fresh = await netPromise;
+    if (fresh) return fresh;
+    if (isNav) {
+      return (await cache.match(indexCanonical)) || (await cache.match('./'));
+    }
+    return new Response('', { status: 503, statusText: 'Offline' });
+  })());
 });
 
 // =========================================================================
-// Unified Push & Notification Click Handlers + Safe App Badge (v7.9.1)
+// Unified Push & Notification Click Handlers + Safe iOS App Badge (v7.9.2)
 // =========================================================================
 
 self.addEventListener('push', (event) => {

@@ -1,4 +1,4 @@
-// Pulse Duo v7.9.1 — Unlimited Batch Queue, Partial Redemption Expense Bridge & Native iOS App Badge
+// Pulse Duo v7.9.2 — Unlimited Batch Queue, Partial Redemption Expense Bridge & Native iOS App Badge
 import { ZOMBIE_TIMEOUT_MS, getPulseConfig, rtdbFetch, sanitizeRtdbKey, todayLocalISO, parseLocaleNumber } from './config.js';
 import { prepareVoucherUploadAssets, imageStore } from './media-pipeline.js';
 
@@ -33,7 +33,7 @@ function emitState(reason = 'update') {
   window.dispatchEvent(new CustomEvent('pulse-v78-state', { detail: { reason } }));
 }
 
-// v7.9.1: Native iOS 16.4+ PWA App Icon Badge (shows count ONLY for actionable items: needs_review / failed / zombie)
+// v7.9.2: Native iOS 16.4+ PWA App Icon Badge (shows count ONLY for actionable items: needs_review / failed / zombie)
 export function syncAppIconBadge() {
   try {
     if (typeof navigator === 'undefined' || typeof navigator.setAppBadge !== 'function') return;
@@ -168,7 +168,7 @@ async function processQueueNext() {
   }
 }
 
-// v7.9.1: Supports unlimited file count in a single batch (automatically paced by server Cron queue)
+// v7.9.2: Supports unlimited file count in a single batch (automatically paced by server Cron queue)
 async function finalizeClientBatch(batchId, tr) {
   batchTrackers.delete(batchId);
   if (tr.failed > 0) {
@@ -304,7 +304,7 @@ export async function applyBalanceUpdateMerge(newVoucher) {
   refreshVouchersFromCloud();
 }
 
-// v7.9.1 Checkout 2.0: Partial Redemption + 1-Tap Expense Bridge directly into Pulse Duo expenses/
+// v7.9.2 Checkout 2.0: Partial Redemption + 1-Tap Expense Bridge directly into Pulse Duo expenses/
 export async function applyPartialRedemption(voucher, { usedIls = 0, totalPurchaseIls = 0, recordDifferenceAsExpense = false, paymentMethod = 'personal' } = {}) {
   const prevAgorot = Math.max(0, Number(voucher.amountAgorot) || 0);
   const parsedUsed = parseLocaleNumber(usedIls);
@@ -437,10 +437,35 @@ export async function refreshVouchersFromCloud() {
       rtdbFetch('_snapshots/kv_storage_stats', 'GET').catch(() => null)
     ]);
     if (vMap && typeof vMap === 'object') {
-      voucherState.vouchers = Object.values(vMap)
-        .filter((v) => v && typeof v === 'object')
+      const list = Object.entries(vMap)
+        .filter(([, v]) => v && typeof v === 'object')
+        .map(([k, v]) => ({ ...v, id: v.id || k }))
         .sort((a, b) => (b.createdAtMs || Date.parse(b.createdAt || 0) || 0) - (a.createdAtMs || Date.parse(a.createdAt || 0) || 0));
-      imageStore.prefetchActive(voucherState.vouchers);
+      voucherState.vouchers = list;
+      imageStore.prefetchActive(list);
+
+      // Keep native Pulse Duo app.vouchersMap in 100% sync (including v7.9 fields!)
+      const app = window.app;
+      if (app && app.vouchersMap && typeof app.vouchersMap === 'object') {
+        let changed = false;
+        const nextIds = new Set(list.map((v) => v.id));
+        for (const k of Object.keys(app.vouchersMap)) {
+          if (!nextIds.has(k)) { delete app.vouchersMap[k]; changed = true; }
+        }
+        for (const v of list) {
+          const prev = app.vouchersMap[v.id];
+          if (!prev || prev.updatedAt !== v.updatedAt || prev.status !== v.status || prev.amountAgorot !== v.amountAgorot || prev.used !== v.used) {
+            app.vouchersMap[v.id] = { ...(prev || {}), ...v };
+            changed = true;
+          }
+        }
+        if (changed) {
+          try { localStorage.setItem('ra_v68_vouchers', JSON.stringify(app.vouchersMap)); } catch {}
+          if (app.tab === 'vouchers' || app.tab === 'hub') {
+            try { app.renderMainPreservingFocus?.(); } catch {}
+          }
+        }
+      }
     }
     if (stats && typeof stats === 'object') voucherState.storageStats = stats;
     emitState('cloud');

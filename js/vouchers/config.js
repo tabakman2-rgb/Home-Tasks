@@ -1,4 +1,5 @@
-// Pulse Duo v7.9.1 — Client Runtime Config, Safe Firebase URL Builder & Formatting Helpers
+// Pulse Duo v7.9.2 — Unified Client Config, Zero-Setup Edge Auto-Discovery & Helpers
+export const APP_VERSION = '7.9.2';
 export const IMAGE_CACHE_NAME = 'pulse-duo-media-v1';
 export const ZOMBIE_TIMEOUT_MS = 45 * 1000;
 export const DEFAULT_EDGE_URL = 'https://pulse-duo-edge.tabakman2.workers.dev';
@@ -50,9 +51,10 @@ export function todayLocalISO() {
 }
 
 export function getPulseConfig() {
-  const activeUser = (localStorage.getItem('ra_user_v2') || 'ronen').toLowerCase() === 'adi' ? 'adi' : 'ronen';
-  const rawCloud = (localStorage.getItem('ra_cloud_url_v2') || '').trim();
-  const secret = (localStorage.getItem('ra_v6_cloud_secret') || '').trim();
+  const app = window.app || null;
+  const activeUser = ((app && app.user) || localStorage.getItem('ra_user_v2') || 'ronen').toLowerCase() === 'adi' ? 'adi' : 'ronen';
+  const rawCloud = String((app && app.cloud?.base) || (app && app.cloudUrl) || localStorage.getItem('ra_cloud_url_v2') || '').trim();
+  const secret = String((app && app.cloudSecret) || localStorage.getItem('ra_v6_cloud_secret') || '').trim();
 
   let firebaseOriginPath = '';
   let firebaseQuery = '';
@@ -60,6 +62,7 @@ export function getPulseConfig() {
     try {
       const parsed = new URL(rawCloud);
       let path = parsed.pathname.replace(/\.json$/i, '').replace(/\/+$/, '');
+      if (!path || path === '/') path = '/ronen_adi_v4';
       if (secret && !path.includes(secret)) path = `${path}_${secret}`;
       firebaseOriginPath = `${parsed.origin}${path}`;
       firebaseQuery = parsed.search || '';
@@ -70,19 +73,61 @@ export function getPulseConfig() {
     }
   }
 
+  // Zero-setup Edge discovery: inherit automatically from existing Pulse Duo v7.2–v7.7.1 Edge config!
   let edgeUrl = '';
   let edgeToken = '';
-  for (const k of ['ra_v4_settings', 'ra_v72_edge_cfg', 'ra_edge_cfg']) {
+  const pickFromObj = (obj) => {
+    if (!obj || typeof obj !== 'object') return;
+    edgeUrl = edgeUrl || obj.edgeUrl || obj.edgeWorkerUrl || obj.workerUrl || obj.cfEdgeUrl || obj.url || '';
+    edgeToken = edgeToken || obj.edgeToken || obj.edgeAuthToken || obj.workerToken || obj.cfEdgeToken || obj.authToken || obj.token || '';
+  };
+
+  if (app) {
+    pickFromObj(app.settings);
+    pickFromObj(app.edgeCfg);
+    pickFromObj(app.edge);
+    if (!edgeUrl && typeof app.edgeUrl === 'string') edgeUrl = app.edgeUrl;
+    if (!edgeToken && typeof app.edgeToken === 'string') edgeToken = app.edgeToken;
+  }
+
+  const knownJsonKeys = ['ra_v72_edge_cfg', 'ra_v72_edge', 'ra_v75_edge_cfg', 'ra_edge_cfg', 'ra_v4_settings'];
+  for (const k of knownJsonKeys) {
+    try { pickFromObj(JSON.parse(localStorage.getItem(k) || 'null')); } catch {}
+  }
+
+  // Defensive scan across any remaining ra_* localStorage keys containing edge token/url
+  if (!edgeToken) {
     try {
-      const obj = JSON.parse(localStorage.getItem(k) || 'null');
-      if (obj && typeof obj === 'object') {
-        edgeUrl = edgeUrl || obj.edgeUrl || obj.edgeWorkerUrl || obj.workerUrl || obj.url || '';
-        edgeToken = edgeToken || obj.edgeToken || obj.edgeAuthToken || obj.token || '';
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i) || '';
+        if (!/^ra_/i.test(k) || !/edge|worker|push|v7[2-8]/i.test(k)) continue;
+        const val = localStorage.getItem(k) || '';
+        if (val.startsWith('{')) {
+          try { pickFromObj(JSON.parse(val)); } catch {}
+        } else if (/token/i.test(k) && val.trim().length >= 8) {
+          edgeToken = edgeToken || val.trim();
+        } else if (/url/i.test(k) && /^https?:\/\//i.test(val.trim())) {
+          edgeUrl = edgeUrl || val.trim();
+        }
       }
     } catch {}
   }
-  edgeUrl = (localStorage.getItem('ra_v78_edge_url') || edgeUrl || localStorage.getItem('ra_v72_edge_url') || localStorage.getItem('ra_edge_url') || DEFAULT_EDGE_URL).trim().replace(/\/+$/, '');
-  edgeToken = (localStorage.getItem('ra_v78_edge_token') || edgeToken || localStorage.getItem('ra_v72_edge_token') || localStorage.getItem('ra_edge_token') || '').trim();
+
+  edgeUrl = (
+    localStorage.getItem('ra_v78_edge_url') ||
+    edgeUrl ||
+    localStorage.getItem('ra_v72_edge_url') ||
+    localStorage.getItem('ra_edge_url') ||
+    DEFAULT_EDGE_URL
+  ).trim().replace(/\/+$/, '');
+
+  edgeToken = (
+    localStorage.getItem('ra_v78_edge_token') ||
+    edgeToken ||
+    localStorage.getItem('ra_v72_edge_token') ||
+    localStorage.getItem('ra_edge_token') ||
+    ''
+  ).trim();
 
   return { activeUser, firebaseOriginPath, firebaseQuery, edgeUrl, edgeToken };
 }
@@ -117,7 +162,6 @@ export async function rtdbFetch(relPath, method = 'GET', body = null) {
   return method === 'DELETE' ? true : res.json();
 }
 
-// Fix #7: Safely parse Hebrew/EU decimal commas ("45,5" -> 45.5) and reject NaN/Infinity
 export function parseLocaleNumber(raw = '') {
   const s = String(raw ?? '').trim().replace(/[^\d.,-]/g, '').replace(',', '.');
   if (!s) return 0;
@@ -125,8 +169,6 @@ export function parseLocaleNumber(raw = '') {
   return Number.isFinite(n) ? n : NaN;
 }
 
-// Fix #8: Normalize manual expiry inputs ("07/28", "31/07/2028", "2028-07-31") to ISO YYYY-MM-DD
-// Returns { ok: true, value: 'YYYY-MM-DD' | '' } or { ok: false, error: '...' }
 export function normalizeExpiryInputClient(raw = '') {
   const s = String(raw || '').trim();
   if (!s) return { ok: true, value: '' };

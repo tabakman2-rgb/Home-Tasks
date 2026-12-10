@@ -1,4 +1,4 @@
-// Pulse Duo v7.9.1 — Dual-Payload Media Pipeline, Timed zxing-wasm 1D+2D, EXIF-Safe Camera Baking & Smart Card Crop
+// Pulse Duo v7.9.2 — Dual-Payload Media Pipeline, Timed zxing-wasm 1D+2D, EXIF-Safe Camera Baking & Smart Card Crop
 import { IMAGE_CACHE_NAME, getPulseConfig } from './config.js';
 
 const MAX_RAW_AI_BYTES = 2.5 * 1024 * 1024;
@@ -361,26 +361,75 @@ export const imageStore = {
         } catch {}
       }
 
-      const { edgeToken } = getPulseConfig();
-      const isFresh = createdAtMs > 0 && (Date.now() - createdAtMs) < 90000;
-      const delays = isFresh ? [1500, 3000, 5000] : [1200];
+      const { edgeToken, firebaseOriginPath, firebaseQuery } = getPulseConfig();
 
-      for (let attempt = 0; attempt <= delays.length; attempt++) {
-        const res = await fetch(key, {
-          method: 'GET',
-          headers: edgeToken ? { Authorization: `Bearer ${edgeToken}` } : {}
-        });
-        if (res.ok) {
-          const blob = await res.blob();
-          await this.putLocal(mediaId, blob);
-          return blob;
-        }
-        if (res.status === 404 && attempt < delays.length) {
-          await new Promise((r) => setTimeout(r, delays[attempt]));
-          continue;
-        }
-        throw new Error(`HTTP ${res.status}`);
+      // Legacy cache check (v6.8–v7.7 stored screenshots under /_media/<id> or mediaId)
+      if (typeof caches !== 'undefined' && firebaseOriginPath) {
+        try {
+          const cache = await caches.open(IMAGE_CACHE_NAME);
+          const legacyUrl = `${firebaseOriginPath}_media/${encodeURIComponent(mediaId)}.json${firebaseQuery}`;
+          const legacyHit = (await cache.match(legacyUrl)) || (await cache.match(`media://${mediaId}`));
+          if (legacyHit) {
+            const ct = legacyHit.headers.get('content-type') || '';
+            let blob = null;
+            if (ct.includes('json')) {
+              const j = await legacyHit.json().catch(() => null);
+              if (j?.dataUrl) blob = await (await fetch(j.dataUrl)).blob();
+            } else {
+              blob = await legacyHit.blob();
+            }
+            if (blob && blob.size > 0) {
+              await this.putLocal(mediaId, blob);
+              return blob;
+            }
+          }
+        } catch {}
       }
+
+      const isFresh = createdAtMs > 0 && (Date.now() - createdAtMs) < 90000;
+      const delays = isFresh ? [1500, 3000, 5000] : [1000];
+
+      if (edgeToken) {
+        for (let attempt = 0; attempt <= delays.length; attempt++) {
+          try {
+            const res = await fetch(key, {
+              method: 'GET',
+              headers: { Authorization: `Bearer ${edgeToken}` }
+            });
+            if (res.ok) {
+              const blob = await res.blob();
+              await this.putLocal(mediaId, blob);
+              return blob;
+            }
+            if (res.status === 404 && attempt < delays.length) {
+              await new Promise((r) => setTimeout(r, delays[attempt]));
+              continue;
+            }
+            break;
+          } catch {
+            if (attempt >= delays.length) break;
+          }
+        }
+      }
+
+      // Direct Firebase _media fallback (supports all legacy v6.8–v7.7 screenshots even without Edge token!)
+      if (firebaseOriginPath) {
+        try {
+          const fbRes = await fetch(`${firebaseOriginPath}_media/${encodeURIComponent(mediaId)}.json${firebaseQuery}`);
+          if (fbRes.ok) {
+            const med = await fbRes.json();
+            const dUrl = typeof med === 'string' ? med : med?.dataUrl;
+            if (dUrl && String(dUrl).startsWith('data:')) {
+              const blob = await (await fetch(dUrl)).blob();
+              if (blob && blob.size > 0) {
+                await this.putLocal(mediaId, blob);
+                return blob;
+              }
+            }
+          }
+        } catch {}
+      }
+
       throw new Error('Image unavailable');
     })().finally(() => this.inflight.delete(mediaId));
 

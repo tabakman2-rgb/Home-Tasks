@@ -1,7 +1,8 @@
-// Pulse Duo v7.9.1 — Checkout 2.0 (Quiet Zone, Smart Crop, Landscape Zoom, Partial+Expense Bridge, Web Share) + Queue UI
+// Pulse Duo v7.9.2 — Unified Native Vouchers Tile/Tab Integration + Checkout 2.0 (Zero Extra Popup)
 import {
-  ZOMBIE_TIMEOUT_MS, getPulseConfig, saveEdgeOverrides,
-  stripCvvMentionsClient, formatCardDisplay, formatBytesMB, escapeHtml, parseLocaleNumber, normalizeExpiryInputClient
+  APP_VERSION, ZOMBIE_TIMEOUT_MS, getPulseConfig, saveEdgeOverrides,
+  stripCvvMentionsClient, formatCardDisplay, formatBytesMB, escapeHtml,
+  parseLocaleNumber, normalizeExpiryInputClient
 } from './config.js';
 import { imageStore, renderSmartCroppedBlob } from './media-pipeline.js';
 import {
@@ -14,6 +15,8 @@ let wakeLockSentinel = null;
 let activeModalKind = null;
 let activeModalSeq = 0;
 let tempCropUrls = [];
+let inlineSmsOpen = false;
+let inlineCfgOpen = false;
 
 function bindAsyncButton(btn, busyText, fn) {
   if (!btn) return;
@@ -38,42 +41,64 @@ function revokeTempCropUrls() {
 }
 
 function injectStyles() {
-  if (document.getElementById('v78-vouchers-style')) return;
+  if (document.getElementById('v79-vouchers-style')) return;
   const style = document.createElement('style');
-  style.id = 'v78-vouchers-style';
+  style.id = 'v79-vouchers-style';
   style.textContent = `
     #v78-toast-host { position: fixed; top: max(12px, env(safe-area-inset-top)); left: 12px; right: 12px; z-index: 99999; display: flex; flex-direction: column; gap: 8px; pointer-events: none; direction: rtl; }
-    .v78-toast { pointer-events: auto; background: rgba(20,24,34,0.96); color: #fff; padding: 12px 14px; border-radius: 14px; box-shadow: 0 8px 28px rgba(0,0,0,0.35); display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; border: 1px solid rgba(255,255,255,0.12); backdrop-filter: blur(10px); }
+    .v78-toast { pointer-events: auto; background: rgba(17,24,39,0.96); color: #fff; padding: 12px 14px; border-radius: 14px; box-shadow: 0 8px 28px rgba(0,0,0,0.35); display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13.5px; font-weight: 600; border: 1px solid rgba(255,255,255,0.14); backdrop-filter: blur(10px); }
     .v78-toast.ok { border-color: #22c55e; }
     .v78-toast.error { border-color: #ef4444; }
-    .v78-toast button { background: #3b82f6; color: #fff; border: 0; border-radius: 9px; padding: 6px 11px; font-size: 13px; font-weight: 600; cursor: pointer; flex-shrink: 0; }
-    #v78-fab-bar { position: fixed; bottom: max(76px, calc(env(safe-area-inset-bottom) + 68px)); left: 14px; z-index: 9500; display: flex; gap: 8px; direction: rtl; }
-    .v78-fab-btn { background: linear-gradient(135deg, #2563eb, #4f46e5); color: #fff; border: 0; border-radius: 999px; padding: 10px 14px; font-size: 13px; font-weight: 700; box-shadow: 0 6px 18px rgba(37,99,235,0.38); cursor: pointer; display: flex; align-items: center; gap: 6px; }
-    .v78-fab-btn.compact { padding: 8px 11px; font-size: 12px; opacity: 0.9; }
-    .v78-modal-backdrop { position: fixed; inset: 0; z-index: 99990; background: rgba(7,10,18,0.74); backdrop-filter: blur(6px); display: flex; align-items: flex-end; justify-content: center; direction: rtl; }
-    .v78-sheet { width: 100%; max-width: 520px; max-height: 90dvh; overflow-y: auto; overscroll-behavior: contain; background: #111827; color: #f8fafc; border-radius: 22px 22px 0 0; padding: 18px 16px max(22px, env(safe-area-inset-bottom)); box-shadow: 0 -10px 35px rgba(0,0,0,0.5); border-top: 1px solid rgba(255,255,255,0.12); }
-    .v78-sheet h3 { margin: 0 0 12px; font-size: 18px; display: flex; align-items: center; justify-content: space-between; }
-    .v78-card { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; padding: 12px; margin-bottom: 10px; }
-    .v78-card.needs_review { border-color: #f59e0b; background: rgba(245,158,11,0.08); }
-    .v78-card.failed, .v78-card.zombie { border-color: #ef4444; background: rgba(239,68,68,0.08); }
-    .v78-card.processing { border-color: #3b82f6; background: rgba(59,130,246,0.08); }
-    .v78-card.queued { border-color: #a855f7; background: rgba(168,85,247,0.09); }
+    .v78-toast button { background: #4f46e5; color: #fff; border: 0; border-radius: 9px; padding: 6px 11px; font-size: 12.5px; font-weight: 700; cursor: pointer; flex-shrink: 0; }
+
+    /* Native Hub Tile Bar & Status Pill */
+    .v79-hub-bar { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; width: 100%; direction: rtl; }
+    .v79-hub-scan-btn { width: 100%; padding: 8px 10px; border: 0; border-radius: 11px; background: linear-gradient(135deg, var(--indigo, #4f46e5), #7c3aed); color: #fff; font-size: 12.5px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; box-shadow: 0 4px 12px rgba(79,70,229,0.28); }
+    .v79-hub-pill { font-size: 11px; font-weight: 800; padding: 4px 8px; border-radius: 8px; text-align: center; background: var(--indigo-soft, rgba(79,70,229,0.12)); color: var(--indigo, #4f46e5); }
+    .v79-hub-pill.warn { background: var(--amber-soft, rgba(217,119,6,0.16)); color: var(--amber, #d97706); }
+
+    /* Native Vouchers Tab Inline Toolbar (Theme-Aware Light/Dark) */
+    #v79-tab-toolbar { background: var(--bg-card, #ffffff); color: var(--text-1, #0f172a); border: 1px solid var(--border, #e2e8f0); border-radius: 18px; padding: 12px; margin-bottom: 12px; box-shadow: var(--shadow-sm, 0 2px 8px rgba(15,23,42,0.06)); direction: rtl; }
+    .v79-tb-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .v79-btn { background: var(--indigo, #4f46e5); color: #fff; border: 0; border-radius: 11px; padding: 9px 12px; font-size: 13px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+    .v79-btn.primary { background: linear-gradient(135deg, var(--indigo, #4f46e5), #7c3aed); flex: 1; min-width: 150px; }
+    .v79-btn.ok { background: var(--emerald, #059669); }
+    .v79-btn.warn { background: var(--amber, #d97706); }
+    .v79-btn.danger { background: var(--rose, #e11d48); }
+    .v79-btn.ghost { background: var(--bg-elev, #eef2f7); color: var(--text-1, #0f172a); border: 1px solid var(--border, #e2e8f0); }
+    .v79-input, .v79-textarea { width: 100%; box-sizing: border-box; background: var(--bg-input, #f8fafc); color: var(--text-1, #0f172a); border: 1px solid var(--border-2, #cbd5e1); border-radius: 11px; padding: 10px 12px; font-size: 16px; margin-bottom: 10px; font-family: inherit; }
+    .v79-input.conflict { border-color: #f59e0b; box-shadow: 0 0 0 2px rgba(245,158,11,0.32); }
+    .v79-subbox { margin-top: 10px; padding: 10px; border-radius: 12px; background: var(--bg-elev, #eef2f7); border: 1px solid var(--border, #e2e8f0); }
+    .v79-meter { height: 7px; border-radius: 99px; background: rgba(148,163,184,0.25); overflow: hidden; display: flex; margin: 6px 0; }
+    .v79-meter-disp { background: #3b82f6; height: 100%; }
+    .v79-meter-orig { background: #f59e0b; height: 100%; }
+
+    /* Live Queue / Attention Items Inline Inside Vouchers Tab */
+    .v79-q-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 11px; margin-top: 8px; font-size: 12.5px; border: 1px solid var(--border, #e2e8f0); background: var(--bg-elev, #eef2f7); }
+    .v79-q-item.needs_review { border-color: #f59e0b; background: rgba(245,158,11,0.10); }
+    .v79-q-item.failed, .v79-q-item.zombie { border-color: #ef4444; background: rgba(239,68,68,0.10); }
+    .v79-q-item.processing { border-color: #3b82f6; background: rgba(59,130,246,0.10); }
+    .v79-q-item.queued { border-color: #a855f7; background: rgba(168,85,247,0.10); }
+
+    /* Native Voucher Row Mini Badges */
+    .v79-row-badges { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+    .v79-badge { font-size: 10.5px; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: var(--indigo-soft, rgba(79,70,229,0.12)); color: var(--indigo, #4f46e5); }
+    .v79-badge.ok { background: var(--emerald-soft, rgba(5,150,105,0.14)); color: var(--emerald, #059669); }
+    .v79-badge.warn { background: var(--amber-soft, rgba(217,119,6,0.16)); color: var(--amber, #d97706); }
+    .v79-badge.err { background: var(--rose-soft, rgba(225,29,72,0.15)); color: var(--rose, #e11d48); }
+
+    /* Theme-Aware Bottom Sheet for Checkout 2.0 & Review */
+    .v78-modal-backdrop { position: fixed; inset: 0; z-index: 99990; background: rgba(7,10,18,0.72); backdrop-filter: blur(6px); display: flex; align-items: flex-end; justify-content: center; direction: rtl; }
+    .v78-sheet { width: 100%; max-width: 540px; max-height: 92dvh; overflow-y: auto; overscroll-behavior: contain; background: var(--bg-card, #ffffff); color: var(--text-1, #0f172a); border-radius: 22px 22px 0 0; padding: 18px 16px max(22px, env(safe-area-inset-bottom)); box-shadow: 0 -10px 35px rgba(0,0,0,0.42); border-top: 1px solid var(--border, #e2e8f0); }
+    .v78-sheet h3 { margin: 0 0 12px; font-size: 17px; font-weight: 900; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .v78-card { background: var(--bg-elev, #eef2f7); border: 1px solid var(--border, #e2e8f0); border-radius: 14px; padding: 12px; margin-bottom: 10px; }
+    .v78-card.needs_review { border-color: #f59e0b; background: rgba(245,158,11,0.12); }
     .v78-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-    .v78-btn { background: #2563eb; color: #fff; border: 0; border-radius: 10px; padding: 8px 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
-    .v78-btn.ok { background: #16a34a; }
-    .v78-btn.warn { background: #d97706; }
-    .v78-btn.danger { background: #dc2626; }
-    .v78-btn.ghost { background: rgba(255,255,255,0.1); }
-    .v78-input, .v78-textarea { width: 100%; box-sizing: border-box; background: rgba(255,255,255,0.08); color: #fff; border: 1px solid rgba(255,255,255,0.18); border-radius: 10px; padding: 10px 12px; font-size: 16px; margin-bottom: 10px; }
-    .v78-input.conflict { border-color: #f59e0b; box-shadow: 0 0 0 2px rgba(245,158,11,0.35); }
-    .v78-meter { height: 8px; border-radius: 99px; background: rgba(255,255,255,0.12); overflow: hidden; display: flex; margin: 6px 0; }
-    .v78-meter-disp { background: #3b82f6; height: 100%; }
-    .v78-meter-orig { background: #f59e0b; height: 100%; }
-    .v78-quiet-zone { background: #FFFFFF; padding: 18px; border-radius: 14px; display: inline-block; max-width: 100%; box-sizing: border-box; box-shadow: 0 4px 18px rgba(0,0,0,0.3); }
-    .v78-barcode-img { width: 100%; max-height: 48dvh; object-fit: contain; display: block; background: #fff; }
+    .v78-quiet-zone { background: #FFFFFF; padding: 16px; border-radius: 14px; display: inline-block; max-width: 100%; box-sizing: border-box; box-shadow: 0 4px 18px rgba(0,0,0,0.22); border: 1px solid #e2e8f0; }
+    .v78-barcode-img { width: 100%; max-height: 46dvh; object-fit: contain; display: block; background: #fff; }
     .v78-fs-zoom { position: fixed; inset: 0; z-index: 99998; background: #FFFFFF; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: max(64px, calc(env(safe-area-inset-top) + 48px)) 16px max(24px, env(safe-area-inset-bottom)); box-sizing: border-box; }
     .v78-fs-zoom img { max-width: 82dvh; max-height: 84dvw; transform: rotate(90deg); object-fit: contain; }
-    .v78-fs-close { position: fixed; top: max(16px, env(safe-area-inset-top)); right: 16px; z-index: 99999; background: #111827; color: #fff; border: 0; border-radius: 999px; padding: 10px 16px; font-weight: 700; font-size: 14px; cursor: pointer; }
+    .v78-fs-close { position: fixed; top: max(16px, env(safe-area-inset-top)); right: 16px; z-index: 99999; background: #111827; color: #fff; border: 0; border-radius: 999px; padding: 10px 16px; font-weight: 800; font-size: 14px; cursor: pointer; }
   `;
   document.head.appendChild(style);
 }
@@ -156,64 +181,123 @@ function openFullscreenLandscapeZoom(imgUrl) {
   document.body.appendChild(wrap);
 }
 
-// v7.9.1 Checkout Modal 2.0 ("מצב קופה 2.0")
-export async function openCheckoutModal(voucher) {
+// Single hidden global multi-file input — opens iPhone photo/PDF picker directly with ZERO extra popup!
+export function triggerNativeFilePicker() {
+  let inp = document.getElementById('v79-hidden-file-input');
+  if (!inp) {
+    inp = document.createElement('input');
+    inp.id = 'v79-hidden-file-input';
+    inp.type = 'file';
+    inp.accept = 'image/*,application/pdf';
+    inp.multiple = true;
+    inp.style.display = 'none';
+    inp.addEventListener('change', (e) => {
+      if (e.target.files?.length) {
+        const cfg = getPulseConfig();
+        if (!cfg.edgeToken) {
+          inlineCfgOpen = true;
+          navigateToVouchersTab();
+          showToast('⚙️ נדרש להגדיר פעם אחת את מפתח ה-Edge (PULSE_EDGE_TOKEN)', 'error');
+        } else {
+          enqueueFiles(e.target.files);
+        }
+        e.target.value = '';
+      }
+    });
+    document.body.appendChild(inp);
+  }
+  inp.value = '';
+  inp.click();
+}
+
+export function navigateToVouchersTab() {
+  const app = window.app;
+  if (app && typeof app.renderMain === 'function') {
+    app.userNavigated = true;
+    app.sheet = null;
+    app.peekActive = false;
+    app.tab = 'vouchers';
+    try { app.renderHeader?.(); } catch {}
+    try { app.renderMain?.(); } catch {}
+    try { app.renderNav?.(); } catch {}
+    try { app.renderSheet?.(); } catch {}
+    setTimeout(() => renderV78Tray(), 30);
+    return true;
+  }
+  return false;
+}
+
+// Backward-compatible alias: instead of opening a duplicate scanner popup, jumps straight to the native Vouchers Tab!
+export function openSmartScannerSheet() {
+  refreshVouchersFromCloud();
+  if (!navigateToVouchersTab()) {
+    triggerNativeFilePicker();
+  }
+}
+
+// Unified Checkout 2.0 Lightbox (replaces legacy lightbox seamlessly for ALL vouchers — old & new!)
+export async function openCheckoutModal(voucher, opts = {}) {
   await acquireWakeLock();
   const ils = Math.round((Number(voucher.amountAgorot) || 0) / 100);
   const cleanCode = String(voucher.code || '').replace(/\s+/g, '');
   const hasCrop = Array.isArray(voucher.cardBox) && voucher.cardBox.length === 4;
+  const verifiedMark = voucher.aiMeta?.consensusVerified ? ' 🛡️' : '';
 
   openModal('checkout', `
     <h3>
-      <span>🎟️ ${escapeHtml(voucher.merchant || voucher.title || 'שובר')}</span>
-      <button class="v78-btn ghost" id="v78-close-btn">✕</button>
+      <span>🎟️ ${escapeHtml(voucher.merchant || voucher.title || 'שובר')}${verifiedMark}</span>
+      <span style="display:flex;gap:6px">
+        <button class="v79-btn ghost" style="padding:6px 10px;font-size:12px" id="v78-open-edit">✏️ ערוך</button>
+        <button class="v79-btn ghost" style="padding:6px 10px" id="v78-close-btn">✕</button>
+      </span>
     </h3>
     <div class="v78-card">
       <div class="v78-row">
         <strong>${ils > 0 ? `יתרה: ₪${ils}` : escapeHtml(voucher.title || '')}</strong>
-        <span>${voucher.expiryDate ? `תוקף: ${escapeHtml(voucher.expiryDate)}` : ''}</span>
+        <span style="font-size:13px;opacity:0.85">${voucher.expiryDate ? `תוקף: ${escapeHtml(voucher.expiryDate)}` : ''}</span>
       </div>
       ${voucher.code ? `
         <div class="v78-row" style="margin-top:10px">
-          <code style="font-size:16px;direction:ltr">${escapeHtml(formatCardDisplay(voucher.code))}</code>
-          <button class="v78-btn" id="v78-copy-code">📋 העתק מספר</button>
+          <code style="font-size:16px;font-weight:800;direction:ltr">${escapeHtml(formatCardDisplay(voucher.code))}</code>
+          <button class="v79-btn" id="v78-copy-code">📋 העתק מספר</button>
         </div>` : ''}
       ${voucher.securityCode ? `
         <div class="v78-row" style="margin-top:8px">
-          <strong style="color:#fbbf24;font-size:16px;direction:ltr">CVV: ${escapeHtml(voucher.securityCode)}</strong>
-          <button class="v78-btn warn" id="v78-copy-cvv">📋 העתק CVV</button>
+          <strong style="color:var(--amber, #d97706);font-size:16px;direction:ltr">CVV: ${escapeHtml(voucher.securityCode)}</strong>
+          <button class="v79-btn warn" id="v78-copy-cvv">📋 העתק CVV</button>
         </div>` : ''}
       ${voucher.notes ? `<div style="margin-top:8px;opacity:0.85;font-size:13px">${escapeHtml(voucher.notes)}</div>` : ''}
     </div>
 
-    <div id="v78-img-slot" style="text-align:center;margin:10px 0;min-height:48px">טוען צילום ברקוד...</div>
+    <div id="v78-img-slot" style="text-align:center;margin:10px 0;min-height:42px;font-size:13px;opacity:0.8">טוען צילום ברקוד...</div>
     <div class="v78-row" id="v78-img-tools" style="display:none;justify-content:center;margin-bottom:10px">
-      ${hasCrop ? '<button class="v78-btn ghost" id="v78-toggle-crop">🖼️ הצג צילום מלא</button>' : ''}
-      <button class="v78-btn ghost" id="v78-zoom-land">🔍 הגדל לרוחב</button>
-      <button class="v78-btn ghost" id="v78-share-btn">📤 שתף שובר</button>
+      ${hasCrop ? '<button class="v79-btn ghost" id="v78-toggle-crop">🖼️ הצג צילום מלא</button>' : ''}
+      <button class="v79-btn ghost" id="v78-zoom-land">🔍 הגדל לרוחב</button>
+      <button class="v79-btn ghost" id="v78-share-btn">📤 שתף שובר</button>
     </div>
 
     ${ils > 0 ? `
-      <div class="v78-card" id="v78-partial-box" style="display:none">
-        <div style="font-size:13px;font-weight:700;margin-bottom:8px">💳 מימוש חלקי + גשר להוצאה</div>
-        <label style="font-size:12px">כמה נוצל מהשובר (₪)?</label>
-        <input class="v78-input" id="v78-p-used" dir="ltr" inputmode="decimal" value="${ils}" />
-        <label style="font-size:12px">סה״כ סכום הקנייה בקופה (אופציונלי — לרישום ההפרש כהוצאה)</label>
-        <input class="v78-input" id="v78-p-total" dir="ltr" inputmode="decimal" placeholder="למשל: ${ils + 45}" />
+      <div class="v78-card" id="v78-partial-box" style="display:${opts.openPartial ? 'block' : 'none'}">
+        <div style="font-size:13px;font-weight:800;margin-bottom:8px">💳 מימוש חלקי + גשר להוצאה</div>
+        <label style="font-size:12px;display:block;margin-bottom:4px">כמה נוצל מהשובר (₪)?</label>
+        <input class="v79-input" id="v78-p-used" dir="ltr" inputmode="decimal" value="${ils}" />
+        <label style="font-size:12px;display:block;margin-bottom:4px">סה״כ סכום הקנייה בקופה (אופציונלי — לרישום ההפרש כהוצאה)</label>
+        <input class="v79-input" id="v78-p-total" dir="ltr" inputmode="decimal" placeholder="למשל: ${ils + 45}" />
         <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:10px">
           <input type="checkbox" id="v78-p-log-exp" checked />
           רשום את ההפרש (אם יש) כהוצאה בארנק
         </label>
-        <button class="v78-btn ok" id="v78-p-apply">✅ עדכן יתרה</button>
+        <button class="v79-btn ok" style="width:100%" id="v78-p-apply">✅ עדכן יתרה</button>
       </div>` : ''}
 
     <div class="v78-row" style="margin-top:10px">
-      ${ils > 0 ? '<button class="v78-btn warn" id="v78-partial-toggle">💳 שימוש חלקי</button>' : ''}
-      <button class="v78-btn ok" id="v78-redeem-keep">✅ סמן כמומש</button>
-      <button class="v78-btn danger" id="v78-redeem-purge">🗑️ מומש + מחק תמונה</button>
+      ${ils > 0 ? '<button class="v79-btn warn" id="v78-partial-toggle">💳 שימוש חלקי</button>' : ''}
+      <button class="v79-btn ok" id="v78-redeem-keep">✅ סמן כמומש</button>
+      <button class="v79-btn danger" id="v78-redeem-purge">🗑️ מומש + מחק תמונה</button>
     </div>
   `, async (sheet, modalSeq) => {
     sheet.querySelector('#v78-close-btn').onclick = closeModal;
+    sheet.querySelector('#v78-open-edit').onclick = () => openReviewModal(voucher);
     const copyCodeBtn = sheet.querySelector('#v78-copy-code');
     if (copyCodeBtn) copyCodeBtn.onclick = () => copyText(cleanCode, 'מספר כרטיס');
     const copyCvvBtn = sheet.querySelector('#v78-copy-cvv');
@@ -244,11 +328,12 @@ export async function openCheckoutModal(voucher) {
 
     const slot = sheet.querySelector('#v78-img-slot');
     const tools = sheet.querySelector('#v78-img-tools');
-    if (voucher.storage?.hasDisplayImage || voucher.imageId) {
+    const mediaId = voucher.imageId || (voucher.storage?.hasDisplayImage ? voucher.id : '');
+    if (mediaId) {
       try {
-        const fullBlob = await imageStore.getBlob(voucher.imageId || voucher.id, voucher.createdAtMs || 0);
+        const fullBlob = await imageStore.getBlob(mediaId, voucher.createdAtMs || 0);
         if (modalSeq !== activeModalSeq) return;
-        const fullUrl = await imageStore.getUrl(voucher.imageId || voucher.id, voucher.createdAtMs || 0);
+        const fullUrl = await imageStore.getUrl(mediaId, voucher.createdAtMs || 0);
         if (modalSeq !== activeModalSeq) return;
         let croppedBlob = null;
         let croppedUrl = null;
@@ -330,34 +415,34 @@ export function openReviewModal(voucher) {
         יתרה קודמת: ₪${Math.round((dup.previousAmountAgorot || 0) / 100)} ← חדשה: ₪${ils}
       </div>
       <div class="v78-row">
-        ${dup.type === 'balance_update' ? '<button class="v78-btn" id="v78-merge-bal">✅ עדכן יתרה בשובר הקיים</button>' : ''}
-        <button class="v78-btn danger" id="v78-del-dup">🗑️ מחק כפילות</button>
+        ${dup.type === 'balance_update' ? '<button class="v79-btn" id="v78-merge-bal">✅ עדכן יתרה בשובר הקיים</button>' : ''}
+        <button class="v79-btn danger" id="v78-del-dup">🗑️ מחק כפילות</button>
       </div>
     </div>` : '';
 
   openModal('review', `
     <h3>
-      <span>✏️ השלמת / אימות שובר</span>
-      <button class="v78-btn ghost" id="v78-close-btn">✕</button>
+      <span>✏️ עריכה / אימות שובר</span>
+      <button class="v79-btn ghost" id="v78-close-btn">✕</button>
     </h3>
     ${dupHtml}
     ${conflictBanner}
-    <label>שם העסק</label>
-    <input class="v78-input" id="v78-f-merchant" value="${escapeHtml(voucher.merchant || '')}" placeholder="למשל: Babylon Park / רמי לוי" />
-    <label>מספר כרטיס / קוד</label>
-    <input class="v78-input ${conflicts.has('code') ? 'conflict' : ''}" id="v78-f-code" dir="ltr" value="${escapeHtml(voucher.code || '')}" />
-    <label>CVV / קוד אבטחה</label>
-    <input class="v78-input ${conflicts.has('securityCode') ? 'conflict' : ''}" id="v78-f-cvv" dir="ltr" inputmode="numeric" value="${escapeHtml(voucher.securityCode || '')}" />
-    <label>יתרה (₪)</label>
-    <input class="v78-input ${conflicts.has('amount') ? 'conflict' : ''}" id="v78-f-amount" dir="ltr" inputmode="decimal" value="${ils || ''}" />
-    <label>תוקף (YYYY-MM-DD)</label>
-    <input class="v78-input ${conflicts.has('expiryDate') ? 'conflict' : ''}" id="v78-f-expiry" dir="ltr" value="${escapeHtml(voucher.expiryDate || '')}" placeholder="07/28 או 2028-07-31" />
-    <label>הערות</label>
-    <input class="v78-input" id="v78-f-notes" value="${escapeHtml(voucher.notes || '')}" />
+    <label style="font-size:12px;font-weight:700">שם העסק</label>
+    <input class="v79-input" id="v78-f-merchant" value="${escapeHtml(voucher.merchant || '')}" placeholder="למשל: Babylon Park / רמי לוי" />
+    <label style="font-size:12px;font-weight:700">מספר כרטיס / קוד</label>
+    <input class="v79-input ${conflicts.has('code') ? 'conflict' : ''}" id="v78-f-code" dir="ltr" value="${escapeHtml(voucher.code || '')}" />
+    <label style="font-size:12px;font-weight:700">CVV / קוד אבטחה</label>
+    <input class="v79-input ${conflicts.has('securityCode') ? 'conflict' : ''}" id="v78-f-cvv" dir="ltr" inputmode="numeric" value="${escapeHtml(voucher.securityCode || '')}" />
+    <label style="font-size:12px;font-weight:700">יתרה (₪)</label>
+    <input class="v79-input ${conflicts.has('amount') ? 'conflict' : ''}" id="v78-f-amount" dir="ltr" inputmode="decimal" value="${ils || ''}" />
+    <label style="font-size:12px;font-weight:700">תוקף (07/28 או 2028-07-31)</label>
+    <input class="v79-input ${conflicts.has('expiryDate') ? 'conflict' : ''}" id="v78-f-expiry" dir="ltr" value="${escapeHtml(voucher.expiryDate || '')}" placeholder="07/28 או 2028-07-31" />
+    <label style="font-size:12px;font-weight:700">הערות</label>
+    <input class="v79-input" id="v78-f-notes" value="${escapeHtml(voucher.notes || '')}" />
     <div class="v78-row">
-      <button class="v78-btn ok" id="v78-save-review">💾 שמור ואשר</button>
-      <button class="v78-btn ghost" id="v78-retry-from-rev">🔄 סרוק שוב (מקור)</button>
-      <button class="v78-btn danger" id="v78-del-voucher">🗑️ מחק</button>
+      <button class="v79-btn ok" id="v78-save-review">💾 שמור ואשר</button>
+      ${(voucher.storage?.hasDisplayImage || voucher.imageId) ? '<button class="v79-btn ghost" id="v78-retry-from-rev">🔄 סרוק שוב (מקור)</button>' : ''}
+      <button class="v79-btn danger" id="v78-del-voucher">🗑️ מחק</button>
     </div>
   `, (sheet) => {
     sheet.querySelector('#v78-close-btn').onclick = closeModal;
@@ -374,7 +459,8 @@ export function openReviewModal(voucher) {
       await deleteVoucherCompletely(voucher, { keepCodeIndex: true });
       closeModal();
     });
-    sheet.querySelector('#v78-retry-from-rev').onclick = async () => { closeModal(); await retryVoucherScan(voucher.id); };
+    const retryBtn = sheet.querySelector('#v78-retry-from-rev');
+    if (retryBtn) retryBtn.onclick = async () => { closeModal(); await retryVoucherScan(voucher.id); };
     bindAsyncButton(sheet.querySelector('#v78-del-voucher'), 'מוחק...', async () => {
       await deleteVoucherCompletely(voucher);
       closeModal();
@@ -386,7 +472,6 @@ export function openReviewModal(voucher) {
         showToast('⚠️ סכום יתרה לא תקין', 'error');
         return;
       }
-      // Fix #8: Normalize manual expiry ("07/28" or "31/07/2028" -> "2028-07-31") so 7/3/0 alerts never skip it
       const expCheck = normalizeExpiryInputClient(sheet.querySelector('#v78-f-expiry').value);
       if (!expCheck.ok) {
         showToast(`⚠️ ${expCheck.error}`, 'error');
@@ -410,192 +495,297 @@ export function openReviewModal(voucher) {
   });
 }
 
-function buildKvMeterHtml() {
+// =========================================================================
+// Unified Native Integration: Hub Vouchers Tile + Vouchers Tab (Zero Extra Popup!)
+// =========================================================================
+
+function getQueueStatusSummary() {
+  const now = Date.now();
+  const uploadingQ = voucherState.queue.length;
+  const queued = [];
+  const processing = [];
+  const attention = [];
+
+  for (const v of voucherState.vouchers) {
+    if (!v || v.used || v.archived) continue;
+    const ageMs = now - (v.createdAtMs || Date.parse(v.updatedAt || 0) || now);
+    const isZombie = v.status === 'processing' && ageMs > ZOMBIE_TIMEOUT_MS;
+    if (v.status === 'queued') queued.push(v);
+    else if (v.status === 'processing' && !isZombie) processing.push(v);
+    else if (v.status === 'needs_review' || v.status === 'failed' || isZombie) attention.push({ ...v, _isZombie: isZombie });
+  }
+  return { uploadingQ, queued, processing, attention };
+}
+
+function buildKvMeterInlineHtml() {
   const st = voucherState.storageStats || {};
   const hardLimit = st.hardLimitBytes || (850 * 1024 * 1024);
   const dispPct = Math.min(100, ((st.displayBytes || 0) / hardLimit) * 100);
   const origPct = Math.min(100 - dispPct, ((st.originalsBytes || 0) / hardLimit) * 100);
-  const queuedCount = voucherState.vouchers.filter((v) => v.status === 'queued').length;
-  const oversizedWarn = st.oversizedDisplayCount > 0
-    ? `<div style="color:#fbbf24;font-size:11px;margin-top:4px">⚠️ זוהו ${st.oversizedDisplayCount} תמונות תצוגה כבדות (>450KB)</div>`
-    : '';
   return `
-    <div class="v78-row" style="font-size:12px">
-      <span>📦 KV חינם: <strong>${formatBytesMB((st.displayBytes || 0) + (st.originalsBytes || 0))}</strong> / 850 MB ${queuedCount > 0 ? `• ⏳ ${queuedCount} בתור` : ''}</span>
-      <button class="v78-btn ghost" style="padding:4px 8px;font-size:11px" id="v78-sweep-btn">🧹 רענן + FIFO</button>
+    <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border, #e2e8f0);font-size:12px">
+      <div class="v78-row">
+        <span>📦 KV חינם: <strong>${formatBytesMB((st.displayBytes || 0) + (st.originalsBytes || 0))}</strong> / 850 MB</span>
+        <button type="button" class="v79-btn ghost" style="padding:4px 8px;font-size:11px" id="v79-sweep-btn">🧹 רענן + FIFO</button>
+      </div>
+      <div class="v79-meter">
+        <div class="v79-meter-disp" style="width:${dispPct.toFixed(1)}%"></div>
+        <div class="v79-meter-orig" style="width:${origPct.toFixed(1)}%"></div>
+      </div>
+      <div style="font-size:11px;opacity:0.75">
+        תצוגה קבוע (${st.displayCount || 0}) • מקור ל-24ש׳ (${st.originalsCount || 0}) • v${APP_VERSION}
+      </div>
     </div>
-    <div class="v78-meter">
-      <div class="v78-meter-disp" style="width:${dispPct.toFixed(1)}%"></div>
-      <div class="v78-meter-orig" style="width:${origPct.toFixed(1)}%"></div>
-    </div>
-    <div style="font-size:11px;opacity:0.75">
-      תצוגה קבוע (${st.displayCount || 0}) • מקור ל-24ש׳ (${st.originalsCount || 0}, ${formatBytesMB(st.originalsBytes || 0)}) • FIFO: ${st.lastFifoDeleted || 0}
-    </div>
-    ${oversizedWarn}
   `;
 }
 
-function buildVoucherListHtml() {
-  const cards = voucherState.vouchers
-    .filter((v) => !v.used && !v.archived)
-    .slice(0, 25)
-    .map((v) => {
-      const now = Date.now();
-      const ageMs = now - (v.createdAtMs || Date.parse(v.updatedAt || 0) || now);
-      const isZombie = v.status === 'processing' && ageMs > ZOMBIE_TIMEOUT_MS;
-      const cls = isZombie ? 'zombie' : (v.status || 'ready');
-      const ils = Math.round((Number(v.amountAgorot) || 0) / 100);
-      const verifiedBadge = v.aiMeta?.consensusVerified ? ' 🛡️' : '';
-      const badge = isZombie
-        ? '⏳ הסריקה התעכבה'
-        : v.status === 'queued'
-          ? '🟣 בתור חכם (Cron)'
-          : v.status === 'processing'
-            ? '⚡ מפענח במקסימום דיוק...'
-            : v.status === 'failed'
-              ? '❌ נכשל'
-              : v.status === 'needs_review'
-                ? '⚠️ דרוש אימות'
-                : `✅ מוכן${verifiedBadge}`;
-      return `
-        <div class="v78-card ${cls}" data-vid="${escapeHtml(v.id)}">
-          <div class="v78-row">
-            <strong>${escapeHtml(v.merchant || v.title || 'שובר בתור')}</strong>
-            <span style="font-size:12px">${badge}</span>
-          </div>
-          <div style="font-size:13px;opacity:0.85;margin:4px 0">
-            ${ils > 0 ? `₪${ils} • ` : ''}${v.securityCode ? `CVV: ${escapeHtml(v.securityCode)} • ` : ''}${v.expiryDate ? `תוקף ${escapeHtml(v.expiryDate)}` : ''}
-          </div>
-          <div class="v78-row" style="margin-top:6px">
-            ${(v.status === 'ready') ? `<button class="v78-btn" data-act="checkout" data-vid="${escapeHtml(v.id)}">📱 קופה 2.0</button>` : ''}
-            ${(v.status === 'needs_review') ? `<button class="v78-btn warn" data-act="review" data-vid="${escapeHtml(v.id)}">✏️ תקן / אשר</button>` : ''}
-            ${(v.status === 'failed' || isZombie) ? `<button class="v78-btn danger" data-act="retry" data-vid="${escapeHtml(v.id)}">🔄 נסה שוב (מקור)</button>` : ''}
-            <button class="v78-btn ghost" data-act="review" data-vid="${escapeHtml(v.id)}">ערוך</button>
-          </div>
-        </div>`;
-    }).join('');
-  return cards || '<div style="opacity:0.7;text-align:center;padding:12px">אין שוברים פעילים כרגע</div>';
+function isOnVouchersTab() {
+  if (window.app && window.app.tab === 'vouchers') return true;
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('tab') === 'vouchers' || window.location.hash.includes('vouchers')) return true;
+  return Boolean(document.querySelector('[data-tab="vouchers"].active, .tab-btn.active[data-view="vouchers"]'));
 }
 
-export function updateOpenScannerSheetInPlace() {
-  if (activeModalKind !== 'scanner') return;
-  const meterSlot = document.getElementById('v78-kv-meter-slot');
-  const listSlot = document.getElementById('v78-list-slot');
-  if (meterSlot) {
-    meterSlot.innerHTML = buildKvMeterHtml();
-    const sweepBtn = meterSlot.querySelector('#v78-sweep-btn');
+function findHubVouchersTile() {
+  const main = document.getElementById('main-root');
+  if (!main) return null;
+  const exact = main.querySelector('.hub-tile[data-peek="vouchers"], [data-tile="vouchers"], [data-peek="vouchers"]');
+  if (exact) return exact;
+  // Fallback heuristic when on Hub
+  if (window.app && window.app.tab && window.app.tab !== 'hub') return null;
+  const candidates = main.querySelectorAll('.hub-tile, .hub-card, .tile');
+  for (const el of candidates) {
+    const txt = (el.textContent || '').trim();
+    if (txt.includes('שוברים') && txt.length < 700) return el;
+  }
+  return null;
+}
+
+function enhanceHubVouchersTile(summary) {
+  const tile = findHubVouchersTile();
+  if (!tile) return;
+
+  // Hide legacy duplicate batch button inside the vouchers tile so there is ONE clean scan button
+  tile.querySelectorAll('[data-act*="batch-voucher"], [data-act="v72-batch-vouchers"], [data-act="v72-open-batch"]').forEach((b) => {
+    b.style.display = 'none';
+  });
+
+  let bar = tile.querySelector('#v79-hub-vouchers-bar');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'v79-hub-vouchers-bar';
+    bar.className = 'v79-hub-bar';
+    tile.appendChild(bar);
+  }
+
+  const pillBits = [];
+  if (summary.uploadingQ > 0) pillBits.push(`📤 מעלה ${summary.uploadingQ}`);
+  if (summary.processing.length > 0) pillBits.push(`⚡ מפענח ${summary.processing.length}`);
+  if (summary.queued.length > 0) pillBits.push(`🟣 ${summary.queued.length} בתור`);
+  if (summary.attention.length > 0) pillBits.push(`⚠️ ${summary.attention.length} לטיפול`);
+
+  const hasWarn = summary.attention.length > 0;
+  bar.innerHTML = `
+    <button type="button" class="v79-hub-scan-btn" id="v79-hub-scan-trigger">
+      📷 סרוק שוברים ברקע
+    </button>
+    ${pillBits.length ? `<div class="v79-hub-pill ${hasWarn ? 'warn' : ''}">${escapeHtml(pillBits.join(' • '))}</div>` : ''}
+  `;
+
+  const scanBtn = bar.querySelector('#v79-hub-scan-trigger');
+  // Shield from Hub tile long-press Peek & tile navigation
+  const stopOnly = (e) => { e.stopPropagation(); };
+  scanBtn.addEventListener('pointerdown', stopOnly);
+  scanBtn.addEventListener('touchstart', stopOnly, { passive: true });
+  scanBtn.onclick = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    triggerNativeFilePicker();
+  };
+}
+
+function buildLiveQueueHtml(summary) {
+  const liveRows = [];
+  if (summary.uploadingQ > 0) {
+    liveRows.push(`<div class="v79-q-item processing"><span>📤 מעלה כרגע ${summary.uploadingQ} תמונות לתור השרת...</span></div>`);
+  }
+  if (summary.queued.length > 0) {
+    liveRows.push(`<div class="v79-q-item queued"><span>🟣 <strong>${summary.queued.length} שוברים בתור החכם (Cron)</strong> — אפשר לסגור את האפליקציה, תקבל התראה בסיום</span></div>`);
+  }
+  for (const v of summary.processing) {
+    liveRows.push(`<div class="v79-q-item processing"><span>⚡ מפענח במקסימום דיוק: <strong>${escapeHtml(v.merchant || v.title || 'שובר')}</strong></span></div>`);
+  }
+  for (const v of summary.attention) {
+    const cls = (v.status === 'failed' || v._isZombie) ? 'failed' : 'needs_review';
+    const label = v._isZombie ? '⏳ הסריקה התעכבה' : (v.status === 'failed' ? '❌ הפענוח נכשל' : '⚠️ דרוש אימות');
+    const actBtn = (v.status === 'failed' || v._isZombie)
+      ? `<button type="button" class="v79-btn danger" style="padding:5px 9px;font-size:11.5px" data-v79-act="retry" data-vid="${escapeHtml(v.id)}">🔄 נסה שוב</button>`
+      : `<button type="button" class="v79-btn warn" style="padding:5px 9px;font-size:11.5px" data-v79-act="review" data-vid="${escapeHtml(v.id)}">✏️ אמת / תקן</button>`;
+    liveRows.push(`
+      <div class="v79-q-item ${cls}">
+        <span><strong>${label}</strong> • ${escapeHtml(v.merchant || v.title || 'שובר')}</span>
+        ${actBtn}
+      </div>
+    `);
+  }
+  return liveRows.join('');
+}
+
+function enhanceVouchersTab(summary) {
+  const main = document.getElementById('main-root');
+  if (!main) return;
+
+  const cfg = getPulseConfig();
+  const showCfg = inlineCfgOpen || !cfg.edgeToken;
+
+  let tb = document.getElementById('v79-tab-toolbar');
+  if (!tb) {
+    tb = document.createElement('section');
+    tb.id = 'v79-tab-toolbar';
+    tb.innerHTML = `
+      <div class="v79-tb-row">
+        <button type="button" class="v79-btn primary" id="v79-tab-scan-btn">📷 סרוק תמונות / PDF (ללא הגבלה)</button>
+        <button type="button" class="v79-btn ghost" id="v79-tab-sms-btn">💬 SMS</button>
+        <button type="button" class="v79-btn ghost" id="v79-tab-cfg-btn" title="אחסון KV והגדרות Edge">⚙️</button>
+      </div>
+
+      <div class="v79-subbox" id="v79-sms-box" style="display:none">
+        <textarea class="v79-textarea" id="v79-sms-text" rows="3" placeholder="הדבק כאן הודעת שובר מוואטסאפ או SMS..."></textarea>
+        <button type="button" class="v79-btn primary" style="width:100%" id="v79-send-sms-btn">⚡ פענח טקסט ברקע</button>
+      </div>
+
+      <div class="v79-subbox" id="v79-cfg-box" style="display:none">
+        <div style="font-size:12.5px;font-weight:800;margin-bottom:6px">⚙️ חיבור Cloudflare Edge (נטען אוטומטית מהגדרות האפליקציה)</div>
+        <input class="v79-input" id="v79-cfg-url" dir="ltr" value="${escapeHtml(cfg.edgeUrl)}" placeholder="https://pulse-duo-edge.tabakman2.workers.dev" />
+        <input class="v79-input" id="v79-cfg-tok" dir="ltr" type="password" value="${escapeHtml(cfg.edgeToken)}" placeholder="PULSE_EDGE_TOKEN" />
+        <button type="button" class="v79-btn ok" style="width:100%" id="v79-cfg-save-btn">💾 שמור חיבור</button>
+        <div id="v79-kv-slot"></div>
+      </div>
+
+      <div id="v79-live-queue-slot"></div>
+    `;
+    main.prepend(tb);
+
+    tb.querySelector('#v79-tab-scan-btn').onclick = () => triggerNativeFilePicker();
+    tb.querySelector('#v79-tab-sms-btn').onclick = () => {
+      inlineSmsOpen = !inlineSmsOpen;
+      const box = tb.querySelector('#v79-sms-box');
+      if (box) box.style.display = inlineSmsOpen ? 'block' : 'none';
+      if (inlineSmsOpen) setTimeout(() => tb.querySelector('#v79-sms-text')?.focus(), 50);
+    };
+    tb.querySelector('#v79-tab-cfg-btn').onclick = () => {
+      inlineCfgOpen = !inlineCfgOpen;
+      const box = tb.querySelector('#v79-cfg-box');
+      if (box) box.style.display = (inlineCfgOpen || !getPulseConfig().edgeToken) ? 'block' : 'none';
+    };
+    bindAsyncButton(tb.querySelector('#v79-send-sms-btn'), 'שולח...', async () => {
+      const ta = tb.querySelector('#v79-sms-text');
+      const val = ta?.value || '';
+      if (!val.trim()) return;
+      await enqueueText(val);
+      if (ta) ta.value = '';
+      inlineSmsOpen = false;
+      const box = tb.querySelector('#v79-sms-box');
+      if (box) box.style.display = 'none';
+    });
+    tb.querySelector('#v79-cfg-save-btn').onclick = () => {
+      saveEdgeOverrides({
+        edgeUrl: tb.querySelector('#v79-cfg-url').value,
+        edgeToken: tb.querySelector('#v79-cfg-tok').value
+      });
+      inlineCfgOpen = false;
+      const box = tb.querySelector('#v79-cfg-box');
+      if (box) box.style.display = 'none';
+      showToast('✅ חיבור ה-Edge נשמר', 'ok');
+      refreshStorageStats(false);
+    };
+    tb.querySelector('#v79-live-queue-slot').onclick = (e) => {
+      const btn = e.target.closest('[data-v79-act]');
+      if (!btn) return;
+      const v = voucherState.vouchers.find((x) => x.id === btn.dataset.vid);
+      if (!v) return;
+      if (btn.dataset.v79Act === 'retry') retryVoucherScan(v.id);
+      else if (btn.dataset.v79Act === 'review') openReviewModal(v);
+    };
+  }
+
+  // Update dynamic slots in-place (NEVER destroys user focus inside SMS textarea or Edge inputs!)
+  const smsBox = tb.querySelector('#v79-sms-box');
+  if (smsBox) smsBox.style.display = inlineSmsOpen ? 'block' : 'none';
+  const cfgBox = tb.querySelector('#v79-cfg-box');
+  if (cfgBox) cfgBox.style.display = showCfg ? 'block' : 'none';
+
+  const kvSlot = tb.querySelector('#v79-kv-slot');
+  if (kvSlot) {
+    kvSlot.innerHTML = buildKvMeterInlineHtml();
+    const sweepBtn = kvSlot.querySelector('#v79-sweep-btn');
     if (sweepBtn) {
       sweepBtn.onclick = async () => { showToast('🧹 סורק KV ואוכף FIFO...', 'info'); await refreshStorageStats(true); };
     }
   }
-  if (listSlot) listSlot.innerHTML = buildVoucherListHtml();
-}
 
-export function openSmartScannerSheet() {
-  refreshVouchersFromCloud();
-  const cfg = getPulseConfig();
-  const showSettingsByDefault = !cfg.edgeToken;
+  const qSlot = tb.querySelector('#v79-live-queue-slot');
+  if (qSlot) qSlot.innerHTML = buildLiveQueueHtml(summary);
 
-  openModal('scanner', `
-    <h3>
-      <span>⚡ סורק שוברים v7.9.1 Max Power</span>
-      <span style="display:flex;gap:6px">
-        <button class="v78-btn ghost" id="v78-cfg-toggle" title="הגדרות Edge">⚙️</button>
-        <button class="v78-btn ghost" id="v78-close-btn">✕</button>
-      </span>
-    </h3>
-
-    <div class="v78-card" id="v78-cfg-box" style="display:${showSettingsByDefault ? 'block' : 'none'}">
-      <div style="font-size:13px;font-weight:700;margin-bottom:8px">⚙️ חיבור ל-Cloudflare Edge Worker</div>
-      <input class="v78-input" id="v78-cfg-url" dir="ltr" value="${escapeHtml(cfg.edgeUrl)}" placeholder="https://pulse-duo-edge.tabakman2.workers.dev" />
-      <input class="v78-input" id="v78-cfg-tok" dir="ltr" type="password" value="${escapeHtml(cfg.edgeToken)}" placeholder="PULSE_EDGE_TOKEN" />
-      <button class="v78-btn" id="v78-cfg-save">💾 שמור חיבור</button>
-    </div>
-
-    <div class="v78-card">
-      <div class="v78-row">
-        <label class="v78-btn" style="flex:1;text-align:center">
-          📷 העלה תמונות / PDF (ללא הגבלה!)
-          <input type="file" id="v78-file-input" accept="image/*,application/pdf" multiple style="display:none" />
-        </label>
-        <button class="v78-btn ghost" id="v78-toggle-sms">💬 הדבק SMS</button>
-      </div>
-      <div id="v78-sms-box" style="display:none;margin-top:10px">
-        <textarea class="v78-textarea" id="v78-sms-text" rows="3" placeholder="הדבק כאן הודעת שובר מוואטסאפ או SMS..."></textarea>
-        <button class="v78-btn" id="v78-send-sms">⚡ פענח טקסט ברקע</button>
-      </div>
-    </div>
-
-    <div class="v78-card" id="v78-kv-meter-slot">${buildKvMeterHtml()}</div>
-    <div id="v78-list-slot">${buildVoucherListHtml()}</div>
-  `, (sheet) => {
-    sheet.querySelector('#v78-close-btn').onclick = closeModal;
-    sheet.querySelector('#v78-cfg-toggle').onclick = () => {
-      const box = sheet.querySelector('#v78-cfg-box');
-      box.style.display = box.style.display === 'none' ? 'block' : 'none';
-    };
-    sheet.querySelector('#v78-cfg-save').onclick = () => {
-      saveEdgeOverrides({ edgeUrl: sheet.querySelector('#v78-cfg-url').value, edgeToken: sheet.querySelector('#v78-cfg-tok').value });
-      sheet.querySelector('#v78-cfg-box').style.display = 'none';
-      showToast('✅ הגדרות ה-Edge נשמרו', 'ok');
-      refreshStorageStats(false);
-    };
-    sheet.querySelector('#v78-file-input').onchange = (e) => {
-      if (e.target.files?.length) { enqueueFiles(e.target.files); e.target.value = ''; }
-    };
-    sheet.querySelector('#v78-toggle-sms').onclick = () => {
-      const box = sheet.querySelector('#v78-sms-box');
-      box.style.display = box.style.display === 'none' ? 'block' : 'none';
-    };
-    sheet.querySelector('#v78-send-sms').onclick = async () => {
-      const txt = sheet.querySelector('#v78-sms-text').value;
-      if (txt.trim()) {
-        await enqueueText(txt);
-        sheet.querySelector('#v78-sms-text').value = '';
-        sheet.querySelector('#v78-sms-box').style.display = 'none';
-      }
-    };
-    const sweepBtn = sheet.querySelector('#v78-sweep-btn');
-    if (sweepBtn) {
-      sweepBtn.onclick = async () => { showToast('🧹 סורק KV ואוכף FIFO...', 'info'); await refreshStorageStats(true); };
+  // Decorate native Pulse Duo voucher cards in-place with 🛡️, CVV & status pills
+  const byId = new Map(voucherState.vouchers.map((v) => [v.id, v]));
+  const now = Date.now();
+  main.querySelectorAll('[data-act="v681-open-voucher"][data-id]').forEach((row) => {
+    const v = byId.get(row.dataset.id);
+    if (!v) return;
+    let badgeWrap = row.querySelector('.v79-row-badges');
+    if (!badgeWrap) {
+      badgeWrap = document.createElement('div');
+      badgeWrap.className = 'v79-row-badges';
+      row.appendChild(badgeWrap);
     }
-    sheet.querySelector('#v78-list-slot').onclick = (e) => {
-      const btn = e.target.closest('button[data-act]');
-      if (!btn) return;
-      const v = voucherState.vouchers.find((x) => x.id === btn.dataset.vid);
-      if (!v) return;
-      if (btn.dataset.act === 'checkout') openCheckoutModal(v);
-      else if (btn.dataset.act === 'review') openReviewModal(v);
-      else if (btn.dataset.act === 'retry') retryVoucherScan(v.id);
-    };
+    const ageMs = now - (v.createdAtMs || Date.parse(v.updatedAt || 0) || now);
+    const isZombie = v.status === 'processing' && ageMs > ZOMBIE_TIMEOUT_MS;
+    const chips = [];
+    if (v.aiMeta?.consensusVerified) chips.push('<span class="v79-badge ok">🛡️ אומת כפול</span>');
+    if (v.securityCode) chips.push(`<span class="v79-badge" dir="ltr">CVV: ${escapeHtml(v.securityCode)}</span>`);
+    if (isZombie) chips.push('<span class="v79-badge err">⏳ התעכב — לחץ לניסיון חוזר</span>');
+    else if (v.status === 'queued') chips.push('<span class="v79-badge">🟣 בתור חכם</span>');
+    else if (v.status === 'processing') chips.push('<span class="v79-badge">⚡ מפענח...</span>');
+    else if (v.status === 'needs_review') chips.push('<span class="v79-badge warn">⚠️ דרוש אימות</span>');
+    else if (v.status === 'failed') chips.push('<span class="v79-badge err">❌ נכשל — לחץ שוב</span>');
+    badgeWrap.innerHTML = chips.join('');
   });
 }
 
-function isOnVouchersTab() {
-  const params = new URLSearchParams(window.location.search);
-  if (params.get('tab') === 'vouchers' || window.location.hash.includes('vouchers')) return true;
-  return Boolean(document.querySelector('[data-tab="vouchers"].active, .tab-btn.active[data-view="vouchers"], #tab-vouchers.active'));
+function enhanceNativeAddVoucherForm() {
+  const form = document.getElementById('v681-voucher-form');
+  if (!form || form.querySelector('#v79-form-bg-scan')) return;
+  const box = document.createElement('div');
+  box.id = 'v79-form-bg-scan';
+  box.style.cssText = 'margin-bottom:10px;';
+  box.innerHTML = `
+    <button type="button" class="v79-btn primary" style="width:100%">
+      ⚡ סריקה חכמה ברקע (תמונות / PDF ללא הגבלה • Max Power)
+    </button>
+  `;
+  box.querySelector('button').onclick = () => {
+    if (window.app) { window.app.sheet = null; try { window.app.renderSheet?.(); } catch {} }
+    triggerNativeFilePicker();
+  };
+  form.prepend(box);
+}
+
+export function updateOpenScannerSheetInPlace() {
+  renderV78Tray();
 }
 
 export function renderV78Tray() {
   injectStyles();
-  let bar = document.getElementById('v78-fab-bar');
-  if (!bar) { bar = document.createElement('div'); bar.id = 'v78-fab-bar'; document.body.appendChild(bar); }
-  const uploadingQ = voucherState.queue.length;
-  const serverQueued = voucherState.vouchers.filter((v) => !v.used && (v.status === 'queued' || v.status === 'processing')).length;
-  const reviewCount = voucherState.vouchers.filter((v) => !v.used && (v.status === 'needs_review' || v.status === 'failed')).length;
-  const onVouchers = isOnVouchersTab();
+  // Remove any leftover floating FAB from older versions — everything is 100% native now!
+  const oldFab = document.getElementById('v78-fab-bar');
+  if (oldFab) oldFab.remove();
 
-  if (onVouchers || uploadingQ > 0 || serverQueued > 0 || reviewCount > 0) {
-    const bits = [];
-    if (uploadingQ > 0) bits.push(`מעלה ${uploadingQ}`);
-    else if (serverQueued > 0) bits.push(`⏳ ${serverQueued} בתור`);
-    if (reviewCount > 0) bits.push(`${reviewCount} ⚠️`);
-    const badge = bits.length ? ` (${bits.join(' • ')})` : '';
-    const cls = onVouchers ? 'v78-fab-btn' : 'v78-fab-btn compact';
-    bar.innerHTML = `<button class="${cls}" id="v78-open-scanner">⚡ שוברים ברקע${badge}</button>`;
+  const summary = getQueueStatusSummary();
+  if (isOnVouchersTab()) {
+    enhanceVouchersTab(summary);
   } else {
-    bar.innerHTML = `<button class="v78-fab-btn compact" id="v78-open-scanner" title="סורק שוברים ברקע">⚡🎟️</button>`;
+    enhanceHubVouchersTile(summary);
   }
-  bar.querySelector('#v78-open-scanner').onclick = openSmartScannerSheet;
+  enhanceNativeAddVoucherForm();
 }
