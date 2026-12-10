@@ -1,5 +1,5 @@
-// Pulse Duo v7.9.3 — Unified Client Config, Safe Zero-Setup Edge Auto-Discovery & Helpers
-export const APP_VERSION = '7.9.3';
+// Pulse Duo v7.9.5 — Unified Client Config, Safe Zero-Setup Edge Auto-Discovery & Helpers
+export const APP_VERSION = '7.9.5';
 export const IMAGE_CACHE_NAME = 'pulse-duo-media-v1';
 export const ZOMBIE_TIMEOUT_MS = 45 * 1000;
 export const DEFAULT_EDGE_URL = 'https://pulse-duo-edge.tabakman2.workers.dev';

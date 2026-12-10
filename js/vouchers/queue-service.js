@@ -1,4 +1,4 @@
-// Pulse Duo v7.9.3 — Unlimited Batch Queue, Partial Redemption Expense Bridge & Native iOS App Badge
+// Pulse Duo v7.9.5 — Unlimited Batch Queue, Partial Redemption Expense Bridge & Native iOS App Badge
 import { ZOMBIE_TIMEOUT_MS, getPulseConfig, rtdbFetch, sanitizeRtdbKey, todayLocalISO, parseLocaleNumber } from './config.js';
 import { prepareVoucherUploadAssets, imageStore } from './media-pipeline.js';
 
@@ -56,7 +56,7 @@ function emitState(reason = 'update') {
   window.dispatchEvent(new CustomEvent('pulse-v78-state', { detail: { reason } }));
 }
 
-// v7.9.3: Native iOS 16.4+ PWA App Icon Badge (shows count ONLY for actionable items: needs_review / failed / zombie)
+// v7.9.5: Native iOS 16.4+ PWA App Icon Badge (shows count ONLY for actionable items: needs_review / failed / zombie)
 export function syncAppIconBadge() {
   try {
     if (typeof navigator === 'undefined' || typeof navigator.setAppBadge !== 'function') return;
@@ -191,7 +191,7 @@ async function processQueueNext() {
   }
 }
 
-// v7.9.3: Supports unlimited file count in a single batch (automatically paced by server Cron queue)
+// v7.9.5: Supports unlimited file count in a single batch (automatically paced by server Cron queue)
 async function finalizeClientBatch(batchId, tr) {
   batchTrackers.delete(batchId);
   if (tr.failed > 0) {
@@ -271,6 +271,8 @@ export async function retryVoucherScan(jobId) {
 export async function saveManualReview(voucher, patchFields) {
   const updated = {
     ...patchFields,
+    used: false,
+    archived: false,
     needsReview: false,
     missingFields: [],
     conflictFields: [],
@@ -278,7 +280,10 @@ export async function saveManualReview(voucher, patchFields) {
     errorReason: null,
     updatedAt: new Date().toISOString()
   };
-  await rtdbFetch(`vouchers/${encodeURIComponent(voucher.id)}`, 'PATCH', updated);
+  await Promise.all([
+    rtdbFetch(`vouchers/${encodeURIComponent(voucher.id)}`, 'PATCH', updated),
+    rtdbFetch(`_snapshots/voucher_queue/${encodeURIComponent(voucher.id)}`, 'DELETE').catch(() => {})
+  ]);
 
   const oldCodeKey = voucher.code ? sanitizeRtdbKey(voucher.code) : '';
   const newCodeKey = patchFields.code ? sanitizeRtdbKey(patchFields.code) : '';
@@ -288,7 +293,17 @@ export async function saveManualReview(voucher, patchFields) {
   if (newCodeKey) {
     await rtdbFetch(`_snapshots/voucher_code_index/${encodeURIComponent(newCodeKey)}`, 'PUT', voucher.id).catch(() => {});
   }
-  toastSink('✅ פרטי השובר עודכנו ואומתו', 'ok');
+  // Mirror immediately into local state so UI flips to ready without waiting for network roundtrip
+  const mergedLocal = { ...voucher, ...updated };
+  const idx = voucherState.vouchers.findIndex((x) => x.id === voucher.id);
+  if (idx !== -1) voucherState.vouchers[idx] = mergedLocal;
+  if (window.app?.vouchersMap && window.app.vouchersMap[voucher.id]) {
+    window.app.vouchersMap[voucher.id] = { ...window.app.vouchersMap[voucher.id], ...mergedLocal };
+    try { localStorage.setItem('ra_v68_vouchers', JSON.stringify(window.app.vouchersMap)); } catch {}
+    try { window.app.renderMainPreservingFocus?.(); } catch {}
+  }
+  emitState('manual-save');
+  toastSink('✅ פרטי השובר נשמרו והשובר פעיל', 'ok');
   refreshVouchersFromCloud();
 }
 
@@ -327,7 +342,7 @@ export async function applyBalanceUpdateMerge(newVoucher) {
   refreshVouchersFromCloud();
 }
 
-// v7.9.3 Checkout 2.0: Partial Redemption + 1-Tap Expense Bridge directly into Pulse Duo expenses/
+// v7.9.5 Checkout 2.0: Partial Redemption + 1-Tap Expense Bridge directly into Pulse Duo expenses/
 export async function applyPartialRedemption(voucher, { usedIls = 0, totalPurchaseIls = 0, recordDifferenceAsExpense = false, paymentMethod = 'personal' } = {}) {
   const prevAgorot = Math.max(0, Number(voucher.amountAgorot) || 0);
   const parsedUsed = parseLocaleNumber(usedIls);
@@ -439,7 +454,18 @@ export async function deleteVoucherCompletely(voucher, { keepCodeIndex = false, 
   if (voucher.batchId) params.set('batchId', voucher.batchId);
   if (voucher.batchTotal > 1) params.set('batchTotal', String(voucher.batchTotal));
 
-  const ops = [rtdbFetch(`vouchers/${encodeURIComponent(voucher.id)}`, 'DELETE').catch(() => {})];
+  // Optimistic local removal so cancelled/deleted items vanish immediately from the list
+  markPendingLocalDelete(voucher.id, 10000);
+  if (window.app?.vouchersMap && window.app.vouchersMap[voucher.id]) {
+    delete window.app.vouchersMap[voucher.id];
+    try { localStorage.setItem('ra_v68_vouchers', JSON.stringify(window.app.vouchersMap)); } catch {}
+    try { window.app.renderMainPreservingFocus?.(); } catch {}
+  }
+
+  const ops = [
+    rtdbFetch(`vouchers/${encodeURIComponent(voucher.id)}`, 'DELETE').catch(() => {}),
+    rtdbFetch(`_snapshots/voucher_queue/${encodeURIComponent(voucher.id)}`, 'DELETE').catch(() => {})
+  ];
   if (!skipImageDelete && edgeToken) {
     ops.push((async () => {
       const res = await fetch(`${edgeUrl}/vouchers/image/${encodeURIComponent(mediaId)}?${params}`, {

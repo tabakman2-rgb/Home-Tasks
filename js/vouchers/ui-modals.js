@@ -1,4 +1,4 @@
-// Pulse Duo v7.9.3 — Unified Native Vouchers Tile/Tab Integration + Checkout 2.0 (Zero Extra Popup)
+// Pulse Duo v7.9.5 — Unified Native Vouchers Tile/Tab Integration + Checkout 2.0 (Zero Extra Popup)
 import {
   APP_VERSION, ZOMBIE_TIMEOUT_MS, getPulseConfig, saveEdgeOverrides,
   stripCvvMentionsClient, formatCardDisplay, formatBytesMB, escapeHtml,
@@ -98,7 +98,12 @@ function injectStyles() {
     .v78-barcode-img { width: 100%; max-height: 46dvh; object-fit: contain; display: block; background: #fff; }
     .v78-fs-zoom { position: fixed; inset: 0; z-index: 99998; background: #FFFFFF; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: max(64px, calc(env(safe-area-inset-top) + 48px)) 16px max(24px, env(safe-area-inset-bottom)); box-sizing: border-box; }
     .v78-fs-zoom img { max-width: 82dvh; max-height: 84dvw; transform: rotate(90deg); object-fit: contain; }
+    .v78-fs-zoom.upright img { max-width: 96vw; max-height: 82dvh; transform: none; object-fit: contain; }
     .v78-fs-close { position: fixed; top: max(16px, env(safe-area-inset-top)); right: 16px; z-index: 99999; background: #111827; color: #fff; border: 0; border-radius: 999px; padding: 10px 16px; font-weight: 800; font-size: 14px; cursor: pointer; }
+    .v79-rev-img { width: 100%; max-height: 35dvh; object-fit: contain; display: block; background: #fff; border-radius: 10px; cursor: zoom-in; }
+    .v79-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .v79-grid-code { display: grid; grid-template-columns: 1.65fr 1fr; gap: 8px; }
+    .v79-row-thumb { width: 44px; height: 44px; border-radius: 11px; object-fit: cover; display: block; border: 1px solid rgba(148,163,184,0.35); background: #fff; flex-shrink: 0; }
   `;
   document.head.appendChild(style);
 }
@@ -169,13 +174,13 @@ function openModal(kind, innerHtml, onMount) {
   if (onMount) onMount(wrap.querySelector('.v78-sheet'), modalSeq);
 }
 
-function openFullscreenLandscapeZoom(imgUrl) {
+function openFullscreenLandscapeZoom(imgUrl, { upright = false } = {}) {
   const old = document.getElementById('v78-fs-zoom-wrap');
   if (old) old.remove();
   const wrap = document.createElement('div');
   wrap.id = 'v78-fs-zoom-wrap';
-  wrap.className = 'v78-fs-zoom';
-  wrap.innerHTML = `<button class="v78-fs-close" id="v78-fs-close-btn">✕ סגור הגדלה</button><img src="${imgUrl}" alt="ברקוד מוגדל" />`;
+  wrap.className = upright ? 'v78-fs-zoom upright' : 'v78-fs-zoom';
+  wrap.innerHTML = `<button class="v78-fs-close" id="v78-fs-close-btn">✕ סגור הגדלה</button><img src="${imgUrl}" alt="צילום שובר מוגדל" />`;
   wrap.querySelector('#v78-fs-close-btn').onclick = () => wrap.remove();
   wrap.onclick = (e) => { if (e.target === wrap) wrap.remove(); };
   document.body.appendChild(wrap);
@@ -402,12 +407,57 @@ export async function openCheckoutModal(voucher, opts = {}) {
 }
 
 export function openReviewModal(voucher) {
+  const now = Date.now();
+  const ageMs = now - (voucher.createdAtMs || Date.parse(voucher.updatedAt || 0) || now);
+  const isZombie = voucher.status === 'processing' && ageMs > ZOMBIE_TIMEOUT_MS;
+  const isFailed = voucher.status === 'failed' || isZombie;
+  const isQueuedOrProc = (voucher.status === 'queued' || voucher.status === 'processing') && !isZombie;
+  const mediaId = voucher.imageId || (voucher.storage?.hasDisplayImage ? voucher.id : '');
+  const hasCrop = Array.isArray(voucher.cardBox) && voucher.cardBox.length === 4;
+
   const ils = Math.round((Number(voucher.amountAgorot) || 0) / 100);
   const dup = voucher.duplicateMatch;
   const conflicts = new Set(Array.isArray(voucher.conflictFields) ? voucher.conflictFields : []);
+
+  const isSystemPlaceholder = /^(?:ממתין בתור|מפענח במקסימום|שובר בתור)/.test(String(voucher.title || '').trim());
+  const initialMerchant = voucher.merchant || (!isSystemPlaceholder ? (voucher.title || '') : '');
+
+  const sheetTitle = isFailed
+    ? '🖼️ צפייה והשלמת שובר'
+    : isQueuedOrProc
+      ? '⏳ צפייה בשובר בתור'
+      : (voucher.status === 'needs_review' || dup)
+        ? '✏️ אימות והשלמת שובר'
+        : '✏️ עריכת פרטי שובר';
+
+  let statusDesc = '';
+  let statusToneClass = '';
+  if (voucher.status === 'failed') {
+    statusToneClass = 'needs_review';
+    statusDesc = `❌ <strong>הפענוח האוטומטי נכשל</strong>${voucher.errorReason ? ` (${escapeHtml(voucher.errorReason)})` : ''} — אפשר להקליד ידנית מול הצילום, לנסות שוב עם AI, או לבטל.`;
+  } else if (isZombie) {
+    statusToneClass = 'needs_review';
+    statusDesc = '⏳ <strong>הסריקה התעכבה בתור</strong> — אפשר להקליד ידנית כבר עכשיו מול התמונה, לנסות שוב, או לבטל.';
+  } else if (isQueuedOrProc) {
+    statusDesc = '🟣 <strong>השובר בתור לעיבוד ברקע</strong> — אפשר להמתין להתראה, או להקליד ידנית ולשמור כבר עכשיו.';
+  } else if (voucher.status === 'needs_review') {
+    statusToneClass = 'needs_review';
+    statusDesc = '⚠️ <strong>נא לבדוק ולהשלים פרטים</strong> מול צילום השובר שלמטה.';
+  }
+
+  const statusCardHtml = (statusDesc || mediaId) ? `
+    <div class="v78-card ${statusToneClass}" style="padding:10px 12px">
+      ${statusDesc ? `<div style="font-size:12.5px;line-height:1.45;margin-bottom:${mediaId ? '8px' : '0'}">${statusDesc}</div>` : ''}
+      <div class="v78-row" style="gap:8px">
+        ${mediaId ? '<button type="button" class="v79-btn ghost" style="flex:1;font-size:12.5px" id="v78-retry-from-rev">🔄 נסה שוב עם AI</button>' : ''}
+        <button type="button" class="v79-btn danger" style="${mediaId ? 'flex:1;' : 'width:100%;'}font-size:12.5px" id="v78-del-voucher">🗑️ בטל ומחק</button>
+      </div>
+    </div>` : '';
+
   const conflictBanner = conflicts.size > 0
-    ? `<div class="v78-card needs_review" style="font-size:13px">⚖️ <strong>אי-הסכמה בין מודלים:</strong> נא לוודא את השדות המסומנים בצהוב מול צילום השובר.</div>`
+    ? `<div class="v78-card needs_review" style="font-size:12.5px;padding:9px 12px">⚖️ <strong>אי-הסכמה בין מודלים:</strong> נא לוודא את השדות המסומנים בצהוב מול צילום השובר.</div>`
     : '';
+
   const dupHtml = dup ? `
     <div class="v78-card needs_review">
       <strong>${dup.type === 'balance_update' ? '🔄 זוהה עדכון יתרה לשובר קיים!' : '⚠️ זוהה שובר כפול'}</strong>
@@ -416,41 +466,65 @@ export function openReviewModal(voucher) {
         יתרה קודמת: ₪${Math.round((dup.previousAmountAgorot || 0) / 100)} ← חדשה: ₪${ils}
       </div>
       <div class="v78-row">
-        ${dup.type === 'balance_update' ? '<button class="v79-btn" id="v78-merge-bal">✅ עדכן יתרה בשובר הקיים</button>' : ''}
-        <button class="v79-btn danger" id="v78-del-dup">🗑️ מחק כפילות</button>
+        ${dup.type === 'balance_update' ? '<button type="button" class="v79-btn" id="v78-merge-bal">✅ עדכן יתרה בשובר הקיים</button>' : ''}
+        <button type="button" class="v79-btn danger" id="v78-del-dup">🗑️ מחק כפילות</button>
+      </div>
+    </div>` : '';
+
+  const imageViewerHtml = mediaId ? `
+    <div class="v78-card" id="v79-rev-img-card" style="text-align:center;padding:10px">
+      <div id="v79-rev-img-slot" style="min-height:48px;font-size:12.5px;opacity:0.8">טוען צילום שובר...</div>
+      <div class="v78-row" id="v79-rev-img-tools" style="display:none;justify-content:center;margin-top:8px">
+        <button type="button" class="v79-btn ghost" style="padding:6px 10px;font-size:12px" id="v79-rev-zoom-btn">🔍 הגדל לקריאה</button>
+        ${hasCrop ? '<button type="button" class="v79-btn ghost" style="padding:6px 10px;font-size:12px" id="v79-rev-crop-btn">✂️ מיקוד בכרטיס</button>' : ''}
       </div>
     </div>` : '';
 
   openModal('review', `
     <h3>
-      <span>✏️ עריכה / אימות שובר</span>
-      <button class="v79-btn ghost" id="v78-close-btn">✕</button>
+      <span>${sheetTitle}</span>
+      <button type="button" class="v79-btn ghost" style="padding:6px 10px" id="v78-close-btn">✕</button>
     </h3>
+    ${statusCardHtml}
     ${dupHtml}
     ${conflictBanner}
-    <label style="font-size:12px;font-weight:700">שם העסק</label>
-    <input class="v79-input" id="v78-f-merchant" value="${escapeHtml(voucher.merchant || '')}" placeholder="למשל: Babylon Park / רמי לוי" />
-    <label style="font-size:12px;font-weight:700">מספר כרטיס / קוד</label>
-    <input class="v79-input ${conflicts.has('code') ? 'conflict' : ''}" id="v78-f-code" dir="ltr" value="${escapeHtml(voucher.code || '')}" />
-    <label style="font-size:12px;font-weight:700">CVV / קוד אבטחה</label>
-    <input class="v79-input ${conflicts.has('securityCode') ? 'conflict' : ''}" id="v78-f-cvv" dir="ltr" inputmode="numeric" value="${escapeHtml(voucher.securityCode || '')}" />
-    <label style="font-size:12px;font-weight:700">יתרה (₪)</label>
-    <input class="v79-input ${conflicts.has('amount') ? 'conflict' : ''}" id="v78-f-amount" dir="ltr" inputmode="decimal" value="${ils || ''}" />
-    <label style="font-size:12px;font-weight:700">תוקף (07/28 או 2028-07-31)</label>
-    <input class="v79-input ${conflicts.has('expiryDate') ? 'conflict' : ''}" id="v78-f-expiry" dir="ltr" value="${escapeHtml(voucher.expiryDate || '')}" placeholder="07/28 או 2028-07-31" />
-    <label style="font-size:12px;font-weight:700">הערות</label>
-    <input class="v79-input" id="v78-f-notes" value="${escapeHtml(voucher.notes || '')}" />
-    <div class="v78-row">
-      <button class="v79-btn ok" id="v78-save-review">💾 שמור ואשר</button>
-      ${(voucher.storage?.hasDisplayImage || voucher.imageId) ? '<button class="v79-btn ghost" id="v78-retry-from-rev">🔄 סרוק שוב (מקור)</button>' : ''}
-      <button class="v79-btn danger" id="v78-del-voucher">🗑️ מחק</button>
+    ${imageViewerHtml}
+
+    <div style="font-size:12.5px;font-weight:800;margin:4px 0 8px;opacity:0.85">✍️ הזנה / עריכה ידנית:</div>
+
+    <label style="font-size:12px;font-weight:700;display:block;margin-bottom:3px">שם העסק / הרשת</label>
+    <input class="v79-input" id="v78-f-merchant" value="${escapeHtml(initialMerchant)}" placeholder="למשל: Babylon Park / רמי לוי / שופרסל" />
+
+    <div class="v79-grid-2">
+      <div>
+        <label style="font-size:12px;font-weight:700;display:block;margin-bottom:3px">יתרה (₪)</label>
+        <input class="v79-input ${conflicts.has('amount') ? 'conflict' : ''}" id="v78-f-amount" dir="ltr" inputmode="decimal" value="${ils || ''}" placeholder="למשל: 150" />
+      </div>
+      <div>
+        <label style="font-size:12px;font-weight:700;display:block;margin-bottom:3px">תוקף (07/28 או 2028-07-31)</label>
+        <input class="v79-input ${conflicts.has('expiryDate') ? 'conflict' : ''}" id="v78-f-expiry" dir="ltr" value="${escapeHtml(voucher.expiryDate || '')}" placeholder="07/28" />
+      </div>
     </div>
-  `, (sheet) => {
+
+    <div class="v79-grid-code">
+      <div>
+        <label style="font-size:12px;font-weight:700;display:block;margin-bottom:3px">קוד שובר / מספר כרטיס</label>
+        <input class="v79-input ${conflicts.has('code') ? 'conflict' : ''}" id="v78-f-code" dir="ltr" value="${escapeHtml(voucher.code || '')}" placeholder="מספר כרטיס / ברקוד" />
+      </div>
+      <div>
+        <label style="font-size:12px;font-weight:700;display:block;margin-bottom:3px">CVV / קוד</label>
+        <input class="v79-input ${conflicts.has('securityCode') ? 'conflict' : ''}" id="v78-f-cvv" dir="ltr" inputmode="numeric" value="${escapeHtml(voucher.securityCode || '')}" placeholder="123" />
+      </div>
+    </div>
+
+    <label style="font-size:12px;font-weight:700;display:block;margin-bottom:3px">הערות (אופציונלי)</label>
+    <input class="v79-input" id="v78-f-notes" value="${escapeHtml(voucher.notes || '')}" placeholder="הערות נוספות..." />
+
+    <button type="button" class="v79-btn ok" style="width:100%;padding:12px;font-size:14.5px;margin-top:2px" id="v78-save-review">
+      💾 שמור והפוך לפעיל
+    </button>
+  `, async (sheet, modalSeq) => {
     sheet.querySelector('#v78-close-btn').onclick = closeModal;
-    const missing = voucher.missingFields || [];
-    if (missing.includes('merchant')) setTimeout(() => sheet.querySelector('#v78-f-merchant')?.focus(), 100);
-    else if (missing.includes('code') || conflicts.has('code')) setTimeout(() => sheet.querySelector('#v78-f-code')?.focus(), 100);
-    else if (conflicts.has('securityCode')) setTimeout(() => sheet.querySelector('#v78-f-cvv')?.focus(), 100);
 
     bindAsyncButton(sheet.querySelector('#v78-merge-bal'), 'ממזג...', async () => {
       await applyBalanceUpdateMerge(voucher);
@@ -461,17 +535,30 @@ export function openReviewModal(voucher) {
       closeModal();
     });
     const retryBtn = sheet.querySelector('#v78-retry-from-rev');
-    if (retryBtn) retryBtn.onclick = async () => { closeModal(); await retryVoucherScan(voucher.id); };
+    if (retryBtn) {
+      retryBtn.onclick = async () => {
+        closeModal();
+        await retryVoucherScan(voucher.id);
+      };
+    }
     bindAsyncButton(sheet.querySelector('#v78-del-voucher'), 'מוחק...', async () => {
-      if (!window.confirm(`למחוק לצמיתות את השובר "${voucher.merchant || voucher.title || 'שובר'}"?`)) return;
+      const label = initialMerchant || 'שובר זה';
+      if (!window.confirm(`לבטל ולמחוק לצמיתות את "${label}"?`)) return;
       await deleteVoucherCompletely(voucher);
+      showToast('🗑️ השובר בוטל ונמחק', 'ok');
       closeModal();
     });
 
     bindAsyncButton(sheet.querySelector('#v78-save-review'), 'שומר...', async () => {
+      const merchantVal = sheet.querySelector('#v78-f-merchant').value.trim();
+      const codeVal = sheet.querySelector('#v78-f-code').value.trim();
       const amt = parseLocaleNumber(sheet.querySelector('#v78-f-amount').value);
       if (!Number.isFinite(amt) || amt < 0) {
         showToast('⚠️ סכום יתרה לא תקין', 'error');
+        return;
+      }
+      if (!merchantVal && !codeVal && amt <= 0) {
+        showToast('⚠️ נא להזין לפחות שם עסק, קוד שובר או יתרה', 'error');
         return;
       }
       const expCheck = normalizeExpiryInputClient(sheet.querySelector('#v78-f-expiry').value);
@@ -482,9 +569,12 @@ export function openReviewModal(voucher) {
       const cvv = sheet.querySelector('#v78-f-cvv').value.trim();
       const cleanedNotes = stripCvvMentionsClient(sheet.querySelector('#v78-f-notes').value);
       const finalNotes = cvv ? (cleanedNotes ? `CVV: ${cvv} • ${cleanedNotes}` : `CVV: ${cvv}`) : cleanedNotes;
+      const finalTitle = merchantVal || (!isSystemPlaceholder ? voucher.title : '') || 'שובר';
+
       await saveManualReview(voucher, {
-        merchant: sheet.querySelector('#v78-f-merchant').value.trim(),
-        code: sheet.querySelector('#v78-f-code').value.trim(),
+        merchant: merchantVal,
+        title: finalTitle,
+        code: codeVal,
         securityCode: cvv,
         amountAgorot: Math.round(amt * 100),
         initialAmountAgorot: voucher.initialAmountAgorot || Math.round(amt * 100),
@@ -494,6 +584,55 @@ export function openReviewModal(voucher) {
       });
       closeModal();
     });
+
+    // Load voucher image directly above the manual fields so user can read & transcribe effortlessly
+    if (mediaId) {
+      const imgSlot = sheet.querySelector('#v79-rev-img-slot');
+      const imgTools = sheet.querySelector('#v79-rev-img-tools');
+      try {
+        const fullBlob = await imageStore.getBlob(mediaId, voucher.createdAtMs || 0);
+        if (modalSeq !== activeModalSeq) return;
+        const fullUrl = await imageStore.getUrl(mediaId, voucher.createdAtMs || 0);
+        if (modalSeq !== activeModalSeq) return;
+
+        let croppedUrl = null;
+        let showingCrop = false;
+        if (hasCrop) {
+          try {
+            const croppedBlob = await renderSmartCroppedBlob(fullBlob, voucher.cardBox, 20);
+            if (modalSeq !== activeModalSeq) return;
+            if (croppedBlob) {
+              croppedUrl = URL.createObjectURL(croppedBlob);
+              tempCropUrls.push(croppedUrl);
+            }
+          } catch {}
+        }
+
+        const renderPreview = () => {
+          const activeUrl = (showingCrop && croppedUrl) ? croppedUrl : fullUrl;
+          imgSlot.innerHTML = `<div class="v78-quiet-zone" style="padding:8px;max-width:100%"><img class="v79-rev-img" id="v79-rev-img-el" src="${activeUrl}" alt="צילום שובר" /></div>`;
+          const imgEl = imgSlot.querySelector('#v79-rev-img-el');
+          if (imgEl) imgEl.onclick = () => openFullscreenLandscapeZoom(activeUrl, { upright: true });
+          const cropBtn = sheet.querySelector('#v79-rev-crop-btn');
+          if (cropBtn) cropBtn.textContent = showingCrop ? '🖼️ צילום מלא' : '✂️ מיקוד בכרטיס';
+        };
+
+        renderPreview();
+        imgTools.style.display = 'flex';
+        sheet.querySelector('#v79-rev-zoom-btn').onclick = () => {
+          openFullscreenLandscapeZoom((showingCrop && croppedUrl) ? croppedUrl : fullUrl, { upright: true });
+        };
+        const cropBtn = sheet.querySelector('#v79-rev-crop-btn');
+        if (cropBtn) {
+          cropBtn.onclick = () => {
+            showingCrop = !showingCrop;
+            renderPreview();
+          };
+        }
+      } catch {
+        imgSlot.textContent = 'אין צילום זמין לצפייה — ניתן להקליד ידנית או למחוק';
+      }
+    }
   });
 }
 
@@ -743,28 +882,71 @@ function enhanceVouchersTab(summary) {
   const qSlot = tb.querySelector('#v79-live-queue-slot');
   if (qSlot) qSlot.innerHTML = buildLiveQueueHtml(summary);
 
-  // Decorate native Pulse Duo voucher cards in-place with 🛡️, CVV & status pills
+  // Decorate native Pulse Duo voucher cards in-place with real photo thumbnails, clean titles, 🛡️, CVV & status pills
   const byId = new Map(voucherState.vouchers.map((v) => [v.id, v]));
   const now = Date.now();
   main.querySelectorAll('[data-act="v681-open-voucher"][data-id]').forEach((row) => {
     const v = byId.get(row.dataset.id);
     if (!v) return;
+
+    const ageMs = now - (v.createdAtMs || Date.parse(v.updatedAt || 0) || now);
+    const isZombie = v.status === 'processing' && ageMs > ZOMBIE_TIMEOUT_MS;
+    const isFailedOrZombie = v.status === 'failed' || isZombie;
+
+    // 1. Replace generic "ממתין בתור ..." placeholder text on failed/review rows with clear actionable label
+    if (!v.merchant && (isFailedOrZombie || v.status === 'needs_review')) {
+      const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+      let tNode;
+      while ((tNode = walker.nextNode())) {
+        const s = (tNode.nodeValue || '').trim();
+        if (/^(?:ממתין בתור|מפענח במקסימום)/.test(s)) {
+          tNode.nodeValue = isFailedOrZombie ? 'ממתין להשלמה ידנית' : 'ממתין לבדיקה';
+          break;
+        }
+      }
+    }
+
+    // 2. Render actual uploaded screenshot thumbnail inside the row's icon box so user sees which photo it is
+    const mediaId = v.imageId || (v.storage?.hasDisplayImage ? v.id : '');
+    if (mediaId && row.dataset.v79ThumbId !== mediaId) {
+      row.dataset.v79ThumbId = mediaId;
+      imageStore.getUrl(mediaId, v.createdAtMs || 0).then((thumbUrl) => {
+        if (!thumbUrl || !row.isConnected) return;
+        // Find the small square icon container holding 🖼️ (usually the first child box in RTL)
+        let iconBox = null;
+        for (const el of row.querySelectorAll('div, span')) {
+          if (el.closest('.v79-row-badges')) continue;
+          const txt = (el.textContent || '').trim();
+          if (txt === '🖼️' && el.children.length === 0) {
+            iconBox = el.parentElement && el.parentElement !== row && (el.parentElement.textContent || '').trim() === '🖼️'
+              ? el.parentElement
+              : el;
+            break;
+          }
+        }
+        if (iconBox) {
+          iconBox.innerHTML = `<img class="v79-row-thumb" src="${thumbUrl}" alt="שובר" />`;
+          iconBox.style.padding = '0';
+          iconBox.style.overflow = 'hidden';
+        }
+      }).catch(() => {});
+    }
+
+    // 3. Status & metadata badges
     let badgeWrap = row.querySelector('.v79-row-badges');
     if (!badgeWrap) {
       badgeWrap = document.createElement('div');
       badgeWrap.className = 'v79-row-badges';
       row.appendChild(badgeWrap);
     }
-    const ageMs = now - (v.createdAtMs || Date.parse(v.updatedAt || 0) || now);
-    const isZombie = v.status === 'processing' && ageMs > ZOMBIE_TIMEOUT_MS;
     const chips = [];
     if (v.aiMeta?.consensusVerified) chips.push('<span class="v79-badge ok">🛡️ אומת כפול</span>');
     if (v.securityCode) chips.push(`<span class="v79-badge" dir="ltr">CVV: ${escapeHtml(v.securityCode)}</span>`);
-    if (isZombie) chips.push('<span class="v79-badge err">⏳ התעכב — לחץ לניסיון חוזר</span>');
+    if (isZombie) chips.push('<span class="v79-badge err">👁️ צפה והשלם (התעכב)</span>');
     else if (v.status === 'queued') chips.push('<span class="v79-badge">🟣 בתור חכם</span>');
     else if (v.status === 'processing') chips.push('<span class="v79-badge">⚡ מפענח...</span>');
-    else if (v.status === 'needs_review') chips.push('<span class="v79-badge warn">⚠️ דרוש אימות</span>');
-    else if (v.status === 'failed') chips.push('<span class="v79-badge err">❌ נכשל — לחץ שוב</span>');
+    else if (v.status === 'needs_review') chips.push('<span class="v79-badge warn">👁️ צפה ואמת</span>');
+    else if (v.status === 'failed') chips.push('<span class="v79-badge err">👁️ צפה והשלם (נכשל)</span>');
     badgeWrap.innerHTML = chips.join('');
   });
 }

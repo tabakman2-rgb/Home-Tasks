@@ -1,9 +1,10 @@
 // =========================================================================
-// Pulse Duo v7.9.3 — Complete Turbo SWR Service Worker + Media Guard + Unified Push & App Badge
+// Pulse Duo v7.9.5 — Network-First (1.8s Timeout) Service Worker + Media Guard + Unified Push
 // =========================================================================
-const SW_VERSION = '7.9.3';
-const CACHE_NAME = 'pulse-duo-v7.9.3';
+const SW_VERSION = '7.9.5';
+const CACHE_NAME = 'pulse-duo-v7.9.5';
 const MEDIA_CACHE_PREFIX = 'pulse-duo-media';
+const NET_FIRST_TIMEOUT_MS = 1800;
 
 const CORE_ASSETS = [
   './index.html',
@@ -41,9 +42,6 @@ const CORE_ASSETS = [
   './js/vouchers/index.js'
 ];
 
-let notifiedUpdateThisSession = false;
-let atomicRefreshPromise = null;
-
 async function notifyClients(payload) {
   try {
     const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
@@ -58,25 +56,6 @@ function canonicalUrlFor(urlObj) {
   return urlObj.origin + urlObj.pathname;
 }
 
-function normTag(res) {
-  if (!res) return '';
-  const et = (res.headers.get('etag') || '').replace(/^W\//i, '').trim();
-  if (et) return et;
-  return (res.headers.get('last-modified') || '').trim();
-}
-
-async function isTextContentDifferent(cachedRes, freshRes) {
-  try {
-    const [oldTxt, newTxt] = await Promise.all([
-      cachedRes.clone().text(),
-      freshRes.clone().text()
-    ]);
-    return oldTxt !== newTxt;
-  } catch {
-    return false;
-  }
-}
-
 async function putCanonical(cache, key, res) {
   try {
     await cache.put(key, res.clone());
@@ -87,38 +66,10 @@ async function putCanonical(cache, key, res) {
   } catch {}
 }
 
-async function refreshAllCoreAssets(cache, alreadyConfirmedChange = false) {
-  if (atomicRefreshPromise) return atomicRefreshPromise;
-  atomicRefreshPromise = (async () => {
-    try {
-      let anyRealChange = Boolean(alreadyConfirmedChange);
-      await Promise.all(
-        CORE_ASSETS.map(async (asset) => {
-          try {
-            const u = new URL(asset, self.location.href);
-            const k = canonicalUrlFor(u);
-            const res = await fetch(k, { cache: 'no-cache' });
-            if (res && res.status === 200) {
-              if (!anyRealChange && /\.(?:html|js|css|json)$/i.test(u.pathname)) {
-                const prev = await cache.match(k);
-                if (prev && await isTextContentDifferent(prev, res)) {
-                  anyRealChange = true;
-                }
-              }
-              await putCanonical(cache, k, res);
-            }
-          } catch {}
-        })
-      );
-      if (anyRealChange && !notifiedUpdateThisSession) {
-        notifiedUpdateThisSession = true;
-        await notifyClients({ type: 'PD_UPDATE_READY', version: SW_VERSION });
-      }
-    } finally {
-      atomicRefreshPromise = null;
-    }
-  })();
-  return atomicRefreshPromise;
+function fetchWithTimeout(input, init = {}, ms = NET_FIRST_TIMEOUT_MS) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  return fetch(input, { ...init, signal: ctrl.signal }).finally(() => clearTimeout(timer));
 }
 
 self.addEventListener('install', (event) => {
@@ -181,69 +132,55 @@ self.addEventListener('fetch', (event) => {
   const isFont = url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
   if (!isSameOrigin && !isFont) return;
 
-  const isNav = isSameOrigin && req.mode === 'navigate';
+  const isNav = isSameOrigin && (req.mode === 'navigate' || req.headers.get('accept')?.includes('text/html'));
   const isAppAsset = isSameOrigin && /\.(?:html|js|css|json)$/i.test(url.pathname);
-  const forceNet = isSameOrigin && (url.searchParams.has('r') || url.searchParams.has('force'));
-
   const indexCanonical = canonicalUrlFor(new URL('./index.html', self.location.href));
   const cacheKey = isNav ? indexCanonical : (isSameOrigin ? canonicalUrlFor(url) : req);
   const netTarget = isNav ? indexCanonical : (isAppAsset ? canonicalUrlFor(url) : req);
 
-  if (forceNet) {
-    event.respondWith(
-      fetch(netTarget, { cache: 'no-cache' })
-        .then(async (res) => {
-          if (res && res.status === 200) {
-            const cache = await caches.open(CACHE_NAME);
-            await putCanonical(cache, cacheKey, res);
-          }
-          return res;
-        })
-        .catch(() => caches.match(cacheKey) || caches.match(indexCanonical))
-    );
+  // NETWORK-FIRST (with 1.8s fast timeout) for HTML navigations & JS/CSS app code:
+  // Always serves the newest version on Launch #1 when online, and falls back instantly to cache offline/slow!
+  if (isNav || isAppAsset) {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE_NAME);
+      const timeoutMs = isNav ? 2200 : NET_FIRST_TIMEOUT_MS;
+      try {
+        const fresh = await fetchWithTimeout(netTarget, { cache: 'no-cache' }, timeoutMs);
+        if (fresh && fresh.status === 200) {
+          event.waitUntil(putCanonical(cache, cacheKey, fresh.clone()));
+          return fresh;
+        }
+      } catch {}
+
+      const cached = (await cache.match(cacheKey)) || (await cache.match(req, { ignoreSearch: true }));
+      if (cached) return cached;
+      if (isNav) {
+        return (await cache.match(indexCanonical)) || (await cache.match('./')) || new Response('Offline', { status: 503 });
+      }
+      return new Response('', { status: 503, statusText: 'Offline' });
+    })());
     return;
   }
 
+  // Cache-first for static icons & Google Fonts (instant 0ms)
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
-    const cached = (await cache.match(cacheKey)) || (isSameOrigin ? await cache.match(req, { ignoreSearch: true }) : null);
-
-    const netPromise = fetch(netTarget, (isNav || isAppAsset) ? { cache: 'no-cache' } : undefined)
-      .then(async (res) => {
-        if (res && res.status === 200) {
-          let realChange = false;
-          if (cached && (isNav || isAppAsset)) {
-            const oldTag = normTag(cached);
-            const newTag = normTag(res);
-            if (!oldTag || !newTag || oldTag !== newTag) {
-              realChange = await isTextContentDifferent(cached, res);
-            }
-          }
-          await putCanonical(cache, cacheKey, res);
-          if (realChange && !notifiedUpdateThisSession) {
-            await refreshAllCoreAssets(cache, true);
-          }
-        }
-        return res;
-      })
-      .catch(() => null);
-
-    if (cached) {
-      event.waitUntil(netPromise);
-      return cached;
+    const cached = await cache.match(cacheKey);
+    if (cached) return cached;
+    try {
+      const fresh = await fetch(req);
+      if (fresh && fresh.status === 200) {
+        event.waitUntil(cache.put(cacheKey, fresh.clone()).catch(() => {}));
+      }
+      return fresh;
+    } catch {
+      return new Response('', { status: 503, statusText: 'Offline' });
     }
-
-    const fresh = await netPromise;
-    if (fresh) return fresh;
-    if (isNav) {
-      return (await cache.match(indexCanonical)) || (await cache.match('./'));
-    }
-    return new Response('', { status: 503, statusText: 'Offline' });
   })());
 });
 
 // =========================================================================
-// Unified Push & Notification Click Handlers + Safe iOS App Badge (v7.9.3)
+// Unified Push & Notification Click Handlers + Safe iOS App Badge (v7.9.5)
 // =========================================================================
 
 self.addEventListener('push', (event) => {
@@ -288,7 +225,6 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const data = event.notification.data || {};
-  // Fix #1: Resolve relative URLs against registration.scope (keeps /Home-Tasks/ on GitHub Pages AND / on Cloudflare!)
   const baseScope = (self.registration && self.registration.scope) || self.location.href;
   const targetUrl = new URL(data.url || './', baseScope).href;
 

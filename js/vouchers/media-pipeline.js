@@ -1,4 +1,4 @@
-// Pulse Duo v7.9.3 — Dual-Payload Media Pipeline, Timed zxing-wasm 1D+2D, EXIF-Safe Camera Baking & Smart Card Crop
+// Pulse Duo v7.9.5 — Dual-Payload Media Pipeline, Timed zxing-wasm 1D+2D, EXIF-Safe Camera Baking & Smart Card Crop
 import { IMAGE_CACHE_NAME, getPulseConfig } from './config.js';
 
 const MAX_RAW_AI_BYTES = 2.5 * 1024 * 1024;
