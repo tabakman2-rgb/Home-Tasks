@@ -1,8 +1,8 @@
 // =========================================================================
-// Pulse Duo v7.9.2 — Complete Turbo SWR Service Worker + Media Guard + Unified Push & App Badge
+// Pulse Duo v7.9.3 — Complete Turbo SWR Service Worker + Media Guard + Unified Push & App Badge
 // =========================================================================
-const SW_VERSION = '7.9.2';
-const CACHE_NAME = 'pulse-duo-v7.9.2';
+const SW_VERSION = '7.9.3';
+const CACHE_NAME = 'pulse-duo-v7.9.3';
 const MEDIA_CACHE_PREFIX = 'pulse-duo-media';
 
 const CORE_ASSETS = [
@@ -243,7 +243,7 @@ self.addEventListener('fetch', (event) => {
 });
 
 // =========================================================================
-// Unified Push & Notification Click Handlers + Safe iOS App Badge (v7.9.2)
+// Unified Push & Notification Click Handlers + Safe iOS App Badge (v7.9.3)
 // =========================================================================
 
 self.addEventListener('push', (event) => {
@@ -288,11 +288,15 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const data = event.notification.data || {};
-  const targetUrl = new URL(data.url || './', self.location.origin).href;
+  // Fix #1: Resolve relative URLs against registration.scope (keeps /Home-Tasks/ on GitHub Pages AND / on Cloudflare!)
+  const baseScope = (self.registration && self.registration.scope) || self.location.href;
+  const targetUrl = new URL(data.url || './', baseScope).href;
 
   event.waitUntil((async () => {
     const winClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    const existing = winClients.find((c) => c.url.startsWith(self.location.origin));
+    const existing =
+      winClients.find((c) => c.url.startsWith(baseScope)) ||
+      winClients.find((c) => c.url.startsWith(self.location.origin));
 
     if (existing) {
       await existing.focus();

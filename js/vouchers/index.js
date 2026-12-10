@@ -1,9 +1,10 @@
-// Pulse Duo v7.9.2 — Unified Native Vouchers Runtime + Version Sync Bridge
-import { APP_VERSION } from './config.js';
+// Pulse Duo v7.9.3 — Unified Native Vouchers Runtime + Safe Version Sync + Cold-Start Deep Links
+import { APP_VERSION, ZOMBIE_TIMEOUT_MS } from './config.js';
 import { imageStore } from './media-pipeline.js';
 import {
   voucherState, setToastSink, subscribeState, syncAppIconBadge,
   enqueueFiles, enqueueText, retryVoucherScan, deleteVoucherCompletely,
+  markPendingLocalDelete, clearPendingLocalDelete,
   refreshStorageStats, refreshVouchersFromCloud
 } from './queue-service.js';
 import {
@@ -17,8 +18,22 @@ if (!window.__PULSE_V79_VOUCHERS_LOADED__) {
   window.PULSE_APP_VERSION = APP_VERSION;
   setToastSink(showToast);
 
-  // Rewrite any stale v6.x / v7.0–v7.8 app version label inside DOM (Header / Tools Settings / Title) to v7.9.2
-  const STALE_APP_VER_RE = /\bv(?:6\.\d+\.\d+|7\.[0-8]\.\d+|7\.9\.[01])\b/g;
+  // Fix #2: Stateless test regex (NO /g flag!) + separate replace regex; never rewrites Edge/Worker server versions
+  const STALE_VER_TEST_RE = /\bv(?:6\.\d+\.\d+|7\.[0-8]\.\d+|7\.9\.[0-2])\b/;
+  const STALE_VER_REPLACE_RE = /\bv(?:6\.\d+\.\d+|7\.[0-8]\.\d+|7\.9\.[0-2])\b/g;
+  const EDGE_VER_CONTEXT_RE = /(?:edge|worker|cloudflare|שרת)[^\n<]{0,20}\bv7\.\d+\.\d+\b/i;
+
+  function safeReplaceAppVersionText(txt = '') {
+    if (!txt || !STALE_VER_TEST_RE.test(txt)) return txt;
+    if (EDGE_VER_CONTEXT_RE.test(txt)) return txt;
+    return txt.replace(STALE_VER_REPLACE_RE, `v${APP_VERSION}`);
+  }
+
+  // Safely rewrite only text segments OUTSIDE HTML tags, preserving attributes & Edge Worker version labels
+  function safeReplaceAppVersionInHtml(html = '') {
+    if (!html || !STALE_VER_TEST_RE.test(html)) return html;
+    return html.replace(/(>[^<]+<)/g, (seg) => safeReplaceAppVersionText(seg));
+  }
 
   function patchVersionTextInElement(root) {
     if (!root) return;
@@ -27,11 +42,8 @@ if (!window.__PULSE_V79_VOUCHERS_LOADED__) {
       let node;
       while ((node = walker.nextNode())) {
         const txt = node.nodeValue || '';
-        if (!STALE_APP_VER_RE.test(txt)) continue;
-        // Never rewrite Cloudflare Worker health text like "Edge v7.9.1"
-        if (/(?:edge|worker|שרת)[^\n]{0,18}v7\.9\.1/i.test(txt)) continue;
-        STALE_APP_VER_RE.lastIndex = 0;
-        node.nodeValue = txt.replace(STALE_APP_VER_RE, `v${APP_VERSION}`);
+        const next = safeReplaceAppVersionText(txt);
+        if (next !== txt) node.nodeValue = next;
       }
     } catch {}
   }
@@ -62,9 +74,10 @@ if (!window.__PULSE_V79_VOUCHERS_LOADED__) {
       return;
     }
 
+    // Fix #11: Use ZOMBIE_TIMEOUT_MS from config.js
     const now = Date.now();
     const ageMs = now - (target.createdAtMs || Date.parse(target.updatedAt || 0) || now);
-    const isZombie = target.status === 'processing' && ageMs > 45000;
+    const isZombie = target.status === 'processing' && ageMs > ZOMBIE_TIMEOUT_MS;
 
     if (target.status === 'failed' || isZombie) {
       await retryVoucherScan(target.id);
@@ -115,7 +128,7 @@ if (!window.__PULSE_V79_VOUCHERS_LOADED__) {
         return;
       }
 
-      // 3. Tapping legacy Batch Vouchers button -> direct v7.9.2 multi-file picker (zero old modal!)
+      // 3. Tapping legacy Batch Vouchers button -> direct v7.9.3 multi-file picker (zero old modal!)
       if (/batch.*voucher|voucher.*batch/i.test(act)) {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -123,19 +136,58 @@ if (!window.__PULSE_V79_VOUCHERS_LOADED__) {
         return;
       }
 
-      // 4. Native Delete Voucher -> keep Pulse Duo's 7.5s Undo grace window, then purge KV image + index if still deleted
+      // 4. Native Delete Voucher -> shield from polling resurrection during 7.5s Undo window, then purge KV image + index
       if (act === 'v681-del-voucher') {
         const id = btn.dataset.id;
         const snapshot = findEnrichedVoucher(id);
+        if (id) markPendingLocalDelete(id, 8800);
         if (snapshot && (snapshot.storage?.backend === 'kv' || snapshot.batchId)) {
           setTimeout(() => {
             if (!window.app?.vouchersMap?.[id]) {
               deleteVoucherCompletely(snapshot, { keepCodeIndex: false }).catch(() => {});
+            } else {
+              clearPendingLocalDelete(id);
             }
           }, 8200);
         }
       }
     }, true);
+  }
+
+  let deepLinksHandled = false;
+  async function handleUrlDeepLinksOnce() {
+    if (deepLinksHandled) return;
+    deepLinksHandled = true;
+
+    const params = new URLSearchParams(window.location.search);
+    const retryId = params.get('retryVoucher');
+    const voucherId = params.get('voucherId');
+    const wantReview = params.get('review') === '1';
+    const openScanner = params.get('openScanner') === '1';
+
+    const cleanParams = (...keys) => {
+      for (const k of keys) params.delete(k);
+      const qs = params.toString();
+      window.history.replaceState({}, '', `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`);
+    };
+
+    if (retryId) {
+      cleanParams('retryVoucher');
+      navigateToVouchersTab();
+      await retryVoucherScan(retryId);
+      return;
+    }
+    if (openScanner) {
+      cleanParams('openScanner');
+      navigateToVouchersTab();
+      return;
+    }
+    if (voucherId) {
+      // Fix #4: Always clean voucherId & review so future reloads don't keep reopening the same voucher!
+      cleanParams('voucherId', 'review');
+      navigateToVouchersTab();
+      await openUnifiedVoucher(voucherId, { wantReview });
+    }
   }
 
   // Hook window.app render lifecycle once v65-boot finishes (zero polling overhead after hook)
@@ -144,26 +196,31 @@ if (!window.__PULSE_V79_VOUCHERS_LOADED__) {
     if (appHooked) return;
     const app = window.app;
     if (!app) {
-      if (attempt < 40) setTimeout(() => tryHookPulseDuoApp(attempt + 1), 100);
+      if (attempt < 40) {
+        setTimeout(() => tryHookPulseDuoApp(attempt + 1), 100);
+      } else {
+        // Fallback if window.app took longer than 4s
+        handleUrlDeepLinksOnce();
+      }
       return;
     }
     appHooked = true;
     const Proto = Object.getPrototypeOf(app);
 
-    if (typeof Proto.buildToolsSheet === 'function' && !Proto._v792ToolsWrapped) {
-      Proto._v792ToolsWrapped = true;
+    if (typeof Proto.buildToolsSheet === 'function' && !Proto._v793ToolsWrapped) {
+      Proto._v793ToolsWrapped = true;
       const origTools = Proto.buildToolsSheet;
       Proto.buildToolsSheet = function (...args) {
         let html = origTools.apply(this, args);
         if (typeof html === 'string') {
-          html = html.replace(STALE_APP_VER_RE, `v${APP_VERSION}`);
+          html = safeReplaceAppVersionInHtml(html);
         }
         return html;
       };
     }
 
-    if (typeof Proto.renderHeader === 'function' && !Proto._v792HeaderWrapped) {
-      Proto._v792HeaderWrapped = true;
+    if (typeof Proto.renderHeader === 'function' && !Proto._v793HeaderWrapped) {
+      Proto._v793HeaderWrapped = true;
       const origHdr = Proto.renderHeader;
       Proto.renderHeader = function (...args) {
         const out = origHdr.apply(this, args);
@@ -172,8 +229,8 @@ if (!window.__PULSE_V79_VOUCHERS_LOADED__) {
       };
     }
 
-    if (typeof Proto.renderMain === 'function' && !Proto._v792MainWrapped) {
-      Proto._v792MainWrapped = true;
+    if (typeof Proto.renderMain === 'function' && !Proto._v793MainWrapped) {
+      Proto._v793MainWrapped = true;
       const origMain = Proto.renderMain;
       Proto.renderMain = function (...args) {
         const out = origMain.apply(this, args);
@@ -182,8 +239,8 @@ if (!window.__PULSE_V79_VOUCHERS_LOADED__) {
       };
     }
 
-    if (typeof Proto.renderSheet === 'function' && !Proto._v792SheetWrapped) {
-      Proto._v792SheetWrapped = true;
+    if (typeof Proto.renderSheet === 'function' && !Proto._v793SheetWrapped) {
+      Proto._v793SheetWrapped = true;
       const origSheet = Proto.renderSheet;
       Proto.renderSheet = function (...args) {
         const out = origSheet.apply(this, args);
@@ -193,8 +250,8 @@ if (!window.__PULSE_V79_VOUCHERS_LOADED__) {
       };
     }
 
-        if (typeof Proto.applyCloudStreamDelta === 'function' && !Proto._v792SseWrapped) {
-      Proto._v792SseWrapped = true;
+    if (typeof Proto.applyCloudStreamDelta === 'function' && !Proto._v793SseWrapped) {
+      Proto._v793SseWrapped = true;
       const origSse = Proto.applyCloudStreamDelta;
       let sseRefreshTimer = null;
       Proto.applyCloudStreamDelta = function (path, data, isPatch) {
@@ -207,40 +264,15 @@ if (!window.__PULSE_V79_VOUCHERS_LOADED__) {
       };
     }
 
-    // Immediate first sync right after hooking
     syncAppVersionEverywhere();
     renderV78Tray();
+    // Fix #4: Process Cold-Start Push Deep Links now that window.app is ready!
+    handleUrlDeepLinksOnce();
   }
 
   subscribeState(() => {
     renderV78Tray();
   });
-
-  async function handleUrlDeepLinks() {
-    const params = new URLSearchParams(window.location.search);
-    const retryId = params.get('retryVoucher');
-    const voucherId = params.get('voucherId');
-    const wantReview = params.get('review') === '1';
-    const openScanner = params.get('openScanner') === '1';
-
-    if (retryId) {
-      params.delete('retryVoucher');
-      window.history.replaceState({}, '', `${window.location.pathname}${params.toString() ? `?${params}` : ''}${window.location.hash}`);
-      navigateToVouchersTab();
-      await retryVoucherScan(retryId);
-      return;
-    }
-    if (openScanner) {
-      params.delete('openScanner');
-      window.history.replaceState({}, '', `${window.location.pathname}${params.toString() ? `?${params}` : ''}${window.location.hash}`);
-      navigateToVouchersTab();
-      return;
-    }
-    if (voucherId) {
-      navigateToVouchersTab();
-      await openUnifiedVoucher(voucherId, { wantReview });
-    }
-  }
 
   function bindServiceWorkerMessageBridge() {
     if (!('serviceWorker' in navigator)) return;
@@ -338,7 +370,6 @@ if (!window.__PULSE_V79_VOUCHERS_LOADED__) {
     syncAppVersionEverywhere();
     renderV78Tray();
     refreshVouchersFromCloud();
-    handleUrlDeepLinks();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });

@@ -1,4 +1,4 @@
-// Pulse Duo v7.9.2 — Unified Native Vouchers Tile/Tab Integration + Checkout 2.0 (Zero Extra Popup)
+// Pulse Duo v7.9.3 — Unified Native Vouchers Tile/Tab Integration + Checkout 2.0 (Zero Extra Popup)
 import {
   APP_VERSION, ZOMBIE_TIMEOUT_MS, getPulseConfig, saveEdgeOverrides,
   stripCvvMentionsClient, formatCardDisplay, formatBytesMB, escapeHtml,
@@ -199,7 +199,7 @@ export function triggerNativeFilePicker() {
           navigateToVouchersTab();
           showToast('⚙️ נדרש להגדיר פעם אחת את מפתח ה-Edge (PULSE_EDGE_TOKEN)', 'error');
         } else {
-          enqueueFiles(e.target.files);
+          Promise.allSettled(enqueueFiles(e.target.files));
         }
         e.target.value = '';
       }
@@ -242,6 +242,7 @@ export async function openCheckoutModal(voucher, opts = {}) {
   const cleanCode = String(voucher.code || '').replace(/\s+/g, '');
   const hasCrop = Array.isArray(voucher.cardBox) && voucher.cardBox.length === 4;
   const verifiedMark = voucher.aiMeta?.consensusVerified ? ' 🛡️' : '';
+  const mediaId = voucher.imageId || (voucher.storage?.hasDisplayImage ? voucher.id : '');
 
   openModal('checkout', `
     <h3>
@@ -293,7 +294,7 @@ export async function openCheckoutModal(voucher, opts = {}) {
     <div class="v78-row" style="margin-top:10px">
       ${ils > 0 ? '<button class="v79-btn warn" id="v78-partial-toggle">💳 שימוש חלקי</button>' : ''}
       <button class="v79-btn ok" id="v78-redeem-keep">✅ סמן כמומש</button>
-      <button class="v79-btn danger" id="v78-redeem-purge">🗑️ מומש + מחק תמונה</button>
+      ${mediaId ? '<button class="v79-btn danger" id="v78-redeem-purge">🗑️ מומש + מחק תמונה</button>' : ''}
     </div>
   `, async (sheet, modalSeq) => {
     sheet.querySelector('#v78-close-btn').onclick = closeModal;
@@ -307,6 +308,7 @@ export async function openCheckoutModal(voucher, opts = {}) {
       closeModal();
     });
     bindAsyncButton(sheet.querySelector('#v78-redeem-purge'), 'מוחק...', async () => {
+      if (!window.confirm('לסמן את השובר כמומש ולמחוק לצמיתות את צילום הברקוד?')) return;
       await markVoucherRedeemed(voucher, { purgeImage: true });
       closeModal();
     });
@@ -328,7 +330,6 @@ export async function openCheckoutModal(voucher, opts = {}) {
 
     const slot = sheet.querySelector('#v78-img-slot');
     const tools = sheet.querySelector('#v78-img-tools');
-    const mediaId = voucher.imageId || (voucher.storage?.hasDisplayImage ? voucher.id : '');
     if (mediaId) {
       try {
         const fullBlob = await imageStore.getBlob(mediaId, voucher.createdAtMs || 0);
@@ -462,6 +463,7 @@ export function openReviewModal(voucher) {
     const retryBtn = sheet.querySelector('#v78-retry-from-rev');
     if (retryBtn) retryBtn.onclick = async () => { closeModal(); await retryVoucherScan(voucher.id); };
     bindAsyncButton(sheet.querySelector('#v78-del-voucher'), 'מוחק...', async () => {
+      if (!window.confirm(`למחוק לצמיתות את השובר "${voucher.merchant || voucher.title || 'שובר'}"?`)) return;
       await deleteVoucherCompletely(voucher);
       closeModal();
     });
@@ -570,12 +572,29 @@ function enhanceHubVouchersTile(summary) {
     b.style.display = 'none';
   });
 
+  // Fix #7: Mount button & pill slot ONCE so iOS Safari taps are NEVER cancelled by DOM re-creation during polling
   let bar = tile.querySelector('#v79-hub-vouchers-bar');
   if (!bar) {
     bar = document.createElement('div');
     bar.id = 'v79-hub-vouchers-bar';
     bar.className = 'v79-hub-bar';
+    bar.innerHTML = `
+      <button type="button" class="v79-hub-scan-btn" id="v79-hub-scan-trigger">
+        📷 סרוק שוברים ברקע
+      </button>
+      <div class="v79-hub-pill" id="v79-hub-pill-slot" style="display:none"></div>
+    `;
     tile.appendChild(bar);
+
+    const scanBtn = bar.querySelector('#v79-hub-scan-trigger');
+    const stopOnly = (e) => { e.stopPropagation(); };
+    scanBtn.addEventListener('pointerdown', stopOnly);
+    scanBtn.addEventListener('touchstart', stopOnly, { passive: true });
+    scanBtn.onclick = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      triggerNativeFilePicker();
+    };
   }
 
   const pillBits = [];
@@ -585,23 +604,20 @@ function enhanceHubVouchersTile(summary) {
   if (summary.attention.length > 0) pillBits.push(`⚠️ ${summary.attention.length} לטיפול`);
 
   const hasWarn = summary.attention.length > 0;
-  bar.innerHTML = `
-    <button type="button" class="v79-hub-scan-btn" id="v79-hub-scan-trigger">
-      📷 סרוק שוברים ברקע
-    </button>
-    ${pillBits.length ? `<div class="v79-hub-pill ${hasWarn ? 'warn' : ''}">${escapeHtml(pillBits.join(' • '))}</div>` : ''}
-  `;
+  const sig = `${hasWarn ? 'W' : 'N'}|${pillBits.join(' • ')}`;
+  if (bar.dataset.sig === sig) return;
+  bar.dataset.sig = sig;
 
-  const scanBtn = bar.querySelector('#v79-hub-scan-trigger');
-  // Shield from Hub tile long-press Peek & tile navigation
-  const stopOnly = (e) => { e.stopPropagation(); };
-  scanBtn.addEventListener('pointerdown', stopOnly);
-  scanBtn.addEventListener('touchstart', stopOnly, { passive: true });
-  scanBtn.onclick = (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    triggerNativeFilePicker();
-  };
+  const pillEl = bar.querySelector('#v79-hub-pill-slot');
+  if (!pillEl) return;
+  if (pillBits.length) {
+    pillEl.textContent = pillBits.join(' • ');
+    pillEl.className = `v79-hub-pill${hasWarn ? ' warn' : ''}`;
+    pillEl.style.display = 'block';
+  } else {
+    pillEl.textContent = '';
+    pillEl.style.display = 'none';
+  }
 }
 
 function buildLiveQueueHtml(summary) {

@@ -1,4 +1,4 @@
-// Pulse Duo v7.9.2 — Unlimited Batch Queue, Partial Redemption Expense Bridge & Native iOS App Badge
+// Pulse Duo v7.9.3 — Unlimited Batch Queue, Partial Redemption Expense Bridge & Native iOS App Badge
 import { ZOMBIE_TIMEOUT_MS, getPulseConfig, rtdbFetch, sanitizeRtdbKey, todayLocalISO, parseLocaleNumber } from './config.js';
 import { prepareVoucherUploadAssets, imageStore } from './media-pipeline.js';
 
@@ -14,6 +14,29 @@ export const voucherState = {
 
 const listeners = new Set();
 const batchTrackers = new Map(); // Fix #4: Accurate multi-upload settlement & partial-failure finalize
+const pendingDeletedIds = new Map(); // Fix #6: Shield Pulse Duo's 7.5s native Undo window from cloud polling resurrection
+
+export function markPendingLocalDelete(id, durationMs = 8800) {
+  if (!id) return;
+  pendingDeletedIds.set(id, Date.now() + durationMs);
+  voucherState.vouchers = voucherState.vouchers.filter((v) => v.id !== id);
+  emitState('pending-delete');
+}
+
+export function clearPendingLocalDelete(id) {
+  if (!id) return;
+  pendingDeletedIds.delete(id);
+}
+
+function isPendingDeleted(id, nowMs = Date.now()) {
+  const exp = pendingDeletedIds.get(id);
+  if (!exp) return false;
+  if (exp <= nowMs) {
+    pendingDeletedIds.delete(id);
+    return false;
+  }
+  return true;
+}
 let toastSink = () => {};
 
 export function setToastSink(fn) {
@@ -33,7 +56,7 @@ function emitState(reason = 'update') {
   window.dispatchEvent(new CustomEvent('pulse-v78-state', { detail: { reason } }));
 }
 
-// v7.9.2: Native iOS 16.4+ PWA App Icon Badge (shows count ONLY for actionable items: needs_review / failed / zombie)
+// v7.9.3: Native iOS 16.4+ PWA App Icon Badge (shows count ONLY for actionable items: needs_review / failed / zombie)
 export function syncAppIconBadge() {
   try {
     if (typeof navigator === 'undefined' || typeof navigator.setAppBadge !== 'function') return;
@@ -168,7 +191,7 @@ async function processQueueNext() {
   }
 }
 
-// v7.9.2: Supports unlimited file count in a single batch (automatically paced by server Cron queue)
+// v7.9.3: Supports unlimited file count in a single batch (automatically paced by server Cron queue)
 async function finalizeClientBatch(batchId, tr) {
   batchTrackers.delete(batchId);
   if (tr.failed > 0) {
@@ -304,7 +327,7 @@ export async function applyBalanceUpdateMerge(newVoucher) {
   refreshVouchersFromCloud();
 }
 
-// v7.9.2 Checkout 2.0: Partial Redemption + 1-Tap Expense Bridge directly into Pulse Duo expenses/
+// v7.9.3 Checkout 2.0: Partial Redemption + 1-Tap Expense Bridge directly into Pulse Duo expenses/
 export async function applyPartialRedemption(voucher, { usedIls = 0, totalPurchaseIls = 0, recordDifferenceAsExpense = false, paymentMethod = 'personal' } = {}) {
   const prevAgorot = Math.max(0, Number(voucher.amountAgorot) || 0);
   const parsedUsed = parseLocaleNumber(usedIls);
@@ -345,7 +368,7 @@ export async function applyPartialRedemption(voucher, { usedIls = 0, totalPurcha
     const { activeUser } = getPulseConfig();
     const expId = generateId('vx');
     const title = voucher.merchant || voucher.title || 'קנייה עם שובר';
-    await rtdbFetch(`expenses/${encodeURIComponent(expId)}`, 'PUT', {
+    const expRecord = {
       id: expId,
       title: `${title} (השלמה אחרי שובר)`,
       amountAgorot: Math.round(diffIls * 100),
@@ -360,7 +383,23 @@ export async function applyPartialRedemption(voucher, { usedIls = 0, totalPurcha
       createdBy: activeUser,
       createdAt: nowIso,
       updatedAt: nowIso
-    });
+    };
+    await rtdbFetch(`expenses/${encodeURIComponent(expId)}`, 'PUT', expRecord);
+    // Fix #10: Mirror immediately into native Pulse Duo local expenses state even if SSE is reconnecting
+    try {
+      const app = window.app;
+      if (app) {
+        if (app.expenses && typeof app.expenses === 'object' && !Array.isArray(app.expenses)) {
+          app.expenses[expId] = expRecord;
+        } else if (Array.isArray(app.expenses)) {
+          app.expenses.unshift(expRecord);
+        } else if (app.state?.expenses && typeof app.state.expenses === 'object') {
+          if (Array.isArray(app.state.expenses)) app.state.expenses.unshift(expRecord);
+          else app.state.expenses[expId] = expRecord;
+        }
+        if (typeof app.saveLocal === 'function') app.saveLocal();
+      }
+    } catch {}
     toastSink(`✅ יתרה עודכנה ל-₪${Math.round(newAgorot / 100)} ונרשמה הוצאת השלמה של ₪${diffIls}`, 'ok');
   } else {
     toastSink(newAgorot <= 0 ? '✅ השובר נוצל במלואו וסומן כמומש' : `✅ יתרת השובר עודכנה ל-₪${Math.round(newAgorot / 100)}`, 'ok');
@@ -437,15 +476,23 @@ export async function refreshVouchersFromCloud() {
       rtdbFetch('_snapshots/kv_storage_stats', 'GET').catch(() => null)
     ]);
     if (vMap && typeof vMap === 'object') {
+      const nowMs = Date.now();
+      const app = window.app;
+      // If user clicked native Undo, app.vouchersMap[id] was restored — clear its pending-delete shield!
+      if (app && app.vouchersMap) {
+        for (const pid of Array.from(pendingDeletedIds.keys())) {
+          if (app.vouchersMap[pid]) pendingDeletedIds.delete(pid);
+        }
+      }
+
       const list = Object.entries(vMap)
-        .filter(([, v]) => v && typeof v === 'object')
+        .filter(([k, v]) => v && typeof v === 'object' && !isPendingDeleted(v.id || k, nowMs))
         .map(([k, v]) => ({ ...v, id: v.id || k }))
         .sort((a, b) => (b.createdAtMs || Date.parse(b.createdAt || 0) || 0) - (a.createdAtMs || Date.parse(a.createdAt || 0) || 0));
       voucherState.vouchers = list;
       imageStore.prefetchActive(list);
 
       // Keep native Pulse Duo app.vouchersMap in 100% sync (including v7.9 fields!)
-      const app = window.app;
       if (app && app.vouchersMap && typeof app.vouchersMap === 'object') {
         let changed = false;
         const nextIds = new Set(list.map((v) => v.id));
