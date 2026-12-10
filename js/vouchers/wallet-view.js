@@ -1,4 +1,4 @@
-// Pulse Duo v8.1.5 — Pulse Wallet Pro (Brand Pass Cards, Pinned Checkout Shelf, Insights, Split-Pay & Bulk Mode)
+// Pulse Duo v8.1.6 — Pulse Wallet Pro (Brand Pass Cards, Pinned Checkout Shelf, Insights, Split-Pay & Bulk Mode)
 import {
   APP_VERSION, VOUCHER_CATEGORIES, getCategoryMeta, getBrandTheme,
   getCanonicalMerchantLabel, getCanonicalMerchantKey, getVoucherDisplayName, isVoucherZombie, isVoucherActive, isVoucherTrulyActionable,

@@ -698,14 +698,14 @@ let autoDrainInflight = false;
 let lastAutoDrainTs = 0;
 const autoRetriedZombieIds = new Set();
 
+// Fix v8.1.6: Safety-net fallback only (>=75s overdue, 45s cooldown) so browser never races with 1-min Cloudflare Cron
 async function triggerAutoDrainIfNeeded(queuedList = []) {
   const now = Date.now();
-  if (autoDrainInflight || (now - lastAutoDrainTs) < 18000) return;
+  if (autoDrainInflight || (now - lastAutoDrainTs) < 45000) return;
   const readyToDrain = queuedList.some((v) => {
     const nextAt = Number(v.nextAttemptAtMs) || 0;
-    if (nextAt > 0) return nextAt <= now;
-    const age = now - (Number(v.createdAtMs) || Date.parse(v.createdAt || 0) || now);
-    return age >= 4500;
+    const dueAt = nextAt > 0 ? nextAt : (Number(v.createdAtMs) || Date.parse(v.createdAt || 0) || now);
+    return (now - dueAt) >= 75000;
   });
   if (!readyToDrain) return;
   const { edgeUrl, edgeToken, activeUser } = getPulseConfig();

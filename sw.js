@@ -1,8 +1,8 @@
 // =========================================================================
-// Pulse Duo v8.1.5 — Network-First (1.8s Timeout) Service Worker + Media Guard + Unified Push
+// Pulse Duo v8.1.6 — Network-First (1.8s Timeout) Service Worker + Media Guard + Unified Push
 // =========================================================================
-const SW_VERSION = '8.1.5';
-const CACHE_NAME = 'pulse-duo-v8.1.5';
+const SW_VERSION = '8.1.6';
+const CACHE_NAME = 'pulse-duo-v8.1.6';
 const MEDIA_CACHE_PREFIX = 'pulse-duo-media';
 const NET_FIRST_TIMEOUT_MS = 1800;
 
@@ -182,7 +182,7 @@ self.addEventListener('fetch', (event) => {
 });
 
 // =========================================================================
-// Unified Push & Notification Click Handlers + Safe iOS App Badge (v8.1.5)
+// Unified Push & Notification Click Handlers + Safe iOS App Badge (v8.1.6)
 // =========================================================================
 
 self.addEventListener('push', (event) => {

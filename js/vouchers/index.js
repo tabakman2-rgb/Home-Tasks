@@ -1,4 +1,4 @@
-// Pulse Duo v8.1.5 — Pulse Wallet 3.0 Full Native Takeover + Safe Version Sync + Deep Links
+// Pulse Duo v8.1.6 — Pulse Wallet 3.0 Full Native Takeover + Safe Version Sync + Deep Links
 import { APP_VERSION, isVoucherTrulyActionable } from './config.js';
 import { imageStore } from './media-pipeline.js';
 import {
