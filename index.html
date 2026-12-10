@@ -8,7 +8,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="רונן & עדי" />
-  <title>Pulse Duo ⚡ רונן ועדי v7.5.1</title>
+  <title>Pulse Duo ⚡ רונן ועדי v7.9.1</title>
 
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
@@ -88,9 +88,9 @@
   <link rel="stylesheet" href="./css/v65-polish.css?v=7.5.1" />
 
   <link rel="modulepreload" href="./js/constants.js" />
- <link rel="modulepreload" href="./js/v74-calendar-turbo.js?v=7.5.1">
-  <link rel="modulepreload" href="./js/v75-web-push.js?v=7.5.1">
-   <link rel="modulepreload" href="./js/calendar.js" />
+  <link rel="modulepreload" href="./js/v74-calendar-turbo.js?v=7.5.1" />
+  <link rel="modulepreload" href="./js/v75-web-push.js?v=7.5.1" />
+  <link rel="modulepreload" href="./js/calendar.js" />
   <link rel="modulepreload" href="./js/engines.js" />
   <link rel="modulepreload" href="./js/nlp-ai.js" />
   <link rel="modulepreload" href="./js/views.js" />
@@ -99,6 +99,11 @@
   <link rel="modulepreload" href="./js/v65-hardening.js?v=7.5.1" />
   <link rel="modulepreload" href="./js/v70-turbo-core.js?v=7.5.1" />
   <link rel="modulepreload" href="./js/v72-parallel-backend.js?v=7.5.1" />
+  <link rel="modulepreload" href="./js/vouchers/config.js" />
+  <link rel="modulepreload" href="./js/vouchers/media-pipeline.js" />
+  <link rel="modulepreload" href="./js/vouchers/queue-service.js" />
+  <link rel="modulepreload" href="./js/vouchers/ui-modals.js" />
+  <link rel="modulepreload" href="./js/vouchers/index.js" />
 
   <link rel="preconnect" href="https://generativelanguage.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://api.groq.com" crossorigin />
@@ -178,7 +183,7 @@
       var shown = false;
       function escHtml(s) {
         return String(s || '').replace(/[<>&"]/g, function (c) {
-          return { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c];
+          return { '<': '<', '>': '>', '&': '&', '"': '"' }[c];
         });
       }
       function showBootError(title, detail) {
@@ -191,7 +196,7 @@
         var box = document.createElement('div');
         box.style.cssText = 'margin:24px auto;max-width:440px;padding:18px;border-radius:18px;background:#fff;color:#0f172a;border:1.5px solid #e11d48;box-shadow:0 10px 28px rgba(15,23,42,0.13);font-family:Heebo,sans-serif;direction:rtl;text-align:right;';
         box.innerHTML =
-          '<div style="font-size:16px;font-weight:900;color:#e11d48;margin-bottom:6px">⚠️ שגיאה בטעינת Pulse Duo v7.5.1</div>' +
+          '<div style="font-size:16px;font-weight:900;color:#e11d48;margin-bottom:6px">⚠️ שגיאה בטעינת Pulse Duo v7.9.1</div>' +
           '<div style="font-size:13px;font-weight:700;margin-bottom:8px">' + escHtml(title || 'האפליקציה לא הצליחה לעלות') + '</div>' +
           '<pre style="direction:ltr;text-align:left;background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:8px;font-size:11px;overflow:auto;max-height:150px;white-space:pre-wrap;word-break:break-word;margin:0 0 12px">' +
           escHtml(detail || 'בדוק שכל הקבצים בתיקיית js/ ו-css/ קיימים ב-GitHub') +
@@ -251,5 +256,6 @@
   </script>
 
   <script type="module" src="./js/v65-boot.js?v=7.5.1"></script>
+  <script type="module" src="./js/vouchers/index.js"></script>
 </body>
 </html>
