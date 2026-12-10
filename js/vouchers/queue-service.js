@@ -1,7 +1,7 @@
-// Pulse Duo v8.1.1 — Pulse Wallet 3.0 State, Unlimited Queue, Manual Create, Undo Redeem & Expense Bridge
+// Pulse Duo v8.1.2 — Pulse Wallet 3.0 State, Unlimited Queue, Manual Create, Undo Redeem & Expense Bridge
 import {
   ZOMBIE_TIMEOUT_MS, getPulseConfig, rtdbFetch, sanitizeRtdbKey,
-  todayLocalISO, parseLocaleNumber, isPlaceholderMerchant, getCanonicalMerchantKey, isVoucherZombie, isVoucherActive, triggerHaptic, formatIlsShort
+  todayLocalISO, parseLocaleNumber, isPlaceholderMerchant, getCanonicalMerchantKey, isVoucherZombie, isVoucherActive, isVoucherTrulyActionable, triggerHaptic, formatIlsShort
 } from './config.js';
 import { prepareVoucherUploadAssets, imageStore } from './media-pipeline.js';
 
@@ -84,11 +84,8 @@ export function syncAppIconBadge() {
 export function getActionableVouchers(excludeId = '') {
   const now = Date.now();
   return voucherState.vouchers.filter((v) => {
-    if (!isVoucherActive(v)) return false;
     if (excludeId && v.id === excludeId) return false;
-    if (v.status === 'needs_review' || v.status === 'failed' || v.duplicateMatch) return true;
-    if (isVoucherZombie(v, now)) return true;
-    return false;
+    return isVoucherTrulyActionable(v, now);
   });
 }
 
@@ -693,6 +690,52 @@ export async function refreshStorageStats(fullSweep = true) {
   return voucherState.storageStats;
 }
 
+let autoDrainInflight = false;
+let lastAutoDrainTs = 0;
+const autoRetriedZombieIds = new Set();
+
+async function triggerAutoDrainIfNeeded(queuedList = []) {
+  const now = Date.now();
+  if (autoDrainInflight || (now - lastAutoDrainTs) < 12000) return;
+  const readyToDrain = queuedList.some((v) => {
+    const nextAt = Number(v.nextAttemptAtMs) || 0;
+    if (nextAt > 0) return nextAt <= now;
+    const age = now - (Number(v.createdAtMs) || Date.parse(v.createdAt || 0) || now);
+    return age >= 4500;
+  });
+  if (!readyToDrain) return;
+  const { edgeUrl, edgeToken, activeUser } = getPulseConfig();
+  if (!edgeToken) return;
+  autoDrainInflight = true;
+  lastAutoDrainTs = now;
+  try {
+    const res = await fetch(`${edgeUrl}/vouchers/queue/drain`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${edgeToken}`, 'X-Pulse-User': activeUser }
+    });
+    if (res && res.ok) {
+      const data = await res.json().catch(() => ({}));
+      if (data?.processed > 0) {
+        setTimeout(() => refreshVouchersFromCloud(), 400);
+      }
+    }
+  } catch {} finally {
+    autoDrainInflight = false;
+  }
+}
+
+async function silentAutoRetryZombie(jobId) {
+  const { edgeUrl, edgeToken, activeUser } = getPulseConfig();
+  if (!edgeToken || !jobId) return;
+  try {
+    await fetch(`${edgeUrl}/vouchers/retry/${encodeURIComponent(jobId)}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${edgeToken}`, 'X-Pulse-User': activeUser }
+    });
+    setTimeout(() => refreshVouchersFromCloud(), 1500);
+  } catch {}
+}
+
 let cloudRefreshSeq = 0;
 
 export async function refreshVouchersFromCloud() {
@@ -769,9 +812,27 @@ export async function refreshVouchersFromCloud() {
     const hasProcessing = voucherState.vouchers.some(
       (v) => v.status === 'processing' && (now - (v.createdAtMs || Date.parse(v.updatedAt || 0) || 0)) <= ZOMBIE_TIMEOUT_MS
     );
-    const hasQueued = voucherState.vouchers.some((v) => v.status === 'queued');
+    const queuedList = voucherState.vouchers.filter((v) => isVoucherActive(v) && v.status === 'queued');
+    const hasQueued = queuedList.length > 0;
 
-    const desiredInterval = hasProcessing ? 2500 : (hasQueued ? 12000 : 0);
+    // Zero-Touch Self-Healing: silently drain queued vouchers & auto-retry any stuck zombie ONCE!
+    if (document.visibilityState === 'visible') {
+      if (hasQueued) {
+        triggerAutoDrainIfNeeded(queuedList);
+      }
+      const stuckZombies = voucherState.vouchers.filter((v) =>
+        isVoucherActive(v) &&
+        isVoucherZombie(v, now) &&
+        (v.imageId || v.storage?.hasDisplayImage) &&
+        !autoRetriedZombieIds.has(v.id)
+      );
+      for (const z of stuckZombies.slice(0, 1)) {
+        autoRetriedZombieIds.add(z.id);
+        silentAutoRetryZombie(z.id);
+      }
+    }
+
+    const desiredInterval = hasProcessing ? 2500 : (hasQueued ? 7000 : 0);
     if (desiredInterval > 0) {
       if (!voucherState.pollTimer || voucherState._pollMs !== desiredInterval) {
         if (voucherState.pollTimer) clearInterval(voucherState.pollTimer);

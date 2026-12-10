@@ -1,5 +1,5 @@
-// Pulse Duo v8.1.1 — Pulse Wallet 3.0 Full Native Takeover + Safe Version Sync + Deep Links
-import { APP_VERSION, isVoucherZombie } from './config.js';
+// Pulse Duo v8.1.2 — Pulse Wallet 3.0 Full Native Takeover + Safe Version Sync + Deep Links
+import { APP_VERSION, isVoucherTrulyActionable } from './config.js';
 import { imageStore } from './media-pipeline.js';
 import {
   voucherState, setToastSink, subscribeState, syncAppIconBadge,
@@ -87,15 +87,11 @@ if (!window.__PULSE_V80_WALLET_LOADED__) {
       navigateToVouchersTab();
       return;
     }
-    const zombie = isVoucherZombie(target);
     if (
       opts.wantReview ||
-      target.status === 'failed' ||
-      zombie ||
-      target.status === 'needs_review' ||
       target.status === 'queued' ||
       target.status === 'processing' ||
-      target.duplicateMatch
+      isVoucherTrulyActionable(target)
     ) {
       openReviewModal(target);
       return;

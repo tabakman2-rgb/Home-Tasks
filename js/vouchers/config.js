@@ -1,5 +1,5 @@
-// Pulse Duo v8.1.1 — Pulse Wallet Pro Config, Israeli Brand Identity Engine & Multi-Voucher Split Planner
-export const APP_VERSION = '8.1.1';
+// Pulse Duo v8.1.3 — Pulse Wallet Pro Config, Israeli Brand Identity Engine & Multi-Voucher Split Planner
+export const APP_VERSION = '8.1.3';
 export const IMAGE_CACHE_NAME = 'pulse-duo-media-v1';
 export const ZOMBIE_TIMEOUT_MS = 45 * 1000;
 export const DEFAULT_EDGE_URL = 'https://pulse-duo-edge.tabakman2.workers.dev';
@@ -115,6 +115,28 @@ export function isVoucherZombie(v = {}, now = Date.now()) {
   if (!v || v.status !== 'processing') return false;
   const created = v.createdAtMs || Date.parse(v.updatedAt || 0) || now;
   return (now - created) > ZOMBIE_TIMEOUT_MS;
+}
+
+export function isVoucherUsable(v = {}) {
+  if (!v || typeof v !== 'object') return false;
+  const hasName = !isPlaceholderMerchant(v.merchant) || !isPlaceholderMerchant(v.title) || !isPlaceholderMerchant(v.provider);
+  const hasRedeem = Boolean(
+    String(v.code || '').trim() ||
+    String(v.redemptionUrl || '').trim() ||
+    (Number(v.amountAgorot) || 0) > 0 ||
+    v.imageId ||
+    v.storage?.hasDisplayImage
+  );
+  return hasName && hasRedeem;
+}
+
+export function isVoucherTrulyActionable(v = {}, now = Date.now()) {
+  if (!isVoucherActive(v)) return false;
+  if (v.duplicateMatch?.type === 'balance_update') return true;
+  if (v.status === 'failed') return true;
+  if (isVoucherZombie(v, now)) return true;
+  if (v.status === 'needs_review') return !isVoucherUsable(v);
+  return false;
 }
 
 export function isVoucherActive(v = {}) {

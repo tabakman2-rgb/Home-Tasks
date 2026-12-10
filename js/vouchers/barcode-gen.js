@@ -1,4 +1,4 @@
-// Pulse Duo v8.1.1 — Zero-Dependency ISO/IEC 15417 Code 128 (Auto B/C) Vector SVG Barcode Engine
+// Pulse Duo v8.1.2 — Zero-Dependency ISO/IEC 15417 Code 128 (Auto B/C) Vector SVG Barcode Engine
 // Verified bar-width patterns (0..106): each pattern 0..105 sums to 11 modules; Stop (106) sums to 13 modules.
 const CODE128_PATTERNS = [
   '212222','222122','222221','121223','121322','131222','122213','122312','132212','221213',

@@ -1,4 +1,4 @@
-// Pulse Duo v8.1.1 — Checkout Pass 3.1 (Live Code 128 SVG + Merchant Carousel + Split-Pay) & Visual Studio Editor
+// Pulse Duo v8.1.2 — Checkout Pass 3.1 (Live Code 128 SVG + Merchant Carousel + Split-Pay) & Visual Studio Editor
 import {
   VOUCHER_CATEGORIES, QUICK_CLUBS, QUICK_MERCHANTS_DEFAULT,
   getBrandTheme, inferCategoryFromMerchant, isPlaceholderMerchant,
@@ -93,7 +93,7 @@ export function injectModalStyles() {
     }
     @keyframes v80FadeIn { from { opacity: 0; } to { opacity: 1; } }
     .v80-sheet {
-      width: 100%; max-width: 540px;
+      width: 100%; max-width: min(540px, 100vw); overflow-x: hidden;
       max-height: 94dvh;
       overflow-y: auto; overscroll-behavior: contain;
       background: var(--bg-card, #ffffff);
@@ -260,10 +260,12 @@ export function injectModalStyles() {
       border-color: rgba(217, 119, 6, 0.35);
       background: rgba(245, 158, 11, 0.10);
     }
+    .v80-copy-tile > div:first-child { min-width: 0; flex: 1; }
     .v80-copy-mono {
       font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-      font-size: 17px; font-weight: 800; letter-spacing: 0.04em;
+      font-size: 16.5px; font-weight: 800; letter-spacing: 0.03em;
       direction: ltr; unicode-bidi: embed;
+      overflow-wrap: anywhere; word-break: break-word;
     }
     .v80-copy-badge {
       background: #4f46e5; color: #fff;
@@ -350,8 +352,8 @@ export function injectModalStyles() {
     }
     .v80-input.conflict { border-color: #f59e0b; box-shadow: 0 0 0 2.5px rgba(245, 158, 11, 0.32); }
 
-    .v80-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .v80-grid-code { display: grid; grid-template-columns: 1.7fr 1fr; gap: 8px; }
+    .v80-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .v80-grid-code { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 8px; }
     .v80-chip-row {
       display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 6px;
       -webkit-overflow-scrolling: touch; scrollbar-width: none;

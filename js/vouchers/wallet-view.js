@@ -1,7 +1,7 @@
-// Pulse Duo v8.1.1 — Pulse Wallet Pro (Brand Pass Cards, Pinned Checkout Shelf, Insights, Split-Pay & Bulk Mode)
+// Pulse Duo v8.1.2 — Pulse Wallet Pro (Brand Pass Cards, Pinned Checkout Shelf, Insights, Split-Pay & Bulk Mode)
 import {
   APP_VERSION, VOUCHER_CATEGORIES, getCategoryMeta, getBrandTheme,
-  getCanonicalMerchantLabel, getCanonicalMerchantKey, getVoucherDisplayName, isVoucherZombie, isVoucherActive,
+  getCanonicalMerchantLabel, getCanonicalMerchantKey, getVoucherDisplayName, isVoucherZombie, isVoucherActive, isVoucherTrulyActionable,
   formatMaskedTail, formatIlsShort, formatBytesMB, escapeHtml, getExpiryStatus,
   todayLocalISO, getPulseConfig, saveEdgeOverrides, triggerHaptic
 } from './config.js';
@@ -114,11 +114,20 @@ function injectWalletStyles() {
   style.textContent = `
     #v80-wallet-root {
       direction: rtl;
+      width: 100%;
+      max-width: 100%;
+      min-width: 0;
+      box-sizing: border-box;
+      overflow-x: clip;
       padding: 6px 0 calc(104px + env(safe-area-inset-bottom));
-      max-width: 680px;
-      margin: 0 auto;
+      margin: 0;
       font-family: 'Heebo', -apple-system, BlinkMacSystemFont, sans-serif;
       position: relative;
+    }
+    #v80-wallet-root > * {
+      max-width: 100%;
+      min-width: 0;
+      box-sizing: border-box;
     }
     #v80-wallet-root.drag-over::after {
       content: '📥 שחרר כאן תמונות או PDF לסריקה חכמה ברקע';
@@ -173,7 +182,7 @@ function injectWalletStyles() {
       display: flex; align-items: flex-end; justify-content: space-between; gap: 10px;
       margin-bottom: 14px; position: relative; z-index: 1;
     }
-    .v80-hero-total { font-size: 38px; font-weight: 900; line-height: 1; letter-spacing: -0.02em; }
+    .v80-hero-total { font-size: clamp(28px, 8.5vw, 36px); font-weight: 900; line-height: 1; letter-spacing: -0.02em; }
     .v80-hero-sub { font-size: 12.5px; font-weight: 700; opacity: 0.9; margin-top: 4px; }
     .v80-hero-pills { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
     .v80-hero-alert-pill {
@@ -188,12 +197,12 @@ function injectWalletStyles() {
 
     /* Unified 3-Button Command Dock inside Hero */
     .v80-cmd-dock {
-      display: grid; grid-template-columns: 1.75fr 1fr 0.85fr; gap: 8px;
+      display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 0.9fr) minmax(0, 0.9fr); gap: 7px; width: 100%; box-sizing: border-box;
       position: relative; z-index: 1;
     }
     .v80-cmd-btn {
-      border: 0; border-radius: 14px; padding: 11px 10px;
-      font-size: 13px; font-weight: 900; cursor: pointer; font-family: inherit;
+      border: 0; border-radius: 14px; padding: 10px 8px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      font-size: 12.5px; font-weight: 900; cursor: pointer; font-family: inherit;
       display: inline-flex; align-items: center; justify-content: center; gap: 5px;
       transition: transform 0.12s ease;
     }
@@ -223,7 +232,7 @@ function injectWalletStyles() {
       background: rgba(148, 163, 184, 0.18);
     }
     .v81-insight-grid {
-      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px;
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; width: 100%;
     }
     .v81-stat-tile {
       background: rgba(148, 163, 184, 0.10);
@@ -255,7 +264,7 @@ function injectWalletStyles() {
       background: rgba(245, 158, 11, 0.16); color: #b45309;
     }
     .v81-pinned-row {
-      display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px;
+      display: flex; gap: 8px; overflow-x: auto; width: 100%; max-width: 100%; box-sizing: border-box; padding-bottom: 4px;
       -webkit-overflow-scrolling: touch; scrollbar-width: none;
     }
     .v81-pinned-row::-webkit-scrollbar { display: none; }
@@ -280,7 +289,7 @@ function injectWalletStyles() {
       display: flex; flex-direction: column; gap: 8px;
     }
     html.dark .v80-action-center { background: rgba(15, 23, 42, 0.90); color: #f8fafc; border-color: rgba(129, 140, 248, 0.35); }
-    .v80-ac-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; font-weight: 800; }
+    .v80-ac-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: 13px; font-weight: 800; }
     .v80-progress-bar { height: 5px; border-radius: 99px; background: rgba(99, 102, 241, 0.16); overflow: hidden; }
     .v80-progress-indet {
       width: 45%; height: 100%; border-radius: 99px;
@@ -291,7 +300,7 @@ function injectWalletStyles() {
 
     /* Segmented View Control + Instant Search */
     .v80-seg-wrap {
-      display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; width: 100%; box-sizing: border-box;
       background: rgba(255, 255, 255, 0.86); padding: 4px; border-radius: 15px;
       border: 1px solid rgba(255, 255, 255, 0.65);
       box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
@@ -299,7 +308,7 @@ function injectWalletStyles() {
     }
     html.dark .v80-seg-wrap { background: rgba(15, 23, 42, 0.84); border-color: rgba(148, 163, 184, 0.2); }
     .v80-seg-btn {
-      border: 0; border-radius: 11px; padding: 8px 6px;
+      border: 0; border-radius: 11px; padding: 8px 4px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
       font-size: 12.5px; font-weight: 800;
       background: transparent; color: #475569; cursor: pointer; font-family: inherit;
     }
@@ -332,7 +341,7 @@ function injectWalletStyles() {
 
     /* Filter Strip + Meta/Sort Bar */
     .v80-filter-strip {
-      display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 8px; margin-bottom: 4px;
+      display: flex; gap: 6px; overflow-x: auto; width: 100%; max-width: 100%; box-sizing: border-box; padding: 2px 0 8px; margin-bottom: 4px;
       -webkit-overflow-scrolling: touch; scrollbar-width: none;
     }
     .v80-filter-strip::-webkit-scrollbar { display: none; }
@@ -349,7 +358,7 @@ function injectWalletStyles() {
     .v80-fchip-cnt { background: rgba(99, 102, 241, 0.16); color: #4338ca; border-radius: 99px; padding: 1px 6px; font-size: 11px; font-weight: 900; }
     .v80-fchip.active .v80-fchip-cnt { background: rgba(255, 255, 255, 0.22); color: #fff; }
 
-    .v80-meta-bar { display: flex; align-items: center; justify-content: space-between; margin: 2px 2px 10px; gap: 6px; }
+    .v80-meta-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 2px 2px 10px; gap: 6px; width: 100%; box-sizing: border-box; }
     .v80-meta-count {
       font-size: 12.5px; font-weight: 800;
       background: rgba(15, 23, 42, 0.36); color: #ffffff;
@@ -385,8 +394,8 @@ function injectWalletStyles() {
     .v80-pass-accent { position: absolute; top: 0; bottom: 0; right: 0; width: 5.5px; }
 
     .v80-card-main {
-      display: flex; align-items: center; gap: 12px;
-      padding: 13px 16px 11px 13px; cursor: pointer;
+      display: flex; align-items: center; gap: 11px; width: 100%; box-sizing: border-box;
+      padding: 13px 15px 11px 12px; cursor: pointer;
     }
     .v80-thumb-box {
       width: 56px; height: 56px; border-radius: 15px; flex-shrink: 0; overflow: hidden;
@@ -548,7 +557,7 @@ function getWalletDataset() {
     active.push(v);
     const zombie = isVoucherZombie(v, now);
     const isInFlight = (v.status === 'queued' || (v.status === 'processing' && !zombie));
-    const needsAttn = v.status === 'needs_review' || v.status === 'failed' || zombie || Boolean(v.duplicateMatch);
+    const needsAttn = isVoucherTrulyActionable(v, now);
 
     if (v.status === 'queued') queued.push(v);
     else if (v.status === 'processing' && !zombie) processing.push(v);
@@ -585,8 +594,7 @@ function filterAndSortVouchers(list, { filter, search, sortBy, includeArchive = 
         const exp = getExpiryStatus(v.expiryDate);
         if (!exp.hasExpiry || exp.daysLeft === null || exp.daysLeft > 30) return false;
       } else if (filter === 'attention') {
-        const z = isVoucherZombie(v, now);
-        if (!(v.status === 'needs_review' || v.status === 'failed' || z || v.duplicateMatch)) return false;
+        if (!isVoucherTrulyActionable(v, now)) return false;
       } else if (filter !== 'all') {
         if ((v.category || 'אחר') !== filter) return false;
       }
@@ -637,7 +645,7 @@ function buildPassCardHtml(v, { isArchive = false } = {}) {
   const isFailed = v.status === 'failed' || zombie;
   const isQueued = v.status === 'queued';
   const isProc = v.status === 'processing' && !zombie;
-  const isReview = !isArchive && (v.status === 'needs_review' || Boolean(v.duplicateMatch));
+  const isReview = !isArchive && isVoucherTrulyActionable(v, now) && !isFailed;
   const title = getVoucherDisplayName(v, zombie);
   const exp = getExpiryStatus(v.expiryDate);
   const agorot = Math.max(0, Number(v.amountAgorot) || 0);
@@ -682,7 +690,7 @@ function buildPassCardHtml(v, { isArchive = false } = {}) {
   } else if (isQueued || isProc) {
     actionsHtml = `
       <button type="button" class="v80-qa-btn queue-pill" data-v80-act="review" data-vid="${escapeHtml(v.id)}">
-        ${isProc ? '⚡ מפענח במקסימום דיוק — לחץ לצפייה' : '🟣 בתור החכם — לחץ לצפייה או השלמה'}
+        ${isProc ? '⚡ מפענח כעת אוטומטית...' : '⚡ ממתין שניות לפענוח אוטומטי...'}
       </button>
     `;
   } else if (isReview) {
@@ -833,7 +841,7 @@ function ensureWalletShell(main) {
         <div class="v80-hero-metrics" id="v80-hero-metrics"></div>
 
         <div class="v80-cmd-dock">
-          <button type="button" class="v80-cmd-btn scan" id="v80-btn-scan">📷 סרוק תמונות / PDF</button>
+          <button type="button" class="v80-cmd-btn scan" id="v80-btn-scan">📷 סרוק / PDF</button>
           <button type="button" class="v80-cmd-btn ghost" id="v80-btn-sms">💬 SMS</button>
           <button type="button" class="v80-cmd-btn ghost" id="v80-btn-manual">✍️ ידני</button>
         </div>
@@ -1084,8 +1092,7 @@ function ensureWalletShell(main) {
     e.stopPropagation();
 
     if (act === 'open') {
-      const zombie = isVoucherZombie(v);
-      if (isVoucherActive(v) && (v.status === 'failed' || zombie || v.status === 'needs_review' || v.status === 'queued' || v.status === 'processing' || v.duplicateMatch)) {
+      if (isVoucherActive(v) && (v.status === 'queued' || v.status === 'processing' || isVoucherTrulyActionable(v))) {
         openReviewModal(v);
       } else {
         openCheckoutModal(v);
@@ -1199,13 +1206,13 @@ function updateWalletDynamicSlots(root) {
       const liveBits = [];
       if (ds.uploadingQ > 0) liveBits.push(`📤 מעלה ${ds.uploadingQ}`);
       if (ds.processing.length > 0) liveBits.push(`⚡ מפענח ${ds.processing.length}`);
-      if (ds.queued.length > 0) liveBits.push(`🟣 ${ds.queued.length} בתור (Cron)`);
+      if (ds.queued.length > 0) liveBits.push(`⚡ ${ds.queued.length} בעיבוד אוטומטי`);
       acSlot.innerHTML = `
         <div class="v80-action-center">
           ${hasInFlight ? `
             <div class="v80-ac-row">
               <span>${liveBits.join(' • ')}</span>
-              <span style="font-size:11px;opacity:0.72">אפשר לנעול מסך</span>
+              <span style="font-size:11px;opacity:0.72">מתעדכן אוטומטית</span>
             </div>
             <div class="v80-progress-bar"><div class="v80-progress-indet"></div></div>
           ` : ''}
