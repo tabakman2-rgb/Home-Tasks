@@ -1,12 +1,12 @@
-// Pulse Duo v8.1.2 — Dual-Payload Media Pipeline, Timed zxing-wasm 1D+2D, EXIF-Safe Camera Baking & Smart Card Crop
+// Pulse Duo v8.1.12 — Optimized Dual-Payload Media Pipeline (1536px AI JPEG, Timed zxing-wasm 1D+2D, EXIF-Safe Baking)
 import { IMAGE_CACHE_NAME, getPulseConfig } from './config.js';
 
-const MAX_RAW_AI_BYTES = 2.5 * 1024 * 1024;
-const AI_FALLBACK_MAX_DIM = 2200;
-const AI_FALLBACK_QUALITY = 0.92;
+const MAX_RAW_AI_BYTES = 350 * 1024;
+const AI_FALLBACK_MAX_DIM = 1536;
+const AI_FALLBACK_QUALITY = 0.85;
 const DISPLAY_MAX_DIM = 1080;
 const DISPLAY_QUALITY = 0.82;
-const PDF_MAX_DIM = 2200;
+const PDF_MAX_DIM = 1600;
 const PDF_MAX_PIXELS = 6_000_000;
 const PREFETCH_MIN_INTERVAL_MS = 60 * 1000;
 const ZXING_TIMEOUT_MS = 2500; // Fix #9: Never stall uploads in poor mall/garage signal
@@ -264,13 +264,13 @@ export async function prepareVoucherUploadAssets(file) {
 
     let aiBlob;
     const needsRotationBake = exifOrientation > 1;
-    if (!needsRotationBake && STANDARD_MIMES.has(working.type) && working.size <= MAX_RAW_AI_BYTES) {
+    const maxSourceDim = Math.max(decoded.width || 0, decoded.height || 0);
+    // v8.1.11: Pass-through ONLY compact images (<=350KB & <=1600px); otherwise crisp 1536px JPEG@0.85 (~120-250KB) saves ~40-60% bandwidth & Workers AI Neurons!
+    if (!needsRotationBake && STANDARD_MIMES.has(working.type) && working.size <= MAX_RAW_AI_BYTES && maxSourceDim <= 1600) {
       aiBlob = working;
     } else {
-      const targetMaxDim = needsRotationBake && working.size <= MAX_RAW_AI_BYTES
-        ? Math.min(AI_FALLBACK_MAX_DIM, Math.max(decoded.width, decoded.height))
-        : AI_FALLBACK_MAX_DIM;
-      const aiRes = await renderScaledCanvas(decoded, targetMaxDim, needsRotationBake ? 0.94 : AI_FALLBACK_QUALITY, 'image/jpeg');
+      const targetMaxDim = Math.min(AI_FALLBACK_MAX_DIM, Math.max(1, maxSourceDim));
+      const aiRes = await renderScaledCanvas(decoded, targetMaxDim, AI_FALLBACK_QUALITY, 'image/jpeg');
       releaseCanvas(aiRes.canvas);
       aiBlob = aiRes.blob;
     }
@@ -315,35 +315,151 @@ export async function renderSmartCroppedBlob(sourceBlob, cardBox, quietZonePx = 
   }
 }
 
+const MAX_RAM_IMAGES = 20;
+
 export const imageStore = {
   objectUrls: new Map(),
   blobCache: new Map(),
   inflight: new Map(),
   lastPrefetchTs: 0,
   lastPrefetchSig: '',
+  maxRamImages: MAX_RAM_IMAGES,
+  evictionsCount: 0,
 
   cacheUrl(mediaId) {
     const { edgeUrl } = getPulseConfig();
     return `${edgeUrl}/vouchers/image/${encodeURIComponent(mediaId)}`;
   },
 
-  async putLocal(mediaId, blob) {
-    if (!blob) return;
-    try {
-      if (typeof caches !== 'undefined') {
-        const cache = await caches.open(IMAGE_CACHE_NAME);
-        await cache.put(this.cacheUrl(mediaId), new Response(blob, {
-          headers: { 'Content-Type': blob.type || 'image/jpeg', 'X-Cached-At': String(Date.now()) }
-        }));
-      }
-    } catch {}
+  _touchLru(mediaId) {
+    if (this.blobCache.has(mediaId)) {
+      const b = this.blobCache.get(mediaId);
+      this.blobCache.delete(mediaId);
+      this.blobCache.set(mediaId, b);
+    }
+    if (this.objectUrls.has(mediaId)) {
+      const u = this.objectUrls.get(mediaId);
+      this.objectUrls.delete(mediaId);
+      this.objectUrls.set(mediaId, u);
+    }
+  },
+
+  _storeInRamLru(mediaId, blob) {
+    if (!mediaId || !blob) return;
     this.revoke(mediaId);
+    this.blobCache.delete(mediaId);
     this.blobCache.set(mediaId, blob);
     this.objectUrls.set(mediaId, URL.createObjectURL(blob));
+    this._evictLruIfNeeded(mediaId);
+  },
+
+  _evictLruIfNeeded(protectedId = '') {
+    const cap = Math.max(4, Number(this.maxRamImages) || MAX_RAM_IMAGES);
+    while (this.blobCache.size > cap) {
+      let victim = '';
+      for (const k of this.blobCache.keys()) {
+        if (k !== protectedId) { victim = k; break; }
+      }
+      if (!victim) break;
+      this.revoke(victim);
+      this.blobCache.delete(victim);
+      this.evictionsCount++;
+    }
+    while (this.objectUrls.size > cap) {
+      let victim = '';
+      for (const k of this.objectUrls.keys()) {
+        if (k !== protectedId) { victim = k; break; }
+      }
+      if (!victim) break;
+      this.revoke(victim);
+      this.blobCache.delete(victim);
+      this.evictionsCount++;
+    }
+  },
+
+  async _putDiskCacheOnly(mediaId, blob) {
+    if (!blob || typeof caches === 'undefined') return;
+    try {
+      const cache = await caches.open(IMAGE_CACHE_NAME);
+      await cache.put(this.cacheUrl(mediaId), new Response(blob, {
+        headers: { 'Content-Type': blob.type || 'image/jpeg', 'X-Cached-At': String(Date.now()) }
+      }));
+    } catch {}
+  },
+
+  async putLocal(mediaId, blob) {
+    if (!blob) return;
+    await this._putDiskCacheOnly(mediaId, blob);
+    this._storeInRamLru(mediaId, blob);
+  },
+
+  async _fetchRemoteBlob(mediaId, createdAtMs = 0) {
+    const key = this.cacheUrl(mediaId);
+    const { edgeToken, firebaseOriginPath, firebaseQuery } = getPulseConfig();
+
+    if (typeof caches !== 'undefined' && firebaseOriginPath) {
+      try {
+        const cache = await caches.open(IMAGE_CACHE_NAME);
+        const legacyUrl = `${firebaseOriginPath}_media/${encodeURIComponent(mediaId)}.json${firebaseQuery}`;
+        const legacyHit = (await cache.match(legacyUrl)) || (await cache.match(`media://${mediaId}`));
+        if (legacyHit) {
+          const ct = legacyHit.headers.get('content-type') || '';
+          let blob = null;
+          if (ct.includes('json')) {
+            const j = await legacyHit.json().catch(() => null);
+            if (j?.dataUrl) blob = await (await fetch(j.dataUrl)).blob();
+          } else {
+            blob = await legacyHit.blob();
+          }
+          if (blob && blob.size > 0) return blob;
+        }
+      } catch {}
+    }
+
+    const isFresh = createdAtMs > 0 && (Date.now() - createdAtMs) < 90000;
+    const delays = isFresh ? [1500, 3000, 5000] : [];
+
+    if (edgeToken) {
+      for (let attempt = 0; attempt <= delays.length; attempt++) {
+        try {
+          const res = await fetch(key, {
+            method: 'GET',
+            headers: { Authorization: `Bearer ${edgeToken}` }
+          });
+          if (res.ok) return await res.blob();
+          if (res.status === 404 && attempt < delays.length) {
+            await new Promise((r) => setTimeout(r, delays[attempt]));
+            continue;
+          }
+          break;
+        } catch {
+          if (attempt >= delays.length) break;
+        }
+      }
+    }
+
+    if (firebaseOriginPath) {
+      try {
+        const fbRes = await fetch(`${firebaseOriginPath}_media/${encodeURIComponent(mediaId)}.json${firebaseQuery}`);
+        if (fbRes.ok) {
+          const med = await fbRes.json();
+          const dUrl = typeof med === 'string' ? med : med?.dataUrl;
+          if (dUrl && String(dUrl).startsWith('data:')) {
+            const blob = await (await fetch(dUrl)).blob();
+            if (blob && blob.size > 0) return blob;
+          }
+        }
+      } catch {}
+    }
+
+    throw new Error('Image unavailable');
   },
 
   async getBlob(mediaId, createdAtMs = 0) {
-    if (this.blobCache.has(mediaId)) return this.blobCache.get(mediaId);
+    if (this.blobCache.has(mediaId)) {
+      this._touchLru(mediaId);
+      return this.blobCache.get(mediaId);
+    }
     if (this.inflight.has(mediaId)) return this.inflight.get(mediaId);
 
     const p = (async () => {
@@ -354,83 +470,15 @@ export const imageStore = {
           const hit = await cache.match(key);
           if (hit) {
             const blob = await hit.blob();
-            this.blobCache.set(mediaId, blob);
-            if (!this.objectUrls.has(mediaId)) this.objectUrls.set(mediaId, URL.createObjectURL(blob));
+            this._storeInRamLru(mediaId, blob);
             return blob;
           }
         } catch {}
       }
 
-      const { edgeToken, firebaseOriginPath, firebaseQuery } = getPulseConfig();
-
-      // Legacy cache check (v6.8–v7.7 stored screenshots under /_media/<id> or mediaId)
-      if (typeof caches !== 'undefined' && firebaseOriginPath) {
-        try {
-          const cache = await caches.open(IMAGE_CACHE_NAME);
-          const legacyUrl = `${firebaseOriginPath}_media/${encodeURIComponent(mediaId)}.json${firebaseQuery}`;
-          const legacyHit = (await cache.match(legacyUrl)) || (await cache.match(`media://${mediaId}`));
-          if (legacyHit) {
-            const ct = legacyHit.headers.get('content-type') || '';
-            let blob = null;
-            if (ct.includes('json')) {
-              const j = await legacyHit.json().catch(() => null);
-              if (j?.dataUrl) blob = await (await fetch(j.dataUrl)).blob();
-            } else {
-              blob = await legacyHit.blob();
-            }
-            if (blob && blob.size > 0) {
-              await this.putLocal(mediaId, blob);
-              return blob;
-            }
-          }
-        } catch {}
-      }
-
-      const isFresh = createdAtMs > 0 && (Date.now() - createdAtMs) < 90000;
-      const delays = isFresh ? [1500, 3000, 5000] : [];
-
-      if (edgeToken) {
-        for (let attempt = 0; attempt <= delays.length; attempt++) {
-          try {
-            const res = await fetch(key, {
-              method: 'GET',
-              headers: { Authorization: `Bearer ${edgeToken}` }
-            });
-            if (res.ok) {
-              const blob = await res.blob();
-              await this.putLocal(mediaId, blob);
-              return blob;
-            }
-            if (res.status === 404 && attempt < delays.length) {
-              await new Promise((r) => setTimeout(r, delays[attempt]));
-              continue;
-            }
-            break;
-          } catch {
-            if (attempt >= delays.length) break;
-          }
-        }
-      }
-
-      // Direct Firebase _media fallback (supports all legacy v6.8–v7.7 screenshots even without Edge token!)
-      if (firebaseOriginPath) {
-        try {
-          const fbRes = await fetch(`${firebaseOriginPath}_media/${encodeURIComponent(mediaId)}.json${firebaseQuery}`);
-          if (fbRes.ok) {
-            const med = await fbRes.json();
-            const dUrl = typeof med === 'string' ? med : med?.dataUrl;
-            if (dUrl && String(dUrl).startsWith('data:')) {
-              const blob = await (await fetch(dUrl)).blob();
-              if (blob && blob.size > 0) {
-                await this.putLocal(mediaId, blob);
-                return blob;
-              }
-            }
-          }
-        } catch {}
-      }
-
-      throw new Error('Image unavailable');
+      const blob = await this._fetchRemoteBlob(mediaId, createdAtMs);
+      await this.putLocal(mediaId, blob);
+      return blob;
     })().finally(() => this.inflight.delete(mediaId));
 
     this.inflight.set(mediaId, p);
@@ -438,11 +486,15 @@ export const imageStore = {
   },
 
   async getUrl(mediaId, createdAtMs = 0) {
-    if (this.objectUrls.has(mediaId)) return this.objectUrls.get(mediaId);
+    if (this.objectUrls.has(mediaId)) {
+      this._touchLru(mediaId);
+      return this.objectUrls.get(mediaId);
+    }
     await this.getBlob(mediaId, createdAtMs);
     return this.objectUrls.get(mediaId);
   },
 
+  // v8.1.11 Fix #3: Prefetch warms ONLY persistent Cache API disk storage — ZERO RAM Blob / ObjectURL bloat!
   async prefetchActive(vouchers = []) {
     if (navigator.onLine === false || typeof caches === 'undefined') return;
     const targets = vouchers.filter((v) => v && !v.used && !v.archived && (v.storage?.hasDisplayImage || v.imageId));
@@ -459,8 +511,13 @@ export const imageStore = {
       while (idx < targets.length) {
         const v = targets[idx++];
         const id = v.imageId || v.id;
-        const hit = await cache.match(this.cacheUrl(id));
-        if (!hit) { try { await this.getBlob(id, v.createdAtMs || 0); } catch {} }
+        try {
+          const hit = await cache.match(this.cacheUrl(id));
+          if (!hit) {
+            const blob = await this._fetchRemoteBlob(id, v.createdAtMs || 0);
+            await this._putDiskCacheOnly(id, blob);
+          }
+        } catch {}
       }
     }));
   },
@@ -479,5 +536,21 @@ export const imageStore = {
   revoke(mediaId) {
     const old = this.objectUrls.get(mediaId);
     if (old) { URL.revokeObjectURL(old); this.objectUrls.delete(mediaId); }
+  },
+
+  clearRamCache() {
+    for (const u of this.objectUrls.values()) { try { URL.revokeObjectURL(u); } catch {} }
+    this.objectUrls.clear();
+    this.blobCache.clear();
+  },
+
+  getDiagStats() {
+    return {
+      ramBlobs: this.blobCache.size,
+      activeObjectUrls: this.objectUrls.size,
+      maxRamImages: this.maxRamImages,
+      inflightCount: this.inflight.size,
+      evictionsCount: this.evictionsCount
+    };
   }
 };

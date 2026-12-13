@@ -1,9 +1,9 @@
-// Pulse Duo v8.1.6 — Pulse Wallet 3.0 Full Native Takeover + Safe Version Sync + Deep Links
+// Pulse Duo v8.1.12 — Pulse Wallet 3.0 Full Native Takeover + Safe Version Sync + Deep Links
 import { APP_VERSION, isVoucherTrulyActionable } from './config.js';
 import { imageStore } from './media-pipeline.js';
 import {
   voucherState, setToastSink, subscribeState, syncAppIconBadge,
-  enqueueFiles, enqueueText, retryVoucherScan, deleteVoucherCompletely,
+  enqueueFiles, enqueueText, retryVoucherScan, drainQueueNow, cancelAllVoucherProcessing, flushLocalVouchersPersist, deleteVoucherCompletely,
   markPendingLocalDelete, clearPendingLocalDelete, isPendingLocalDelete,
   syncFromAppVouchersMap, refreshStorageStats, refreshVouchersFromCloud
 } from './queue-service.js';
@@ -13,7 +13,7 @@ import {
 } from './ui-modals.js';
 import {
   triggerNativeFilePicker, navigateToVouchersTab, openSmartScannerSheet,
-  setWalletFilter, renderWalletTab, renderWalletOrHub
+  setWalletFilter, renderWalletTab, renderWalletOrHub, getWalletViewDiag
 } from './wallet-view.js';
 
 if (!window.__PULSE_V80_WALLET_LOADED__) {
@@ -130,7 +130,7 @@ if (!window.__PULSE_V80_WALLET_LOADED__) {
       if (/batch.*voucher|voucher.*batch/i.test(act)) {
         e.preventDefault();
         e.stopImmediatePropagation();
-        triggerNativeFilePicker();
+        triggerNativeFilePicker('batch');
         return;
       }
 
@@ -298,6 +298,9 @@ if (!window.__PULSE_V80_WALLET_LOADED__) {
                 missingFields: Array.isArray(rawV.missingFields) ? rawV.missingFields : [],
                 duplicateMatch: rawV.duplicateMatch || null,
                 errorReason: rawV.errorReason || null,
+                queueAttempts: Number(rawV.queueAttempts) || 0,
+                nextAttemptAtMs: Number(rawV.nextAttemptAtMs) || 0,
+                queueReason: rawV.queueReason || '',
                 needsReview: Boolean(rawV.needsReview),
                 pinned: Boolean(rawV.pinned)
               };
@@ -399,8 +402,11 @@ if (!window.__PULSE_V80_WALLET_LOADED__) {
       if (document.visibilityState === 'visible') {
         refreshVouchersFromCloud();
         if (isCheckoutModalOpen()) acquireWakeLock();
+      } else {
+        flushLocalVouchersPersist();
       }
     });
+    window.addEventListener('pagehide', flushLocalVouchersPersist);
     window.addEventListener('hashchange', safeSyncWalletUI);
     window.addEventListener('popstate', safeSyncWalletUI);
 
@@ -414,7 +420,8 @@ if (!window.__PULSE_V80_WALLET_LOADED__) {
         }, 70);
       });
       const mainEl = document.getElementById('main-root');
-      if (mainEl) obs.observe(mainEl, { childList: true, subtree: true });
+      // v8.1.11 Fix #4: subtree:false avoids firing on every nested DOM edit in Tasks/Calendar/Shopping!
+      if (mainEl) obs.observe(mainEl, { childList: true, subtree: false });
       for (const id of ['header-root', 'sheet-root']) {
         const el = document.getElementById(id);
         if (el) obs.observe(el, { childList: true, subtree: false });
@@ -427,6 +434,8 @@ if (!window.__PULSE_V80_WALLET_LOADED__) {
     enqueueFiles,
     enqueueText,
     retryVoucherScan,
+    drainQueueNow,
+    cancelAllVoucherProcessing,
     triggerNativeFilePicker,
     navigateToVouchersTab,
     openSmartScannerSheet,
@@ -442,7 +451,57 @@ if (!window.__PULSE_V80_WALLET_LOADED__) {
     getDisplayImageUrl: (mediaId, createdAtMs) => imageStore.getUrl(mediaId, createdAtMs)
   };
 
+  window.__PULSE_DIAG__ = () => ({
+    version: APP_VERSION,
+    imageStore: imageStore.getDiagStats(),
+    walletView: getWalletViewDiag(),
+    queueLen: voucherState.queue.length,
+    activeUploads: voucherState.activeUploads,
+    vouchersCount: voucherState.vouchers.length,
+    pollMs: voucherState._pollMs || 0
+  });
+
+  // v8.1.12 Fix #1 (Fallback if index.html inline head guard was bypassed):
+  // Silence duplicate page-level AlertEngine task-deadline notifications (both window.Notification & SWRegistration.showNotification).
+  function installLocalDeadlineNotificationSilencer() {
+    if (typeof window === 'undefined') return;
+    const LOCAL_DEADLINE_RE = /(?:דדליין|באיחור|משימ(?:ה|ות)|📅|⏰)/;
+    try {
+      if (typeof window.Notification === 'function' && !window.Notification.__pulseV812Silenced) {
+        const NativeNotification = window.Notification;
+        function FilteredNotification(title, options) {
+          if (typeof title === 'string' && LOCAL_DEADLINE_RE.test(title)) {
+            return { title, close() {}, addEventListener() {}, removeEventListener() {} };
+          }
+          return new NativeNotification(title, options);
+        }
+        FilteredNotification.prototype = NativeNotification.prototype;
+        Object.defineProperty(FilteredNotification, 'permission', { get: () => NativeNotification.permission, configurable: true });
+        if (typeof NativeNotification.requestPermission === 'function') {
+          FilteredNotification.requestPermission = NativeNotification.requestPermission.bind(NativeNotification);
+        }
+        if ('maxActions' in NativeNotification) {
+          Object.defineProperty(FilteredNotification, 'maxActions', { get: () => NativeNotification.maxActions, configurable: true });
+        }
+        FilteredNotification.__pulseV812Silenced = true;
+        window.Notification = FilteredNotification;
+      }
+    } catch {}
+    try {
+      if (typeof ServiceWorkerRegistration !== 'undefined' && ServiceWorkerRegistration.prototype && typeof ServiceWorkerRegistration.prototype.showNotification === 'function' && !ServiceWorkerRegistration.prototype.showNotification.__pulseV812Silenced) {
+        const origSwShow = ServiceWorkerRegistration.prototype.showNotification;
+        const wrappedSwShow = function (title, options) {
+          if (typeof title === 'string' && LOCAL_DEADLINE_RE.test(title)) return Promise.resolve();
+          return origSwShow.call(this, title, options);
+        };
+        wrappedSwShow.__pulseV812Silenced = true;
+        ServiceWorkerRegistration.prototype.showNotification = wrappedSwShow;
+      }
+    } catch {}
+  }
+
   function boot() {
+    installLocalDeadlineNotificationSilencer();
     bindNativeActionInterceptors();
     bindServiceWorkerMessageBridge();
     bindObserversAndLifecycle();

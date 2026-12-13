@@ -1,8 +1,8 @@
 // =========================================================================
-// Pulse Duo v8.1.6 — Network-First (1.8s Timeout) Service Worker + Media Guard + Unified Push
+// Pulse Duo v8.1.12 — Network-First (1.8s Timeout) Service Worker + Media Guard + Unified Push
 // =========================================================================
-const SW_VERSION = '8.1.6';
-const CACHE_NAME = 'pulse-duo-v8.1.6';
+const SW_VERSION = '8.1.12';
+const CACHE_NAME = 'pulse-duo-v8.1.12';
 const MEDIA_CACHE_PREFIX = 'pulse-duo-media';
 const NET_FIRST_TIMEOUT_MS = 1800;
 
@@ -74,21 +74,29 @@ function fetchWithTimeout(input, init = {}, ms = NET_FIRST_TIMEOUT_MS) {
   return fetch(input, { ...init, signal: ctrl.signal }).finally(() => clearTimeout(timer));
 }
 
+const PRECACHE_CONCURRENCY = 6;
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => Promise.all(
-        CORE_ASSETS.map(async (asset) => {
-          try {
-            const u = new URL(asset, self.location.href);
-            const k = canonicalUrlFor(u);
-            const res = await fetch(k, { cache: 'no-cache' });
-            if (res && res.status === 200) {
-              await putCanonical(cache, k, res);
-            }
-          } catch {}
-        })
-      ))
+      .then(async (cache) => {
+        // v8.1.12 Fix #5: Bounded concurrency (6 at a time) avoids saturating iOS Safari connection pool on weak cellular
+        let cursor = 0;
+        const worker = async () => {
+          while (cursor < CORE_ASSETS.length) {
+            const asset = CORE_ASSETS[cursor++];
+            try {
+              const u = new URL(asset, self.location.href);
+              const k = canonicalUrlFor(u);
+              const res = await fetchWithTimeout(k, { cache: 'no-cache' }, 4500);
+              if (res && res.status === 200) {
+                await putCanonical(cache, k, res);
+              }
+            } catch {}
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(PRECACHE_CONCURRENCY, CORE_ASSETS.length) }, worker));
+      })
       .then(() => self.skipWaiting())
   );
 });
@@ -182,7 +190,7 @@ self.addEventListener('fetch', (event) => {
 });
 
 // =========================================================================
-// Unified Push & Notification Click Handlers + Safe iOS App Badge (v8.1.6)
+// Unified Push & Notification Click Handlers + Safe iOS App Badge (v8.1.12)
 // =========================================================================
 
 self.addEventListener('push', (event) => {

@@ -1,4 +1,4 @@
-// Pulse Duo v8.1.6 — Pulse Wallet Pro (Brand Pass Cards, Pinned Checkout Shelf, Insights, Split-Pay & Bulk Mode)
+// Pulse Duo v8.1.12 — Pulse Wallet Pro (Smart 1536px Vision Compression, SHA-256 Zero-AI Dedup, Live Queue)
 import {
   APP_VERSION, VOUCHER_CATEGORIES, getCategoryMeta, getBrandTheme,
   getCanonicalMerchantLabel, getCanonicalMerchantKey, getVoucherDisplayName, isVoucherZombie, isVoucherActive, isVoucherTrulyActionable,
@@ -8,7 +8,7 @@ import {
 import { imageStore } from './media-pipeline.js';
 import {
   voucherState, getActionableVouchers, enqueueFiles, enqueueText,
-  toggleVoucherPin, retryVoucherScan, markVoucherRedeemed, restoreVoucherActive,
+  toggleVoucherPin, retryVoucherScan, drainQueueNow, cancelAllVoucherProcessing, deleteVoucherCompletely, markVoucherRedeemed, restoreVoucherActive,
   bulkMarkRedeemed, bulkDeleteVouchers, purgeRedeemedImages,
   refreshStorageStats, refreshVouchersFromCloud,
   findExactDuplicateVouchers, cleanAllExactDuplicates
@@ -23,9 +23,13 @@ const uiState = {
   filter: 'all',           // 'all' | 'expiring' | 'attention' | category id
   sortBy: 'expiry',        // 'expiry' | 'amount' | 'newest' | 'alpha'
   search: '',
+  addMenuOpen: false,
   smsOpen: false,
   cfgOpen: false,
   insightsOpen: false,
+  lastCardsSig: '',
+  renderCount: 0,
+  skippedCardRenders: 0,
   selectMode: false,
   bulkBusy: false,
   selectedIds: new Set(),
@@ -44,7 +48,10 @@ export function setWalletFilter(filterName = 'all') {
   uiState.filter = filterName || 'all';
 }
 
-export function triggerNativeFilePicker() {
+let pendingPickerMode = 'instant4';
+
+export function triggerNativeFilePicker(mode = 'instant4') {
+  pendingPickerMode = (typeof mode === 'string' && mode === 'batch') ? 'batch' : 'instant4';
   let inp = document.getElementById('v80-hidden-file-input');
   if (!inp) {
     inp = document.createElement('input');
@@ -61,7 +68,8 @@ export function triggerNativeFilePicker() {
           navigateToVouchersTab();
           showToast('⚙️ נדרש להגדיר פעם אחת את מפתח ה-Edge (PULSE_EDGE_TOKEN)', 'error');
         } else {
-          Promise.allSettled(enqueueFiles(e.target.files));
+          const runMode = pendingPickerMode;
+          Promise.allSettled(enqueueFiles(e.target.files, '', { mode: runMode, forceQueue: runMode === 'batch' }));
         }
         e.target.value = '';
       }
@@ -147,14 +155,79 @@ function injectWalletStyles() {
     .v80-hero {
       position: relative;
       overflow: hidden;
-      border-radius: 26px;
-      padding: 16px 16px 15px;
+      border-radius: 22px;
+      padding: 12px 14px 12px;
       background: linear-gradient(135deg, rgba(67, 56, 202, 0.96) 0%, rgba(109, 40, 217, 0.94) 55%, rgba(15, 118, 110, 0.92) 100%);
       color: #ffffff;
-      box-shadow: 0 14px 34px rgba(30, 27, 75, 0.30);
+      box-shadow: 0 10px 26px rgba(30, 27, 75, 0.26);
       border: 1px solid rgba(255, 255, 255, 0.22);
-      margin-bottom: 12px;
+      margin-bottom: 10px;
     }
+    .v819-hero-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      position: relative; z-index: 1;
+    }
+    .v819-hero-actions {
+      display: flex; align-items: center; gap: 5px; flex-shrink: 0;
+    }
+    .v819-scan-primary {
+      border: 0; border-radius: 13px; padding: 10px 14px; min-height: 40px;
+      background: #ffffff; color: #312e81;
+      font-size: 13.5px; font-weight: 900; font-family: inherit;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18); white-space: nowrap;
+      transition: transform 0.12s ease;
+    }
+    .v819-scan-primary:active { transform: scale(0.96); }
+    .v819-more-btn {
+      width: 36px; height: 38px; border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.30);
+      background: rgba(255, 255, 255, 0.18); color: #ffffff;
+      font-size: 19px; font-weight: 900; line-height: 1;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+      backdrop-filter: blur(8px); transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .v819-more-btn.active { background: rgba(255, 255, 255, 0.36); transform: rotate(45deg); }
+    .v819-quick-add-bar {
+      display: flex; gap: 7px; margin-top: 9px; padding-top: 9px;
+      border-top: 1px solid rgba(255, 255, 255, 0.18);
+      position: relative; z-index: 1;
+    }
+    .v819-quick-add-btn {
+      flex: 1; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 12px;
+      padding: 9px 10px; min-height: 38px; background: rgba(255, 255, 255, 0.16); color: #ffffff;
+      font-size: 12.5px; font-weight: 800; font-family: inherit;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    }
+    .v819-quick-add-btn:active { background: rgba(255, 255, 255, 0.30); }
+    .v819-exp-inline {
+      display: inline-flex; align-items: center; gap: 3px;
+      margin-right: 4px; padding: 1.5px 7px; border-radius: 999px;
+      border: 1px solid rgba(253, 164, 175, 0.65);
+      background: rgba(244, 63, 94, 0.32); color: #ffe4e6;
+      font-size: 11px; font-weight: 800; font-family: inherit; cursor: pointer;
+    }
+    .v819-search-tools {
+      display: flex; align-items: center; gap: 4px; flex-shrink: 0;
+    }
+    .v819-inline-ico-btn {
+      height: 34px; padding: 0 9px; border-radius: 10px;
+      border: 1px solid rgba(148, 163, 184, 0.30);
+      background: rgba(148, 163, 184, 0.14); color: inherit;
+      font-size: 12px; font-weight: 800; font-family: inherit;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 3px; white-space: nowrap;
+    }
+    .v819-inline-ico-btn.active {
+      background: #4f46e5; color: #ffffff; border-color: #4f46e5;
+    }
+    .v819-attn-strip {
+      width: 100%; border: 0; border-radius: 12px; padding: 9px 12px; min-height: 38px;
+      background: rgba(245, 158, 11, 0.16); color: #92400e;
+      font-size: 12.5px; font-weight: 800; font-family: inherit;
+      display: flex; align-items: center; justify-content: space-between;
+      cursor: pointer; text-align: right;
+    }
+    html.dark .v819-attn-strip { background: rgba(245, 158, 11, 0.24); color: #fde68a; }
     .v80-hero::before {
       content: '';
       position: absolute; top: -55px; left: -45px;
@@ -164,7 +237,7 @@ function injectWalletStyles() {
     }
     .v80-hero-top {
       display: flex; align-items: center; justify-content: space-between; gap: 6px;
-      margin-bottom: 10px; position: relative; z-index: 1;
+      margin-bottom: 8px; position: relative; z-index: 1;
     }
     .v80-hero-top-tools { display: flex; align-items: center; gap: 5px; }
     .v80-hero-nav-btn {
@@ -183,7 +256,7 @@ function injectWalletStyles() {
       display: flex; align-items: flex-end; justify-content: space-between; gap: 10px;
       margin-bottom: 14px; position: relative; z-index: 1;
     }
-    .v80-hero-total { font-size: clamp(28px, 8.5vw, 36px); font-weight: 900; line-height: 1; letter-spacing: -0.02em; }
+    .v80-hero-total { font-size: clamp(24px, 7vw, 32px); font-weight: 900; line-height: 1; letter-spacing: -0.02em; }
     .v80-hero-sub { font-size: 12.5px; font-weight: 700; opacity: 0.9; margin-top: 4px; }
     .v80-hero-pills { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
     .v80-hero-alert-pill {
@@ -319,22 +392,33 @@ function injectWalletStyles() {
       box-shadow: 0 4px 12px rgba(79, 70, 229, 0.28);
     }
 
-    .v80-search-shell { position: relative; margin-bottom: 10px; }
-    .v80-search-input {
+    .v80-search-shell {
+      display: flex; align-items: center; gap: 6px;
       width: 100%; box-sizing: border-box;
-      background: rgba(255, 255, 255, 0.94); color: #0f172a;
-      border: 1.5px solid rgba(255, 255, 255, 0.82);
-      border-radius: 15px; padding: 11px 40px 11px 36px;
-      font-size: 16px; font-weight: 600;
+      background: rgba(255, 255, 255, 0.95); color: #0f172a;
+      border: 1.5px solid rgba(255, 255, 255, 0.84);
+      border-radius: 15px; padding: 4px 11px 4px 6px; min-height: 44px;
       box-shadow: 0 4px 14px rgba(15, 23, 42, 0.09);
-      backdrop-filter: blur(12px); font-family: inherit;
+      backdrop-filter: blur(12px); margin-bottom: 9px;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
     }
-    html.dark .v80-search-input { background: rgba(15, 23, 42, 0.88); color: #f8fafc; border-color: rgba(148, 163, 184, 0.24); }
-    .v80-search-input:focus { outline: none; border-color: #6366f1; }
-    .v80-search-ico { position: absolute; right: 13px; top: 50%; transform: translateY(-50%); font-size: 15px; opacity: 0.65; pointer-events: none; }
+    html.dark .v80-search-shell {
+      background: rgba(15, 23, 42, 0.90); color: #f8fafc;
+      border-color: rgba(148, 163, 184, 0.26);
+    }
+    .v80-search-shell:focus-within {
+      border-color: #6366f1;
+      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.18);
+    }
+    .v80-search-input {
+      flex: 1; min-width: 0; width: 100%; box-sizing: border-box;
+      background: transparent; color: inherit; border: 0;
+      padding: 6px 2px; font-size: 16px; font-weight: 600; font-family: inherit;
+    }
+    .v80-search-input:focus { outline: none; }
+    .v80-search-ico { font-size: 15px; opacity: 0.65; pointer-events: none; flex-shrink: 0; }
     .v80-search-clear {
-      position: absolute; left: 9px; top: 50%; transform: translateY(-50%);
-      width: 24px; height: 24px; border-radius: 99px; border: 0;
+      width: 28px; height: 28px; border-radius: 99px; border: 0; flex-shrink: 0;
       background: rgba(148, 163, 184, 0.25); color: inherit;
       font-size: 12px; font-weight: 900; cursor: pointer;
       display: none; align-items: center; justify-content: center;
@@ -357,6 +441,7 @@ function injectWalletStyles() {
     .v80-fchip.active { background: #1e1b4b; color: #ffffff; border-color: #4f46e5; }
     html.dark .v80-fchip.active { background: #4f46e5; color: #ffffff; border-color: #818cf8; }
     .v80-fchip-cnt { background: rgba(99, 102, 241, 0.16); color: #4338ca; border-radius: 99px; padding: 1px 6px; font-size: 11px; font-weight: 900; }
+    html.dark .v80-fchip-cnt { background: rgba(129, 140, 248, 0.25); color: #c7d2fe; }
     .v80-fchip.active .v80-fchip-cnt { background: rgba(255, 255, 255, 0.22); color: #fff; }
 
     .v80-meta-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 2px 2px 10px; gap: 6px; width: 100%; box-sizing: border-box; }
@@ -419,8 +504,8 @@ function injectWalletStyles() {
     }
     .v80-thumb-box img { width: 100%; height: 100%; object-fit: cover; display: block; background: #fff; }
     .v80-thumb-mono { font-size: 16px; font-weight: 900; letter-spacing: 0.03em; line-height: 1; }
-    .v80-thumb-box.pulse { animation: v80ThumbPulse 1.3s ease-in-out infinite; }
-    @keyframes v80ThumbPulse { 0%,100% { opacity: 1; } 50% { opacity: 0.55; } }
+    .v80-thumb-box.pulse { animation: v80ThumbPulse 2.1s ease-in-out infinite; }
+    @keyframes v80ThumbPulse { 0%,100% { opacity: 0.96; } 50% { opacity: 0.72; } }
 
     .v80-card-info { flex: 1; min-width: 0; }
     .v80-card-title { font-size: 16px; font-weight: 900; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -445,16 +530,18 @@ function injectWalletStyles() {
     .v80-fuel-mini > div { height: 100%; border-radius: 99px; }
 
     .v80-card-actions {
-      display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
-      padding: 8px 15px 10px 12px;
-      border-top: 1px dashed rgba(148, 163, 184, 0.28);
-      background: rgba(148, 163, 184, 0.05);
+      display: flex; align-items: center; gap: 6px; flex-wrap: nowrap;
+      padding: 7px 14px 8px 12px;
+      border-top: 1px dashed rgba(148, 163, 184, 0.26);
+      background: rgba(148, 163, 184, 0.04);
     }
     .v80-qa-btn {
-      border: 1px solid rgba(148, 163, 184, 0.28); background: rgba(255, 255, 255, 0.85); color: #1e293b;
-      border-radius: 10px; padding: 5px 9px; font-size: 11.5px; font-weight: 800;
-      cursor: pointer; font-family: inherit; display: inline-flex; align-items: center; gap: 4px;
+      border: 1px solid rgba(148, 163, 184, 0.28); background: rgba(255, 255, 255, 0.88); color: #1e293b;
+      border-radius: 10px; padding: 6px 9px; min-height: 32px; font-size: 12px; font-weight: 800;
+      cursor: pointer; font-family: inherit; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+      white-space: nowrap; flex-shrink: 0;
     }
+    .v80-qa-btn.ico { min-width: 34px; padding: 6px 7px; }
     html.dark .v80-qa-btn { background: rgba(30, 41, 59, 0.88); color: #e2e8f0; border-color: rgba(148, 163, 184, 0.25); }
     .v80-qa-btn:active { transform: scale(0.95); }
     .v80-qa-btn.pin-on { border-color: rgba(245, 158, 11, 0.5); background: rgba(245, 158, 11, 0.16); color: #b45309; }
@@ -511,29 +598,97 @@ function injectWalletStyles() {
     .v80-meter-disp { background: #3b82f6; height: 100%; }
     .v80-meter-orig { background: #f59e0b; height: 100%; }
 
-    /* Hub Tile Upgrade */
-    .v79-hub-bar { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; width: 100%; direction: rtl; }
-    .v79-hub-scan-btn {
-      width: 100%; padding: 8px 10px; border: 0; border-radius: 12px;
+    /* Unified Split Action Capsule [ ⚡ עד 4 | 📦 באץ׳ ] — Wallet Hero & Slim Hub Tile (v8.1.12) */
+    .v812-split-capsule {
+      display: inline-grid;
+      grid-template-columns: minmax(0, 1.12fr) 1px minmax(0, 1fr);
+      align-items: stretch;
+      border-radius: 12px;
+      overflow: hidden;
+      direction: rtl;
+      box-sizing: border-box;
+    }
+    .v812-split-capsule.hero {
+      height: 38px;
+      border: 1px solid rgba(255, 255, 255, 0.30);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+    }
+    .v812-split-capsule.hub {
+      width: 100%;
+      height: 38px;
+      border-radius: 12px;
+      border: 1px solid rgba(99, 102, 241, 0.36);
+      box-shadow: 0 4px 12px rgba(79, 70, 229, 0.22);
+    }
+    .v812-cap-half {
+      border: 0;
+      margin: 0;
+      padding: 0 7px;
+      min-width: 0;
+      font-size: 12px;
+      font-weight: 900;
+      font-family: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      white-space: nowrap;
+      overflow: hidden;
+      transition: transform 0.12s ease, opacity 0.15s ease;
+    }
+    .v812-cap-half:active { transform: scale(0.96); opacity: 0.9; }
+    .v812-split-capsule.hero .v812-cap-half.instant {
+      background: #ffffff;
+      color: #312e81;
+    }
+    .v812-split-capsule.hero .v812-cap-half.batch {
+      background: rgba(255, 255, 255, 0.20);
+      color: #ffffff;
+      backdrop-filter: blur(8px);
+    }
+    .v812-split-capsule.hero .v812-cap-div {
+      background: rgba(255, 255, 255, 0.34);
+    }
+    .v812-split-capsule.hub .v812-cap-half {
+      padding: 0 4px;
+      font-size: 12px;
+    }
+    .v812-split-capsule.hub .v812-cap-half.instant {
       background: linear-gradient(135deg, #4f46e5, #7c3aed);
-      color: #fff; font-size: 12.5px; font-weight: 800; cursor: pointer;
-      display: flex; align-items: center; justify-content: center; gap: 6px;
-      box-shadow: 0 4px 12px rgba(79,70,229,0.28);
+      color: #ffffff;
     }
-    .v79-hub-pin-btn {
-      width: 100%; padding: 6px 9px; border: 1px solid rgba(245, 158, 11, 0.45);
-      border-radius: 10px; background: rgba(245, 158, 11, 0.14);
-      color: #b45309; font-size: 11.5px; font-weight: 800; cursor: pointer;
-      text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    .v812-split-capsule.hub .v812-cap-half.batch {
+      background: rgba(79, 70, 229, 0.13);
+      color: #312e81;
     }
-    html.dark .v79-hub-pin-btn { background: rgba(245, 158, 11, 0.22); color: #fde68a; }
-    .v79-hub-pill {
-      font-size: 11px; font-weight: 800; padding: 4px 8px; border-radius: 9px;
-      text-align: center; background: rgba(79,70,229,0.12); color: #4338ca;
+    html.dark .v812-split-capsule.hub .v812-cap-half.batch {
+      background: rgba(129, 140, 248, 0.22);
+      color: #e0e7ff;
     }
-    html.dark .v79-hub-pill { background: rgba(99,102,241,0.22); color: #c7d2fe; }
-    .v79-hub-pill.warn { background: rgba(245,158,11,0.16); color: #b45309; }
-    html.dark .v79-hub-pill.warn { background: rgba(245,158,11,0.24); color: #fcd34d; }
+    .v812-split-capsule.hub .v812-cap-div {
+      background: rgba(99, 102, 241, 0.34);
+    }
+
+    /* Slim Hub Tile Layout (0px status height via top-left corner pill, auto-offset when tile has mic button) */
+    .v79-hub-bar { margin-top: 6px; display: flex; flex-direction: column; gap: 4px; width: 100%; direction: rtl; }
+    .v812-hub-pin-inline {
+      width: 100%; padding: 1px 2px; border: 0; background: transparent;
+      color: #b45309; font-size: 11.5px; font-weight: 800; font-family: inherit;
+      cursor: pointer; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    html.dark .v812-hub-pin-inline { color: #fde68a; }
+    .v812-hub-corner-badge {
+      position: absolute; top: 10px; left: 10px; z-index: 2;
+      padding: 2px 7px; border-radius: 999px;
+      font-size: 10.5px; font-weight: 900; line-height: 1.3;
+      pointer-events: none; max-width: 52%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      background: rgba(79, 70, 229, 0.14); color: #312e81;
+    }
+    .v812-hub-corner-badge.offset-mic { left: 46px; max-width: calc(100% - 104px); }
+    html.dark .v812-hub-corner-badge { background: rgba(129, 140, 248, 0.26); color: #e0e7ff; }
+    .v812-hub-corner-badge.warn { background: rgba(244, 63, 94, 0.16); color: #be123c; }
+    html.dark .v812-hub-corner-badge.warn { background: rgba(244, 63, 94, 0.28); color: #fecdd3; }
   `;
   document.head.appendChild(style);
 }
@@ -701,14 +856,32 @@ function buildPassCardHtml(v, { isArchive = false } = {}) {
     `;
   } else if (isFailed) {
     actionsHtml = `
-      <button type="button" class="v80-qa-btn err" data-v80-act="review" data-vid="${escapeHtml(v.id)}">👁️ צפה בתמונה והשלם ידנית</button>
+      <button type="button" class="v80-qa-btn err" data-v80-act="review" data-vid="${escapeHtml(v.id)}">👁️ השלם ידנית</button>
       ${mediaId ? `<button type="button" class="v80-qa-btn" data-v80-act="retry" data-vid="${escapeHtml(v.id)}">🔄 AI</button>` : ''}
+      <button type="button" class="v80-qa-btn ico" data-v80-act="cancel-single" data-vid="${escapeHtml(v.id)}" title="מחק שובר">✕</button>
     `;
   } else if (isQueued || isProc) {
+    let qLabel = '⚡ מפענח כעת...';
+    if (isQueued) {
+      const nextAt = Number(v.nextAttemptAtMs) || 0;
+      const attempts = Number(v.queueAttempts) || 0;
+      const secLeft = nextAt > now ? Math.ceil((nextAt - now) / 1000) : 0;
+      if (attempts > 0 && secLeft > 0) {
+        const why = v.queueReason === 'daily_quota' ? ' • מכסה יומית' : (v.queueReason === 'rate_limit' ? ' • המתנה' : '');
+        qLabel = `⏳ ניסיון ${attempts + 1} בעוד ${secLeft}ש׳${why}`;
+      } else if (attempts > 0) {
+        qLabel = `⚡ ניסיון ${attempts + 1} מוכן...`;
+      } else if (secLeft > 4) {
+        qLabel = `⏳ בתור (${secLeft}ש׳)...`;
+      } else {
+        qLabel = '⚡ ממתין לפענוח...';
+      }
+    }
     actionsHtml = `
       <button type="button" class="v80-qa-btn queue-pill" data-v80-act="review" data-vid="${escapeHtml(v.id)}">
-        ${isProc ? '⚡ מפענח כעת אוטומטית...' : '⚡ ממתין שניות לפענוח אוטומטי...'}
+        ${qLabel}
       </button>
+      <button type="button" class="v80-qa-btn ico" data-v80-act="cancel-single" data-vid="${escapeHtml(v.id)}" title="בטל שובר זה">✕</button>
     `;
   } else if (isReview) {
     const dupLbl = v.duplicateMatch?.type === 'balance_update' ? '🔄 אשר עדכון יתרה' : '👁️ צפה ואמת פרטים';
@@ -718,12 +891,12 @@ function buildPassCardHtml(v, { isArchive = false } = {}) {
     `;
   } else {
     actionsHtml = `
-      <button type="button" class="v80-qa-btn ${v.pinned ? 'pin-on' : ''}" data-v80-act="pin" data-vid="${escapeHtml(v.id)}" title="הצמד לקופה">${v.pinned ? '⭐' : '☆'}</button>
-      <button type="button" class="v80-qa-btn" data-v80-act="quick-info" data-vid="${escapeHtml(v.id)}" title="מידע מלא (או לחיצה ארוכה)">ℹ️ מידע</button>
+      <button type="button" class="v80-qa-btn ico ${v.pinned ? 'pin-on' : ''}" data-v80-act="pin" data-vid="${escapeHtml(v.id)}" title="הצמד לקופה">${v.pinned ? '⭐' : '☆'}</button>
+      <button type="button" class="v80-qa-btn ico" data-v80-act="quick-info" data-vid="${escapeHtml(v.id)}" title="מידע מלא (או לחיצה ארוכה)">ℹ️</button>
       ${agorot > 0 ? `<button type="button" class="v80-qa-btn" data-v80-act="partial" data-vid="${escapeHtml(v.id)}">💳 חלקי</button>` : ''}
       <span class="v80-qa-spacer"></span>
       <button type="button" class="v80-qa-btn ok" data-v80-act="redeem" data-vid="${escapeHtml(v.id)}">✓ מומש</button>
-      <button type="button" class="v80-qa-btn" data-v80-act="review" data-vid="${escapeHtml(v.id)}" title="ערוך">✏️</button>
+      <button type="button" class="v80-qa-btn ico" data-v80-act="review" data-vid="${escapeHtml(v.id)}" title="ערוך">✏️</button>
     `;
   }
 
@@ -738,9 +911,11 @@ function buildPassCardHtml(v, { isArchive = false } = {}) {
           <div class="v80-card-title">${escapeHtml(title)}</div>
           ${benefitSub ? `<div class="v81-card-benefit">${escapeHtml(benefitSub)}</div>` : ''}
           <div class="v80-card-sub">
-            ${v.provider ? `<span class="v80-club-tag">${escapeHtml(v.provider)}</span>` : `<span>${cat.icon} ${cat.short}</span>`}
-            ${exp.hasExpiry && !isArchive ? `<span style="font-size:11.5px;opacity:0.8">📅 ${escapeHtml(exp.shortDate)}</span>` : ''}
-            ${v.aiMeta?.consensusVerified && !isArchive ? '<span title="אומת כפול">🛡️</span>' : ''}
+            ${(isQueued || isProc)
+              ? `<span style="opacity:0.75">${isProc ? 'סורק פרטים עם AI...' : 'ממתין לסלוט עיבוד'}</span>`
+              : `${v.provider ? `<span class="v80-club-tag">${escapeHtml(v.provider)}</span>` : `<span>${cat.icon} ${cat.short}</span>`}
+                 ${exp.hasExpiry && !isArchive ? `<span style="font-size:11.5px;opacity:0.8">📅 ${escapeHtml(exp.shortDate)}</span>` : ''}
+                 ${v.aiMeta?.consensusVerified && !isArchive ? '<span title="אומת כפול">🛡️</span>' : ''}`}
           </div>
         </div>
         <div class="v80-card-right">
@@ -861,12 +1036,21 @@ function ensureWalletShell(main) {
           </div>
         </div>
 
-        <div class="v80-hero-metrics" id="v80-hero-metrics"></div>
+        <div class="v819-hero-row">
+          <div id="v80-hero-metrics" style="min-width:0"></div>
+          <div class="v819-hero-actions">
+            <div class="v812-split-capsule hero" role="group" aria-label="סריקת שוברים">
+              <button type="button" class="v812-cap-half instant" id="v80-btn-scan" title="עיבוד מיידי של עד 4 שוברים במקביל (5+ גולש לבאץ׳)">⚡ עד 4</button>
+              <span class="v812-cap-div" aria-hidden="true"></span>
+              <button type="button" class="v812-cap-half batch" id="v812-btn-batch" title="שליחת ערמת שוברים לרקע עם התראה אחת בסיום">📦 באץ׳</button>
+            </div>
+            <button type="button" class="v819-more-btn" id="v819-btn-more" title="הוספת SMS או הזנה ידנית" aria-label="אפשרויות הוספה נוספות">+</button>
+          </div>
+        </div>
 
-        <div class="v80-cmd-dock">
-          <button type="button" class="v80-cmd-btn scan" id="v80-btn-scan">📷 סרוק / PDF</button>
-          <button type="button" class="v80-cmd-btn ghost" id="v80-btn-sms">💬 SMS</button>
-          <button type="button" class="v80-cmd-btn ghost" id="v80-btn-manual">✍️ ידני</button>
+        <div class="v819-quick-add-bar" id="v819-quick-add-bar" style="display:none">
+          <button type="button" class="v819-quick-add-btn" id="v80-btn-sms">💬 הדבק SMS / וואטסאפ</button>
+          <button type="button" class="v819-quick-add-btn" id="v80-btn-manual">✍️ הזנה ידנית</button>
         </div>
       </header>
 
@@ -902,8 +1086,12 @@ function ensureWalletShell(main) {
 
       <div class="v80-search-shell">
         <span class="v80-search-ico">🔍</span>
-        <input type="search" class="v80-search-input" id="v80-search-input" placeholder="חפש עסק, מועדון, קוד, 'cvv' או 'פג'..." autocomplete="off" />
-        <button type="button" class="v80-search-clear" id="v80-search-clear" aria-label="נקה חיפוש">✕</button>
+        <input type="search" class="v80-search-input" id="v80-search-input" placeholder="חיפוש עסק, מועדון, קוד..." autocomplete="off" />
+        <div class="v819-search-tools">
+          <button type="button" class="v80-search-clear" id="v80-search-clear" aria-label="נקה חיפוש">✕</button>
+          <button type="button" class="v819-inline-ico-btn" id="v819-inline-select" data-v80-act="toggle-select-mode" title="בחירה מרובה">☑️</button>
+          <button type="button" class="v819-inline-ico-btn" id="v819-inline-sort" data-v80-act="cycle-sort" title="שנה מיון">⇅</button>
+        </div>
       </div>
 
       <div id="v80-filter-strip-slot"></div>
@@ -930,8 +1118,18 @@ function ensureWalletShell(main) {
 
   // Wire persistent shell handlers ONCE
   root.querySelector('#v80-back-hub').onclick = navigateBackToHub;
-  root.querySelector('#v80-btn-scan').onclick = triggerNativeFilePicker;
-  root.querySelector('#v80-btn-manual').onclick = openCreateManualModal;
+  root.querySelector('#v80-btn-scan').onclick = () => triggerNativeFilePicker('instant4');
+  root.querySelector('#v812-btn-batch').onclick = () => triggerNativeFilePicker('batch');
+  root.querySelector('#v80-btn-manual').onclick = () => {
+    uiState.addMenuOpen = false;
+    updateWalletDynamicSlots(root);
+    openCreateManualModal();
+  };
+  root.querySelector('#v819-btn-more').onclick = () => {
+    uiState.addMenuOpen = !uiState.addMenuOpen;
+    if (!uiState.addMenuOpen) uiState.smsOpen = false;
+    updateWalletDynamicSlots(root);
+  };
 
   const syncBtn = root.querySelector('#v81-sync-btn');
   syncBtn.onclick = async () => {
@@ -949,6 +1147,7 @@ function ensureWalletShell(main) {
   };
   root.querySelector('#v80-btn-sms').onclick = () => {
     uiState.smsOpen = !uiState.smsOpen;
+    uiState.addMenuOpen = false;
     if (uiState.smsOpen) { uiState.cfgOpen = false; uiState.insightsOpen = false; }
     updateWalletDynamicSlots(root);
     if (uiState.smsOpen) setTimeout(() => root.querySelector('#v80-sms-text')?.focus(), 40);
@@ -1148,6 +1347,15 @@ function ensureWalletShell(main) {
       await cleanAllExactDuplicates();
       return;
     }
+    if (act === 'drain-queue') {
+      await drainQueueNow();
+      return;
+    }
+    if (act === 'cancel-all-processing') {
+      if (!window.confirm('לבטל את כל השוברים שבעיבוד ובתור כרגע?')) return;
+      await cancelAllVoucherProcessing();
+      return;
+    }
     if (act === 'blitz-review') {
       const first = getActionableVouchers()[0];
       if (first) openReviewModal(first);
@@ -1202,6 +1410,11 @@ function ensureWalletShell(main) {
       restoreVoucherActive(v);
     } else if (act === 'retry') {
       retryVoucherScan(v.id);
+    } else if (act === 'cancel-single') {
+      if (v.status === 'failed' || window.confirm('לבטל ולמחוק שובר זה מהתור?')) {
+        await deleteVoucherCompletely(v);
+        showToast('🗑️ השובר הוסר', 'info');
+      }
     }
   });
 
@@ -1210,8 +1423,17 @@ function ensureWalletShell(main) {
 
 function updateWalletDynamicSlots(root) {
   if (!root) return;
+  uiState.renderCount++;
   const ds = getWalletDataset();
   const cfg = getPulseConfig();
+  // Prune stale selectedIds against live vouchers
+  if (uiState.selectedIds.size > 0) {
+    const liveIds = new Set(voucherState.vouchers.map((v) => v.id));
+    for (const sid of Array.from(uiState.selectedIds)) {
+      if (!liveIds.has(sid)) uiState.selectedIds.delete(sid);
+    }
+  }
+  if (uiState.groupOpenState.size > 80) uiState.groupOpenState.clear();
 
   // 1. Toggle Drawers
   const insDrawer = root.querySelector('#v81-insights-drawer');
@@ -1222,8 +1444,11 @@ function updateWalletDynamicSlots(root) {
     insDrawer.style.display = uiState.insightsOpen ? 'block' : 'none';
     if (uiState.insightsOpen) insDrawer.innerHTML = buildInsightsDrawerHtml(ds);
   }
+  const quickAddBar = root.querySelector('#v819-quick-add-bar');
+  if (quickAddBar) quickAddBar.style.display = uiState.addMenuOpen ? 'flex' : 'none';
   if (smsDrawer) smsDrawer.style.display = uiState.smsOpen ? 'block' : 'none';
   if (cfgDrawer) cfgDrawer.style.display = showCfg ? 'block' : 'none';
+  root.querySelector('#v819-btn-more')?.classList.toggle('active', uiState.addMenuOpen || uiState.smsOpen);
   root.querySelector('#v81-toggle-insights')?.classList.toggle('active', uiState.insightsOpen);
   root.querySelector('#v80-btn-sms')?.classList.toggle('active', uiState.smsOpen);
   root.querySelector('#v80-toggle-cfg')?.classList.toggle('active', showCfg);
@@ -1237,17 +1462,14 @@ function updateWalletDynamicSlots(root) {
     }
   }
 
-  // 2. Hero Metrics
+  // 2. Compact Hero Metrics (Zero stacked alert pills; urgent 7d whisper badge inline only when needed)
   const heroMetrics = root.querySelector('#v80-hero-metrics');
   if (heroMetrics) {
     heroMetrics.innerHTML = `
-      <div>
-        <div class="v80-hero-total">${escapeHtml(formatIlsShort(ds.activeTotalAgorot))}</div>
-        <div class="v80-hero-sub">${ds.active.length} שוברים פעילים${ds.monthSavedAgorot > 0 ? ` • חסכתם ${escapeHtml(formatIlsShort(ds.monthSavedAgorot))} החודש` : ''}</div>
-      </div>
-      <div class="v80-hero-pills">
-        ${ds.expiring7Count > 0 ? `<button type="button" class="v80-hero-alert-pill urgent" data-v80-act="set-filter" data-val="expiring">🚨 ${ds.expiring7Count} פגים השבוע (${escapeHtml(formatIlsShort(ds.expiring7Agorot))})</button>` : (ds.expiring30Count > 0 ? `<button type="button" class="v80-hero-alert-pill" data-v80-act="set-filter" data-val="expiring">⏳ ${ds.expiring30Count} פגים החודש</button>` : '')}
-        ${ds.attention.length > 0 ? `<button type="button" class="v80-hero-alert-pill" data-v80-act="blitz-review">⚠️ ${ds.attention.length} לאימות</button>` : ''}
+      <div class="v80-hero-total">${escapeHtml(formatIlsShort(ds.activeTotalAgorot))}</div>
+      <div class="v80-hero-sub">
+        ${ds.active.length} פעילים${ds.monthSavedAgorot > 0 ? ` • נחסכו ${escapeHtml(formatIlsShort(ds.monthSavedAgorot))}` : ''}
+        ${ds.expiring7Count > 0 ? `<button type="button" class="v819-exp-inline" data-v80-act="set-filter" data-val="expiring">🚨 ${ds.expiring7Count} פג השבוע</button>` : ''}
       </div>
     `;
   }
@@ -1297,27 +1519,32 @@ function updateWalletDynamicSlots(root) {
       const liveBits = [];
       if (ds.uploadingQ > 0) liveBits.push(`📤 מעלה ${ds.uploadingQ}`);
       if (ds.processing.length > 0) liveBits.push(`⚡ מפענח ${ds.processing.length}`);
-      if (ds.queued.length > 0) liveBits.push(`⚡ ${ds.queued.length} בעיבוד אוטומטי`);
+      if (ds.queued.length > 0) liveBits.push(`⏳ בתור ${ds.queued.length}`);
       acSlot.innerHTML = `
-        <div class="v80-action-center">
+        <div class="v80-action-center" style="padding:9px 11px;gap:7px">
           ${hasInFlight ? `
             <div class="v80-ac-row">
               <span>${liveBits.join(' • ')}</span>
-              <span style="font-size:11px;opacity:0.72">מתעדכן אוטומטית</span>
+              <div style="display:flex;align-items:center;gap:5px">
+                ${ds.queued.length > 0 && ds.processing.length === 0
+                  ? '<button type="button" class="v80-btn primary sm" data-v80-act="drain-queue">⚡ עבד</button>'
+                  : ''}
+                <button type="button" class="v80-btn danger sm" data-v80-act="cancel-all-processing">🛑 בטל הכל</button>
+              </div>
             </div>
             <div class="v80-progress-bar"><div class="v80-progress-indet"></div></div>
           ` : ''}
           ${hasDups ? `
             <div class="v80-ac-row">
-              <span>♻️ ${existingDups.length === 1 ? 'זוהה שובר כפול אחד בארנק' : `זוהו ${existingDups.length} שוברים כפולים בארנק`}</span>
-              <button type="button" class="v80-btn danger sm" data-v80-act="clean-duplicates">🗑️ מחק כפולים</button>
+              <span>♻️ ${existingDups.length === 1 ? 'נמצא שובר כפול' : `נמצאו ${existingDups.length} כפולים`}</span>
+              <button type="button" class="v80-btn danger sm" data-v80-act="clean-duplicates">🗑️ נקה</button>
             </div>
           ` : ''}
           ${hasAttn ? `
-            <div class="v80-ac-row">
-              <span>⚠️ ${ds.attention.length === 1 ? 'שובר אחד ממתין לאימות / השלמה' : `${ds.attention.length} שוברים ממתינים לאימות / השלמה`}</span>
-              <button type="button" class="v80-btn primary sm" data-v80-act="blitz-review">⚡ טפל עכשיו</button>
-            </div>
+            <button type="button" class="v819-attn-strip" data-v80-act="blitz-review">
+              <span>⚠️ ${ds.attention.length === 1 ? 'שובר אחד לאימות' : `${ds.attention.length} שוברים לאימות`}</span>
+              <span>טפל ‹</span>
+            </button>
           ` : ''}
         </div>
       `;
@@ -1345,15 +1572,16 @@ function updateWalletDynamicSlots(root) {
       }
       const pills = [
         { val: 'all', label: 'הכל', count: ds.active.length },
-        ...(ds.expiring30Count > 0 ? [{ val: 'expiring', label: '⏳ תוקף קרוב', count: ds.expiring30Count }] : []),
-        ...(ds.attention.length > 0 ? [{ val: 'attention', label: '⚠️ לטיפול', count: ds.attention.length }] : []),
+        ...(ds.expiring7Count > 0
+          ? [{ val: 'expiring', label: '🚨 פג השבוע', count: ds.expiring7Count }]
+          : (ds.expiring30Count > 0 ? [{ val: 'expiring', label: '⏳ תוקף קרוב', count: ds.expiring30Count }] : [])),
         ...VOUCHER_CATEGORIES
           .filter((c) => (catCounts.get(c.id) || 0) > 0)
           .map((c) => ({ val: c.id, label: `${c.icon} ${c.short}`, count: catCounts.get(c.id) }))
       ];
       if (!pills.some((p) => p.val === uiState.filter)) uiState.filter = 'all';
 
-      filterSlot.innerHTML = `
+      filterSlot.innerHTML = pills.length <= 2 && uiState.filter === 'all' ? '' : `
         <div class="v80-filter-strip">
           ${pills.map((p) => `
             <button type="button" class="v80-fchip ${uiState.filter === p.val ? 'active' : ''}" data-v80-act="set-filter" data-val="${escapeHtml(p.val)}">
@@ -1391,6 +1619,13 @@ function updateWalletDynamicSlots(root) {
   const cardsSlot = root.querySelector('#v80-cards-slot');
   if (!metaSlot || !cardsSlot) return;
 
+  if (uiState.viewMode !== 'active') {
+    uiState.lastCardsSig = '';
+    const isb = root.querySelector('#v819-inline-sort');
+    const isel = root.querySelector('#v819-inline-select');
+    if (isb) isb.style.display = 'none';
+    if (isel) isel.style.display = 'none';
+  }
   if (uiState.viewMode === 'archive') {
     const items = filterAndSortVouchers(ds.archived, { filter: 'all', search: uiState.search, sortBy: 'newest', includeArchive: true });
     const withImgs = ds.archived.filter((v) => v.imageId || v.storage?.hasDisplayImage).length;
@@ -1462,18 +1697,40 @@ function updateWalletDynamicSlots(root) {
     return;
   }
 
-  // Active List Mode
+  // Active List Mode (v8.1.11: Zero redundant meta-bar + signature diffing skips redundant innerHTML rebuilds!)
   const items = filterAndSortVouchers(ds.active, { filter: uiState.filter, search: uiState.search, sortBy: uiState.sortBy });
   const sortMeta = SORT_CYCLE.find((s) => s.id === uiState.sortBy) || SORT_CYCLE[0];
-  metaSlot.innerHTML = `
-    <div class="v80-meta-bar">
-      <span class="v80-meta-count">מציג ${items.length} ${items.length === 1 ? 'שובר' : 'שוברים'}</span>
-      <div style="display:flex;gap:6px">
-        ${items.length >= 2 ? `<button type="button" class="v80-sort-btn ${uiState.selectMode ? 'active' : ''}" data-v80-act="toggle-select-mode">☑️ בחר</button>` : ''}
-        <button type="button" class="v80-sort-btn" data-v80-act="cycle-sort">${sortMeta.label}</button>
-      </div>
-    </div>
-  `;
+  const shortSortMap = { expiry: '⇅ תוקף', amount: '⇅ סכום', newest: '⇅ חדש', alpha: '⇅ א-ב' };
+  const inlineSortBtn = root.querySelector('#v819-inline-sort');
+  const inlineSelBtn = root.querySelector('#v819-inline-select');
+  if (inlineSortBtn) {
+    inlineSortBtn.style.display = 'inline-flex';
+    inlineSortBtn.textContent = shortSortMap[sortMeta.id] || '⇅';
+  }
+  if (inlineSelBtn) {
+    inlineSelBtn.style.display = items.length >= 2 ? 'inline-flex' : 'none';
+    inlineSelBtn.classList.toggle('active', uiState.selectMode);
+  }
+  metaSlot.innerHTML = '';
+
+  const nowSecBucket = Math.floor(Date.now() / 2000);
+  const cardsSig = [
+    uiState.selectMode ? 'S1' : 'S0',
+    uiState.filter,
+    uiState.sortBy,
+    uiState.search,
+    ...items.map((v) => {
+      const hasCountdown = v.status === 'queued' && (Number(v.nextAttemptAtMs) || 0) > Date.now();
+      return `${v.id}|${v.status}|${v.updatedAt || ''}|${v.amountAgorot || 0}|${v.pinned ? 1 : 0}|${uiState.selectedIds.has(v.id) ? 1 : 0}|${hasCountdown ? nowSecBucket : 0}`;
+    })
+  ].join('~');
+
+  if (cardsSig === uiState.lastCardsSig && cardsSlot.childElementCount > 0) {
+    uiState.skippedCardRenders++;
+    hydrateCardThumbnails(cardsSlot);
+    return;
+  }
+  uiState.lastCardsSig = cardsSig;
 
   if (!items.length) {
     const isFiltered = Boolean(uiState.search || uiState.filter !== 'all');
@@ -1523,9 +1780,22 @@ export function enhanceHubVouchersTile() {
   const tile = findHubVouchersTile();
   if (!tile) return;
 
-  tile.querySelectorAll('[data-act*="batch-voucher"], [data-act="v72-batch-vouchers"], [data-act="v72-open-batch"]').forEach((b) => {
+  // Hide legacy manual/batch buttons inside Hub tile so height stays compact (~152px); manual lives in '+' inside Wallet
+  tile.querySelectorAll('[data-act*="batch-voucher"], [data-act="v72-batch-vouchers"], [data-act="v72-open-batch"], [data-act="v681-add-voucher"], [data-act="open-add-voucher"]').forEach((b) => {
     b.style.display = 'none';
   });
+  if (getComputedStyle(tile).position === 'static') {
+    tile.style.position = 'relative';
+  }
+
+  let cornerBadge = tile.querySelector('#v812-hub-corner-badge');
+  if (!cornerBadge) {
+    cornerBadge = document.createElement('span');
+    cornerBadge.id = 'v812-hub-corner-badge';
+    cornerBadge.className = 'v812-hub-corner-badge';
+    cornerBadge.style.display = 'none';
+    tile.appendChild(cornerBadge);
+  }
 
   let bar = tile.querySelector('#v79-hub-vouchers-bar');
   if (!bar) {
@@ -1533,20 +1803,26 @@ export function enhanceHubVouchersTile() {
     bar.id = 'v79-hub-vouchers-bar';
     bar.className = 'v79-hub-bar';
     bar.innerHTML = `
-      <button type="button" class="v79-hub-scan-btn" id="v79-hub-scan-trigger">📷 סרוק שוברים ברקע</button>
-      <button type="button" class="v79-hub-pin-btn" id="v81-hub-pin-trigger" style="display:none"></button>
-      <div class="v79-hub-pill" id="v79-hub-pill-slot" style="display:none"></div>
+      <button type="button" class="v812-hub-pin-inline" id="v81-hub-pin-trigger" style="display:none"></button>
+      <div class="v812-split-capsule hub" role="group" aria-label="סריקת שוברים">
+        <button type="button" class="v812-cap-half instant" id="v812-hub-scan-instant">⚡ עד 4</button>
+        <span class="v812-cap-div" aria-hidden="true"></span>
+        <button type="button" class="v812-cap-half batch" id="v812-hub-scan-batch">📦 באץ׳</button>
+      </div>
     `;
     tile.appendChild(bar);
 
     const stopOnly = (e) => { e.stopPropagation(); };
-    for (const sel of ['#v79-hub-scan-trigger', '#v81-hub-pin-trigger']) {
+    for (const sel of ['#v812-hub-scan-instant', '#v812-hub-scan-batch', '#v81-hub-pin-trigger']) {
       const btn = bar.querySelector(sel);
       btn.addEventListener('pointerdown', stopOnly);
       btn.addEventListener('touchstart', stopOnly, { passive: true });
     }
-    bar.querySelector('#v79-hub-scan-trigger').onclick = (e) => {
-      e.preventDefault(); e.stopPropagation(); triggerNativeFilePicker();
+    bar.querySelector('#v812-hub-scan-instant').onclick = (e) => {
+      e.preventDefault(); e.stopPropagation(); triggerNativeFilePicker('instant4');
+    };
+    bar.querySelector('#v812-hub-scan-batch').onclick = (e) => {
+      e.preventDefault(); e.stopPropagation(); triggerNativeFilePicker('batch');
     };
     bar.querySelector('#v81-hub-pin-trigger').onclick = (e) => {
       e.preventDefault(); e.stopPropagation();
@@ -1555,21 +1831,31 @@ export function enhanceHubVouchersTile() {
     };
   }
 
+  // Detect any visible top-left corner action/mic button in the Hub tile so cornerBadge never overlaps it
+  let hasCornerBtn = false;
+  for (const b of tile.querySelectorAll('button')) {
+    if (bar.contains(b)) continue;
+    if (b.style.display === 'none') continue;
+    const cs = getComputedStyle(b);
+    if (cs.display !== 'none' && cs.visibility !== 'hidden') { hasCornerBtn = true; break; }
+  }
+
   const ds = getWalletDataset();
   const firstPin = ds.pinned[0] || null;
   const pinLabel = firstPin
-    ? `⭐ ${getVoucherDisplayName(firstPin)}${Number(firstPin.amountAgorot) > 0 ? ` (${formatIlsShort(firstPin.amountAgorot)})` : ''} ← לקופה`
+    ? `⭐ ${getVoucherDisplayName(firstPin)}${Number(firstPin.amountAgorot) > 0 ? ` (${formatIlsShort(firstPin.amountAgorot)})` : ''} ‹`
     : '';
 
-  const pillBits = [];
-  if (ds.uploadingQ > 0) pillBits.push(`📤 מעלה ${ds.uploadingQ}`);
-  if (ds.processing.length > 0) pillBits.push(`⚡ מפענח ${ds.processing.length}`);
-  if (ds.queued.length > 0) pillBits.push(`🟣 ${ds.queued.length} בתור`);
-  if (ds.attention.length > 0) pillBits.push(`⚠️ ${ds.attention.length} לטיפול`);
-  else if (ds.expiring7Count > 0) pillBits.push(`🚨 ${ds.expiring7Count} פגים השבוע`);
+  // Compact single-line corner badge (0px vertical height added to Hub tile!)
+  let cornerText = '';
+  if (ds.uploadingQ > 0) cornerText = `📤 ${ds.uploadingQ}`;
+  else if (ds.processing.length > 0) cornerText = `⚡ ${ds.processing.length}`;
+  else if (ds.queued.length > 0) cornerText = `⏳ ${ds.queued.length}`;
+  else if (ds.attention.length > 0) cornerText = `⚠️ ${ds.attention.length}`;
+  else if (ds.expiring7Count > 0) cornerText = `🚨 ${ds.expiring7Count}`;
 
   const hasWarn = ds.attention.length > 0 || ds.expiring7Count > 0;
-  const sig = `${hasWarn ? 'W' : 'N'}|${pinLabel}|${pillBits.join(' • ')}`;
+  const sig = `${hasWarn ? 'W' : 'N'}|${hasCornerBtn ? 'M1' : 'M0'}|${pinLabel}|${cornerText}`;
   if (bar.dataset.sig === sig) return;
   bar.dataset.sig = sig;
 
@@ -1578,12 +1864,19 @@ export function enhanceHubVouchersTile() {
     pinBtn.textContent = pinLabel;
     pinBtn.style.display = pinLabel ? 'block' : 'none';
   }
-  const pillEl = bar.querySelector('#v79-hub-pill-slot');
-  if (pillEl) {
-    pillEl.textContent = pillBits.join(' • ');
-    pillEl.className = `v79-hub-pill${hasWarn ? ' warn' : ''}`;
-    pillEl.style.display = pillBits.length ? 'block' : 'none';
-  }
+  cornerBadge.textContent = cornerText;
+  cornerBadge.className = `v812-hub-corner-badge${hasWarn ? ' warn' : ''}${hasCornerBtn ? ' offset-mic' : ''}`;
+  cornerBadge.style.display = cornerText ? 'inline-block' : 'none';
+}
+
+export function getWalletViewDiag() {
+  return {
+    viewMode: uiState.viewMode,
+    renderCount: uiState.renderCount,
+    skippedCardRenders: uiState.skippedCardRenders,
+    selectedCount: uiState.selectedIds.size,
+    groupOpenEntries: uiState.groupOpenState.size
+  };
 }
 
 export function renderWalletOrHub() {

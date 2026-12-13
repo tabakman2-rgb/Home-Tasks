@@ -1,6 +1,6 @@
 {
-  "name": "Pulse Duo — רונן ועדי",
-  "short_name": "רונן & עדי",
+  "name": "Pulse Duo",
+  "short_name": "Pulse Duo",
   "description": "ניהול משימות, קניות והתחשבנות זוגית חכמה בזמן אמת",
   "scope": "./",
   "display": "standalone",

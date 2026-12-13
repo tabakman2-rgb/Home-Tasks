@@ -1,4 +1,4 @@
-// Pulse Duo v8.1.2 — Checkout Pass 3.1 (Live Code 128 SVG + Merchant Carousel + Split-Pay) & Visual Studio Editor
+// Pulse Duo v8.1.12 — Checkout Pass 3.1 (Live Code 128 SVG + Merchant Carousel + Split-Pay) & Visual Studio Editor
 import {
   VOUCHER_CATEGORIES, QUICK_CLUBS, QUICK_MERCHANTS_DEFAULT,
   getBrandTheme, inferCategoryFromMerchant, isPlaceholderMerchant,
@@ -174,7 +174,7 @@ export function injectModalStyles() {
     }
     .v80-pass-actions-top { display: flex; gap: 6px; flex-shrink: 0; }
     .v80-icon-circle {
-      width: 34px; height: 34px; border-radius: 999px;
+      width: 38px; height: 38px; border-radius: 999px;
       border: 1px solid rgba(255,255,255,0.28);
       background: rgba(0, 0, 0, 0.22);
       color: #fff; font-size: 14px; font-weight: 800;
@@ -257,8 +257,13 @@ export function injectModalStyles() {
     }
     .v80-copy-tile:active { transform: scale(0.985); }
     .v80-copy-tile.cvv {
-      border-color: rgba(217, 119, 6, 0.35);
-      background: rgba(245, 158, 11, 0.10);
+      border-color: rgba(217, 119, 6, 0.38);
+      background: rgba(245, 158, 11, 0.11);
+    }
+    html.dark .v80-copy-tile.cvv {
+      border-color: rgba(251, 191, 36, 0.44);
+      background: rgba(245, 158, 11, 0.18);
+      color: #fef3c7;
     }
     .v80-copy-tile > div:first-child { min-width: 0; flex: 1; }
     .v80-copy-mono {

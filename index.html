@@ -7,8 +7,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="רונן & עדי" />
-  <title>Pulse Duo ⚡ רונן ועדי v8.1.6</title>
+  <meta name="apple-mobile-web-app-title" content="Pulse Duo" />
+  <title>Pulse Duo ⚡ רונן ועדי v8.1.12</title>
 
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
@@ -19,6 +19,49 @@
       try {
         // Always clear stale v7.5.1 Hub HTML snapshot so an outdated screen NEVER flashes on launch
         localStorage.removeItem('ra_v70_hub_snap_v1');
+
+        // v8.1.12 Fix #1: Synchronously silence duplicate page-level AlertEngine task-deadline notifications
+        // on iOS PWA launch (both window.Notification & ServiceWorkerRegistration.showNotification).
+        // Real server Web Push in sw.js (20:30 Evening Briefing, Calendar reminders, Vouchers) is untouched!
+        (function () {
+          if (window.__PULSE_V812_NOTIF_SILENCED__) return;
+          window.__PULSE_V812_NOTIF_SILENCED__ = true;
+          var LOCAL_DEADLINE_RE = /(?:דדליין|באיחור|משימ(?:ה|ות)|📅|⏰)/;
+          try {
+            if (typeof window.Notification === 'function' && !window.Notification.__pulseV812Silenced) {
+              var NativeNotif = window.Notification;
+              var FilteredNotif = function (title, options) {
+                if (typeof title === 'string' && LOCAL_DEADLINE_RE.test(title)) {
+                  return { title: title, close: function () {}, addEventListener: function () {}, removeEventListener: function () {} };
+                }
+                return new NativeNotif(title, options);
+              };
+              FilteredNotif.prototype = NativeNotif.prototype;
+              Object.defineProperty(FilteredNotif, 'permission', { get: function () { return NativeNotif.permission; }, configurable: true });
+              if (typeof NativeNotif.requestPermission === 'function') {
+                FilteredNotif.requestPermission = NativeNotif.requestPermission.bind(NativeNotif);
+              }
+              if ('maxActions' in NativeNotif) {
+                Object.defineProperty(FilteredNotif, 'maxActions', { get: function () { return NativeNotif.maxActions; }, configurable: true });
+              }
+              FilteredNotif.__pulseV812Silenced = true;
+              window.Notification = FilteredNotif;
+            }
+          } catch (e) {}
+          try {
+            if (typeof ServiceWorkerRegistration !== 'undefined' && ServiceWorkerRegistration.prototype && typeof ServiceWorkerRegistration.prototype.showNotification === 'function' && !ServiceWorkerRegistration.prototype.showNotification.__pulseV812Silenced) {
+              var origSwShow = ServiceWorkerRegistration.prototype.showNotification;
+              var wrappedSwShow = function (title, options) {
+                if (typeof title === 'string' && LOCAL_DEADLINE_RE.test(title)) {
+                  return Promise.resolve();
+                }
+                return origSwShow.call(this, title, options);
+              };
+              wrappedSwShow.__pulseV812Silenced = true;
+              ServiceWorkerRegistration.prototype.showNotification = wrappedSwShow;
+            }
+          } catch (e) {}
+        })();
 
         // Seamless one-shot auto-reload if a newer Service Worker activates during launch
         if ('serviceWorker' in navigator) {
@@ -41,7 +84,7 @@
           });
           navigator.serviceWorker.addEventListener('message', function (ev) {
             var d = ev && ev.data;
-            if (d && d.type === 'PD_SW_ACTIVATED' && d.version && d.version !== '8.1.6') {
+            if (d && d.type === 'PD_SW_ACTIVATED' && d.version && d.version !== '8.1.12') {
               safeReloadOnce(d.version);
             }
           });
@@ -123,8 +166,8 @@
     @keyframes bootSkelPulse { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
   </style>
 
-  <link rel="stylesheet" href="./css/styles.css?v=8.1.6" />
-  <link rel="stylesheet" href="./css/v65-polish.css?v=8.1.6" />
+  <link rel="stylesheet" href="./css/styles.css?v=8.1.12" />
+  <link rel="stylesheet" href="./css/v65-polish.css?v=8.1.12" />
 
   <link rel="modulepreload" href="./js/constants.js" />
   <link rel="modulepreload" href="./js/v74-calendar-turbo.js" />
@@ -144,7 +187,7 @@
   <link rel="modulepreload" href="./js/vouchers/queue-service.js" />
   <link rel="modulepreload" href="./js/vouchers/ui-modals.js" />
   <link rel="modulepreload" href="./js/vouchers/wallet-view.js" />
-  <link rel="modulepreload" href="./js/vouchers/index.js?v=8.1.6" />
+  <link rel="modulepreload" href="./js/vouchers/index.js?v=8.1.12" />
 
   <link rel="preconnect" href="https://generativelanguage.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://api.groq.com" crossorigin />
@@ -183,7 +226,7 @@
         <span class="boot-shell-ico">⚡</span>
         <span>רונן & עדי</span>
       </div>
-      <span style="font-size:11px;opacity:.55;font-weight:700">v8.1.6 • טוען...</span>
+      <span style="font-size:11px;opacity:.55;font-weight:700">v8.1.12 • טוען...</span>
     </div>
   </div>
   <main id="main-root" class="container">
@@ -216,7 +259,7 @@
         var box = document.createElement('div');
         box.style.cssText = 'margin:24px auto;max-width:440px;padding:18px;border-radius:18px;background:#fff;color:#0f172a;border:1.5px solid #e11d48;box-shadow:0 10px 28px rgba(15,23,42,0.13);font-family:Heebo,sans-serif;direction:rtl;text-align:right;';
         box.innerHTML =
-          '<div style="font-size:16px;font-weight:900;color:#e11d48;margin-bottom:6px">⚠️ שגיאה בטעינת Pulse Duo v8.1.6</div>' +
+          '<div style="font-size:16px;font-weight:900;color:#e11d48;margin-bottom:6px">⚠️ שגיאה בטעינת Pulse Duo v8.1.12</div>' +
           '<div style="font-size:13px;font-weight:700;margin-bottom:8px">' + escHtml(title || 'האפליקציה לא הצליחה לעלות') + '</div>' +
           '<pre style="direction:ltr;text-align:left;background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:8px;font-size:11px;overflow:auto;max-height:150px;white-space:pre-wrap;word-break:break-word;margin:0 0 12px">' +
           escHtml(detail || 'בדוק שכל הקבצים בתיקיית js/ ו-css/ קיימים ב-GitHub') +
@@ -271,7 +314,7 @@
     })();
   </script>
 
-  <script type="module" src="./js/v65-boot.js?v=8.1.6"></script>
-  <script type="module" src="./js/vouchers/index.js?v=8.1.6"></script>
+  <script type="module" src="./js/v65-boot.js?v=8.1.12"></script>
+  <script type="module" src="./js/vouchers/index.js?v=8.1.12"></script>
 </body>
 </html>

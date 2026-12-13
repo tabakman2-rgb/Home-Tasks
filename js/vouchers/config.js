@@ -1,5 +1,5 @@
-// Pulse Duo v8.1.3 — Pulse Wallet Pro Config, Israeli Brand Identity Engine & Multi-Voucher Split Planner
-export const APP_VERSION = '8.1.6';
+// Pulse Duo v8.1.12 — Pulse Wallet Pro Config, Israeli Brand Identity Engine & Multi-Voucher Split Planner
+export const APP_VERSION = '8.1.12';
 export const IMAGE_CACHE_NAME = 'pulse-duo-media-v1';
 export const ZOMBIE_TIMEOUT_MS = 45 * 1000;
 export const DEFAULT_EDGE_URL = 'https://pulse-duo-edge.tabakman2.workers.dev';
@@ -113,8 +113,9 @@ export function getVoucherDisplayName(v = {}, isZombie = false) {
 
 export function isVoucherZombie(v = {}, now = Date.now()) {
   if (!v || v.status !== 'processing') return false;
-  const created = v.createdAtMs || Date.parse(v.updatedAt || 0) || now;
-  return (now - created) > ZOMBIE_TIMEOUT_MS;
+  // v8.1.12 Fix #2: Prefer updatedAt (actual processing start time) over createdAtMs so queued/retried vouchers are never falsely flagged as zombies
+  const startedAt = Date.parse(v.updatedAt || 0) || v.createdAtMs || now;
+  return (now - startedAt) > ZOMBIE_TIMEOUT_MS;
 }
 
 export function isVoucherUsable(v = {}) {

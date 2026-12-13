@@ -1,4 +1,4 @@
-// Pulse Duo v8.1.2 — Pulse Wallet 3.0 State, Unlimited Queue, Manual Create, Undo Redeem & Expense Bridge
+// Pulse Duo v8.1.12 — Pulse Wallet 3.0 State, Zero-AI SHA-256 Dedup, Batch File Dedup & Live Queue
 import {
   ZOMBIE_TIMEOUT_MS, getPulseConfig, rtdbFetch, sanitizeRtdbKey,
   todayLocalISO, parseLocaleNumber, isPlaceholderMerchant, getCanonicalMerchantKey, isVoucherZombie, isVoucherActive, isVoucherTrulyActionable, triggerHaptic, formatIlsShort
@@ -6,6 +6,7 @@ import {
 import { prepareVoucherUploadAssets, imageStore } from './media-pipeline.js';
 
 const MAX_CONCURRENT_UPLOADS = 2;
+export const INSTANT_SLOT_LIMIT = 4;
 
 function loadCachedVouchersSync() {
   try {
@@ -31,6 +32,29 @@ export const voucherState = {
 const listeners = new Set();
 const batchTrackers = new Map();
 const pendingDeletedIds = new Map();
+const activeUploadControllers = new Set();
+let cancelAllInflight = false;
+let localPersistTimer = null;
+let cachedDupRef = null;
+let cachedDupResult = [];
+
+// v8.1.11 Fix #4: Debounced localStorage write avoids main-thread JSON.stringify jank on every 2.2s poll
+export function flushLocalVouchersPersist() {
+  if (localPersistTimer) {
+    clearTimeout(localPersistTimer);
+    localPersistTimer = null;
+  }
+  try {
+    if (window.app?.vouchersMap && typeof window.app.vouchersMap === 'object') {
+      localStorage.setItem('ra_v68_vouchers', JSON.stringify(window.app.vouchersMap));
+    }
+  } catch {}
+}
+
+function scheduleLocalVouchersPersist(delayMs = 350) {
+  if (localPersistTimer) clearTimeout(localPersistTimer);
+  localPersistTimer = setTimeout(flushLocalVouchersPersist, delayMs);
+}
 
 export function markPendingLocalDelete(id, durationMs = 8800) {
   if (!id) return;
@@ -136,17 +160,20 @@ function mirrorVoucherIntoApp(voucher) {
 
   if (window.app?.vouchersMap && typeof window.app.vouchersMap === 'object') {
     window.app.vouchersMap[voucher.id] = { ...(window.app.vouchersMap[voucher.id] || {}), ...voucher };
-    try { localStorage.setItem('ra_v68_vouchers', JSON.stringify(window.app.vouchersMap)); } catch {}
+    scheduleLocalVouchersPersist();
   }
 }
 
 async function processQueueNext() {
-  if (voucherState.activeUploads >= MAX_CONCURRENT_UPLOADS) return;
+  if (cancelAllInflight || voucherState.activeUploads >= MAX_CONCURRENT_UPLOADS) return;
   const item = voucherState.queue.find((x) => x.state === 'queued');
   if (!item) return;
 
   voucherState.activeUploads++;
   item.state = 'preparing';
+  const uploadCtrl = new AbortController();
+  item._abortCtrl = uploadCtrl;
+  activeUploadControllers.add(uploadCtrl);
   emitState('queue');
 
   try {
@@ -154,6 +181,7 @@ async function processQueueNext() {
     if (!edgeToken) throw new Error('חסר PULSE_EDGE_TOKEN — לחץ על ⚙️ להגדרת החיבור');
 
     let serverQueued = false;
+    let serverDup = null;
     if (item.kind === 'file') {
       const { aiBlob, displayBlob, barcodes } = await prepareVoucherUploadAssets(item.file);
       await imageStore.putLocal(item.jobId, displayBlob);
@@ -172,12 +200,15 @@ async function processQueueNext() {
         fd.append('batchTotal', String(item.batchTotal));
         fd.append('batchIndex', String(item.batchIndex || 0));
       }
+      if (item.forceQueue) fd.append('forceQueue', '1');
       if (item.extraText) fd.append('text', item.extraText);
 
+      if (uploadCtrl.signal.aborted) throw new Error('aborted_by_user');
       const res = await fetch(`${edgeUrl}/vouchers/ingest`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${edgeToken}`, 'X-Pulse-User': activeUser },
-        body: fd
+        body: fd,
+        signal: uploadCtrl.signal
       });
       if (!res.ok) {
         const errObj = await res.json().catch(() => ({}));
@@ -185,10 +216,15 @@ async function processQueueNext() {
       }
       const resJson = await res.json().catch(() => ({}));
       serverQueued = Boolean(resJson.queued);
+      if (resJson.duplicate) {
+        serverDup = resJson;
+        await imageStore.evict(item.jobId).catch(() => {});
+      }
     } else {
       item.state = 'uploading';
       emitState('queue');
 
+      if (uploadCtrl.signal.aborted) throw new Error('aborted_by_user');
       const res = await fetch(`${edgeUrl}/vouchers/ingest`, {
         method: 'POST',
         headers: {
@@ -202,8 +238,10 @@ async function processQueueNext() {
           text: item.text,
           batchId: item.batchId || '',
           batchTotal: item.batchTotal || 1,
-          batchIndex: item.batchIndex || 0
-        })
+          batchIndex: item.batchIndex || 0,
+          forceQueue: Boolean(item.forceQueue)
+        }),
+        signal: uploadCtrl.signal
       });
       if (!res.ok) {
         const errObj = await res.json().catch(() => ({}));
@@ -216,10 +254,23 @@ async function processQueueNext() {
     item.state = 'handed_off';
     emitState('queue');
 
-    if (item.batchTotal <= 1) {
-      toastSink(serverQueued
-        ? '🟣 השובר נכנס לתור החכם ויעובד במקסימום דיוק — אפשר לנעול!'
-        : '⚡ השובר נשלח לעיבוד במקסימום דיוק — אפשר לנעול!', 'info');
+    if (serverDup) {
+      if (item.batchTotal <= 1) {
+        const dupName = serverDup.existingMerchant ? ` (${serverDup.existingMerchant})` : '';
+        toastSink(`♻️ צילום זהה כבר קיים בארנק${dupName} — נחסכה סריקת AI`, 'info', serverDup.existingId ? {
+          label: '👁️ פתח קיים',
+          onClick: () => window.PulseV78Vouchers?.openUnifiedVoucher?.(serverDup.existingId)
+        } : null);
+      } else if (item.batchId && batchTrackers.has(item.batchId)) {
+        const tr = batchTrackers.get(item.batchId);
+        tr.succeeded++;
+        tr.settled++;
+        if (tr.settled >= tr.total) finalizeClientBatch(item.batchId, tr);
+      }
+    } else if (item.batchTotal <= 1) {
+      toastSink((item.forceQueue || serverQueued)
+        ? '📦 השובר נשלח לבאץ׳ ברקע — אפשר לנעול מסך, תקבל התראה בסיום'
+        : '⚡ השובר בעיבוד מיידי — יתעדכן בשקט ברשימה', 'info');
     } else if (item.batchId && batchTrackers.has(item.batchId)) {
       const tr = batchTrackers.get(item.batchId);
       tr.succeeded++;
@@ -228,24 +279,28 @@ async function processQueueNext() {
     }
 
     refreshVouchersFromCloud();
-    item.resolve({ ok: true, jobId: item.jobId, queued: serverQueued });
+    item.resolve({ ok: true, jobId: item.jobId, queued: serverQueued, duplicate: Boolean(serverDup) });
   } catch (err) {
-    item.state = 'error';
-    item.error = err?.message || 'שגיאה בהעלאה';
+    const isUserAbort = err?.name === 'AbortError' || err?.message === 'aborted_by_user';
+    item.state = isUserAbort ? 'cancelled' : 'error';
+    item.error = isUserAbort ? '' : (err?.message || 'שגיאה בהעלאה');
     emitState('queue');
-    toastSink(`❌ ${item.error}`, 'error');
-    if (item.batchId && batchTrackers.has(item.batchId)) {
+    if (!isUserAbort) toastSink(`❌ ${item.error}`, 'error');
+    if (!isUserAbort && item.batchId && batchTrackers.has(item.batchId)) {
       const tr = batchTrackers.get(item.batchId);
       tr.failed++;
       tr.settled++;
       if (tr.settled >= tr.total) finalizeClientBatch(item.batchId, tr);
     }
-    item.reject(err);
+    if (isUserAbort) item.resolve({ ok: false, cancelled: true, jobId: item.jobId });
+    else item.reject(err);
   } finally {
-    voucherState.activeUploads--;
+    activeUploadControllers.delete(uploadCtrl);
+    delete item._abortCtrl;
+    voucherState.activeUploads = Math.max(0, voucherState.activeUploads - 1);
     setTimeout(() => {
       const i = voucherState.queue.indexOf(item);
-      if (i !== -1 && (item.state === 'handed_off' || item.state === 'error')) {
+      if (i !== -1 && (item.state === 'handed_off' || item.state === 'error' || item.state === 'cancelled')) {
         voucherState.queue.splice(i, 1);
         emitState('queue');
       }
@@ -273,24 +328,52 @@ async function finalizeClientBatch(batchId, tr) {
       toastSink(`📦 עלו ${tr.succeeded} מתוך ${tr.total} תמונות (${tr.failed} נכשלו) — תקבל התראה בסיום העיבוד.`, 'info');
     }
   } else if (tr.succeeded > 0) {
-    toastSink(`📦 כל ${tr.succeeded} התמונות עלו לתור השרת! תקבל התראה אחת בסיום — אפשר לסגור את האפליקציה.`, 'ok');
+    if (tr.mode === 'instant4' && tr.overflowCount === 0) {
+      toastSink(`⚡ ${tr.succeeded} שוברים בעיבוד מיידי במקביל — יתעדכנו בשקט ברשימה.`, 'ok');
+    } else if (tr.mode === 'instant4' && tr.overflowCount > 0) {
+      toastSink(`⚡ ${INSTANT_SLOT_LIMIT} שוברים בעיבוד מיידי + ${tr.overflowCount} נשלחו לבאץ׳ ברקע — אפשר לנעול מסך, תקבל התראה אחת בסיום.`, 'ok');
+    } else {
+      toastSink(`📦 כל ${tr.succeeded} השוברים עלו לבאץ׳ ברקע! תקבל התראה אחת בסיום — אפשר לנעול מסך.`, 'ok');
+    }
   }
 }
 
-export function enqueueFiles(fileList, extraText = '') {
-  const files = Array.from(fileList || []).filter(Boolean);
-  if (!files.length) return [];
+export function enqueueFiles(fileList, extraText = '', opts = {}) {
+  const rawFiles = Array.from(fileList || []).filter(Boolean);
+  if (!rawFiles.length) return [];
+  // Deduplicate identical files selected twice in the same batch before compression/upload
+  const seenKeys = new Set();
+  const files = [];
+  let dupSkipped = 0;
+  for (const f of rawFiles) {
+    const sig = `${f.name || ''}|${f.size || 0}|${f.lastModified || 0}`;
+    if (seenKeys.has(sig)) { dupSkipped++; continue; }
+    seenKeys.add(sig);
+    files.push(f);
+  }
+  if (dupSkipped > 0) {
+    toastSink(`♻️ דולגו ${dupSkipped} קבצים כפולים שנבחרו פעמיים`, 'info');
+  }
+  const mode = (opts?.mode === 'batch' || opts?.forceQueue) ? 'batch' : 'instant4';
   const batchTotal = files.length;
+  const overflowCount = mode === 'instant4' ? Math.max(0, batchTotal - INSTANT_SLOT_LIMIT) : 0;
   const batchId = batchTotal > 1 ? generateId('b') : '';
   if (batchTotal > 1) {
-    batchTrackers.set(batchId, { total: batchTotal, settled: 0, succeeded: 0, failed: 0 });
-    toastSink(`📤 מעלה ${batchTotal} תמונות לתור החכם...`, 'info');
+    batchTrackers.set(batchId, { total: batchTotal, settled: 0, succeeded: 0, failed: 0, mode, overflowCount });
+    if (mode === 'batch') {
+      toastSink(`📦 מעלה ${batchTotal} שוברים לבאץ׳ ברקע...`, 'info');
+    } else if (overflowCount > 0) {
+      toastSink(`⚡ ${INSTANT_SLOT_LIMIT} שוברים בעיבוד מיידי + ${overflowCount} עוברים אוטומטית לבאץ׳ ברקע...`, 'info');
+    } else {
+      toastSink(`⚡ מעבד כעת ${batchTotal} שוברים במקביל...`, 'info');
+    }
   }
   return files.map((file, idx) => {
     const jobId = generateId('v');
+    const itemForceQueue = (mode === 'batch') || (idx >= INSTANT_SLOT_LIMIT);
     return new Promise((resolve, reject) => {
       voucherState.queue.push({
-        jobId, kind: 'file', file, extraText,
+        jobId, kind: 'file', file, extraText, forceQueue: itemForceQueue,
         batchId, batchTotal, batchIndex: idx,
         label: file.name || `שובר ${idx + 1}`, state: 'queued', resolve, reject
       });
@@ -585,6 +668,7 @@ export async function markVoucherRedeemed(voucher, { purgeImage = false } = {}) 
     const mediaId = voucher.imageId || voucher.id;
     const params = new URLSearchParams({ voucherId: voucher.id });
     if (voucher.storage?.originalKey) params.set('originalKey', voucher.storage.originalKey);
+    if (voucher.imageHash) params.set('imageHash', voucher.imageHash);
     if (edgeToken) {
       const delRes = await fetch(`${edgeUrl}/vouchers/image/${encodeURIComponent(mediaId)}?${params}`, {
         method: 'DELETE', headers: { Authorization: `Bearer ${edgeToken}` }
@@ -624,6 +708,7 @@ export async function purgeRedeemedImages() {
     const mediaId = v.imageId || v.id;
     const params = new URLSearchParams({ voucherId: v.id });
     if (v.storage?.originalKey) params.set('originalKey', v.storage.originalKey);
+    if (v.imageHash) params.set('imageHash', v.imageHash);
     try {
       if (edgeToken) {
         const delRes = await fetch(`${edgeUrl}/vouchers/image/${encodeURIComponent(mediaId)}?${params}`, {
@@ -651,6 +736,7 @@ export async function deleteVoucherCompletely(voucher, { keepCodeIndex = false, 
   const mediaId = voucher.imageId || voucher.id;
   const params = new URLSearchParams({ voucherId: voucher.id });
   if (voucher.storage?.originalKey) params.set('originalKey', voucher.storage.originalKey);
+  if (voucher.imageHash) params.set('imageHash', voucher.imageHash);
   if (!keepCodeIndex && voucher.code) params.set('code', voucher.code);
   if (voucher.batchId) params.set('batchId', voucher.batchId);
   if (voucher.batchTotal > 1) params.set('batchTotal', String(voucher.batchTotal));
@@ -658,7 +744,7 @@ export async function deleteVoucherCompletely(voucher, { keepCodeIndex = false, 
   markPendingLocalDelete(voucher.id, 10000);
   if (window.app?.vouchersMap && window.app.vouchersMap[voucher.id]) {
     delete window.app.vouchersMap[voucher.id];
-    try { localStorage.setItem('ra_v68_vouchers', JSON.stringify(window.app.vouchersMap)); } catch {}
+    scheduleLocalVouchersPersist();
   }
 
   const ops = [
@@ -673,9 +759,14 @@ export async function deleteVoucherCompletely(voucher, { keepCodeIndex = false, 
       const data = (res && res.ok) ? await res.json().catch(() => ({})) : {};
       if (!data.sharedByAnother) await imageStore.evict(mediaId);
     })());
-  } else if (!keepCodeIndex && voucher.code) {
-    const idxKey = sanitizeRtdbKey(voucher.code);
-    if (idxKey) ops.push(rtdbFetch(`_snapshots/voucher_code_index/${encodeURIComponent(idxKey)}`, 'DELETE').catch(() => {}));
+  } else {
+    if (!keepCodeIndex && voucher.code) {
+      const idxKey = sanitizeRtdbKey(voucher.code);
+      if (idxKey) ops.push(rtdbFetch(`_snapshots/voucher_code_index/${encodeURIComponent(idxKey)}`, 'DELETE').catch(() => {}));
+    }
+    if (!skipImageDelete && voucher.imageHash) {
+      ops.push(rtdbFetch(`_snapshots/voucher_hash_index/${encodeURIComponent(voucher.imageHash)}`, 'DELETE').catch(() => {}));
+    }
   }
   await Promise.all(ops);
   if (!skipRefresh) refreshVouchersFromCloud();
@@ -698,14 +789,48 @@ let autoDrainInflight = false;
 let lastAutoDrainTs = 0;
 const autoRetriedZombieIds = new Set();
 
-// Fix v8.1.6: Safety-net fallback only (>=75s overdue, 45s cooldown) so browser never races with 1-min Cloudflare Cron
-async function triggerAutoDrainIfNeeded(queuedList = []) {
+// Fix v8.1.7: Explicit manual queue kick ("⚡ עבד עכשיו") + 65s safety-net fallback
+export async function drainQueueNow() {
+  const { edgeUrl, edgeToken, activeUser } = getPulseConfig();
+  if (!edgeToken) { toastSink('חסר מפתח Edge בהגדרות', 'error'); return null; }
+  if (autoDrainInflight) { toastSink('⚡ התור כבר מעובד כרגע...', 'info'); return null; }
+  autoDrainInflight = true;
+  lastAutoDrainTs = Date.now();
+  toastSink('⚡ מפעיל עיבוד תור השוברים...', 'info');
+  try {
+    const res = await fetch(`${edgeUrl}/vouchers/queue/drain`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${edgeToken}`, 'X-Pulse-User': activeUser }
+    });
+    if (!res.ok) {
+      toastSink(`❌ שגיאה בניקוז התור (${res.status})`, 'error');
+      return null;
+    }
+    const data = await res.json().catch(() => ({}));
+    await refreshVouchersFromCloud();
+    if (data?.processed > 0) {
+      toastSink(`✅ עובדו ${data.processed} שוברים מהתור`, 'ok');
+    } else if (data?.totalQueued > 0) {
+      toastSink('⏳ השוברים בהשהיית מכסה קצרה — יעובדו אוטומטית בטיק הקרוב', 'info');
+    } else {
+      toastSink('✨ התור ריק — כל השוברים מעודכנים', 'ok');
+    }
+    return data;
+  } catch {
+    toastSink('❌ לא ניתן להתחבר לשרת ה-Edge כרגע', 'error');
+    return null;
+  } finally {
+    autoDrainInflight = false;
+  }
+}
+
+// v8.1.11 Turbo-Hybrid Client Pump: Immediately drains eligible queued vouchers every ~2.5s while app is open (0 Cron wait!)
+async function triggerAutoDrainIfNeeded(queuedList = [], activeProcessingCount = 0) {
   const now = Date.now();
-  if (autoDrainInflight || (now - lastAutoDrainTs) < 45000) return;
+  if (cancelAllInflight || autoDrainInflight || activeProcessingCount >= INSTANT_SLOT_LIMIT || (now - lastAutoDrainTs) < 2500) return;
   const readyToDrain = queuedList.some((v) => {
     const nextAt = Number(v.nextAttemptAtMs) || 0;
-    const dueAt = nextAt > 0 ? nextAt : (Number(v.createdAtMs) || Date.parse(v.createdAt || 0) || now);
-    return (now - dueAt) >= 75000;
+    return nextAt <= now;
   });
   if (!readyToDrain) return;
   const { edgeUrl, edgeToken, activeUser } = getPulseConfig();
@@ -720,11 +845,70 @@ async function triggerAutoDrainIfNeeded(queuedList = []) {
     if (res && res.ok) {
       const data = await res.json().catch(() => ({}));
       if (data?.processed > 0) {
-        setTimeout(() => refreshVouchersFromCloud(), 400);
+        setTimeout(() => refreshVouchersFromCloud(), 300);
       }
     }
   } catch {} finally {
     autoDrainInflight = false;
+  }
+}
+
+// v8.1.11: Stop ALL active client uploads + clear server queue/processing stubs + KV media + hash index + open batches
+export async function cancelAllVoucherProcessing() {
+  if (cancelAllInflight) return null;
+  cancelAllInflight = true;
+  try {
+    for (const ctrl of Array.from(activeUploadControllers)) {
+      try { ctrl.abort(); } catch {}
+    }
+    activeUploadControllers.clear();
+    for (const qItem of voucherState.queue) {
+      if (qItem.jobId) imageStore.evict(qItem.jobId).catch(() => {});
+      try { qItem.resolve?.({ ok: false, cancelled: true, jobId: qItem.jobId }); } catch {}
+    }
+    voucherState.queue = [];
+    batchTrackers.clear();
+
+    const inFlight = voucherState.vouchers.filter((v) =>
+      isVoucherActive(v) && (v.status === 'queued' || v.status === 'processing')
+    );
+    for (const v of inFlight) {
+      markPendingLocalDelete(v.id, 15000);
+      if (window.app?.vouchersMap && window.app.vouchersMap[v.id]) {
+        delete window.app.vouchersMap[v.id];
+      }
+      imageStore.evict(v.imageId || v.id).catch(() => {});
+    }
+    if (inFlight.length > 0) scheduleLocalVouchersPersist();
+
+    if (voucherState.pollTimer) {
+      clearInterval(voucherState.pollTimer);
+      voucherState.pollTimer = null;
+      voucherState._pollMs = 0;
+    }
+    emitState('cancel-all');
+
+    const { edgeUrl, edgeToken, activeUser } = getPulseConfig();
+    let serverData = null;
+    if (edgeToken) {
+      try {
+        const res = await fetch(`${edgeUrl}/vouchers/queue/cancel-all`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${edgeToken}`, 'X-Pulse-User': activeUser }
+        });
+        if (res && res.ok) serverData = await res.json().catch(() => null);
+      } catch {}
+    } else if (inFlight.length > 0) {
+      await Promise.allSettled(inFlight.map((v) => rtdbFetch(`vouchers/${encodeURIComponent(v.id)}`, 'DELETE')));
+    }
+
+    triggerHaptic('warn');
+    const cnt = Math.max(inFlight.length, Number(serverData?.cancelledCount) || 0);
+    toastSink(cnt > 0 ? `🛑 בוטלו ${cnt} שוברים בעיבוד` : '🛑 העיבוד הפעיל בוטל', 'info');
+    setTimeout(() => refreshVouchersFromCloud(), 500);
+    return serverData || { ok: true, cancelledCount: cnt };
+  } finally {
+    cancelAllInflight = false;
   }
 }
 
@@ -795,6 +979,9 @@ export async function refreshVouchersFromCloud() {
               missingFields: Array.isArray(v.missingFields) ? v.missingFields : [],
               duplicateMatch: v.duplicateMatch || null,
               errorReason: v.errorReason || null,
+              queueAttempts: Number(v.queueAttempts) || 0,
+              nextAttemptAtMs: Number(v.nextAttemptAtMs) || 0,
+              queueReason: v.queueReason || '',
               needsReview: Boolean(v.needsReview),
               pinned: Boolean(v.pinned)
             };
@@ -802,7 +989,7 @@ export async function refreshVouchersFromCloud() {
           }
         }
         if (changed) {
-          try { localStorage.setItem('ra_v68_vouchers', JSON.stringify(app.vouchersMap)); } catch {}
+          scheduleLocalVouchersPersist();
           if (app.tab === 'hub') {
             try { app.renderMainPreservingFocus?.(); } catch {}
           }
@@ -813,16 +1000,25 @@ export async function refreshVouchersFromCloud() {
     emitState('cloud');
 
     const now = Date.now();
-    const hasProcessing = voucherState.vouchers.some(
-      (v) => v.status === 'processing' && (now - (v.createdAtMs || Date.parse(v.updatedAt || 0) || 0)) <= ZOMBIE_TIMEOUT_MS
+    // Prune unbounded autoRetriedZombieIds against currently active processing vouchers
+    if (autoRetriedZombieIds.size > 0) {
+      const liveProcIds = new Set(voucherState.vouchers.filter((v) => isVoucherActive(v) && v.status === 'processing').map((v) => v.id));
+      for (const zid of Array.from(autoRetriedZombieIds)) {
+        if (!liveProcIds.has(zid)) autoRetriedZombieIds.delete(zid);
+      }
+    }
+
+    const activeProcessingList = voucherState.vouchers.filter(
+      (v) => isVoucherActive(v) && v.status === 'processing' && !isVoucherZombie(v, now)
     );
+    const hasProcessing = activeProcessingList.length > 0;
     const queuedList = voucherState.vouchers.filter((v) => isVoucherActive(v) && v.status === 'queued');
     const hasQueued = queuedList.length > 0;
 
-    // Zero-Touch Self-Healing: silently drain queued vouchers & auto-retry any stuck zombie ONCE!
-    if (document.visibilityState === 'visible') {
+    // Turbo-Hybrid Client Pump: drains eligible queued vouchers every 2.5s while visible & auto-retries stuck zombies ONCE
+    if (document.visibilityState === 'visible' && !cancelAllInflight) {
       if (hasQueued) {
-        triggerAutoDrainIfNeeded(queuedList);
+        triggerAutoDrainIfNeeded(queuedList, activeProcessingList.length);
       }
       const stuckZombies = voucherState.vouchers.filter((v) =>
         isVoucherActive(v) &&
@@ -836,7 +1032,7 @@ export async function refreshVouchersFromCloud() {
       }
     }
 
-    const desiredInterval = hasProcessing ? 2500 : (hasQueued ? 7000 : 0);
+    const desiredInterval = (hasProcessing || hasQueued) ? 2200 : 0;
     if (desiredInterval > 0) {
       if (!voucherState.pollTimer || voucherState._pollMs !== desiredInterval) {
         if (voucherState.pollTimer) clearInterval(voucherState.pollTimer);
@@ -991,6 +1187,7 @@ export async function bulkDeleteVouchers(vouchers = []) {
 
 
 export function findExactDuplicateVouchers() {
+  if (cachedDupRef === voucherState.vouchers) return cachedDupResult;
   const byCode = new Map();
   for (const v of voucherState.vouchers) {
     if (!v || !v.code || v.status === 'failed' || v.status === 'queued' || v.status === 'processing') continue;
@@ -1023,6 +1220,8 @@ export function findExactDuplicateVouchers() {
       }
     }
   }
+  cachedDupRef = voucherState.vouchers;
+  cachedDupResult = duplicates;
   return duplicates;
 }
 
