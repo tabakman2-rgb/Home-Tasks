@@ -1,4 +1,4 @@
-// Pulse Duo v8.1.13 — Pulse Wallet Pro (Smart 1536px Vision Compression, SHA-256 Zero-AI Dedup, Live Queue)
+// Pulse Duo v8.1.14 — Pulse Wallet Pro (Smart 1536px Vision Compression, SHA-256 Zero-AI Dedup, Live Queue)
 import {
   APP_VERSION, VOUCHER_CATEGORIES, getCategoryMeta, getBrandTheme,
   getCanonicalMerchantLabel, getCanonicalMerchantKey, getVoucherDisplayName, isVoucherZombie, isVoucherActive, isVoucherTrulyActionable,
@@ -70,6 +70,17 @@ export function triggerNativeFilePicker(mode = 'instant4') {
         } else {
           const runMode = pendingPickerMode;
           Promise.allSettled(enqueueFiles(e.target.files, '', { mode: runMode, forceQueue: runMode === 'batch' }));
+          if (runMode === 'instant4') {
+            uiState.viewMode = 'active';
+            uiState.filter = 'all';
+            uiState.search = '';
+            const searchInp = document.getElementById('v80-search-input');
+            if (searchInp) searchInp.value = '';
+            const clearBtn = document.getElementById('v80-search-clear');
+            if (clearBtn) clearBtn.style.display = 'none';
+            navigateToVouchersTab({ filter: 'all' });
+            try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch { try { window.scrollTo(0, 0); } catch {} }
+          }
         }
         e.target.value = '';
       }
@@ -164,11 +175,11 @@ function injectWalletStyles() {
       margin-bottom: 10px;
     }
     .v819-hero-row {
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      display: flex; flex-direction: column; align-items: stretch; gap: 11px;
       position: relative; z-index: 1;
     }
     .v819-hero-actions {
-      display: flex; align-items: center; gap: 5px; flex-shrink: 0;
+      display: flex; align-items: stretch; gap: 7px; width: 100%;
     }
     .v819-scan-primary {
       border: 0; border-radius: 13px; padding: 10px 14px; min-height: 40px;
@@ -180,10 +191,10 @@ function injectWalletStyles() {
     }
     .v819-scan-primary:active { transform: scale(0.96); }
     .v819-more-btn {
-      width: 36px; height: 38px; border-radius: 12px;
-      border: 1px solid rgba(255, 255, 255, 0.30);
+      width: 44px; height: 44px; border-radius: 14px; flex-shrink: 0;
+      border: 1px solid rgba(255, 255, 255, 0.32);
       background: rgba(255, 255, 255, 0.18); color: #ffffff;
-      font-size: 18px; font-weight: 900; line-height: 1; letter-spacing: 0.04em;
+      font-size: 20px; font-weight: 900; line-height: 1; letter-spacing: 0.04em;
       cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
       backdrop-filter: blur(8px); transition: background 0.15s ease;
     }
@@ -256,7 +267,7 @@ function injectWalletStyles() {
       display: flex; align-items: flex-end; justify-content: space-between; gap: 10px;
       margin-bottom: 14px; position: relative; z-index: 1;
     }
-    .v80-hero-total { font-size: clamp(24px, 7vw, 32px); font-weight: 900; line-height: 1; letter-spacing: -0.02em; }
+    .v80-hero-total { font-size: clamp(28px, 8.5vw, 36px); font-weight: 900; line-height: 1; letter-spacing: -0.02em; }
     .v80-hero-sub { font-size: 12.5px; font-weight: 700; opacity: 0.9; margin-top: 4px; }
     .v80-hero-pills { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
     .v80-hero-alert-pill {
@@ -598,41 +609,42 @@ function injectWalletStyles() {
     .v80-meter-disp { background: #3b82f6; height: 100%; }
     .v80-meter-orig { background: #f59e0b; height: 100%; }
 
-    /* Unified Split Action Capsule [ + שובר | 📦 באץ׳ ] — Wallet Hero & Slim Hub Tile (v8.1.13) */
+    /* Prominent Split Action Capsule [ ⚡ עד 4 | 📦 באץ׳ ] — Wallet Hero & Hub Tile (v8.1.14) */
     .v812-split-capsule {
-      display: inline-grid;
+      display: grid;
       grid-template-columns: minmax(0, 1.12fr) 1px minmax(0, 1fr);
       align-items: stretch;
-      border-radius: 12px;
+      border-radius: 14px;
       overflow: hidden;
       direction: rtl;
       box-sizing: border-box;
     }
     .v812-split-capsule.hero {
-      height: 38px;
-      border: 1px solid rgba(255, 255, 255, 0.30);
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+      flex: 1;
+      height: 44px;
+      border: 1.5px solid rgba(255, 255, 255, 0.34);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.20);
     }
     .v812-split-capsule.hub {
       width: 100%;
-      height: 38px;
-      border-radius: 12px;
-      border: 1px solid rgba(99, 102, 241, 0.36);
-      box-shadow: 0 4px 12px rgba(79, 70, 229, 0.22);
+      height: 44px;
+      border-radius: 14px;
+      border: 1.5px solid rgba(99, 102, 241, 0.42);
+      box-shadow: 0 6px 16px rgba(79, 70, 229, 0.24);
     }
     .v812-cap-half {
       border: 0;
       margin: 0;
-      padding: 0 8px;
+      padding: 0 10px;
       min-width: 0;
-      font-size: 12px;
+      font-size: 14px;
       font-weight: 900;
       font-family: inherit;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 3px;
+      gap: 4px;
       white-space: nowrap;
       overflow: hidden;
       transition: transform 0.12s ease, opacity 0.15s ease;
@@ -643,37 +655,38 @@ function injectWalletStyles() {
       color: #312e81;
     }
     .v812-split-capsule.hero .v812-cap-half.batch {
-      background: rgba(255, 255, 255, 0.20);
+      background: rgba(255, 255, 255, 0.22);
       color: #ffffff;
       backdrop-filter: blur(8px);
     }
     .v812-split-capsule.hero .v812-cap-div {
-      background: rgba(255, 255, 255, 0.34);
+      background: rgba(255, 255, 255, 0.36);
     }
     .v812-split-capsule.hub .v812-cap-half {
-      padding: 0 4px;
-      font-size: 12px;
+      padding: 0 3px;
+      gap: 3px;
+      font-size: 12.5px;
     }
     .v812-split-capsule.hub .v812-cap-half.instant {
       background: linear-gradient(135deg, #4f46e5, #7c3aed);
       color: #ffffff;
     }
     .v812-split-capsule.hub .v812-cap-half.batch {
-      background: rgba(79, 70, 229, 0.13);
+      background: rgba(79, 70, 229, 0.14);
       color: #312e81;
     }
     html.dark .v812-split-capsule.hub .v812-cap-half.batch {
-      background: rgba(129, 140, 248, 0.22);
+      background: rgba(129, 140, 248, 0.24);
       color: #e0e7ff;
     }
     .v812-split-capsule.hub .v812-cap-div {
-      background: rgba(99, 102, 241, 0.34);
+      background: rgba(99, 102, 241, 0.38);
     }
 
-    /* Slim Hub Tile Layout (0px status height via top-left corner pill, auto-offset when tile has mic button) */
-    .v79-hub-bar { margin-top: 6px; display: flex; flex-direction: column; gap: 4px; width: 100%; direction: rtl; }
+    /* Hub Tile Layout (0px status height via top-left corner pill, auto-offset when tile has mic button) */
+    .v79-hub-bar { margin-top: 8px; display: flex; flex-direction: column; gap: 5px; width: 100%; direction: rtl; }
     .v812-hub-pin-inline {
-      width: 100%; padding: 1px 2px; border: 0; background: transparent;
+      width: 100%; padding: 2px 2px; border: 0; background: transparent;
       color: #b45309; font-size: 11.5px; font-weight: 800; font-family: inherit;
       cursor: pointer; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
@@ -748,7 +761,7 @@ function getWalletDataset() {
   return {
     active, archived, pinned, activeTotalAgorot, archivedTotalAgorot, monthSavedAgorot,
     expiring30Count, expiring30Agorot, expiring7Count, expiring7Agorot, catTotals,
-    uploadingQ: voucherState.queue.length, queued, processing, attention
+    uploadingQ: voucherState.queue.filter((x) => x && (x.state === 'queued' || x.state === 'preparing' || x.state === 'uploading')).length, queued, processing, attention
   };
 }
 
@@ -1039,8 +1052,8 @@ function ensureWalletShell(main) {
         <div class="v819-hero-row">
           <div id="v80-hero-metrics" style="min-width:0"></div>
           <div class="v819-hero-actions">
-            <div class="v812-split-capsule hero" role="group" aria-label="הוספת שוברים">
-              <button type="button" class="v812-cap-half instant" id="v80-btn-scan" title="הוספת שובר אחד או עד 4 במקביל (5+ עובר אוטומטית לבאץ׳)">+ שובר</button>
+            <div class="v812-split-capsule hero" role="group" aria-label="סריקת שוברים">
+              <button type="button" class="v812-cap-half instant" id="v80-btn-scan" title="סריקה מיידית בלייב של עד 4 שוברים במקביל (5+ עובר לבאץ׳)">⚡ עד 4</button>
               <span class="v812-cap-div" aria-hidden="true"></span>
               <button type="button" class="v812-cap-half batch" id="v812-btn-batch" title="שליחת ערמת שוברים לרקע עם התראה אחת בסיום">📦 באץ׳</button>
             </div>
@@ -1787,7 +1800,7 @@ export function enhanceHubVouchersTile() {
     if (act === 'v681-open-voucher' || act === 'v681-peek-open-voucher') return;
     const txt = (el.textContent || '').trim();
     const isLegacyVoucherAct = /(?:batch[-_]?voucher|add[-_]?voucher|new[-_]?voucher|scan[-_]?voucher|open[-_]?batch)/i.test(act);
-    const isLegacyAddLabel = el.tagName === 'BUTTON' && txt.length <= 28 && !txt.includes('🎤') && /^(?:[+➕📷📦]\s*)?(?:שובר(?:\s*חדש)?|הוסף\s*שובר|באץ׳|סרוק)/.test(txt);
+    const isLegacyAddLabel = el.tagName === 'BUTTON' && txt.length <= 28 && !txt.includes('🎤') && /^(?:[+➕📷📦⚡]\s*)?(?:שובר(?:\s*חדש)?|הוסף\s*שובר|באץ׳|סרוק|עד\s*4)/.test(txt);
     if (isLegacyVoucherAct || isLegacyAddLabel) {
       el.style.display = 'none';
     }
@@ -1812,8 +1825,8 @@ export function enhanceHubVouchersTile() {
     bar.className = 'v79-hub-bar';
     bar.innerHTML = `
       <button type="button" class="v812-hub-pin-inline" id="v81-hub-pin-trigger" style="display:none"></button>
-      <div class="v812-split-capsule hub" role="group" aria-label="הוספת שוברים">
-        <button type="button" class="v812-cap-half instant" id="v812-hub-scan-instant">+ שובר</button>
+      <div class="v812-split-capsule hub" role="group" aria-label="סריקת שוברים">
+        <button type="button" class="v812-cap-half instant" id="v812-hub-scan-instant">⚡ עד 4</button>
         <span class="v812-cap-div" aria-hidden="true"></span>
         <button type="button" class="v812-cap-half batch" id="v812-hub-scan-batch">📦 באץ׳</button>
       </div>

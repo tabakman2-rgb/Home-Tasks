@@ -1,4 +1,4 @@
-// Pulse Duo v8.1.13 — Pulse Wallet 3.0 Full Native Takeover + Safe Version Sync + Deep Links
+// Pulse Duo v8.1.14 — Pulse Wallet 3.0 Full Native Takeover + Safe Version Sync + Deep Links
 import { APP_VERSION, isVoucherTrulyActionable } from './config.js';
 import { imageStore } from './media-pipeline.js';
 import {
@@ -461,7 +461,7 @@ if (!window.__PULSE_V80_WALLET_LOADED__) {
     pollMs: voucherState._pollMs || 0
   });
 
-  // v8.1.13 Fallback: Silence duplicate page-level AlertEngine task-deadline notifications (both window.Notification & SWRegistration.showNotification).
+  // v8.1.14 Fallback: Silence duplicate page-level AlertEngine task-deadline notifications (both window.Notification & SWRegistration.showNotification).
   function installLocalDeadlineNotificationSilencer() {
     if (typeof window === 'undefined') return;
     const LOCAL_DEADLINE_RE = /(?:דדליין|באיחור|משימ(?:ה|ות)|📅|⏰)/;

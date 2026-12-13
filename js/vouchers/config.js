@@ -1,5 +1,5 @@
-// Pulse Duo v8.1.13 — Pulse Wallet Pro Config, Israeli Brand Identity Engine & Multi-Voucher Split Planner
-export const APP_VERSION = '8.1.13';
+// Pulse Duo v8.1.14 — Pulse Wallet Pro Config, Israeli Brand Identity Engine & Multi-Voucher Split Planner
+export const APP_VERSION = '8.1.14';
 export const IMAGE_CACHE_NAME = 'pulse-duo-media-v1';
 export const ZOMBIE_TIMEOUT_MS = 45 * 1000;
 export const DEFAULT_EDGE_URL = 'https://pulse-duo-edge.tabakman2.workers.dev';

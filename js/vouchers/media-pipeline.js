@@ -1,4 +1,4 @@
-// Pulse Duo v8.1.13 — Optimized Dual-Payload Media Pipeline (1536px AI JPEG, Timed zxing-wasm 1D+2D, EXIF-Safe Baking)
+// Pulse Duo v8.1.14 — Optimized Dual-Payload Media Pipeline (1536px AI JPEG, Timed zxing-wasm 1D+2D, EXIF-Safe Baking)
 import { IMAGE_CACHE_NAME, getPulseConfig } from './config.js';
 
 const MAX_RAW_AI_BYTES = 350 * 1024;

@@ -1,4 +1,4 @@
-// Pulse Duo v8.1.13 — Pulse Wallet 3.0 State, Zero-AI SHA-256 Dedup, Batch File Dedup & Live Queue
+// Pulse Duo v8.1.14 — Pulse Wallet 3.0 State, Zero-AI SHA-256 Dedup, Batch File Dedup & Live Queue
 import {
   ZOMBIE_TIMEOUT_MS, getPulseConfig, rtdbFetch, sanitizeRtdbKey,
   todayLocalISO, parseLocaleNumber, isPlaceholderMerchant, getCanonicalMerchantKey, isVoucherZombie, isVoucherActive, isVoucherTrulyActionable, triggerHaptic, formatIlsShort
