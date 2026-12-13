@@ -1,4 +1,4 @@
-// Pulse Duo v8.1.12 — Pulse Wallet Pro (Smart 1536px Vision Compression, SHA-256 Zero-AI Dedup, Live Queue)
+// Pulse Duo v8.1.13 — Pulse Wallet Pro (Smart 1536px Vision Compression, SHA-256 Zero-AI Dedup, Live Queue)
 import {
   APP_VERSION, VOUCHER_CATEGORIES, getCategoryMeta, getBrandTheme,
   getCanonicalMerchantLabel, getCanonicalMerchantKey, getVoucherDisplayName, isVoucherZombie, isVoucherActive, isVoucherTrulyActionable,
@@ -183,11 +183,11 @@ function injectWalletStyles() {
       width: 36px; height: 38px; border-radius: 12px;
       border: 1px solid rgba(255, 255, 255, 0.30);
       background: rgba(255, 255, 255, 0.18); color: #ffffff;
-      font-size: 19px; font-weight: 900; line-height: 1;
+      font-size: 18px; font-weight: 900; line-height: 1; letter-spacing: 0.04em;
       cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
-      backdrop-filter: blur(8px); transition: transform 0.15s ease, background 0.15s ease;
+      backdrop-filter: blur(8px); transition: background 0.15s ease;
     }
-    .v819-more-btn.active { background: rgba(255, 255, 255, 0.36); transform: rotate(45deg); }
+    .v819-more-btn.active { background: rgba(255, 255, 255, 0.36); }
     .v819-quick-add-bar {
       display: flex; gap: 7px; margin-top: 9px; padding-top: 9px;
       border-top: 1px solid rgba(255, 255, 255, 0.18);
@@ -598,7 +598,7 @@ function injectWalletStyles() {
     .v80-meter-disp { background: #3b82f6; height: 100%; }
     .v80-meter-orig { background: #f59e0b; height: 100%; }
 
-    /* Unified Split Action Capsule [ ⚡ עד 4 | 📦 באץ׳ ] — Wallet Hero & Slim Hub Tile (v8.1.12) */
+    /* Unified Split Action Capsule [ + שובר | 📦 באץ׳ ] — Wallet Hero & Slim Hub Tile (v8.1.13) */
     .v812-split-capsule {
       display: inline-grid;
       grid-template-columns: minmax(0, 1.12fr) 1px minmax(0, 1fr);
@@ -623,7 +623,7 @@ function injectWalletStyles() {
     .v812-cap-half {
       border: 0;
       margin: 0;
-      padding: 0 7px;
+      padding: 0 8px;
       min-width: 0;
       font-size: 12px;
       font-weight: 900;
@@ -1039,12 +1039,12 @@ function ensureWalletShell(main) {
         <div class="v819-hero-row">
           <div id="v80-hero-metrics" style="min-width:0"></div>
           <div class="v819-hero-actions">
-            <div class="v812-split-capsule hero" role="group" aria-label="סריקת שוברים">
-              <button type="button" class="v812-cap-half instant" id="v80-btn-scan" title="עיבוד מיידי של עד 4 שוברים במקביל (5+ גולש לבאץ׳)">⚡ עד 4</button>
+            <div class="v812-split-capsule hero" role="group" aria-label="הוספת שוברים">
+              <button type="button" class="v812-cap-half instant" id="v80-btn-scan" title="הוספת שובר אחד או עד 4 במקביל (5+ עובר אוטומטית לבאץ׳)">+ שובר</button>
               <span class="v812-cap-div" aria-hidden="true"></span>
               <button type="button" class="v812-cap-half batch" id="v812-btn-batch" title="שליחת ערמת שוברים לרקע עם התראה אחת בסיום">📦 באץ׳</button>
             </div>
-            <button type="button" class="v819-more-btn" id="v819-btn-more" title="הוספת SMS או הזנה ידנית" aria-label="אפשרויות הוספה נוספות">+</button>
+            <button type="button" class="v819-more-btn" id="v819-btn-more" title="הוספת SMS או הזנה ידנית" aria-label="אפשרויות הוספה נוספות">⋯</button>
           </div>
         </div>
 
@@ -1780,9 +1780,17 @@ export function enhanceHubVouchersTile() {
   const tile = findHubVouchersTile();
   if (!tile) return;
 
-  // Hide legacy manual/batch buttons inside Hub tile so height stays compact (~152px); manual lives in '+' inside Wallet
-  tile.querySelectorAll('[data-act*="batch-voucher"], [data-act="v72-batch-vouchers"], [data-act="v72-open-batch"], [data-act="v681-add-voucher"], [data-act="open-add-voucher"]').forEach((b) => {
-    b.style.display = 'none';
+  // Hide ONLY legacy add/scan/batch voucher buttons in the Hub tile (never touch open-voucher / peek-open-voucher or mic buttons!)
+  tile.querySelectorAll('button, [data-act]').forEach((el) => {
+    if (el.closest('#v79-hub-vouchers-bar')) return;
+    const act = String(el.dataset?.act || '');
+    if (act === 'v681-open-voucher' || act === 'v681-peek-open-voucher') return;
+    const txt = (el.textContent || '').trim();
+    const isLegacyVoucherAct = /(?:batch[-_]?voucher|add[-_]?voucher|new[-_]?voucher|scan[-_]?voucher|open[-_]?batch)/i.test(act);
+    const isLegacyAddLabel = el.tagName === 'BUTTON' && txt.length <= 28 && !txt.includes('🎤') && /^(?:[+➕📷📦]\s*)?(?:שובר(?:\s*חדש)?|הוסף\s*שובר|באץ׳|סרוק)/.test(txt);
+    if (isLegacyVoucherAct || isLegacyAddLabel) {
+      el.style.display = 'none';
+    }
   });
   if (getComputedStyle(tile).position === 'static') {
     tile.style.position = 'relative';
@@ -1804,8 +1812,8 @@ export function enhanceHubVouchersTile() {
     bar.className = 'v79-hub-bar';
     bar.innerHTML = `
       <button type="button" class="v812-hub-pin-inline" id="v81-hub-pin-trigger" style="display:none"></button>
-      <div class="v812-split-capsule hub" role="group" aria-label="סריקת שוברים">
-        <button type="button" class="v812-cap-half instant" id="v812-hub-scan-instant">⚡ עד 4</button>
+      <div class="v812-split-capsule hub" role="group" aria-label="הוספת שוברים">
+        <button type="button" class="v812-cap-half instant" id="v812-hub-scan-instant">+ שובר</button>
         <span class="v812-cap-div" aria-hidden="true"></span>
         <button type="button" class="v812-cap-half batch" id="v812-hub-scan-batch">📦 באץ׳</button>
       </div>

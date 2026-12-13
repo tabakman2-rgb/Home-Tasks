@@ -1,4 +1,4 @@
-// Pulse Duo v8.1.12 — Checkout Pass 3.1 (Live Code 128 SVG + Merchant Carousel + Split-Pay) & Visual Studio Editor
+// Pulse Duo v8.1.13 — Checkout Pass 3.1 (Live Code 128 SVG + Merchant Carousel + Split-Pay) & Visual Studio Editor
 import {
   VOUCHER_CATEGORIES, QUICK_CLUBS, QUICK_MERCHANTS_DEFAULT,
   getBrandTheme, inferCategoryFromMerchant, isPlaceholderMerchant,

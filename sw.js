@@ -1,8 +1,8 @@
 // =========================================================================
-// Pulse Duo v8.1.12 — Network-First (1.8s Timeout) Service Worker + Media Guard + Unified Push
+// Pulse Duo v8.1.13 — Network-First (1.8s Timeout) Service Worker + Media Guard + Unified Push
 // =========================================================================
-const SW_VERSION = '8.1.12';
-const CACHE_NAME = 'pulse-duo-v8.1.12';
+const SW_VERSION = '8.1.13';
+const CACHE_NAME = 'pulse-duo-v8.1.13';
 const MEDIA_CACHE_PREFIX = 'pulse-duo-media';
 const NET_FIRST_TIMEOUT_MS = 1800;
 
@@ -80,7 +80,7 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
       .then(async (cache) => {
-        // v8.1.12 Fix #5: Bounded concurrency (6 at a time) avoids saturating iOS Safari connection pool on weak cellular
+        // v8.1.13 Fix #5: Bounded concurrency (6 at a time) avoids saturating iOS Safari connection pool on weak cellular
         let cursor = 0;
         const worker = async () => {
           while (cursor < CORE_ASSETS.length) {
@@ -190,7 +190,7 @@ self.addEventListener('fetch', (event) => {
 });
 
 // =========================================================================
-// Unified Push & Notification Click Handlers + Safe iOS App Badge (v8.1.12)
+// Unified Push & Notification Click Handlers + Safe iOS App Badge (v8.1.13)
 // =========================================================================
 
 self.addEventListener('push', (event) => {

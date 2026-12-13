@@ -1,4 +1,4 @@
-// Pulse Duo v8.1.12 — Pulse Wallet 3.0 State, Zero-AI SHA-256 Dedup, Batch File Dedup & Live Queue
+// Pulse Duo v8.1.13 — Pulse Wallet 3.0 State, Zero-AI SHA-256 Dedup, Batch File Dedup & Live Queue
 import {
   ZOMBIE_TIMEOUT_MS, getPulseConfig, rtdbFetch, sanitizeRtdbKey,
   todayLocalISO, parseLocaleNumber, isPlaceholderMerchant, getCanonicalMerchantKey, isVoucherZombie, isVoucherActive, isVoucherTrulyActionable, triggerHaptic, formatIlsShort
@@ -264,6 +264,7 @@ async function processQueueNext() {
       } else if (item.batchId && batchTrackers.has(item.batchId)) {
         const tr = batchTrackers.get(item.batchId);
         tr.succeeded++;
+        tr.duplicates = (tr.duplicates || 0) + 1;
         tr.settled++;
         if (tr.settled >= tr.total) finalizeClientBatch(item.batchId, tr);
       }
@@ -274,6 +275,8 @@ async function processQueueNext() {
     } else if (item.batchId && batchTrackers.has(item.batchId)) {
       const tr = batchTrackers.get(item.batchId);
       tr.succeeded++;
+      if (serverQueued || item.forceQueue) tr.serverQueued = (tr.serverQueued || 0) + 1;
+      else tr.immediateCount = (tr.immediateCount || 0) + 1;
       tr.settled++;
       if (tr.settled >= tr.total) finalizeClientBatch(item.batchId, tr);
     }
@@ -328,12 +331,19 @@ async function finalizeClientBatch(batchId, tr) {
       toastSink(`📦 עלו ${tr.succeeded} מתוך ${tr.total} תמונות (${tr.failed} נכשלו) — תקבל התראה בסיום העיבוד.`, 'info');
     }
   } else if (tr.succeeded > 0) {
-    if (tr.mode === 'instant4' && tr.overflowCount === 0) {
-      toastSink(`⚡ ${tr.succeeded} שוברים בעיבוד מיידי במקביל — יתעדכנו בשקט ברשימה.`, 'ok');
-    } else if (tr.mode === 'instant4' && tr.overflowCount > 0) {
-      toastSink(`⚡ ${INSTANT_SLOT_LIMIT} שוברים בעיבוד מיידי + ${tr.overflowCount} נשלחו לבאץ׳ ברקע — אפשר לנעול מסך, תקבל התראה אחת בסיום.`, 'ok');
+    const dupCount = Number(tr.duplicates) || 0;
+    const queuedCount = Number(tr.serverQueued) || 0;
+    const immCount = Number(tr.immediateCount) || 0;
+    const newCount = immCount + queuedCount;
+    const dupNote = dupCount > 0 ? ` (${dupCount} כפולים דולגו)` : '';
+    if (newCount === 0 && dupCount > 0) {
+      toastSink(`♻️ כל ${dupCount} הצילומים כבר קיימים בארנק — נחסכה סריקת AI`, 'info');
+    } else if (tr.mode === 'instant4' && queuedCount === 0) {
+      toastSink(`⚡ ${immCount} שוברים בעיבוד מיידי במקביל${dupNote} — יתעדכנו בשקט ברשימה.`, 'ok');
+    } else if (tr.mode === 'instant4' && immCount > 0 && queuedCount > 0) {
+      toastSink(`⚡ ${immCount} שוברים בעיבוד מיידי + ${queuedCount} נשלחו לבאץ׳ ברקע${dupNote} — אפשר לנעול מסך, תקבל התראה אחת בסיום.`, 'ok');
     } else {
-      toastSink(`📦 כל ${tr.succeeded} השוברים עלו לבאץ׳ ברקע! תקבל התראה אחת בסיום — אפשר לנעול מסך.`, 'ok');
+      toastSink(`📦 ${newCount} שוברים עלו לבאץ׳ ברקע${dupNote}! תקבל התראה אחת בסיום — אפשר לנעול מסך.`, 'ok');
     }
   }
 }
@@ -359,7 +369,7 @@ export function enqueueFiles(fileList, extraText = '', opts = {}) {
   const overflowCount = mode === 'instant4' ? Math.max(0, batchTotal - INSTANT_SLOT_LIMIT) : 0;
   const batchId = batchTotal > 1 ? generateId('b') : '';
   if (batchTotal > 1) {
-    batchTrackers.set(batchId, { total: batchTotal, settled: 0, succeeded: 0, failed: 0, mode, overflowCount });
+    batchTrackers.set(batchId, { total: batchTotal, settled: 0, succeeded: 0, failed: 0, duplicates: 0, serverQueued: 0, immediateCount: 0, mode, overflowCount });
     if (mode === 'batch') {
       toastSink(`📦 מעלה ${batchTotal} שוברים לבאץ׳ ברקע...`, 'info');
     } else if (overflowCount > 0) {
