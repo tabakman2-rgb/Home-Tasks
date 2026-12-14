@@ -1,5 +1,5 @@
 /* =========================================================================
-   Pulse Duo v8.2.9 — iOS Top-Anchored Floating Stage Above Keyboard,
+   Pulse Duo v8.2.11 — iOS Top-Anchored Floating Stage Above Keyboard,
    True Flexbox Pinned Save Footer, Unified Amount+Title Smart Capsule,
    Contextual Quick-Descriptions, 1-Tap Inline Split & Per-Wallet Cash
    ========================================================================= */
@@ -18,6 +18,19 @@
   touch-action: pan-y;
 }
 
+/* Kill iOS Safari WebKit CABackdropLayer 1-frame BLACK FLASH & animation re-trigger (ALL sheets: Home + Travel!) */
+@media (hover: none) and (pointer: coarse) {
+  #sheet-root .sheet-backdrop,
+  #peek-root .peek-backdrop {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: rgba(10, 15, 30, 0.56) !important;
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+html.is-kbd-open #sheet-root .sheet-backdrop,
 #sheet-root .sheet-backdrop.v82-kbd-active,
 html.v82-kbd-active #sheet-root .sheet-backdrop {
   position: fixed !important;
@@ -30,15 +43,19 @@ html.v82-kbd-active #sheet-root .sheet-backdrop {
   box-sizing: border-box !important;
   align-items: flex-start !important;
   justify-content: center !important;
-  padding-top: calc(var(--v82-vv-top, 0px) + env(safe-area-inset-top, 0px) + 6px) !important;
+  padding-top: calc(env(safe-area-inset-top, 0px) + 6px) !important;
   padding-bottom: 0 !important;
   padding-left: 8px !important;
   padding-right: 8px !important;
-  background: rgba(10, 15, 30, 0.64) !important;
+  background: rgba(10, 15, 30, 0.58) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transition: none !important;
   overflow: hidden !important;
   touch-action: none !important;
 }
 
+html.is-kbd-open #sheet-root .sheet-panel,
 html.v82-kbd-active #sheet-root .sheet-panel,
 #sheet-root .sheet-backdrop.v82-kbd-active .sheet-panel {
   width: 100% !important;
@@ -897,7 +914,7 @@ html.dark .v82-eq-val.is-zero { color: #34d399; }
 
 
 /* =========================================================================
-   5. Pulse Duo v8.2.9 — Global Cross-Tile & Cross-Tab Alignment, Overflow &
+   5. Pulse Duo v8.2.11 — Global Cross-Tile & Cross-Tab Alignment, Overflow &
       60fps Motion Hardening (Header, Hub Tiles, Tasks, Shopping, Wallet,
       Calendar Day Studio, Vouchers & Non-Travel Sheets)
    ========================================================================= */

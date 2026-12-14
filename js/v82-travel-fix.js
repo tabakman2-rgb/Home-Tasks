@@ -1,4 +1,4 @@
-// Pulse Duo v8.2.9 — Per-Wallet Cash, Simple Credit/Cash UX & iOS Pop-up / Peek Hardening
+// Pulse Duo v8.2.11 — Per-Wallet Cash, Simple Credit/Cash UX & iOS Pop-up / Peek Hardening
 // Drop-in ES module auto-loaded by js/engines.js (zero index.html edits required)
 import {
   USERS, TRIP_CATEGORIES, TRIP_CURRENCIES,
@@ -10,7 +10,7 @@ import {
   FxEngine, FeedbackEngine, TravelFinanceEngine, computeTripFinishProjection
 } from './engines.js';
 
-const V82_VERSION = '8.2.9';
+const V82_VERSION = '8.2.11';
 
 const V82_TITLE_HIST_KEY = 'ra_v82_trip_title_hist';
 
@@ -335,14 +335,44 @@ function installIOSPopupHardening(app) {
     }
   };
 
+  let lastKbdVvH = 0;
+  let swapVerifyTimer = null;
+
+  const isTextLikeSheetInput = (el) => {
+    if (!el || !el.closest || !el.closest('#sheet-root')) return false;
+    if (el.tagName === 'TEXTAREA') return !el.disabled && !el.readOnly;
+    if (el.tagName !== 'INPUT' || el.disabled || el.readOnly) return false;
+    const t = String(el.type || 'text').toLowerCase();
+    return t === 'text' || t === 'number' || t === 'search' || t === 'tel' || t === 'email' || t === 'url';
+  };
+
+  const snapWindowTopIfLocked = () => {
+    if (!app.sheet || !document.body.classList.contains('modal-open')) return;
+    if (window.scrollY !== 0 || document.documentElement.scrollTop !== 0) {
+      try { window.scrollTo(0, 0); } catch {}
+    }
+  };
+
+  const armUniversalSwapHold = (ms = 480) => {
+    const until = Date.now() + ms;
+    app._v82InputSwapUntil = Math.max(app._v82InputSwapUntil || 0, until);
+    app._v82KbdHoldUntil = Math.max(app._v82KbdHoldUntil || 0, until);
+    if (swapVerifyTimer) clearTimeout(swapVerifyTimer);
+    swapVerifyTimer = setTimeout(() => {
+      swapVerifyTimer = null;
+      syncViewport();
+    }, ms + 35);
+  };
+
   const syncViewport = () => {
     const vv = window.visualViewport;
     const root = document.documentElement;
     if (!vv) return;
+    snapWindowTopIfLocked();
+
     const bd = document.querySelector('#sheet-root .sheet-backdrop');
     const baseH = Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0);
-    const vvH = Math.max(220, Math.round(vv.height));
-    const vvTop = Math.max(0, Math.round(vv.offsetTop || 0));
+    const rawVvH = Math.max(220, Math.round(vv.height));
     const sat = getSafeAreaTopPx();
 
     const activeEl = document.activeElement;
@@ -353,26 +383,40 @@ function installIOSPopupHardening(app) {
       /^(INPUT|TEXTAREA|SELECT)$/.test(activeEl.tagName)
     );
     const isMobileViewport = (window.innerWidth < 768) || Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
-    const heightDrop = baseH - vvH;
-    const holdActive = Boolean(app._v82KbdHoldUntil && Date.now() < app._v82KbdHoldUntil && app.sheet === 'trip-expense');
-    const kbdOpen = isMobileViewport && Boolean(app.sheet) && (holdActive || heightDrop > 90 || (inputFocused && heightDrop > 45));
+    const now = Date.now();
+    const inputSwapActive = Boolean(app.sheet && app._v82InputSwapUntil && now < app._v82InputSwapUntil);
+    const holdActive = Boolean(app.sheet && app._v82KbdHoldUntil && now < app._v82KbdHoldUntil);
+    const heightDrop = baseH - rawVvH;
+    const kbdOpen = isMobileViewport && Boolean(app.sheet) && (holdActive || inputSwapActive || heightDrop > 90 || (inputFocused && heightDrop > 45));
+
+    // During Numeric -> Hebrew QWERTY keyboard swap, iOS Safari briefly reports full-screen vvH for 1-3 frames.
+    // Freeze upward vvH bounce while inputSwapActive so maxCardH NEVER twitches or re-layouts!
+    let effVvH = rawVvH;
+    if (kbdOpen) {
+      if (inputSwapActive && lastKbdVvH > 0 && rawVvH > lastKbdVvH + 60) {
+        effVvH = lastKbdVvH;
+      } else if (heightDrop > 90) {
+        lastKbdVvH = rawVvH;
+      }
+    } else {
+      lastKbdVvH = 0;
+    }
 
     // Exact floating card ceiling STRICTLY above keyboard + iOS 26 liquid-glass accessory bar:
-    // Card starts at (vvTop + sat + 6px). Leaving 22px total margin keeps it cleanly clear of the toolbar!
-    const maxCardH = Math.max(220, vvH - sat - 22);
+    const maxCardH = Math.max(220, effVvH - sat - 22);
 
-    root.style.setProperty('--v82-vv-h', `${vvH}px`);
-    root.style.setProperty('--v82-vv-top', `${vvTop}px`);
+    root.style.setProperty('--v82-vv-h', `${effVvH}px`);
+    root.style.setProperty('--v82-vv-top', '0px');
     root.style.setProperty('--v82-kbd-maxh', `${maxCardH}px`);
-    root.style.setProperty('--vv-height', `${vvH}px`);
-    root.style.setProperty('--vv-top', `${vvTop}px`);
+    root.style.setProperty('--vv-height', `${effVvH}px`);
+    root.style.setProperty('--vv-top', '0px');
 
     root.classList.toggle('v82-kbd-active', kbdOpen);
     if (bd) bd.classList.toggle('v82-kbd-active', kbdOpen);
     root.classList.remove('is-kbd-open');
   };
 
-  const scheduleSyncBurst = (delays = [0, 70, 180, 340, 520]) => {
+  const scheduleSyncBurst = (delays = [0, 40, 120, 260, 460]) => {
     for (const ms of delays) {
       if (ms === 0) requestAnimationFrame(syncViewport);
       else setTimeout(syncViewport, ms);
@@ -381,22 +425,77 @@ function installIOSPopupHardening(app) {
 
   if (window.visualViewport) {
     window.visualViewport.addEventListener('resize', syncViewport, { passive: true });
-    window.visualViewport.addEventListener('scroll', syncViewport, { passive: true });
+    window.visualViewport.addEventListener('scroll', () => {
+      snapWindowTopIfLocked();
+      syncViewport();
+    }, { passive: true });
   }
   window.addEventListener('orientationchange', () => {
     cachedSat = -1;
+    lastKbdVvH = 0;
     scheduleSyncBurst([120, 320]);
   }, { passive: true });
 
+  // Atomic Input-to-Input Handoff on iOS (ALL Sheets: Home Expense + Travel Expense + All Sheets):
+  // When switching directly from Amount (decimal pad) -> Title (Hebrew QWERTY), calling
+  // preventDefault() + focus({ preventScroll: true }) on clean tap inside touchend bypasses
+  // WebKit's native scrollRectToVisible jump and transitions keyboards in 1 atomic turn!
+  let swapTapTarget = null;
+  let swapTapX = 0;
+  let swapTapY = 0;
+  let swapTapTs = 0;
+
+  document.addEventListener('touchstart', (e) => {
+    swapTapTarget = null;
+    if (!app.sheet || e.touches.length !== 1) return;
+    const cand = e.target?.closest?.('button, a, select') ? null : (e.target?.closest?.('input, textarea') || e.target?.closest?.('label')?.control || null);
+    const ae = document.activeElement;
+    if (cand && cand !== ae && isTextLikeSheetInput(cand) && isTextLikeSheetInput(ae)) {
+      swapTapTarget = cand;
+      swapTapX = e.touches[0].clientX;
+      swapTapY = e.touches[0].clientY;
+      swapTapTs = Date.now();
+      armUniversalSwapHold(480);
+    }
+  }, { capture: true, passive: true });
+
+  document.addEventListener('touchend', (e) => {
+    if (!swapTapTarget) return;
+    const target = swapTapTarget;
+    swapTapTarget = null;
+    if (!app.sheet || !target.isConnected) return;
+    const ch = e.changedTouches && e.changedTouches[0];
+    if (!ch) return;
+    const moved = Math.hypot(ch.clientX - swapTapX, ch.clientY - swapTapY);
+    const elapsed = Date.now() - swapTapTs;
+    if (moved >= 10 || elapsed > 420) return;
+    if (document.activeElement === target) return;
+
+    armUniversalSwapHold(480);
+    if (e.cancelable) e.preventDefault();
+    try {
+      target.focus({ preventScroll: true });
+    } catch {
+      try { target.focus(); } catch {}
+    }
+    try {
+      if (target.tagName === 'TEXTAREA' || target.type === 'text' || target.type === 'search' || target.type === 'tel') {
+        const len = String(target.value || '').length;
+        target.setSelectionRange(len, len);
+      }
+    } catch {}
+    snapWindowTopIfLocked();
+    syncViewport();
+    scheduleSyncBurst([0, 40, 140, 300, 520]);
+  }, { capture: true, passive: false });
+
+  document.addEventListener('touchcancel', () => { swapTapTarget = null; }, { capture: true, passive: true });
+
   document.addEventListener('focusin', (e) => {
     if (e.target?.closest?.('#sheet-root')) {
-      scheduleSyncBurst([0, 60, 160, 320, 520]);
-      setTimeout(() => {
-        if (window.scrollY !== 0 && app.sheet && document.body.classList.contains('modal-open')) {
-          try { window.scrollTo(0, 0); } catch {}
-        }
-        syncViewport();
-      }, 80);
+      snapWindowTopIfLocked();
+      syncViewport();
+      scheduleSyncBurst([0, 40, 120, 260, 460]);
     }
   }, true);
 
@@ -1414,7 +1513,7 @@ export function applyV82TravelFix(app) {
   // 4. Travel Bottom Sheets Overrides (Simple Credit/Cash UX + Edit + Reconcile)
   // -----------------------------------------------------------------------
   const installSheetOverrides = () => {
-    // 4a. Add Trip Expense Sheet — v8.2.9 Floating Smart Capsule (~282px total, Zero Category Row Clutter!)
+    // 4a. Add Trip Expense Sheet — v8.2.11 Floating Smart Capsule (~282px total, Zero Category Row Clutter!)
     Proto.buildTripExpenseSheet = function () {
       ensureFreshFxOnTravel();
       const td = this.tripExpenseDraft, trip = this.tripsMap[td?.tripId] || this.selectedTrip;
@@ -1550,6 +1649,7 @@ export function applyV82TravelFix(app) {
 
       let preview = TravelFinanceEngine.previewNextEntryDelta(trip, this.tripExpensesList, makeCand(probeBaseAg, enc0), this.fxCache);
       const effAg = preview.effectiveCostAg || agorot;
+      this._v82TeEffAg = effAg;
       const effILS = effAg / 100;
 
       // If custom split, re-evaluate against exact effAg so user's exact ₪ split is NEVER rescaled!
@@ -1740,7 +1840,7 @@ export function applyV82TravelFix(app) {
       `;
     };
 
-    // Sync hooks so app.js / sheets.js callers route cleanly into v8.2.9
+    // Sync hooks so app.js / sheets.js callers route cleanly into v8.2.11
     Proto.syncTripExpenseSheetUI = function () {
       this._v82RefreshTeControls?.();
     };
@@ -2026,6 +2126,9 @@ export function applyV82TravelFix(app) {
       this._v82EditDraft = null;
       this._v82ReconcileOwner = null;
       this._v82KbdHoldUntil = 0;
+      this._v82InputSwapUntil = 0;
+      this._v82TeEffAg = 0;
+      this._v82EteEffAg = 0;
       this._v82RecoverViewport?.();
     }
     return out;
@@ -2272,6 +2375,7 @@ export function applyV82TravelFix(app) {
         shownRate = preview.meta?.effectiveRate || rate;
         rateNote = (preview.meta?.overCents || 0) > 0 ? ' (טעינה+יומי)' : ' (שער טעינה)';
       }
+      app._v82EteEffAg = shownAg;
       if (ed.whoFor === 'custom' && shownAg > 0) {
         const shownILS = shownAg / 100;
         const activeId = document.activeElement?.id;
@@ -2396,7 +2500,8 @@ export function applyV82TravelFix(app) {
       const sum = TravelFinanceEngine.computeTripSummary(trip, app.tripExpensesList, app.fxCache);
       const ev = evalMathExpr(td.amountStr);
       const rInfo = getExpenseDraftRate(trip, td, sum);
-      const totalILS = ev.valid ? Math.round(ev.value * 100 * rInfo.rate) / 100 : 0;
+      const fallbackILS = ev.valid ? Math.round(ev.value * 100 * rInfo.rate) / 100 : 0;
+      const totalILS = app._v82TeEffAg > 0 ? (app._v82TeEffAg / 100) : fallbackILS;
       td.customRonenStr = e.target.value;
       const r = Math.min(totalILS, Math.max(0, parseFloat(e.target.value) || 0));
       td.customAdiStr = String(Math.max(0, +(totalILS - r).toFixed(2)));
@@ -2409,7 +2514,8 @@ export function applyV82TravelFix(app) {
       const sum = TravelFinanceEngine.computeTripSummary(trip, app.tripExpensesList, app.fxCache);
       const ev = evalMathExpr(td.amountStr);
       const rInfo = getExpenseDraftRate(trip, td, sum);
-      const totalILS = ev.valid ? Math.round(ev.value * 100 * rInfo.rate) / 100 : 0;
+      const fallbackILS = ev.valid ? Math.round(ev.value * 100 * rInfo.rate) / 100 : 0;
+      const totalILS = app._v82TeEffAg > 0 ? (app._v82TeEffAg / 100) : fallbackILS;
       td.customAdiStr = e.target.value;
       const a = Math.min(totalILS, Math.max(0, parseFloat(e.target.value) || 0));
       td.customRonenStr = String(Math.max(0, +(totalILS - a).toFixed(2)));
@@ -2419,7 +2525,8 @@ export function applyV82TravelFix(app) {
     } else if (id === 'v82-ete-custom-ronen' && app._v82EditDraft) {
       const orig = evalMathExpr(document.getElementById('ete-orig')?.value || '');
       const rate = parseFloat(document.getElementById('ete-rate')?.value || '1') || 1;
-      const totILS = orig.valid ? Math.round(orig.value * 100 * rate) / 100 : 0;
+      const fallbackILS = orig.valid ? Math.round(orig.value * 100 * rate) / 100 : 0;
+      const totILS = app._v82EteEffAg > 0 ? (app._v82EteEffAg / 100) : fallbackILS;
       app._v82EditDraft.customRonenStr = e.target.value;
       const r = Math.min(totILS, Math.max(0, parseFloat(e.target.value) || 0));
       app._v82EditDraft.customAdiStr = String(Math.max(0, +(totILS - r).toFixed(2)));
@@ -2429,7 +2536,8 @@ export function applyV82TravelFix(app) {
     } else if (id === 'v82-ete-custom-adi' && app._v82EditDraft) {
       const orig = evalMathExpr(document.getElementById('ete-orig')?.value || '');
       const rate = parseFloat(document.getElementById('ete-rate')?.value || '1') || 1;
-      const totILS = orig.valid ? Math.round(orig.value * 100 * rate) / 100 : 0;
+      const fallbackILS = orig.valid ? Math.round(orig.value * 100 * rate) / 100 : 0;
+      const totILS = app._v82EteEffAg > 0 ? (app._v82EteEffAg / 100) : fallbackILS;
       app._v82EditDraft.customAdiStr = e.target.value;
       const a = Math.min(totILS, Math.max(0, parseFloat(e.target.value) || 0));
       app._v82EditDraft.customRonenStr = String(Math.max(0, +(totILS - a).toFixed(2)));
@@ -2530,15 +2638,17 @@ export function applyV82TravelFix(app) {
     }
 
     // Lock keyboard & floating stage position when tapping ANY selection button in Trip Expense sheet!
-    if (app.sheet === 'trip-expense' && target?.closest?.(KBD_LOCK_SELECTOR)) {
-      const ae = document.activeElement;
-      if (ae && TE_HOLDABLE_INPUTS.has(ae.id)) {
-        armKbdHold(ae.id);
-        if (ae.id === 'te-title') cancelSuggestBlur();
+    if (app.sheet === 'trip-expense') {
+      if (target?.closest?.(KBD_LOCK_SELECTOR)) {
+        const ae = document.activeElement;
+        if (ae && TE_HOLDABLE_INPUTS.has(ae.id)) {
+          armKbdHold(ae.id);
+          if (ae.id === 'te-title') cancelSuggestBlur();
+        }
+      } else if (!target?.closest?.('input, textarea, label, #te-suggest-strip')) {
+        kbdHoldInputId = '';
+        app._v82KbdHoldUntil = 0;
       }
-    } else if (!target?.closest?.('#te-amount, #te-title, #te-suggest-strip, #v82-te-custom-ronen, #v82-te-custom-adi')) {
-      kbdHoldInputId = '';
-      app._v82KbdHoldUntil = 0;
     }
   }, { capture: true, passive: true });
 
@@ -2566,6 +2676,11 @@ export function applyV82TravelFix(app) {
         app.tripExpenseDraft.suggestDismissed = false;
         refreshTeSuggestStrip();
       }
+    } else if (app.sheet === 'trip-expense' && app.tripExpenseDraft && e.target?.closest?.('#sheet-root') && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '')) {
+      // Immediately close autocomplete chips when switching from description -> amount / custom split / rate!
+      cancelSuggestBlur();
+      app.tripExpenseDraft.titleFocused = false;
+      document.getElementById('te-suggest-strip')?.classList.add('hidden');
     }
   }, true);
 
@@ -3403,8 +3518,8 @@ export function applyV82TravelFix(app) {
     // T8: CSS + Popup hardening + Smart Auto-Categorizer
     ok('T8_CssPopupAndAutoCategory', Boolean(document.getElementById('v82-travel-css')) && Boolean(window.__v825PopupHardeningInstalled) && inferTripCategory('קפה הפוך') === 'coffee' && inferTripCategory('מונית לשדה') === 'transport' && inferTripCategory('טברנה בנמל') === 'food' && inferTripCategory('יקב אומודוס') === 'attractions');
 
-    // T9: Version 8.2.9 synced visibly
-    ok('T9_Version829VisibleSync', window.PULSE_DUO_VERSION === '8.2.9');
+    // T9: Version 8.2.11 synced visibly
+    ok('T9_Version8211VisibleSync', window.PULSE_DUO_VERSION === '8.2.11');
 
     const passed = checks.filter(c => c.pass).length;
     console.table(checks);
