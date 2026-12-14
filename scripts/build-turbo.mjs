@@ -108,7 +108,6 @@ function isExtractedPushSelfContained(origSw, pushBlock, clickBlock) {
   while ((m = topDeclRe.exec(strippedOrig)) !== null) {
     const name = m[1] || m[2];
     if (!name || allowedShared.has(name)) continue;
-    // Check if the extracted listener calls or references this external helper (not as a property access .name)
     const refRe = new RegExp(`(?<![.\\w$])${name}\\b`);
     if (refRe.test(combined)) {
       return false;
@@ -293,7 +292,6 @@ async function main() {
         if (!rel.startsWith('js/')) return null;
         const src = fs.readFileSync(args.path, 'utf8');
         if (!src.includes('import(') || !src.includes('?')) return null;
-        // Convert import(`./foo.js?v=${VER}`) -> import('./foo.js') ONLY when target file exists locally
         const rewritten = src.replace(
           /import\s*\(\s*`(\.\.?\/[^`$?#\n]+\.m?js)\?[^`\n]*`\s*\)/g,
           (full, modPath) => {
@@ -362,7 +360,6 @@ async function main() {
       ensureDir(path.dirname(outPath));
       const hasLocalImport = /\b(?:import|export)\b[\s\S]*?from\s*['"]\.\.?\//.test(raw);
       if (hasLocalImport) {
-        // Bundle self-contained so dynamic runtime imports NEVER 404 on consumed files like ./constants.js!
         await esbuild.build({
           entryPoints: [path.join(ROOT, fullRel)],
           bundle: true,
@@ -676,8 +673,16 @@ ${pushSection}
   }
 
   const distSw = fs.readFileSync(path.join(DIST, 'sw.js'), 'utf8');
-  for (const reqTok of ["addEventListener('push'", "addEventListener('notificationclick'", 'SKIP_WAITING', 'PD_UPDATE_READY', 'pulse-duo-media', 'HASHED_ASSET_RE']) {
-    if (!distSw.includes(reqTok)) throw new Error(`dist/sw.js missing required contract token: ${reqTok}`);
+  const swContracts = [
+    [/addEventListener\s*\(\s*['"]push['"]/, "addEventListener('push')"],
+    [/addEventListener\s*\(\s*['"]notificationclick['"]/, "addEventListener('notificationclick')"],
+    [/SKIP_WAITING/, 'SKIP_WAITING'],
+    [/PD_UPDATE_READY/, 'PD_UPDATE_READY'],
+    [/pulse-duo-media/, 'pulse-duo-media'],
+    [/HASHED_ASSET_RE/, 'HASHED_ASSET_RE']
+  ];
+  for (const [rx, label] of swContracts) {
+    if (!rx.test(distSw)) throw new Error(`dist/sw.js missing required contract token: ${label}`);
   }
 
   const srcJsFiles = walkFiles(path.join(ROOT, 'js')).filter(f => f.endsWith('.js'));
