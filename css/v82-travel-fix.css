@@ -1,24 +1,46 @@
 /* =========================================================================
-   Pulse Duo v8.2.2 — Per-Wallet Cash, Simple Credit/Cash UX & iOS Hardening
+   Pulse Duo v8.2.4 — iOS Above-Keyboard Compact Travel Sheet, Per-Wallet Cash,
+   Zero Double-Handle, Sticky Submit & Bulletproof visualViewport Positioning
    ========================================================================= */
 
-/* 1. Unified iOS Safari visualViewport Clamping & Zero-Jump Pop-ups */
-#sheet-backdrop,
-#peek-backdrop {
+/* 1. Bulletproof iOS Keyboard-Inset Positioning (Full-Screen Backdrop = Zero White Gap,
+      padding-bottom lifts .sheet-panel cleanly ABOVE keyboard + iOS 26 glass toolbar!) */
+.sheet-backdrop,
+.peek-backdrop {
   overscroll-behavior: contain;
   touch-action: pan-y;
 }
 
-#sheet-backdrop.v82-vv-clamped,
-#peek-backdrop.v82-vv-clamped {
-  top: var(--vv-top, 0px);
-  height: var(--vv-height, 100dvh);
-  bottom: auto;
+#sheet-root .sheet-backdrop.v82-kbd-active,
+html.v82-kbd-active #sheet-root .sheet-backdrop,
+html.is-kbd-open #sheet-root .sheet-backdrop,
+html.v82-kbd-active .sheet-backdrop,
+html.is-kbd-open .sheet-backdrop {
+  position: fixed !important;
+  top: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  height: auto !important;
+  box-sizing: border-box !important;
+  align-items: flex-end !important;
+  padding-top: calc(var(--v82-vv-top, 0px) + env(safe-area-inset-top, 0px) + 8px) !important;
+  padding-bottom: calc(var(--v82-kbd-inset, 0px) + 10px) !important;
+  background: rgba(10, 15, 30, 0.62);
+}
+
+html.v82-kbd-active #sheet-root .sheet-panel,
+html.is-kbd-open #sheet-root .sheet-panel,
+html.v82-kbd-active .sheet-panel,
+html.is-kbd-open .sheet-panel {
+  max-height: calc(var(--v82-vv-h, 100dvh) - env(safe-area-inset-top, 0px) - 20px) !important;
+  padding-top: 10px !important;
+  padding-bottom: 10px !important;
+  gap: 8px !important;
 }
 
 .sheet-panel,
 .peek-card {
-  max-height: calc(var(--vv-height, 100dvh) - env(safe-area-inset-top, 0px) - 22px);
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   will-change: transform;
@@ -29,13 +51,13 @@
   flex-shrink: 0;
 }
 
-/* Pull-to-Dismiss Handle (One-Handed iOS UX) */
-.v82-sheet-handle {
-  width: 42px;
-  height: 5px;
+/* Pull-to-Dismiss Handle ONLY for Peek Cards (sheet-panel already has native handle!) */
+.v82-peek-handle {
+  width: 40px;
+  height: 4px;
   border-radius: 999px;
   background: var(--border-2, rgba(148, 163, 184, 0.55));
-  margin: -4px auto 8px auto;
+  margin: -4px auto 6px auto;
   opacity: 0.78;
   touch-action: none;
   flex-shrink: 0;
@@ -61,11 +83,24 @@
   }
 }
 
-/* 2. Travel Sub-View Keyed Wrapper & Filter Bar */
+/* 2. Travel Sub-View Keyed Wrapper, Version Badge & Filter Bar */
 .v82-travel-wrap {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.v82-ver-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: rgba(99, 102, 241, 0.12);
+  border: 1px solid rgba(99, 102, 241, 0.28);
+  color: var(--indigo);
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1.2;
 }
 
 .v82-filter-strip {
@@ -227,19 +262,101 @@
   line-height: 1.4;
 }
 
-/* 4. Simple Credit / Cash Segmented Toggle + Payer Row + Collapsed Split Bar */
+/* 4. Ultra-Compact Above-Keyboard Travel Expense Form (Fits 100% Above iOS Keyboard!) */
+.v82-compact-form {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.v82-amt-row {
+  display: flex;
+  gap: 6px;
+  align-items: stretch;
+}
+
+.v82-curr-select {
+  width: 82px;
+  flex-shrink: 0;
+  font-weight: 900;
+  text-align: center;
+  padding: 6px 4px !important;
+  height: 44px;
+}
+
+.v82-amt-input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  font-size: 24px !important;
+  font-weight: 900;
+  text-align: center;
+  padding: 6px 10px !important;
+  line-height: 1.1;
+}
+
+.v82-calc-toggle {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  background: var(--bg-elev);
+  border: 1.5px solid var(--border);
+  font-size: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-2);
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+}
+
+.v82-calc-toggle:active { transform: scale(0.94); }
+
+.v82-calc-toggle.is-active {
+  background: var(--indigo-soft);
+  border-color: var(--indigo);
+  color: var(--indigo);
+}
+
+.v82-fx-line {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--text-2);
+  text-align: center;
+  line-height: 1.25;
+  min-height: 15px;
+}
+
+.v82-calc-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px;
+  border-radius: 12px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+}
+
+.v82-tip-strip {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+  align-items: center;
+}
+
+/* Credit / Cash Segmented Toggle */
 .v82-pay-toggle {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 5px;
+  gap: 4px;
   background: var(--bg-elev);
   border: 1.5px solid var(--border);
-  border-radius: 14px;
-  padding: 4px;
+  border-radius: 13px;
+  padding: 3px;
 }
 
 .v82-pay-tab {
-  min-height: 40px;
+  min-height: 36px;
   border-radius: 10px;
   font-size: 13px;
   font-weight: 900;
@@ -247,9 +364,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 4px;
   transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
-  padding: 6px 8px;
+  padding: 4px 6px;
   white-space: nowrap;
 }
 
@@ -268,13 +385,14 @@
 .v82-pay-tab-sub {
   font-size: 11px;
   font-weight: 800;
-  opacity: 0.88;
+  opacity: 0.90;
 }
 
+/* Single-Row Payer / Wallet Selector */
 .v82-payer-row {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 7px;
+  gap: 6px;
 }
 
 .v82-payer-row.cols-2 {
@@ -282,9 +400,9 @@
 }
 
 .v82-payer-btn {
-  min-height: 46px;
-  padding: 7px 6px;
-  border-radius: 13px;
+  min-height: 42px;
+  padding: 5px 5px;
+  border-radius: 12px;
   background: var(--bg-card);
   border: 1.5px solid var(--border);
   color: var(--text-2);
@@ -297,18 +415,19 @@
   transition: border-color 0.14s ease, background 0.14s ease, transform 0.1s ease;
 }
 
-.v82-payer-btn:active { transform: scale(0.98); }
+.v82-payer-btn:active { transform: scale(0.97); }
 
 .v82-payer-btn .vp-main {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 900;
   white-space: nowrap;
 }
 
 .v82-payer-btn .vp-sub {
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 800;
-  opacity: 0.82;
+  opacity: 0.84;
+  line-height: 1.1;
 }
 
 .v82-payer-btn.is-ronen-active {
@@ -329,44 +448,98 @@
   color: var(--teal, #0d9488);
 }
 
-/* Collapsed Split Summary Bar */
-.v82-split-bar {
+/* All 7 Travel Categories — Single-Line Compact Horizontal Pill Strip */
+.v82-cat-strip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  padding: 1px 0;
+  -webkit-overflow-scrolling: touch;
+}
+
+.v82-cat-btn {
+  flex: 0 0 auto;
+  padding: 5px 9px;
+  border-radius: 10px;
+  background: var(--bg-card);
+  border: 1.5px solid var(--border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--text-2);
+  white-space: nowrap;
+  min-height: 30px;
+}
+
+.v82-cat-btn .vc-ico { font-size: 14px; line-height: 1; }
+.v82-cat-btn.is-active {
+  background: var(--indigo-soft);
+  border-color: var(--indigo);
+  color: var(--indigo);
+}
+
+/* Compact 2-Pill Utility Row (Split + Description/More) */
+.v82-util-pills {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.v82-util-pills.cols-1 {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.v82-util-pill {
+  min-height: 32px;
+  padding: 5px 9px;
+  border-radius: 10px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--text-2);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 8px 11px;
+  gap: 4px;
+  min-width: 0;
+}
+
+.v82-util-pill.is-open,
+.v82-util-pill.is-set {
+  background: var(--indigo-soft);
+  border-color: rgba(79, 70, 229, 0.36);
+  color: var(--indigo);
+}
+
+.v82-split-drawer,
+.v82-details-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px;
   border-radius: 12px;
   background: var(--bg-elev);
   border: 1px solid var(--border);
-  font-size: 12.5px;
-  font-weight: 800;
-  color: var(--text-1);
-}
-
-.v82-split-toggle-btn {
-  padding: 4px 10px;
-  border-radius: 9px;
-  background: var(--bg-card);
-  border: 1px solid var(--border-2, var(--border));
-  font-size: 11.5px;
-  font-weight: 800;
-  color: var(--indigo);
 }
 
 .v82-split-pills {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
+  gap: 5px;
 }
 
 .v82-split-pill {
-  min-height: 40px;
-  padding: 6px 4px;
-  border-radius: 11px;
+  min-height: 36px;
+  padding: 5px 3px;
+  border-radius: 10px;
   background: var(--bg-card);
   border: 1.5px solid var(--border);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 800;
   color: var(--text-2);
   text-align: center;
@@ -385,15 +558,26 @@
   color: var(--pink);
 }
 
-/* Truth Submit Button (Color-Coded by Balance Direction) */
+/* Sticky Truth Submit Footer (Always pinned right above keyboard!) */
+.v82-sticky-footer {
+  position: sticky;
+  bottom: -10px;
+  z-index: 6;
+  background: var(--bg-card);
+  padding: 6px 0 6px;
+  margin-top: 2px;
+  margin-bottom: -4px;
+}
+
 .v82-submit-btn {
   width: 100%;
-  padding: 14px 12px;
-  border-radius: 14px;
+  padding: 12px 12px;
+  border-radius: 13px;
   font-size: 14px;
   font-weight: 900;
   color: #fff;
   border: none;
+  min-height: 44px;
   transition: background 0.16s ease, transform 0.1s ease;
 }
 
@@ -401,17 +585,17 @@
 
 .v82-submit-btn.is-credit {
   background: linear-gradient(135deg, #4f46e5, #6366f1);
-  box-shadow: 0 6px 16px rgba(79, 70, 229, 0.28);
+  box-shadow: 0 5px 14px rgba(79, 70, 229, 0.28);
 }
 
 .v82-submit-btn.is-debt {
   background: linear-gradient(135deg, #db2777, #ec4899);
-  box-shadow: 0 6px 16px rgba(219, 39, 119, 0.28);
+  box-shadow: 0 5px 14px rgba(219, 39, 119, 0.28);
 }
 
 .v82-submit-btn.is-neutral {
   background: linear-gradient(135deg, #059669, #0d9488);
-  box-shadow: 0 6px 16px rgba(13, 148, 136, 0.25);
+  box-shadow: 0 5px 14px rgba(13, 148, 136, 0.25);
 }
 
 /* 5. Transparent 3-Line Balance Equation Card */
@@ -482,9 +666,7 @@
   flex-wrap: wrap;
 }
 
-.v82-fx-preview strong {
-  color: var(--text-1);
-}
+.v82-fx-preview strong { color: var(--text-1); }
 
 /* 7. Travel Peek Pop-up Quick Actions */
 .v82-peek-actions {
@@ -517,54 +699,6 @@
   color: var(--teal);
 }
 
-/* Clean Tip Strip & Split Drawer (Never overrides .hidden with inline display) */
-.v82-tip-strip {
-  display: flex;
-  gap: 6px;
-  justify-content: center;
-  align-items: center;
-}
-
-.v82-split-drawer {
-  margin-top: 7px;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-/* All 7 Travel Categories — Compact Horizontal Pill Strip (Fits above iOS Keyboard) */
-.v82-cat-strip {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  overflow-x: auto;
-  padding-bottom: 2px;
-  -webkit-overflow-scrolling: touch;
-}
-
-.v82-cat-btn {
-  flex: 0 0 auto;
-  padding: 7px 10px;
-  border-radius: 11px;
-  background: var(--bg-card);
-  border: 1.5px solid var(--border);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  font-size: 12px;
-  font-weight: 800;
-  color: var(--text-2);
-  white-space: nowrap;
-}
-
-.v82-cat-btn .vc-ico { font-size: 15px; line-height: 1; }
-.v82-cat-btn.is-active {
-  background: var(--indigo-soft);
-  border-color: var(--indigo);
-  color: var(--indigo);
-}
-
 /* Ensure grids never overflow horizontally */
 #trip-deposit-form .grid-2,
 #trip-create-form .grid-2,
@@ -589,6 +723,7 @@
 }
 
 /* Dark Mode Contrast Polish */
+html.dark .v82-ver-pill { background: rgba(99, 102, 241, 0.22); color: #a5b4fc; }
 html.dark .v82-cash-chip.is-ronen { background: rgba(99, 102, 241, 0.22); color: #a5b4fc; }
 html.dark .v82-cash-chip.is-adi { background: rgba(236, 72, 153, 0.22); color: #f9a8d4; }
 html.dark .v82-cash-chip.is-joint { background: rgba(20, 184, 166, 0.22); color: #5eead4; }
@@ -606,7 +741,10 @@ html.dark .v82-payer-btn.is-joint-active { background: rgba(20, 184, 166, 0.25);
 html.dark .v82-filter-pill { background: rgba(19, 28, 49, 0.88); color: #cbd5e1; }
 html.dark .v82-filter-pill.is-active,
 html.dark .v82-split-pill.is-active,
-html.dark .v82-cat-btn.is-active { background: rgba(99, 102, 241, 0.26); color: #a5b4fc; }
+html.dark .v82-cat-btn.is-active,
+html.dark .v82-util-pill.is-open,
+html.dark .v82-util-pill.is-set,
+html.dark .v82-calc-toggle.is-active { background: rgba(99, 102, 241, 0.26); color: #a5b4fc; }
 html.dark .v82-split-pill.is-adi.is-active { background: rgba(236, 72, 153, 0.26); color: #f9a8d4; }
 html.dark .v82-eq-val.is-pos { color: #818cf8; }
 html.dark .v82-eq-val.is-neg { color: #f472b6; }
