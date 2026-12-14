@@ -1,4 +1,4 @@
-// Pulse Duo v6.1 — Core Engines (FX, TravelFinance, Feedback, Finance, Alerts, CloudSync)
+// Pulse Duo v8.2.2 — Core Engines (FX, TravelFinance v2.1 Per-Wallet Cash Accounting, Feedback, Finance, Alerts, CloudSync)
 import {
   KEYS, USERS, DEFAULT_SETTINGS, TRIP_CURRENCIES,
   uid, todayISO, parseLocalDate, formatShortHebDate, formatILS,
@@ -101,99 +101,393 @@ export class FxEngine {
 }
 
 // -------------------------------------------------------------------------
-// מנוע התחשבנות חו״ל וקופת מזומן
+// מנוע התחשבנות חו״ל וארנקי מזומן v8.2.2 (Per-Wallet Cash Accounting)
+// - כל צד (רונן / עדי / משותף) מחזיק ארנק מזומן נפרד עם שער יום הטעינה הנעול שלו.
+// - טעינת מזומן (pool_deposit) אינה יוצרת חוב לפני השימוש בפועל (0 ש״ח חוב).
+// - הוצאה במזומן (shared_pool) מורידה אך ורק מארנק המשלם שנבחר (paidBy),
+//   תוך שימוש בשער הנעול של אותו ארנק, ללא זליגה לארנק של הצד השני!
+// - במקרה של הוצאה במזומן מעבר ליתרה שנטענה (overdraft), היתרה נשארת 0
+//   והחריגה נמדדת בנפרד ללא Desync בין הסה״כ לארנקים.
 // -------------------------------------------------------------------------
+const SAFE_INT = (v) => {
+  const n = Math.round(Number(v) || 0);
+  return Number.isFinite(n) ? n : 0;
+};
+
+const ENTRY_TYPE_RANK = {
+  pool_deposit: 0,
+  expense: 1,
+  pool_refund: 2,
+  settlement: 3
+};
+
+function sortTripEntriesChrono(list = []) {
+  return [...list].sort((a, b) => {
+    const da = String(a?.date || '');
+    const db = String(b?.date || '');
+    if (da !== db) return da.localeCompare(db);
+    const ra = ENTRY_TYPE_RANK[a?.entryType] ?? 1;
+    const rb = ENTRY_TYPE_RANK[b?.entryType] ?? 1;
+    if (ra !== rb) return ra - rb;
+    const ta = String(a?.createdAt || a?.updatedAt || '');
+    const tb = String(b?.createdAt || b?.updatedAt || '');
+    return ta.localeCompare(tb);
+  });
+}
+
+function allocateProportional(totalToConsume, buckets) {
+  const keys = ['ronen', 'adi', 'joint'];
+  const totalAvail = keys.reduce((s, k) => s + Math.max(0, buckets[k] || 0), 0);
+  const out = { ronen: 0, adi: 0, joint: 0 };
+  if (totalToConsume <= 0 || totalAvail <= 0) return out;
+  const take = Math.min(totalToConsume, totalAvail);
+  if (take === totalAvail) {
+    for (const k of keys) out[k] = Math.max(0, buckets[k] || 0);
+    return out;
+  }
+  const exact = keys.map(k => {
+    const avail = Math.max(0, buckets[k] || 0);
+    const raw = (avail * take) / totalAvail;
+    const fl = Math.min(avail, Math.floor(raw));
+    return { k, avail, fl, rem: raw - fl };
+  });
+  let used = exact.reduce((s, x) => s + x.fl, 0);
+  let left = take - used;
+  exact.sort((a, b) => b.rem - a.rem || b.avail - a.avail);
+  for (const x of exact) {
+    if (left <= 0) break;
+    if (x.fl < x.avail) {
+      x.fl += 1;
+      left -= 1;
+    }
+  }
+  for (const x of exact) out[x.k] = x.fl;
+  return out;
+}
+
+function computeExpenseShares(entry, totalAg) {
+  const amt = Math.max(0, SAFE_INT(totalAg));
+  const split = entry?.splitType || 'equal';
+  const paidBy = entry?.paidBy || 'ronen';
+  if (split === 'equal') {
+    const adi = Math.floor(amt / 2);
+    return { ronen: amt - adi, adi };
+  }
+  if (split === 'for_other') {
+    if (paidBy === 'ronen') return { ronen: 0, adi: amt };
+    if (paidBy === 'adi') return { ronen: amt, adi: 0 };
+    const adi = Math.floor(amt / 2);
+    return { ronen: amt - adi, adi };
+  }
+  if (split === 'for_self') {
+    if (paidBy === 'ronen') return { ronen: amt, adi: 0 };
+    if (paidBy === 'adi') return { ronen: 0, adi: amt };
+    const adi = Math.floor(amt / 2);
+    return { ronen: amt - adi, adi };
+  }
+  if (split === 'custom') {
+    const origTotal = Math.max(0, SAFE_INT(entry?.amountAgorot));
+    const origRonen = Math.min(origTotal, Math.max(0, SAFE_INT(entry?.ronenShareAgorot)));
+    const ronen = origTotal > 0 && origTotal !== amt
+      ? Math.min(amt, Math.max(0, Math.round((origRonen * amt) / origTotal)))
+      : Math.min(amt, origRonen);
+    return { ronen, adi: amt - ronen };
+  }
+  const adi = Math.floor(amt / 2);
+  return { ronen: amt - adi, adi };
+}
+
+function consumeSingleWallet(owners, walletKey, spCents, fallbackAgorot) {
+  const k = (walletKey === 'ronen' || walletKey === 'adi') ? walletKey : 'joint';
+  const o = owners[k];
+  const reqCents = Math.max(0, SAFE_INT(spCents));
+  const availCents = Math.max(0, o.remainingCents);
+  const takeCents = Math.min(reqCents, availCents);
+
+  const takenCents = { ronen: 0, adi: 0, joint: 0 };
+  const takenAg = { ronen: 0, adi: 0, joint: 0 };
+
+  let coveredAg = 0;
+  if (takeCents > 0) {
+    if (takeCents >= o.remainingCents) {
+      coveredAg = Math.max(0, o.remainingAgorot);
+    } else if (o.remainingCents > 0) {
+      coveredAg = Math.min(o.remainingAgorot, Math.round((o.remainingAgorot * takeCents) / o.remainingCents));
+    }
+    o.remainingCents -= takeCents;
+    o.remainingAgorot -= coveredAg;
+    o.spentCents += takeCents;
+    o.spentAgorot += coveredAg;
+    takenCents[k] = takeCents;
+    takenAg[k] = coveredAg;
+  }
+
+  const overCents = Math.max(0, reqCents - takeCents);
+  const targetAg = Math.max(0, SAFE_INT(fallbackAgorot));
+  let shortfallAg = 0;
+
+  if (overCents > 0) {
+    if (takeCents === 0) {
+      shortfallAg = targetAg;
+    } else if (reqCents > 0) {
+      shortfallAg = Math.max(0, Math.round((targetAg * overCents) / reqCents));
+    }
+    o.overdraftCents += overCents;
+    o.overdraftAgorot += shortfallAg;
+    takenAg[k] += shortfallAg;
+  }
+
+  const effectiveAg = takenAg.ronen + takenAg.adi + takenAg.joint;
+  return {
+    walletKey: k,
+    takenCents,
+    takenAg,
+    coveredAg,
+    overCents,
+    shortfallAg,
+    effectiveAg: effectiveAg > 0 ? effectiveAg : targetAg
+  };
+}
+
 export class TravelFinanceEngine {
-  static entryDelta(entry) {
+  static entryDelta(entry, summary = null) {
     if (!entry) return 0;
-    const amt = entry.amountAgorot || 0;
+    if (summary && summary.entryDeltas instanceof Map && entry.id && summary.entryDeltas.has(entry.id)) {
+      return summary.entryDeltas.get(entry.id);
+    }
+    const amt = Math.max(0, SAFE_INT(entry.amountAgorot));
 
     if (entry.entryType === 'settlement') {
       return entry.paidBy === 'adi' ? -amt : amt;
     }
     if (entry.entryType === 'pool_deposit') {
-      if (entry.paidBy === 'joint') return 0;
-      const half = Math.floor(amt / 2);
-      return entry.paidBy === 'ronen' ? half : -half;
+      return 0;
     }
     if (entry.entryType === 'pool_refund') {
-      if (entry.paidBy === 'joint') return 0;
+      const isOwnersRet = entry.paidBy === 'owners'
+        || (entry.paidBy === 'joint' && (entry.splitType === 'for_self' || String(entry.notes || '').includes('pool_closeout:owners')));
+      if (isOwnersRet || entry.paidBy === 'joint') return 0;
       const half = Math.floor(amt / 2);
       return entry.paidBy === 'ronen' ? -half : half;
     }
 
     if (entry.paymentMethod === 'joint_card') return 0;
-    if (entry.paymentMethod === 'shared_pool') {
-      if (entry.splitType === 'equal') return 0;
-      const half = Math.floor(amt / 2);
-      if (entry.splitType === 'for_self') {
-        return entry.paidBy === 'ronen' ? -half : entry.paidBy === 'adi' ? half : 0;
-      }
-      if (entry.splitType === 'for_other') {
-        return entry.paidBy === 'ronen' ? half : entry.paidBy === 'adi' ? -half : 0;
-      }
-      if (entry.splitType === 'custom') {
-        return (entry.adiShareAgorot || 0) - half;
-      }
-      return 0;
-    }
-
-    return entry.paidBy === 'ronen' ? (entry.adiShareAgorot || 0) : -(entry.ronenShareAgorot || 0);
+    const shares = computeExpenseShares(entry, amt);
+    if (entry.paidBy === 'ronen') return amt - shares.ronen;
+    if (entry.paidBy === 'adi') return -shares.ronen;
+    const contribR = amt - Math.floor(amt / 2);
+    return contribR - shares.ronen;
   }
 
   static computeTripSummary(trip, allTripExpenses = [], fxCache = null) {
-    const entries = (allTripExpenses || [])
-      .filter(e => e.tripId === trip.id)
-      .sort((a, b) => (a.date + (a.createdAt || a.updatedAt)).localeCompare(b.date + (b.createdAt || b.updatedAt)));
+    const entries = sortTripEntriesChrono((allTripExpenses || []).filter(e => e && e.tripId === trip.id));
 
-    const fallbackPoolRate = FxEngine.getRate(fxCache, trip.currency).rate;
+    const fallbackPoolRate = FxEngine.getRate(fxCache, trip.currency).rate || 1;
     let balanceAgorot = 0;
+    let personalDirectBalanceAgorot = 0;
+    let poolUsageBalanceAgorot = 0;
+    let poolCloseoutBalanceAgorot = 0;
+    let settlementBalanceAgorot = 0;
+
     let totalCostAgorot = 0;
     let preTripCostAgorot = 0;
     let onTripCostAgorot = 0;
 
     let poolDepositedCents = 0;
+    let poolDepositedAgorot = 0;
     let poolSpentCents = 0;
+    let poolSpentAgorot = 0;
     let poolRefundedCents = 0;
-    let poolRunningCents = 0;
+    let poolRefundedAgorot = 0;
+    let poolOverdraftCents = 0;
     let poolWeightedRate = fallbackPoolRate;
+
+    const makeOwner = () => ({
+      depositedCents: 0,
+      depositedAgorot: 0,
+      spentCents: 0,
+      spentAgorot: 0,
+      refundedCents: 0,
+      refundedAgorot: 0,
+      remainingCents: 0,
+      remainingAgorot: 0,
+      overdraftCents: 0,
+      overdraftAgorot: 0,
+      weightedRate: fallbackPoolRate
+    });
+    const owners = { ronen: makeOwner(), adi: makeOwner(), joint: makeOwner() };
+    const entryDeltas = new Map();
+    const entryMeta = new Map();
 
     const byCategory = {};
     const byMethod = { personal_card: 0, personal_cash: 0, joint_card: 0, shared_pool: 0 };
     const onTripDaysSet = new Set();
 
+    const syncPoolWeightedRate = () => {
+      const remC = owners.ronen.remainingCents + owners.adi.remainingCents + owners.joint.remainingCents;
+      const remAg = owners.ronen.remainingAgorot + owners.adi.remainingAgorot + owners.joint.remainingAgorot;
+      if (remC > 0 && remAg > 0) {
+        poolWeightedRate = remAg / remC;
+      } else if (poolDepositedCents > 0 && poolDepositedAgorot > 0) {
+        poolWeightedRate = poolDepositedAgorot / poolDepositedCents;
+      } else {
+        poolWeightedRate = fallbackPoolRate;
+      }
+      for (const k of ['ronen', 'adi', 'joint']) {
+        const o = owners[k];
+        if (o.remainingCents > 0 && o.remainingAgorot > 0) o.weightedRate = +(o.remainingAgorot / o.remainingCents).toFixed(6);
+        else if (o.depositedCents > 0 && o.depositedAgorot > 0) o.weightedRate = +(o.depositedAgorot / o.depositedCents).toFixed(6);
+        else o.weightedRate = +poolWeightedRate.toFixed(6);
+      }
+    };
+
     for (const e of entries) {
-      balanceAgorot += this.entryDelta(e);
+      let delta = 0;
+      const amtAg = Math.max(0, SAFE_INT(e.amountAgorot));
 
       if (e.entryType === 'pool_deposit') {
-        const depCents = e.currency === trip.currency ? e.foreignCents : Math.round(e.amountAgorot / (fallbackPoolRate || 1));
-        const depRate = depCents > 0 ? (e.amountAgorot / depCents) : fallbackPoolRate;
-        if (poolRunningCents + depCents > 0) {
-          poolWeightedRate = ((Math.max(0, poolRunningCents) * poolWeightedRate) + (depCents * depRate)) / (Math.max(0, poolRunningCents) + depCents);
-        }
+        const depCents = e.currency === trip.currency
+          ? Math.max(0, SAFE_INT(e.foreignCents))
+          : Math.max(0, Math.round(amtAg / (poolWeightedRate || fallbackPoolRate || 1)));
+        const ownerKey = (e.paidBy === 'ronen' || e.paidBy === 'adi') ? e.paidBy : 'joint';
+        const o = owners[ownerKey];
+        o.depositedCents += depCents;
+        o.depositedAgorot += amtAg;
+        o.remainingCents += depCents;
+        o.remainingAgorot += amtAg;
+
         poolDepositedCents += depCents;
-        poolRunningCents += depCents;
+        poolDepositedAgorot += amtAg;
+        syncPoolWeightedRate();
+
+        // Zero phantom debt on deposit!
+        delta = 0;
+        entryMeta.set(e.id, { kind: 'pool_deposit', ownerKey, depCents, depAgorot: amtAg });
       } else if (e.entryType === 'pool_refund') {
-        const refCents = e.currency === trip.currency ? e.foreignCents : Math.round(e.amountAgorot / (poolWeightedRate || 1));
-        poolRefundedCents += refCents;
-        poolRunningCents -= refCents;
-      } else if (e.entryType === 'expense') {
-        totalCostAgorot += e.amountAgorot;
-        if (trip.startDate && e.date < trip.startDate) {
-          preTripCostAgorot += e.amountAgorot;
-        } else {
-          onTripCostAgorot += e.amountAgorot;
-          onTripDaysSet.add(e.date);
+        const refCents = e.currency === trip.currency
+          ? Math.max(0, SAFE_INT(e.foreignCents))
+          : Math.max(0, Math.round(amtAg / (poolWeightedRate || fallbackPoolRate || 1)));
+
+        const remBefore = owners.ronen.remainingCents + owners.adi.remainingCents + owners.joint.remainingCents;
+        const takeCents = Math.min(refCents, remBefore);
+        const takenCents = allocateProportional(takeCents, {
+          ronen: owners.ronen.remainingCents,
+          adi: owners.adi.remainingCents,
+          joint: owners.joint.remainingCents
+        });
+
+        const retAg = { ronen: 0, adi: 0, joint: 0 };
+        for (const k of ['ronen', 'adi', 'joint']) {
+          const c = takenCents[k];
+          if (c <= 0) continue;
+          const o = owners[k];
+          const ag = c >= o.remainingCents
+            ? Math.max(0, o.remainingAgorot)
+            : Math.min(o.remainingAgorot, Math.round((o.remainingAgorot * c) / o.remainingCents));
+          o.remainingCents -= c;
+          o.remainingAgorot -= ag;
+          o.refundedCents += c;
+          o.refundedAgorot += ag;
+          retAg[k] = ag;
         }
-        byCategory[e.category] = (byCategory[e.category] || 0) + e.amountAgorot;
-        byMethod[e.paymentMethod] = (byMethod[e.paymentMethod] || 0) + e.amountAgorot;
+
+        const totalRetAg = retAg.ronen + retAg.adi + retAg.joint;
+        const effectiveRetAg = totalRetAg > 0 ? totalRetAg : amtAg;
+        const ownedR = totalRetAg > 0
+          ? (retAg.ronen + (retAg.joint - Math.floor(retAg.joint / 2)))
+          : (effectiveRetAg - Math.floor(effectiveRetAg / 2));
+
+        const isOwnersReturn = e.paidBy === 'owners'
+          || (e.paidBy === 'joint' && (e.splitType === 'for_self' || String(e.notes || '').includes('pool_closeout:owners')));
+        const keeper = isOwnersReturn ? 'owners' : (e.paidBy || 'joint');
+        if (keeper === 'owners') {
+          delta = 0;
+        } else if (keeper === 'ronen') {
+          delta = ownedR - effectiveRetAg;
+        } else if (keeper === 'adi') {
+          delta = ownedR;
+        } else {
+          const receivedR = effectiveRetAg - Math.floor(effectiveRetAg / 2);
+          delta = ownedR - receivedR;
+        }
+
+        poolRefundedCents += takeCents;
+        poolRefundedAgorot += effectiveRetAg;
+        poolCloseoutBalanceAgorot += delta;
+        syncPoolWeightedRate();
+
+        entryMeta.set(e.id, { kind: 'pool_refund', keeper, takenCents, retAg, effectiveRetAg });
+      } else if (e.entryType === 'settlement') {
+        delta = e.paidBy === 'adi' ? -amtAg : amtAg;
+        settlementBalanceAgorot += delta;
+        entryMeta.set(e.id, { kind: 'settlement' });
+      } else if (e.entryType === 'expense') {
+        let effectiveCostAg = amtAg;
 
         if (e.paymentMethod === 'shared_pool') {
-          const spCents = e.currency === trip.currency ? e.foreignCents : Math.round(e.amountAgorot / (poolWeightedRate || 1));
+          const walletKey = (e.paidBy === 'ronen' || e.paidBy === 'adi') ? e.paidBy : 'joint';
+          const walletRate = owners[walletKey].weightedRate || poolWeightedRate || fallbackPoolRate || 1;
+          const spCents = e.currency === trip.currency
+            ? Math.max(0, SAFE_INT(e.foreignCents))
+            : Math.max(0, Math.round(amtAg / walletRate));
+
+          // Direct per-wallet deduction (Option B: each person holds their own cash!)
+          const cons = consumeSingleWallet(owners, walletKey, spCents, amtAg);
+          effectiveCostAg = cons.effectiveAg;
+
+          const shares = computeExpenseShares(e, effectiveCostAg);
+          const contribR = cons.takenAg.ronen + (cons.takenAg.joint - Math.floor(cons.takenAg.joint / 2));
+          delta = contribR - shares.ronen;
+
           poolSpentCents += spCents;
-          poolRunningCents -= spCents;
+          poolSpentAgorot += effectiveCostAg;
+          poolOverdraftCents += cons.overCents;
+          poolUsageBalanceAgorot += delta;
+          syncPoolWeightedRate();
+
+          const effRate = spCents > 0 ? +(effectiveCostAg / spCents).toFixed(6) : walletRate;
+          entryMeta.set(e.id, {
+            kind: 'shared_pool_expense',
+            walletKey: cons.walletKey,
+            walletCents: spCents,
+            fundedCents: cons.takenCents,
+            fundedAgorot: cons.takenAg,
+            overCents: cons.overCents,
+            effectiveCostAg,
+            effectiveRate: effRate,
+            shares
+          });
+        } else if (e.paymentMethod === 'joint_card') {
+          delta = 0;
+          entryMeta.set(e.id, { kind: 'joint_card', effectiveCostAg: amtAg });
+        } else {
+          const shares = computeExpenseShares(e, amtAg);
+          if (e.paidBy === 'ronen') {
+            delta = amtAg - shares.ronen;
+          } else if (e.paidBy === 'adi') {
+            delta = -shares.ronen;
+          } else {
+            // Safe fallback if paidBy === 'joint' on personal_card/personal_cash
+            const contribR = amtAg - Math.floor(amtAg / 2);
+            delta = contribR - shares.ronen;
+          }
+          personalDirectBalanceAgorot += delta;
+          entryMeta.set(e.id, { kind: 'personal', effectiveCostAg: amtAg, shares });
         }
+
+        totalCostAgorot += effectiveCostAg;
+        if (trip.startDate && e.date < trip.startDate) {
+          preTripCostAgorot += effectiveCostAg;
+        } else {
+          onTripCostAgorot += effectiveCostAg;
+          onTripDaysSet.add(e.date);
+        }
+        byCategory[e.category] = (byCategory[e.category] || 0) + effectiveCostAg;
+        byMethod[e.paymentMethod] = (byMethod[e.paymentMethod] || 0) + effectiveCostAg;
       }
+
+      balanceAgorot += delta;
+      if (e.id) entryDeltas.set(e.id, delta);
     }
 
     let activeDaysCount = onTripDaysSet.size;
@@ -228,7 +522,10 @@ export class TravelFinanceEngine {
     const startLocal = trip.startDate ? parseLocalDate(trip.startDate) : null;
     for (const dISO of sortedDays) {
       const items = dayMap.get(dISO);
-      const dayTotalAgorot = items.reduce((s, x) => s + x.amountAgorot, 0);
+      const dayTotalAgorot = items.reduce((s, x) => {
+        const meta = entryMeta.get(x.id);
+        return s + (meta?.effectiveCostAg ?? SAFE_INT(x.amountAgorot));
+      }, 0);
       let dayLabel = formatShortHebDate(dISO);
       const dLocal = parseLocalDate(dISO);
       if (startLocal && dLocal) {
@@ -246,8 +543,12 @@ export class TravelFinanceEngine {
     const direction = balanceAgorot > 0
       ? { debtor: 'adi', creditor: 'ronen', amountAgorot: balanceAgorot, shortText: `עדי ← רונן ${formatILS(balanceAgorot)}`, fullText: `עדי צריכה להחזיר לרונן ${formatILS(balanceAgorot)}`, headline: '👩🏻 עדי צריכה להחזיר לרונן 👨🏻‍💻' }
       : balanceAgorot < 0
-      ? { debtor: 'ronen', creditor: 'adi', amountAgorot: Math.abs(balanceAgorot), shortText: `רונן ← עדי ${formatILS(Math.abs(balanceAgorot))}`, fullText: `רונן צריך להחזיר לעדי ${formatILS(Math.abs(balanceAgorot))}`, headline: '👨🏻‍💻 רונן צריך להחזיר לעדי 👩🏻' }
-      : { debtor: null, creditor: null, amountAgorot: 0, shortText: 'מאוזנים ✨', fullText: 'חשבון הטיול מאוזן לגמרי ✨', headline: 'חשבון הטיול מאוזן לגמרי ✨' };
+        ? { debtor: 'ronen', creditor: 'adi', amountAgorot: Math.abs(balanceAgorot), shortText: `רונן ← עדי ${formatILS(Math.abs(balanceAgorot))}`, fullText: `רונן צריך להחזיר לעדי ${formatILS(Math.abs(balanceAgorot))}`, headline: '👨🏻‍💻 רונן צריך להחזיר לעדי 👩🏻' }
+        : { debtor: null, creditor: null, amountAgorot: 0, shortText: 'מאוזנים ✨', fullText: 'חשבון הטיול מאוזן לגמרי ✨', headline: 'חשבון הטיול מאוזן לגמרי ✨' };
+
+    // Always guaranteed invariant: remainingCents === sum(owners.remainingCents), remainingAgorot === sum(owners.remainingAgorot)
+    const remainingCents = owners.ronen.remainingCents + owners.adi.remainingCents + owners.joint.remainingCents;
+    const remainingAgorot = owners.ronen.remainingAgorot + owners.adi.remainingAgorot + owners.joint.remainingAgorot;
 
     return {
       entries,
@@ -256,6 +557,14 @@ export class TravelFinanceEngine {
       preTripItems,
       dayGroups,
       balanceAgorot,
+      balanceBreakdown: {
+        personalDirectAgorot: personalDirectBalanceAgorot,
+        poolUsageAgorot: poolUsageBalanceAgorot,
+        poolCloseoutAgorot: poolCloseoutBalanceAgorot,
+        settlementAgorot: settlementBalanceAgorot
+      },
+      entryDeltas,
+      entryMeta,
       direction,
       totalCostAgorot,
       preTripCostAgorot,
@@ -266,30 +575,87 @@ export class TravelFinanceEngine {
       byMethod,
       pool: {
         depositedCents: poolDepositedCents,
+        depositedAgorot: poolDepositedAgorot,
         spentCents: poolSpentCents,
+        spentAgorot: poolSpentAgorot,
         refundedCents: poolRefundedCents,
-        remainingCents: poolRunningCents,
-        weightedRate: +poolWeightedRate.toFixed(6)
+        refundedAgorot: poolRefundedAgorot,
+        overdraftCents: poolOverdraftCents,
+        remainingCents,
+        remainingAgorot,
+        weightedRate: +poolWeightedRate.toFixed(6),
+        owners
       }
+    };
+  }
+
+  static previewNextEntryDelta(trip, allTripExpenses = [], candidateEntry = null, fxCache = null) {
+    if (!trip || !candidateEntry) return { delta: 0, effectiveCostAg: 0, meta: null };
+    const previewId = candidateEntry.id || '__v821_preview__';
+    const probe = {
+      ...candidateEntry,
+      id: previewId,
+      tripId: trip.id,
+      date: candidateEntry.date || todayISO(0),
+      createdAt: candidateEntry.createdAt || '9999-12-31T23:59:59.999Z'
+    };
+    const sum = this.computeTripSummary(trip, [...(allTripExpenses || []).filter(x => x && x.id !== previewId), probe], fxCache);
+    const delta = sum.entryDeltas.get(previewId) || 0;
+    const meta = sum.entryMeta.get(previewId) || null;
+    return {
+      delta,
+      effectiveCostAg: meta?.effectiveCostAg ?? Math.max(0, SAFE_INT(candidateEntry.amountAgorot)),
+      meta,
+      poolAfter: sum.pool
     };
   }
 }
 
-
 export function computeTripFinishProjection(trip, sum, poolAction, fxCache) {
-  const remCents = trip.cashMode === 'shared_pool' ? Math.max(0, sum.pool.remainingCents) : 0;
+  const remCents = Math.max(0, sum?.pool?.remainingCents || 0);
   const poolRate = sum.pool.weightedRate || FxEngine.getRate(fxCache, trip.currency).rate;
-  const refundAgorot = Math.round(remCents * poolRate);
+  const owners = sum.pool.owners || {
+    ronen: { remainingCents: 0, remainingAgorot: 0 },
+    adi: { remainingCents: 0, remainingAgorot: 0 },
+    joint: { remainingCents: remCents, remainingAgorot: Math.round(remCents * poolRate) }
+  };
+  const ownerTotalAg = (owners.ronen?.remainingAgorot || 0) + (owners.adi?.remainingAgorot || 0) + (owners.joint?.remainingAgorot || 0);
+  const refundAgorot = ownerTotalAg > 0 ? ownerTotalAg : Math.round(remCents * poolRate);
+  const ownedR = ownerTotalAg > 0
+    ? ((owners.ronen?.remainingAgorot || 0) + ((owners.joint?.remainingAgorot || 0) - Math.floor((owners.joint?.remainingAgorot || 0) / 2)))
+    : (refundAgorot - Math.floor(refundAgorot / 2));
+  const ownedA = refundAgorot - ownedR;
   const halfRefund = Math.floor(refundAgorot / 2);
+
   let poolDelta = 0;
   if (remCents > 0) {
-    if (poolAction === 'ronen') poolDelta = -halfRefund;
-    else if (poolAction === 'adi') poolDelta = halfRefund;
+    if (poolAction === 'owners' || poolAction === 'skip') {
+      poolDelta = 0;
+    } else if (poolAction === 'ronen') {
+      poolDelta = ownedR - refundAgorot;
+    } else if (poolAction === 'adi') {
+      poolDelta = ownedR;
+    } else if (poolAction === 'joint') {
+      const receivedR = refundAgorot - Math.floor(refundAgorot / 2);
+      poolDelta = ownedR - receivedR;
+    }
   }
-  const projectedBalance = sum.balanceAgorot + poolDelta;
-  return { remCents, poolRate, refundAgorot, halfRefund, poolDelta, projectedBalance };
-}
 
+  const projectedBalance = sum.balanceAgorot + poolDelta;
+  return {
+    remCents,
+    poolRate,
+    refundAgorot,
+    halfRefund,
+    ownedR,
+    ownedA,
+    ronenKeepDelta: ownedR - refundAgorot,
+    adiKeepDelta: ownedR,
+    jointSplitDelta: ownedR - (refundAgorot - Math.floor(refundAgorot / 2)),
+    poolDelta,
+    projectedBalance
+  };
+}
 
 export class FeedbackEngine {
   static ctx = null;
@@ -375,8 +741,8 @@ export class FinanceEngine {
     if (!exp) return 0;
     if (this.isToJointType(exp)) return 0;
     if (exp.paymentMethod === 'joint_card' && exp.splitType !== 'settlement') return 0;
-    if (exp.splitType === 'settlement') return exp.paidBy === 'adi' ? -exp.amountAgorot : exp.amountAgorot;
-    return exp.paidBy === 'ronen' ? exp.adiShareAgorot : -exp.ronenShareAgorot;
+    if (exp.splitType === 'settlement') return exp.paidBy === 'adi' ? -SAFE_INT(exp.amountAgorot) : SAFE_INT(exp.amountAgorot);
+    return exp.paidBy === 'ronen' ? SAFE_INT(exp.adiShareAgorot) : -SAFE_INT(exp.ronenShareAgorot);
   }
 
   static computeSummary(expenses = []) {
@@ -386,7 +752,7 @@ export class FinanceEngine {
 
     const personalChrono = expenses
       .filter(e => !this.isToJointType(e) && (e.paymentMethod === 'personal' || e.splitType === 'settlement'))
-      .sort((a, b) => (a.date + a.updatedAt).localeCompare(b.date + b.updatedAt));
+      .sort((a, b) => (a.date + (a.createdAt || a.updatedAt)).localeCompare(b.date + (b.createdAt || b.updatedAt)));
 
     let running = 0;
     let lastZeroIdx = -1;
@@ -401,11 +767,11 @@ export class FinanceEngine {
     const calcPartnerToJoint = (partnerId) => {
       const chrono = expenses
         .filter(e => this.isToJointType(e) && e.paidBy === partnerId)
-        .sort((a, b) => (a.date + a.updatedAt).localeCompare(b.date + b.updatedAt));
+        .sort((a, b) => (a.date + (a.createdAt || a.updatedAt)).localeCompare(b.date + (b.createdAt || b.updatedAt)));
       let run = 0;
       let zeroIdx = -1;
       chrono.forEach((e, idx) => {
-        run += e.splitType === 'to_joint' ? e.amountAgorot : -e.amountAgorot;
+        run += e.splitType === 'to_joint' ? SAFE_INT(e.amountAgorot) : -SAFE_INT(e.amountAgorot);
         if (run <= 0) {
           run = 0;
           zeroIdx = idx;
@@ -432,18 +798,19 @@ export class FinanceEngine {
       if (this.isToJointType(e)) continue;
       balanceAgorot += this.expenseDelta(e);
       if (e.splitType === 'settlement') continue;
-      if (e.paymentMethod === 'joint_card') jointCardAgorot += e.amountAgorot;
-      else if (e.paidBy === 'ronen') personalRonenAgorot += e.amountAgorot;
-      else personalAdiAgorot += e.amountAgorot;
-      if ((e.date || '').startsWith(monthPrefix)) thisMonthTotalAgorot += e.amountAgorot;
-      byCategory[e.category] = (byCategory[e.category] || 0) + e.amountAgorot;
+      const amt = SAFE_INT(e.amountAgorot);
+      if (e.paymentMethod === 'joint_card') jointCardAgorot += amt;
+      else if (e.paidBy === 'ronen') personalRonenAgorot += amt;
+      else personalAdiAgorot += amt;
+      if ((e.date || '').startsWith(monthPrefix)) thisMonthTotalAgorot += amt;
+      byCategory[e.category] = (byCategory[e.category] || 0) + amt;
     }
 
     const direction = balanceAgorot > 0
       ? { debtor: 'adi', creditor: 'ronen', amountAgorot: balanceAgorot, shortText: `עדי ← רונן ${formatILS(balanceAgorot)}`, fullText: `עדי צריכה להחזיר לרונן ${formatILS(balanceAgorot)}`, headline: '👩🏻 עדי צריכה להחזיר לרונן 👨🏻‍💻' }
       : balanceAgorot < 0
-      ? { debtor: 'ronen', creditor: 'adi', amountAgorot: Math.abs(balanceAgorot), shortText: `רונן ← עדי ${formatILS(Math.abs(balanceAgorot))}`, fullText: `רונן צריך להחזיר לעדי ${formatILS(Math.abs(balanceAgorot))}`, headline: '👨🏻‍💻 רונן צריך להחזיר לעדי 👩🏻' }
-      : { debtor: null, creditor: null, amountAgorot: 0, shortText: 'מאוזנים ✨', fullText: 'החשבון ביניכם מאוזן לגמרי ✨', headline: 'החשבון מאוזן לגמרי ✨' };
+        ? { debtor: 'ronen', creditor: 'adi', amountAgorot: Math.abs(balanceAgorot), shortText: `רונן ← עדי ${formatILS(Math.abs(balanceAgorot))}`, fullText: `רונן צריך להחזיר לעדי ${formatILS(Math.abs(balanceAgorot))}`, headline: '👨🏻‍💻 רונן צריך להחזיר לעדי 👩🏻' }
+        : { debtor: null, creditor: null, amountAgorot: 0, shortText: 'מאוזנים ✨', fullText: 'החשבון ביניכם מאוזן לגמרי ✨', headline: 'החשבון ביניכם מאוזן לגמרי ✨' };
 
     return {
       balanceAgorot, direction, personalRonenAgorot, personalAdiAgorot,
@@ -788,4 +1155,9 @@ export class CloudSyncEngine {
   }
   scheduleReconnect() { if (this.app.cloudStatus === 'auth_error') return; if (this.reconnectTimer) clearTimeout(this.reconnectTimer); this.reconnectTimer = setTimeout(() => this.connect(), 8000); }
   disconnect() { if (this.es) { this.es.close(); this.es = null; } if (this.reconnectTimer) { clearTimeout(this.reconnectTimer); this.reconnectTimer = null; } }
+}
+
+// Auto-bootstrap Travel v8.2.2 UI, Per-Wallet Cash, Pop-ups, Peek & iOS Hardening Drop-In (Zero index.html edits!)
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  import('./v82-travel-fix.js?v=8.2.2').catch(() => {});
 }
