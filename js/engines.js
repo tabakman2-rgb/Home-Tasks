@@ -1,4 +1,4 @@
-// Pulse Duo v8.2.4 — Core Engines (FX, TravelFinance v2.1 Per-Wallet Cash Accounting, Feedback, Finance, Alerts, CloudSync)
+// Pulse Duo v8.2.7 — Core Engines (FX, TravelFinance v2.1 Per-Wallet Cash Accounting, Feedback, Finance, Alerts, CloudSync)
 import {
   KEYS, USERS, DEFAULT_SETTINGS, TRIP_CURRENCIES,
   uid, todayISO, parseLocalDate, formatShortHebDate, formatILS,
@@ -101,7 +101,7 @@ export class FxEngine {
 }
 
 // -------------------------------------------------------------------------
-// מנוע התחשבנות חו״ל וארנקי מזומן v8.2.4 (Per-Wallet Cash Accounting)
+// מנוע התחשבנות חו״ל וארנקי מזומן v8.2.7 (Per-Wallet Cash Accounting)
 // - כל צד (רונן / עדי / משותף) מחזיק ארנק מזומן נפרד עם שער יום הטעינה הנעול שלו.
 // - טעינת מזומן (pool_deposit) אינה יוצרת חוב לפני השימוש בפועל (0 ש״ח חוב).
 // - הוצאה במזומן (shared_pool) מורידה אך ורק מארנק המשלם שנבחר (paidBy),
@@ -1157,7 +1157,7 @@ export class CloudSyncEngine {
   disconnect() { if (this.es) { this.es.close(); this.es = null; } if (this.reconnectTimer) { clearTimeout(this.reconnectTimer); this.reconnectTimer = null; } }
 }
 
-// Auto-bootstrap Travel v8.2.4 UI, Per-Wallet Cash, Pop-ups, Peek & iOS Hardening Drop-In (Zero index.html edits!)
+// Auto-bootstrap Travel v8.2.7 UI, Per-Wallet Cash, Pop-ups, Peek & iOS Hardening Drop-In (Zero index.html edits!)
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-  import('./v82-travel-fix.js?v=8.2.4').catch(() => {});
+  import('./v82-travel-fix.js?v=8.2.7').catch(() => {});
 }

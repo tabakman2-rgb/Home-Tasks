@@ -1,8 +1,8 @@
-// Pulse Duo v8.2.4 — Per-Wallet Cash, Simple Credit/Cash UX & iOS Pop-up / Peek Hardening
+// Pulse Duo v8.2.7 — Per-Wallet Cash, Simple Credit/Cash UX & iOS Pop-up / Peek Hardening
 // Drop-in ES module auto-loaded by js/engines.js (zero index.html edits required)
 import {
   USERS, TRIP_CATEGORIES, TRIP_CURRENCIES,
-  esc, evalMathExpr, formatCalcNum, formatForeign, formatILS,
+  esc, evalMathExpr, formatForeign, formatILS,
   formatRateDisplay, formatShortHebDate, getCurrSym, getTripDefaultCurrency,
   normTrip, normTripExpense, normTask, todayISO
 } from './constants.js';
@@ -10,7 +10,17 @@ import {
   FxEngine, FeedbackEngine, TravelFinanceEngine, computeTripFinishProjection
 } from './engines.js';
 
-const V82_VERSION = '8.2.4';
+const V82_VERSION = '8.2.7';
+
+const TRIP_CAT_SUGGESTIONS = {
+  food: ['ארוחת ערב', 'ארוחת צהריים', 'ארוחת בוקר', 'טברנה', 'גלידה', 'מאפייה', 'סופר'],
+  coffee: ['קפה', 'אייס קפה', 'בר / דרינק', 'קוקטייל', 'נשנוש', 'שתייה'],
+  transport: ['מונית', 'דלק', 'חניה', 'השכרת רכב', 'אוטובוס', 'נמל תעופה'],
+  attractions: ['כרטיסים', 'יקב', 'כניסה', 'שייט', 'סיור', 'חוף / מיטות'],
+  shopping: ['שופינג', 'מזכרות', 'פארם', 'בגדים', 'סופר', 'דיוטי פרי'],
+  hotel: ['מלון', 'מס עירוני', 'טיפ לחדר', 'לילה נוסף'],
+  other: ['טיפ', 'סים / אינטרנט', 'כביסה', 'שונות']
+};
 
 function injectTravelCss() {
   if (typeof document === 'undefined') return;
@@ -188,13 +198,6 @@ function decodeWhoForFromEntry(entry) {
   return 'both';
 }
 
-function getSplitSummaryLabel(whoFor) {
-  if (whoFor === 'ronen') return '👨🏻‍💻 100% על רונן';
-  if (whoFor === 'adi') return '👩🏻 100% על עדי';
-  if (whoFor === 'custom') return '✏️ חלוקה מותאמת (₪)';
-  return '⚖️ מתחלק חצי-חצי';
-}
-
 function resolvePaymentMethod(trip, payMode, paidBy) {
   if (payMode === 'cash') {
     return trip?.cashMode === 'shared_pool' ? 'shared_pool' : 'personal_cash';
@@ -219,25 +222,39 @@ function describeCloseoutDelta(deltaAgorot, activeUser = 'ronen') {
 }
 
 // =========================================================================
-// Unified iOS visualViewport Keyboard-Inset Engine & Peek Pull-to-Dismiss
+// Unified iOS Top-Anchored Floating Stage Above Keyboard & Scroll-Proof Guard
 // =========================================================================
 function installIOSPopupHardening(app) {
-  if (typeof window === 'undefined' || window.__v823PopupHardeningInstalled) return;
-  window.__v823PopupHardeningInstalled = true;
+  if (typeof window === 'undefined' || window.__v825PopupHardeningInstalled) return;
+  window.__v825PopupHardeningInstalled = true;
   window.__v82PopupHardeningInstalled = true;
+
+  let cachedSat = -1;
+  const getSafeAreaTopPx = () => {
+    if (cachedSat >= 0) return cachedSat;
+    try {
+      const probe = document.createElement('div');
+      probe.style.cssText = 'position:fixed;top:0;left:0;width:0;height:env(safe-area-inset-top, 0px);visibility:hidden;pointer-events:none;';
+      document.body.appendChild(probe);
+      const h = Math.round(probe.getBoundingClientRect().height || 0);
+      probe.remove();
+      cachedSat = h;
+      return h;
+    } catch {
+      return 0;
+    }
+  };
 
   const syncViewport = () => {
     const vv = window.visualViewport;
     const root = document.documentElement;
     if (!vv) return;
     const bd = document.querySelector('#sheet-root .sheet-backdrop');
-    const bdRect = bd ? bd.getBoundingClientRect() : null;
     const baseH = Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0);
-    const vvH = Math.max(200, Math.round(vv.height));
+    const vvH = Math.max(220, Math.round(vv.height));
     const vvTop = Math.max(0, Math.round(vv.offsetTop || 0));
-    const vvBottom = vvTop + vvH;
-    const bdBottom = bdRect && bdRect.bottom > 100 ? Math.round(bdRect.bottom) : baseH;
-    const kbdInset = Math.max(0, bdBottom - vvBottom);
+    const sat = getSafeAreaTopPx();
+
     const activeEl = document.activeElement;
     const inputFocused = Boolean(
       activeEl &&
@@ -245,18 +262,26 @@ function installIOSPopupHardening(app) {
       activeEl.closest('#sheet-root') &&
       /^(INPUT|TEXTAREA|SELECT)$/.test(activeEl.tagName)
     );
-    const kbdOpen = (baseH - vvH) > 90 || kbdInset > 90 || (inputFocused && kbdInset > 40);
+    const isMobileViewport = (window.innerWidth < 768) || Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    const heightDrop = baseH - vvH;
+    const kbdOpen = isMobileViewport && Boolean(app.sheet) && (heightDrop > 90 || (inputFocused && heightDrop > 45));
+
+    // Exact floating card ceiling STRICTLY above keyboard + iOS 26 liquid-glass accessory bar:
+    // Card starts at (vvTop + sat + 6px). Leaving 22px total margin keeps it cleanly clear of the toolbar!
+    const maxCardH = Math.max(220, vvH - sat - 22);
 
     root.style.setProperty('--v82-vv-h', `${vvH}px`);
     root.style.setProperty('--v82-vv-top', `${vvTop}px`);
-    root.style.setProperty('--v82-kbd-inset', `${kbdOpen ? kbdInset : 0}px`);
+    root.style.setProperty('--v82-kbd-maxh', `${maxCardH}px`);
     root.style.setProperty('--vv-height', `${vvH}px`);
     root.style.setProperty('--vv-top', `${vvTop}px`);
+
     root.classList.toggle('v82-kbd-active', kbdOpen);
     if (bd) bd.classList.toggle('v82-kbd-active', kbdOpen);
+    root.classList.remove('is-kbd-open');
   };
 
-  const scheduleSyncBurst = (delays = [0, 110, 280, 480]) => {
+  const scheduleSyncBurst = (delays = [0, 70, 180, 340, 520]) => {
     for (const ms of delays) {
       if (ms === 0) requestAnimationFrame(syncViewport);
       else setTimeout(syncViewport, ms);
@@ -267,18 +292,20 @@ function installIOSPopupHardening(app) {
     window.visualViewport.addEventListener('resize', syncViewport, { passive: true });
     window.visualViewport.addEventListener('scroll', syncViewport, { passive: true });
   }
-  window.addEventListener('orientationchange', () => scheduleSyncBurst([120, 320]), { passive: true });
+  window.addEventListener('orientationchange', () => {
+    cachedSat = -1;
+    scheduleSyncBurst([120, 320]);
+  }, { passive: true });
 
   document.addEventListener('focusin', (e) => {
     if (e.target?.closest?.('#sheet-root')) {
-      scheduleSyncBurst([0, 120, 320, 520]);
-      // Prevent iOS Safari from shifting the locked background header under the Status Bar
+      scheduleSyncBurst([0, 60, 160, 320, 520]);
       setTimeout(() => {
-        if (window.scrollY !== 0 && app.sheet) {
+        if (window.scrollY !== 0 && app.sheet && document.body.classList.contains('modal-open')) {
           try { window.scrollTo(0, 0); } catch {}
         }
         syncViewport();
-      }, 90);
+      }, 80);
     }
   }, true);
 
@@ -288,13 +315,84 @@ function installIOSPopupHardening(app) {
     }
   }, true);
 
+  // Scroll-Proof Guard on iOS (v8.2.7):
+  // (a) Capture-phase touchstart ALWAYS records lockTouchY/X BEFORE #sheet-root stops bubble propagation!
+  // (b) Bubble-phase #sheet-root guard stops v65-hardening Pull-to-Dismiss from hijacking scroll
+  //     when keyboard is open or inner .v82-sheet-body is scrolled down.
+  // (c) Universal touchmove guard allows vertical scroll in ANY scrollable descendant (textarea,
+  //     .cl-scroll-list, .vch-ai-diag-pre, .v82-sheet-body, .sheet-panel) and horizontal swipe
+  //     in ALL app strips (.v82-cat-strip, .v82-suggest-strip, .chip-strip, .vch-filter-row, .code-box, .no-scroll).
+  let lockTouchY = 0;
+  let lockTouchX = 0;
+  document.addEventListener('touchstart', (e) => {
+    if (!app.sheet || e.touches.length !== 1) return;
+    lockTouchY = e.touches[0].clientY;
+    lockTouchX = e.touches[0].clientX;
+  }, { capture: true, passive: true });
+
+  const sheetRootEl = document.getElementById('sheet-root');
+  if (sheetRootEl) {
+    sheetRootEl.addEventListener('touchstart', (e) => {
+      if (!app.sheet || e.touches.length !== 1) return;
+      const body = e.target?.closest?.('.v82-sheet-body');
+      const kbdOn = document.documentElement.classList.contains('v82-kbd-active');
+      if (kbdOn || (body && body.scrollTop > 2)) {
+        e.stopPropagation();
+      }
+    }, { passive: true });
+  }
+
+  document.addEventListener('touchmove', (e) => {
+    if (!app.sheet || e.touches.length !== 1) return;
+    const t = e.target;
+    if (!t || !t.closest) return;
+    if (!t.closest('#sheet-root')) return;
+
+    const dy = e.touches[0].clientY - lockTouchY;
+    const dx = e.touches[0].clientX - lockTouchX;
+
+    // Allow horizontal scroll strips across ALL sheets (Travel + Home + Shopping + Vouchers + Settings)
+    const hStrip = t.closest('.v82-cat-strip, .v82-suggest-strip, .chip-strip, .vch-filter-row, .code-box, .no-scroll');
+    if (hStrip && Math.abs(dx) >= Math.abs(dy)) return;
+
+    // Find nearest genuinely scrollable vertical container inside #sheet-root
+    const findScrollable = (node) => {
+      let cur = node.nodeType === 1 ? node : node.parentElement;
+      const panel = cur?.closest?.('.sheet-panel');
+      while (cur && cur !== document.body) {
+        if (cur.matches?.('textarea, .v82-sheet-body, .cl-scroll-list, .vch-ai-diag-pre, .vch-text-paste-area, .code-box') ||
+            (cur === panel && !cur.classList.contains('v82-flex-sheet'))) {
+          if (cur.scrollHeight > cur.clientHeight + 2) return cur;
+        }
+        if (cur === panel) break;
+        cur = cur.parentElement;
+      }
+      return null;
+    };
+
+    const scroller = findScrollable(t);
+    if (scroller) {
+      const atTop = scroller.scrollTop <= 0;
+      const atBottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1;
+      if ((atTop && dy > 0) || (atBottom && dy < 0)) {
+        if (e.cancelable) e.preventDefault();
+      }
+      return;
+    }
+
+    // Anywhere else inside #sheet-root (backdrop, header, footer, non-overflowing card):
+    // block visualViewport rubber-band drag when keyboard is active!
+    if (document.documentElement.classList.contains('v82-kbd-active')) {
+      if (e.cancelable) e.preventDefault();
+    }
+  }, { passive: false });
+
   app._v82SyncViewport = syncViewport;
   app._v82RecoverViewport = () => {
     const pulse = () => {
       syncViewport();
       if (!app.sheet && !app.peekActive) {
-        document.documentElement.classList.remove('v82-kbd-active');
-        document.documentElement.style.setProperty('--v82-kbd-inset', '0px');
+        document.documentElement.classList.remove('v82-kbd-active', 'is-kbd-open');
         if (!app._isBodyLocked && window.scrollY < 0) window.scrollTo(0, 0);
       }
     };
@@ -468,27 +566,27 @@ export function applyV82TravelFix(app) {
     panel.insertBefore(h, panel.firstChild);
   };
 
-  // Compute effective rate for Add/Edit Expense form
+  // Compute effective rate for Add/Edit Expense form (structured so header never duplicates rates!)
   const getExpenseDraftRate = (trip, draft, sum) => {
     const curr = draft.currency || trip.currency;
-    if (curr === 'ILS') return { rate: 1, label: 'בשקלים', isWallet: false };
+    if (curr === 'ILS') return { rate: 1, tag: 'בשקלים', dateTag: '', isWallet: false, isManual: false };
     const manual = parseFloat(draft.customRateStr || '0');
     if (draft.payMode === 'credit' && manual > 0) {
-      return { rate: manual, label: `שער ידני ₪${formatRateDisplay(manual)}`, isWallet: false };
+      return { rate: manual, tag: 'שער ידני', dateTag: '', isWallet: false, isManual: true };
     }
     if (draft.payMode === 'cash' && trip.cashMode === 'shared_pool' && curr === trip.currency) {
       const wk = (draft.paidBy === 'ronen' || draft.paidBy === 'adi') ? draft.paidBy : 'joint';
       const ow = sum?.pool?.owners?.[wk];
       if (ow && ow.remainingCents > 0 && ow.weightedRate > 0) {
-        return { rate: ow.weightedRate, label: `שער טעינה ₪${formatRateDisplay(ow.weightedRate)}`, isWallet: true };
+        return { rate: ow.weightedRate, tag: 'שער טעינה', dateTag: '', isWallet: true, isManual: false };
       }
     }
     const fx = FxEngine.getRate(app.fxCache, curr);
-    const dt = fx.date ? ` (${formatDateShortSlash(fx.date)})` : '';
-    return { rate: fx.rate, label: `שער יומי ₪${formatRateDisplay(fx.rate)}${dt}`, isWallet: false };
+    const dt = fx.date ? formatDateShortSlash(fx.date) : '';
+    return { rate: fx.rate, tag: fx.isFallback ? 'משוער' : 'יומי', dateTag: dt, isWallet: false, isManual: false };
   };
 
-  // Build reusable Credit/Cash + Payer block (ultra-compact above iOS keyboard!)
+  // Build reusable Credit/Cash + Payer block
   const buildPaymentControlsHtml = (prefix, trip, draft, sum) => {
     const isCash = draft.payMode === 'cash';
     const isPoolMode = trip.cashMode === 'shared_pool';
@@ -526,65 +624,31 @@ export function applyV82TravelFix(app) {
     `;
   };
 
-  // Build reusable 2-Pill Compact Utility Row (Split + Description/More) + On-Demand Drawers
-  const buildSplitAndDetailsHtml = (prefix, trip, draft, includeDetails = true) => {
+  // Build 1-Tap Inline Split Strip (NO hidden drawer needed for 99% of splits!)
+  const buildInlineSplitHtml = (prefix, draft) => {
     const isJointCard = draft.payMode !== 'cash' && draft.paidBy === 'joint';
+    if (isJointCard) return '';
     const wf = draft.whoFor || 'both';
-    const splitOpen = Boolean(draft.splitExpanded);
-    const detailsOpen = Boolean(draft.detailsExpanded);
-    const hasCustomSplit = wf !== 'both';
-    const cleanTitle = String(draft.title || '').trim();
-    const hasNonTodayDate = Boolean(draft.date && draft.date !== todayISO(0));
-    const hasManualRate = Boolean(String(draft.customRateStr || '').trim());
-    const hasDetailsSet = Boolean(cleanTitle || hasNonTodayDate || hasManualRate);
-    const detailsLbl = cleanTitle
-      ? `📝 ${esc(cleanTitle)}`
-      : (hasNonTodayDate || hasManualRate) ? '📝 פרטים (שונה)' : '📝 תיאור / עוד';
-
     return `
-      <div class="v82-util-pills ${(!includeDetails || isJointCard) ? 'cols-1' : ''}">
-        ${!isJointCard ? `
-          <button type="button" data-act="${prefix}-toggle-split" class="v82-util-pill ${splitOpen ? 'is-open' : hasCustomSplit ? 'is-set' : ''}">
-            <span class="truncate">${getSplitSummaryLabel(wf)}</span>
-            <span>${splitOpen ? '▴' : '▾'}</span>
-          </button>
-        ` : ''}
-        ${includeDetails ? `
-          <button type="button" data-act="${prefix}-toggle-details" class="v82-util-pill ${detailsOpen ? 'is-open' : hasDetailsSet ? 'is-set' : ''}">
-            <span class="truncate">${detailsLbl}</span>
-            <span>${detailsOpen ? '▴' : '▾'}</span>
-          </button>
-        ` : ''}
+      <div class="v82-split-pills" role="group" aria-label="חלוקת ההוצאה">
+        <button type="button" data-act="${prefix}-whofor" data-val="both" class="v82-split-pill ${wf === 'both' ? 'is-active' : ''}">⚖️ חצי-חצי</button>
+        <button type="button" data-act="${prefix}-whofor" data-val="ronen" class="v82-split-pill ${wf === 'ronen' ? 'is-active' : ''}">👨🏻‍💻 רק רונן</button>
+        <button type="button" data-act="${prefix}-whofor" data-val="adi" class="v82-split-pill is-adi ${wf === 'adi' ? 'is-active' : ''}">👩🏻 רק עדי</button>
+        <button type="button" data-act="${prefix}-whofor" data-val="custom" class="v82-split-pill ${wf === 'custom' ? 'is-active' : ''}">✏️ ₪</button>
       </div>
-
-      ${!isJointCard ? `
-        <div id="${prefix}-split-drawer" class="v82-split-drawer ${splitOpen ? '' : 'hidden'}">
-          <div class="v82-split-pills">
-            <button type="button" data-act="${prefix}-whofor" data-val="both" class="v82-split-pill ${wf === 'both' ? 'is-active' : ''}">⚖️ חצי-חצי</button>
-            <button type="button" data-act="${prefix}-whofor" data-val="ronen" class="v82-split-pill ${wf === 'ronen' ? 'is-active' : ''}">👨🏻‍💻 רק רונן</button>
-            <button type="button" data-act="${prefix}-whofor" data-val="adi" class="v82-split-pill is-adi ${wf === 'adi' ? 'is-active' : ''}">👩🏻 רק עדי</button>
-            <button type="button" data-act="${prefix}-whofor" data-val="custom" class="v82-split-pill ${wf === 'custom' ? 'is-active' : ''}">✏️ אחר</button>
-          </div>
-          <div id="${prefix}-custom-wrap" class="${wf === 'custom' ? '' : 'hidden'}">
-            <div class="grid-2">
-              <label><span class="lbl">👨🏻‍💻 חלק רונן (₪)</span><input type="number" step="0.01" inputmode="decimal" id="${prefix}-custom-ronen" value="${esc(draft.customRonenStr || '')}" class="field field-sm mono" /></label>
-              <label><span class="lbl">👩🏻 חלק עדי (₪)</span><input type="number" step="0.01" inputmode="decimal" id="${prefix}-custom-adi" value="${esc(draft.customAdiStr || '')}" class="field field-sm mono" /></label>
-            </div>
-            <div id="${prefix}-custom-sum-hint" class="mono" style="font-size:11px;color:var(--text-2);margin-top:4px;font-weight:700"></div>
-          </div>
+      <div id="${prefix}-custom-wrap" class="v82-custom-drawer ${wf === 'custom' ? '' : 'hidden'}">
+        <div class="grid-2">
+          <label><span class="lbl">👨🏻‍💻 חלק רונן (₪)</span><input type="number" step="0.01" inputmode="decimal" id="${prefix}-custom-ronen" value="${esc(draft.customRonenStr || '')}" class="field field-sm mono" /></label>
+          <label><span class="lbl">👩🏻 חלק עדי (₪)</span><input type="number" step="0.01" inputmode="decimal" id="${prefix}-custom-adi" value="${esc(draft.customAdiStr || '')}" class="field field-sm mono" /></label>
         </div>
-      ` : ''}
-
-      ${includeDetails ? `
-        <div id="${prefix}-details-drawer" class="v82-details-drawer ${detailsOpen ? '' : 'hidden'}">
-          <input type="text" id="te-title" value="${esc(draft.title || '')}" placeholder="תיאור קצר (אופציונלי — ברירת מחדל שם הקטגוריה)" class="field field-sm" />
-          <div class="grid-2">
-            <label><span class="lbl">תאריך</span><input type="date" id="te-date" value="${esc(draft.date || todayISO(0))}" class="field field-sm" /></label>
-            <label><span class="lbl">שער ידני (אשראי בלבד)</span><input type="number" step="0.0001" inputmode="decimal" id="te-custom-rate" value="${esc(draft.customRateStr || '')}" placeholder="אוטו׳ יומי" class="field field-sm mono" /></label>
-          </div>
-        </div>
-      ` : ''}
+        <div id="${prefix}-custom-sum-hint" class="mono" style="font-size:11px;color:var(--text-2);font-weight:700"></div>
+      </div>
     `;
+  };
+
+  const buildSuggestChipsHtml = (catId = 'food') => {
+    const list = TRIP_CAT_SUGGESTIONS[catId] || TRIP_CAT_SUGGESTIONS.other;
+    return list.map(label => `<button type="button" data-act="v82-te-suggest" data-val="${esc(label)}" class="v82-suggest-chip">${esc(label)}</button>`).join('');
   };
 
   // -----------------------------------------------------------------------
@@ -904,6 +968,26 @@ export function applyV82TravelFix(app) {
     Proto.buildHubView = wrappedHub;
   }
 
+  // Clean scroll-to-top ONLY when switching tabs or Travel sub-views (never on same-view updates)
+  const origRenderMainNav = Proto.renderMain;
+  if (typeof origRenderMainNav === 'function' && !origRenderMainNav._v827ScrollReset) {
+    let prevTab = app.tab;
+    let prevTravelView = app.travelView;
+    const wrappedRenderMain = function (...args) {
+      const tabChanged = this.tab !== prevTab;
+      const travelSubChanged = this.tab === 'travel' && this.travelView !== prevTravelView;
+      prevTab = this.tab;
+      prevTravelView = this.travelView;
+      const out = origRenderMainNav.apply(this, args);
+      if ((tabChanged || travelSubChanged) && !document.body.classList.contains('modal-open') && window.scrollY > 0) {
+        try { window.scrollTo(0, 0); } catch {}
+      }
+      return out;
+    };
+    wrappedRenderMain._v827ScrollReset = true;
+    Proto.renderMain = wrappedRenderMain;
+  }
+
   Proto.buildTripExpenseRow = function (e, sumOpt = null) {
     const trip = this.tripsMap[e.tripId] || this.selectedTrip;
     const sum = sumOpt || (trip ? TravelFinanceEngine.computeTripSummary(trip, this.tripExpensesList, this.fxCache) : null);
@@ -1135,9 +1219,9 @@ export function applyV82TravelFix(app) {
       paymentMethod: resolvePaymentMethod(trip, payMode, defPayer),
       whoFor: 'both',
       splitType: 'equal',
-      splitExpanded: false,
       calcExpanded: false,
-      detailsExpanded: Boolean(overrides.title),
+      metaExpanded: false,
+      titleFocused: false,
       category: overrides.category || 'food',
       date: overrides.date || todayISO(0),
       customRateStr: '',
@@ -1153,7 +1237,7 @@ export function applyV82TravelFix(app) {
   // 4. Travel Bottom Sheets Overrides (Simple Credit/Cash UX + Edit + Reconcile)
   // -----------------------------------------------------------------------
   const installSheetOverrides = () => {
-    // 4a. Add Trip Expense Sheet — Ultra-Compact 3-Second iOS Above-Keyboard UX
+    // 4a. Add Trip Expense Sheet — v8.2.7 Floating Above-Keyboard Smart Capsule (~324px total!)
     Proto.buildTripExpenseSheet = function () {
       ensureFreshFxOnTravel();
       const td = this.tripExpenseDraft, trip = this.tripsMap[td?.tripId] || this.selectedTrip;
@@ -1167,52 +1251,73 @@ export function applyV82TravelFix(app) {
       const currs = Array.from(new Set([trip.currency, 'EUR', 'USD', 'GBP', 'ILS'].filter(c => TRIP_CURRENCIES[c])));
       const catList = Object.values(TRIP_CATEGORIES);
       const calcOpen = Boolean(td.calcExpanded);
+      const metaOpen = Boolean(td.metaExpanded);
+      const hasCustomMeta = Boolean((td.date && td.date !== todayISO(0)) || String(td.customRateStr || '').trim());
+      const metaBtnLabel = (td.date && td.date !== todayISO(0)) ? `📅 ${formatDateShortSlash(td.date)}` : '📅';
+      const hasTitle = Boolean(String(td.title || '').trim());
 
       return `
-        <div class="sheet-head" style="margin-bottom:-2px">
-          <strong style="font-size:15px">✈️ הוצאת טיול — ${esc(trip.name)}</strong>
-          <button type="button" data-act="close-sheet" class="close-btn" style="width:30px;height:30px;font-size:13px">✕</button>
+        <div class="v82-sheet-head">
+          <strong class="v82-head-title">✈️ ${esc(trip.name)}</strong>
+          <div id="te-fx-live" class="v82-head-pill mono"></div>
+          <button type="button" data-act="v82-te-toggle-meta" id="te-meta-toggle-btn" class="v82-head-icon-btn ${metaOpen || hasCustomMeta ? 'is-active' : ''}" title="תאריך ושער ידני">${metaBtnLabel}</button>
+          <button type="button" data-act="close-sheet" class="close-btn" style="width:28px;height:28px;font-size:12px;flex-shrink:0" aria-label="סגור">✕</button>
         </div>
-        <form id="trip-expense-form" class="v82-compact-form">
-          <div class="v82-amt-row">
-            <select id="te-currency" class="field field-sm mono v82-curr-select" aria-label="מטבע">
-              ${currs.map(c => `<option value="${c}" ${td.currency === c ? 'selected' : ''}>${TRIP_CURRENCIES[c].sym} ${c}</option>`).join('')}
-            </select>
-            <input type="text" dir="ltr" inputmode="decimal" autocomplete="off" id="te-amount" value="${esc(td.amountStr)}" required placeholder="0" class="field mono v82-amt-input" />
-            <button type="button" data-act="v82-te-toggle-calc" id="te-calc-toggle-btn" class="v82-calc-toggle ${calcOpen ? 'is-active' : ''}" title="מחשבון וטיפים" aria-label="מחשבון וטיפים">🧮</button>
-          </div>
-
-          <div id="te-fx-live" class="mono v82-fx-line"></div>
-
-          <div id="te-calc-drawer" class="v82-calc-drawer ${calcOpen ? '' : 'hidden'}">
-            <div class="calc-strip" role="group" aria-label="מחשבון מהיר">
-              <button type="button" data-calc-target="te" data-calc-op="+" class="calc-btn">+</button>
-              <button type="button" data-calc-target="te" data-calc-op="-" class="calc-btn">−</button>
-              <button type="button" data-calc-target="te" data-calc-op="*" class="calc-btn">×</button>
-              <button type="button" data-calc-target="te" data-calc-op="/" class="calc-btn">÷</button>
-              <button type="button" data-calc-target="te" data-calc-op="half" class="calc-btn">÷2</button>
-              <button type="button" data-calc-target="te" data-calc-op="eq" id="te-calc-eq" class="calc-btn">=</button>
+        <form id="trip-expense-form" class="v82-flex-form">
+          <div class="v82-sheet-body">
+            <div id="te-smart-row" class="v82-smart-row ${calcOpen ? 'is-calc-open' : ''}">
+              <select id="te-currency" class="field field-sm mono v82-curr-select" aria-label="מטבע">
+                ${currs.map(c => `<option value="${c}" ${td.currency === c ? 'selected' : ''}>${TRIP_CURRENCIES[c].sym}</option>`).join('')}
+              </select>
+              <input type="text" dir="ltr" inputmode="decimal" autocomplete="off" id="te-amount" value="${esc(td.amountStr)}" required placeholder="0" class="field mono v82-amt-input" aria-label="סכום" />
+              <div class="v82-title-wrap">
+                <input type="text" id="te-title" value="${esc(td.title || '')}" autocomplete="off" placeholder="מה קניתם? (אופ׳)" class="field field-sm v82-title-input" aria-label="תיאור" />
+                <button type="button" data-act="v82-te-clear-title" id="te-title-clear" class="v82-title-clear ${hasTitle ? '' : 'hidden'}" aria-label="נקה תיאור">✕</button>
+              </div>
+              <button type="button" data-act="v82-te-toggle-calc" id="te-calc-toggle-btn" class="v82-calc-toggle ${calcOpen ? 'is-active' : ''}" title="מחשבון וטיפים" aria-label="מחשבון וטיפים">🧮</button>
             </div>
-            <div id="te-tip-strip" class="v82-tip-strip">
-              <button type="button" data-act="te-tip" data-pct="10" class="mini-act">+10% טיפ</button>
-              <button type="button" data-act="te-tip" data-pct="15" class="mini-act">+15% טיפ</button>
-              <button type="button" data-act="te-tip" data-pct="18" class="mini-act">+18% טיפ</button>
+
+            <div id="te-suggest-strip" class="v82-suggest-strip no-scroll ${td.titleFocused && !hasTitle ? '' : 'hidden'}">
+              ${buildSuggestChipsHtml(td.category || 'food')}
+            </div>
+
+            <div id="te-calc-drawer" class="v82-calc-drawer ${calcOpen ? '' : 'hidden'}">
+              <div class="calc-strip" role="group" aria-label="מחשבון מהיר">
+                <button type="button" data-calc-target="te" data-calc-op="+" class="calc-btn">+</button>
+                <button type="button" data-calc-target="te" data-calc-op="-" class="calc-btn">−</button>
+                <button type="button" data-calc-target="te" data-calc-op="*" class="calc-btn">×</button>
+                <button type="button" data-calc-target="te" data-calc-op="/" class="calc-btn">÷</button>
+                <button type="button" data-calc-target="te" data-calc-op="half" class="calc-btn">÷2</button>
+                <button type="button" data-calc-target="te" data-calc-op="eq" id="te-calc-eq" class="calc-btn">=</button>
+              </div>
+              <div id="te-tip-strip" class="v82-tip-strip">
+                <button type="button" data-act="te-tip" data-pct="10" class="mini-act">+10% טיפ</button>
+                <button type="button" data-act="te-tip" data-pct="15" class="mini-act">+15% טיפ</button>
+                <button type="button" data-act="te-tip" data-pct="18" class="mini-act">+18% טיפ</button>
+              </div>
+            </div>
+
+            <div id="te-meta-drawer" class="v82-meta-drawer ${metaOpen ? '' : 'hidden'}">
+              <div class="grid-2">
+                <label><span class="lbl">תאריך</span><input type="date" id="te-date" value="${esc(td.date || todayISO(0))}" class="field field-sm" /></label>
+                <label><span class="lbl">שער ידני (אשראי)</span><input type="number" step="0.0001" inputmode="decimal" id="te-custom-rate" value="${esc(td.customRateStr || '')}" placeholder="אוטו׳ יומי" class="field field-sm mono" /></label>
+              </div>
+            </div>
+
+            <div id="te-payment-controls" class="v82-compact-stack">
+              ${buildPaymentControlsHtml('v82-te', trip, td, sum)}
+            </div>
+
+            <div class="v82-cat-strip no-scroll">
+              ${catList.map(c => `<button type="button" data-act="te-cat" data-val="${c.id}" class="v82-cat-btn ${td.category === c.id ? 'is-active' : ''}"><span class="vc-ico">${c.icon}</span><span>${c.label}</span></button>`).join('')}
+            </div>
+
+            <div id="te-split-controls" class="v82-compact-stack">
+              ${buildInlineSplitHtml('v82-te', td)}
             </div>
           </div>
 
-          <div id="te-payment-controls" class="v82-compact-form">
-            ${buildPaymentControlsHtml('v82-te', trip, td, sum)}
-          </div>
-
-          <div class="v82-cat-strip no-scroll">
-            ${catList.map(c => `<button type="button" data-act="te-cat" data-val="${c.id}" class="v82-cat-btn ${td.category === c.id ? 'is-active' : ''}"><span class="vc-ico">${c.icon}</span><span>${c.label}</span></button>`).join('')}
-          </div>
-
-          <div id="te-extra-controls" class="v82-compact-form">
-            ${buildSplitAndDetailsHtml('v82-te', trip, td, true)}
-          </div>
-
-          <div class="v82-sticky-footer">
+          <div class="v82-sheet-footer">
             <button type="submit" id="te-submit-btn" class="v82-submit-btn is-neutral">✈️ שמור הוצאת טיול</button>
           </div>
         </form>
@@ -1243,33 +1348,37 @@ export function applyV82TravelFix(app) {
 
       const fxEl = document.getElementById('te-fx-live');
       if (fxEl) {
-        fxEl.classList.remove('calc-err', 'calc-warn');
+        fxEl.classList.remove('calc-err', 'calc-warn', 'is-live');
         if (ev.error && !ev.hasTrailingOp) {
           fxEl.classList.add('calc-err');
           fxEl.textContent = `⚠️ ${ev.error}`;
         } else if (amt > 0) {
-          const exprPrefix = ev.isExpr ? `= ${getCurrSym(td.currency)}${amt.toLocaleString('he-IL', { maximumFractionDigits: 2 })} • ` : '';
-          const perPersonTxt = td.whoFor === 'both' && !(td.payMode === 'credit' && td.paidBy === 'joint') ? ` (${formatILS(Math.round(agorot / 2))} לאדם)` : '';
-          let cashHint = '';
-          if (isCashPool) {
-            const wName = getOwnerShortLabel(wk, this.user);
-            if (td.currency !== trip.currency) {
-              cashHint = ` • ירדו ≈${formatForeign(spCents, trip.currency)} מ${wName}`;
-            } else if (walletExceeds) {
-              cashHint = ` • ⚠️ מעל היתרה (${formatForeign(walletRemCents, trip.currency)})`;
-            } else {
-              cashHint = ` • נשאר ${formatForeign(walletRemCents - spCents, trip.currency)}`;
-            }
+          fxEl.classList.add(walletExceeds ? 'calc-warn' : 'is-live');
+          const sym = getCurrSym(td.currency);
+          const exprBit = ev.isExpr ? `<bdi dir="ltr">=${sym}${amt.toLocaleString('he-IL', { maximumFractionDigits: 2 })}</bdi> • ` : '';
+          const isEqualPersonal = td.whoFor === 'both' && !(td.payMode === 'credit' && td.paidBy === 'joint');
+          if (walletExceeds) {
+            fxEl.innerHTML = `⚠️ מעל היתרה (<bdi dir="ltr">${formatForeign(walletRemCents, trip.currency)}</bdi>)`;
+          } else if (td.currency === 'ILS') {
+            fxEl.innerHTML = isEqualPersonal
+              ? `${exprBit}${formatILS(agorot)} • ${formatILS(Math.round(agorot / 2))} לאדם`
+              : `${exprBit}${formatILS(agorot)} (בשקלים)`;
+          } else if (isCashPool && td.currency === trip.currency) {
+            fxEl.innerHTML = `${exprBit}≈ ${formatILS(agorot)} • נשאר <bdi dir="ltr">${formatForeign(walletRemCents - spCents, trip.currency)}</bdi>`;
+          } else if (isEqualPersonal) {
+            fxEl.innerHTML = `${exprBit}≈ ${formatILS(agorot)} • ${formatILS(Math.round(agorot / 2))} לאדם`;
+          } else {
+            fxEl.innerHTML = `${exprBit}≈ ${formatILS(agorot)} • <bdi dir="ltr">×₪${formatRateDisplay(rInfo.rate)}</bdi>`;
           }
-          if (walletExceeds) fxEl.classList.add('calc-warn');
-          fxEl.textContent = td.currency === 'ILS'
-            ? `${exprPrefix}${formatILS(agorot)}${perPersonTxt}${cashHint}`
-            : `${exprPrefix}≈ ${formatILS(agorot)}${perPersonTxt} • ${rInfo.label}${cashHint}`;
         } else {
-          const cashHint = isCashPool ? ` • יתרה ${formatForeign(walletRemCents, trip.currency)}` : '';
-          fxEl.textContent = td.currency === 'ILS'
-            ? `בשקלים (₪)${cashHint}`
-            : `1 ${getCurrSym(td.currency)} = ₪${formatRateDisplay(rInfo.rate)} (${rInfo.label})${cashHint}`;
+          if (td.currency === 'ILS') {
+            fxEl.textContent = 'בשקלים (₪)';
+          } else if (isCashPool) {
+            fxEl.innerHTML = `${rInfo.tag} <bdi dir="ltr">₪${formatRateDisplay(rInfo.rate)}</bdi> • יתרה <bdi dir="ltr">${formatForeign(walletRemCents, trip.currency)}</bdi>`;
+          } else {
+            const dtPart = rInfo.dateTag ? ` • <bdi dir="ltr">${rInfo.dateTag}</bdi>` : '';
+            fxEl.innerHTML = `<bdi dir="ltr">${getCurrSym(td.currency)}1 = ₪${formatRateDisplay(rInfo.rate)}</bdi>${dtPart}`;
+          }
         }
       }
 
@@ -1355,7 +1464,6 @@ export function applyV82TravelFix(app) {
             payMode,
             paidBy: e.paidBy || (e.paymentMethod === 'joint_card' ? 'joint' : this.user),
             whoFor,
-            splitExpanded: whoFor !== 'both',
             currency: e.currency,
             customRonenStr: (e.ronenShareAgorot / 100).toFixed(e.ronenShareAgorot % 100 ? 2 : 0),
             customAdiStr: ((Math.max(0, e.amountAgorot - e.ronenShareAgorot)) / 100).toFixed((Math.max(0, e.amountAgorot - e.ronenShareAgorot)) % 100 ? 2 : 0)
@@ -1365,37 +1473,38 @@ export function applyV82TravelFix(app) {
         const sum = TravelFinanceEngine.computeTripSummary(trip, this.tripExpensesList, this.fxCache);
 
         return `
-          <div class="sheet-head"><strong style="font-size:16px">✏️ עריכת הוצאת טיול</strong><button type="button" data-act="close-sheet" class="close-btn">✕</button></div>
-          <form id="edit-trip-expense-form" class="stack-sm">
-            <div class="grid-3">
-              <label><span class="lbl">סכום (${getCurrSym(ed.currency)})</span><input type="text" dir="ltr" inputmode="decimal" id="ete-orig" required value="${(e.foreignCents / 100).toFixed(e.foreignCents % 100 ? 2 : 0)}" class="field field-sm mono" style="font-weight:800" /></label>
-              <label><span class="lbl">מטבע</span><select id="ete-curr" class="field field-sm">${Object.values(TRIP_CURRENCIES).map(c => `<option value="${c.code}" ${ed.currency === c.code ? 'selected' : ''}>${c.sym} ${c.code}</option>`).join('')}</select></label>
-              <label><span class="lbl">שער (₪)</span><input type="number" step="0.0001" inputmode="decimal" id="ete-rate" required value="${e.rateUsed}" class="field field-sm mono" /></label>
-            </div>
-            <div id="ete-live-preview" class="v82-fx-preview mono">
-              <span>שווי: <strong>${formatILS(e.amountAgorot)}</strong></span>
-            </div>
+          <div class="v82-sheet-head"><strong class="v82-head-title">✏️ עריכת הוצאת טיול</strong><button type="button" data-act="close-sheet" class="close-btn" style="width:28px;height:28px;font-size:12px">✕</button></div>
+          <form id="edit-trip-expense-form" class="v82-flex-form">
+            <div class="v82-sheet-body">
+              <div class="grid-3">
+                <label><span class="lbl">סכום (${getCurrSym(ed.currency)})</span><input type="text" dir="ltr" inputmode="decimal" id="ete-orig" required value="${(e.foreignCents / 100).toFixed(e.foreignCents % 100 ? 2 : 0)}" class="field field-sm mono" style="font-weight:800" /></label>
+                <label><span class="lbl">מטבע</span><select id="ete-curr" class="field field-sm">${Object.values(TRIP_CURRENCIES).map(c => `<option value="${c.code}" ${ed.currency === c.code ? 'selected' : ''}>${c.sym} ${c.code}</option>`).join('')}</select></label>
+                <label><span class="lbl">שער (₪)</span><input type="number" step="0.0001" inputmode="decimal" id="ete-rate" required value="${e.rateUsed}" class="field field-sm mono" /></label>
+              </div>
+              <div id="ete-live-preview" class="v82-fx-preview mono">
+                <span>שווי: <strong>${formatILS(e.amountAgorot)}</strong></span>
+              </div>
 
-            <div id="ete-payment-controls" class="v82-compact-form">
-              ${buildPaymentControlsHtml('v82-ete', trip, ed, sum)}
-              ${buildSplitAndDetailsHtml('v82-ete', trip, ed, false)}
-            </div>
+              <div id="ete-payment-controls" class="v82-compact-stack">
+                ${buildPaymentControlsHtml('v82-ete', trip, ed, sum)}
+                ${buildInlineSplitHtml('v82-ete', ed)}
+              </div>
 
-            <div class="grid-2">
-              <label><span class="lbl">תיאור</span><input type="text" id="ete-title" required value="${esc(e.title)}" class="field field-sm" style="font-weight:700" /></label>
-              <label><span class="lbl">תאריך</span><input type="date" id="ete-date" value="${esc(e.date)}" class="field field-sm" /></label>
+              <div class="grid-2">
+                <label><span class="lbl">תיאור</span><input type="text" id="ete-title" required value="${esc(e.title)}" class="field field-sm" style="font-weight:700" /></label>
+                <label><span class="lbl">תאריך</span><input type="date" id="ete-date" value="${esc(e.date)}" class="field field-sm" /></label>
+              </div>
+              <label><span class="lbl">קטגוריה</span><select id="ete-cat" class="field field-sm">${Object.values(TRIP_CATEGORIES).map(c => `<option value="${c.id}" ${e.category === c.id ? 'selected' : ''}>${c.icon} ${c.label}</option>`).join('')}</select></label>
             </div>
-            <label><span class="lbl">קטגוריה</span><select id="ete-cat" class="field field-sm">${Object.values(TRIP_CATEGORIES).map(c => `<option value="${c.id}" ${e.category === c.id ? 'selected' : ''}>${c.icon} ${c.label}</option>`).join('')}</select></label>
-
-            <div class="v82-sticky-footer"><div class="grid-2"><button type="button" data-act="close-sheet" class="btn-soft">ביטול</button><button type="submit" id="ete-submit-btn" class="v82-submit-btn is-neutral" style="padding:11px">💾 שמור שינויים</button></div></div>
+            <div class="v82-sheet-footer"><div class="grid-2"><button type="button" data-act="close-sheet" class="btn-soft">ביטול</button><button type="submit" id="ete-submit-btn" class="v82-submit-btn is-neutral" style="padding:10px">💾 שמור שינויים</button></div></div>
           </form>
         `;
       }
 
       const isOwnersRet = isRefund && (e.paidBy === 'owners' || (e.paidBy === 'joint' && (e.splitType === 'for_self' || String(e.notes || '').includes('pool_closeout:owners'))));
       return `
-        <div class="sheet-head"><strong style="font-size:16px">✏️ עריכת ${isDeposit ? 'טעינת מזומן' : isRefund ? 'סגירת עודף' : 'העברת התחשבנות'}</strong><button type="button" data-act="close-sheet" class="close-btn">✕</button></div>
-        <form id="edit-trip-expense-form" class="stack-md">
+        <div class="v82-sheet-head"><strong class="v82-head-title">✏️ עריכת ${isDeposit ? 'טעינת מזומן' : isRefund ? 'סגירת עודף' : 'העברת התחשבנות'}</strong><button type="button" data-act="close-sheet" class="close-btn" style="width:28px;height:28px;font-size:12px">✕</button></div>
+        <form id="edit-trip-expense-form" class="v82-flex-form"><div class="v82-sheet-body">
           <div class="grid-3">
             <label><span class="lbl">סכום (${getCurrSym(e.currency)})</span><input type="text" dir="ltr" inputmode="decimal" id="ete-orig" required value="${(e.foreignCents / 100).toFixed(e.foreignCents % 100 ? 2 : 0)}" class="field field-sm mono" style="font-weight:800" /></label>
             <label><span class="lbl">מטבע</span><select id="ete-curr" class="field field-sm">${Object.values(TRIP_CURRENCIES).map(c => `<option value="${c.code}" ${e.currency === c.code ? 'selected' : ''}>${c.sym} ${c.code}</option>`).join('')}</select></label>
@@ -1421,12 +1530,12 @@ export function applyV82TravelFix(app) {
           ` : `
             <div><span class="lbl">מי העביר את התשלום?</span><select id="ete-payer" class="field field-sm"><option value="ronen" ${e.paidBy === 'ronen' ? 'selected' : ''}>👨🏻‍💻 רונן העביר לעדי</option><option value="adi" ${e.paidBy === 'adi' ? 'selected' : ''}>👩🏻 עדי העבירה לרונן</option></select></div>
           `}
-          <div class="v82-sticky-footer"><div class="grid-2"><button type="button" data-act="close-sheet" class="btn-soft">ביטול</button><button type="submit" class="btn-emerald">💾 שמור שינויים</button></div></div>
+          </div><div class="v82-sheet-footer"><div class="grid-2"><button type="button" data-act="close-sheet" class="btn-soft">ביטול</button><button type="submit" class="btn-emerald">💾 שמור שינויים</button></div></div>
         </form>
       `;
     };
 
-    // Sync hooks so app.js / sheets.js callers route cleanly into v8.2.2
+    // Sync hooks so app.js / sheets.js callers route cleanly into v8.2.7
     Proto.syncTripExpenseSheetUI = function () {
       this._v82RefreshTeControls?.();
     };
@@ -1450,8 +1559,8 @@ export function applyV82TravelFix(app) {
       const recCents = o[wk]?.remainingCents || 0;
 
       return `
-        <div class="sheet-head"><strong style="font-size:16px">⚖️ ספירת ויישור מזומן (${esc(trip.name)})</strong><button type="button" data-act="close-sheet" class="close-btn">✕</button></div>
-        <form id="trip-reconcile-form" class="stack-md">
+        <div class="v82-sheet-head"><strong class="v82-head-title">⚖️ ספירת מזומן (${esc(trip.name)})</strong><button type="button" data-act="close-sheet" class="close-btn" style="width:28px;height:28px;font-size:12px">✕</button></div>
+        <form id="trip-reconcile-form" class="v82-flex-form"><div class="v82-sheet-body">
           <div>
             <span class="lbl">איזה ארנק סופרים עכשיו?</span>
             <div class="v82-payer-row ${wallets.length === 2 ? 'cols-2' : ''}">
@@ -1470,7 +1579,7 @@ export function applyV82TravelFix(app) {
             <input type="text" dir="ltr" inputmode="decimal" autocomplete="off" id="tr-actual" required placeholder="${(recCents / 100).toFixed(recCents % 100 ? 2 : 0)}" class="field mono amount-input" />
           </div>
           <div id="tr-diff-preview" class="v82-fx-preview">הזן את הסכום שנספר בפועל כדי לראות את ההפרש</div>
-          <div class="v82-sticky-footer"><button type="submit" class="btn-teal" style="width:100%;padding:13px">⚖️ אשר יישור מזומן</button></div>
+          </div><div class="v82-sheet-footer"><button type="submit" class="btn-teal" style="width:100%;padding:12px">⚖️ אשר יישור מזומן</button></div>
         </form>
       `;
     };
@@ -1481,8 +1590,8 @@ export function applyV82TravelFix(app) {
       const fx = FxEngine.getRate(this.fxCache, 'EUR');
       const dateTag = fx.date ? formatDateShortSlash(fx.date) : formatDateShortSlash(todayISO(0));
       return `
-        <div class="sheet-head"><strong style="font-size:16px">✈️ פתיחת טיול חדש</strong><button type="button" data-act="close-sheet" class="close-btn">✕</button></div>
-        <form id="trip-create-form" class="stack-md">
+        <div class="v82-sheet-head"><strong class="v82-head-title">✈️ פתיחת טיול חדש</strong><button type="button" data-act="close-sheet" class="close-btn" style="width:28px;height:28px;font-size:12px">✕</button></div>
+        <form id="trip-create-form" class="v82-flex-form"><div class="v82-sheet-body">
           <div><span class="lbl">לאן טסים? (שם הטיול)</span><input type="text" id="tc-name" required placeholder='למשל: "לרנקה", "ניו יורק", "אתונה"' class="field" style="font-weight:800" /></div>
           <div>
             <span class="lbl">מטבע עיקרי בטיול (שער יומי ללא עמלה)</span>
@@ -1512,7 +1621,7 @@ export function applyV82TravelFix(app) {
           </div>
           <div><span class="lbl">סטטוס הטיול</span><div class="seg-bar grid-cols-2"><button type="button" data-act="tc-status" data-val="active" id="tc-st-active" class="active-indigo">🟢 פעיל (במסך הבית)</button><button type="button" data-act="tc-status" data-val="planning" id="tc-st-planning">🗓️ תכנון מראש</button></div><input type="hidden" id="tc-status-val" value="active" /></div>
           <details style="padding:10px 12px;border-radius:12px;background:var(--bg-elev);border:1px solid var(--border)"><summary style="font-size:12px;font-weight:800;cursor:pointer">📅 תאריכים ותקציב יעד (יוצגו אוטומטית בלוח השנה)</summary><div class="stack-sm" style="margin-top:10px"><div class="grid-2"><label><span class="lbl">תאריך יציאה</span><input type="date" id="tc-startDate" class="field field-sm" /></label><label><span class="lbl">תאריך חזרה</span><input type="date" id="tc-endDate" class="field field-sm" /></label></div><label><span class="lbl">תקציב יעד כולל ב-₪</span><input type="number" inputmode="decimal" id="tc-budgetILS" placeholder="למשל 5000" class="field field-sm mono" /></label></div></details>
-          <button type="submit" class="btn-primary" style="width:100%;padding:14px;font-size:14px;background:linear-gradient(135deg,#0284c7,#0d9488)">✈️ פתח טיול</button>
+          </div><div class="v82-sheet-footer"><button type="submit" class="btn-primary" style="width:100%;padding:12px;font-size:14px;background:linear-gradient(135deg,#0284c7,#0d9488)">✈️ פתח טיול</button></div>
         </form>
       `;
     };
@@ -1524,8 +1633,8 @@ export function applyV82TravelFix(app) {
       const fx = FxEngine.getRate(this.fxCache, trip.currency);
       const dateTag = fx.date ? formatDateShortSlash(fx.date) : formatDateShortSlash(todayISO(0));
       return `
-        <div class="sheet-head"><strong style="font-size:16px">💵 טעינת מזומן (${esc(trip.name)})</strong><button type="button" data-act="close-sheet" class="close-btn">✕</button></div>
-        <form id="trip-deposit-form" class="stack-md">
+        <div class="v82-sheet-head"><strong class="v82-head-title">💵 טעינת מזומן (${esc(trip.name)})</strong><button type="button" data-act="close-sheet" class="close-btn" style="width:28px;height:28px;font-size:12px">✕</button></div>
+        <form id="trip-deposit-form" class="v82-flex-form"><div class="v82-sheet-body">
           <div>
             <span class="lbl">כמה מזומן טוענים (${getCurrSym(trip.currency)})?</span>
             <input type="text" dir="ltr" inputmode="decimal" autocomplete="off" id="td-amount" required placeholder="200" class="field mono amount-input" />
@@ -1547,7 +1656,7 @@ export function applyV82TravelFix(app) {
             <label><span class="lbl">תאריך טעינה</span><input type="date" id="td-date" value="${todayISO(0)}" class="field field-sm" /></label>
           </div>
           <div class="v82-pool-rule-banner" style="padding:7px 10px;font-size:11px">💡 השער של יום הטעינה ננעל על הארנק הזה — לא נוצר חוב עד שמשלמים ממנו בפועל.</div>
-          <div class="v82-sticky-footer"><button type="submit" id="td-submit-btn" class="btn-teal" style="width:100%;padding:13px">💵 טען מזומן</button></div>
+          </div><div class="v82-sheet-footer"><button type="submit" id="td-submit-btn" class="btn-teal" style="width:100%;padding:12px">💵 טען מזומן</button></div>
         </form>
       `;
     };
@@ -1692,8 +1801,13 @@ export function applyV82TravelFix(app) {
   Proto.renderSheet = function (...args) {
     const out = origRenderSheet.apply(this, args);
     if (this.sheet) {
-      // Remove any stray duplicate handle if another script injected one
+      // Remove any stray duplicate handle & enable True Flexbox Pinned Footer on travel input sheets
       document.querySelectorAll('#sheet-root .v82-sheet-handle').forEach(el => el.remove());
+      const sp = document.querySelector('#sheet-root .sheet-panel');
+      if (sp) {
+        const isFlexTravel = ['trip-expense', 'edit-trip-expense', 'trip-deposit', 'trip-reconcile', 'trip-create'].includes(this.sheet);
+        sp.classList.toggle('v82-flex-sheet', isFlexTravel);
+      }
       this._v82SyncViewport?.();
       setTimeout(() => this._v82SyncViewport?.(), 140);
       setTimeout(() => this._v82SyncViewport?.(), 340);
@@ -1794,6 +1908,16 @@ export function applyV82TravelFix(app) {
     };
   }
 
+  const syncTeMetaBtn = () => {
+    const td = app.tripExpenseDraft;
+    const mb = document.getElementById('te-meta-toggle-btn');
+    if (!td || !mb) return;
+    const isOtherDate = Boolean(td.date && td.date !== todayISO(0));
+    const hasCustomRate = Boolean(String(td.customRateStr || '').trim());
+    mb.textContent = isOtherDate ? `📅 ${formatDateShortSlash(td.date)}` : '📅';
+    mb.classList.toggle('is-active', Boolean(td.metaExpanded || isOtherDate || hasCustomRate));
+  };
+
   // Live preview helpers
   app._v82RefreshTeControls = () => {
     const td = app.tripExpenseDraft, trip = app.tripsMap[td?.tripId] || app.selectedTrip;
@@ -1801,22 +1925,8 @@ export function applyV82TravelFix(app) {
     if (!td || !trip || !host) return;
     const sum = TravelFinanceEngine.computeTripSummary(trip, app.tripExpensesList, app.fxCache);
     host.innerHTML = buildPaymentControlsHtml('v82-te', trip, td, sum);
-    const extra = document.getElementById('te-extra-controls');
-    if (extra) {
-      const ae = document.activeElement;
-      const keepId = (ae && extra.contains(ae) && ae.id) ? ae.id : '';
-      const selPos = (keepId && typeof ae.selectionStart === 'number') ? ae.selectionStart : null;
-      extra.innerHTML = buildSplitAndDetailsHtml('v82-te', trip, td, true);
-      if (keepId) {
-        const restored = document.getElementById(keepId);
-        if (restored) {
-          restored.focus();
-          if (selPos !== null && restored.setSelectionRange) {
-            try { restored.setSelectionRange(selPos, selPos); } catch {}
-          }
-        }
-      }
-    }
+    const splitHost = document.getElementById('te-split-controls');
+    if (splitHost) splitHost.innerHTML = buildInlineSplitHtml('v82-te', td);
     app.updateTripExpenseLive?.();
   };
 
@@ -1827,7 +1937,7 @@ export function applyV82TravelFix(app) {
     if (!ed || !trip || !host) return;
     const sum = TravelFinanceEngine.computeTripSummary(trip, app.tripExpensesList, app.fxCache);
     host.innerHTML = buildPaymentControlsHtml('v82-ete', trip, ed, sum)
-      + buildSplitAndDetailsHtml('v82-ete', trip, ed, false);
+      + buildInlineSplitHtml('v82-ete', ed);
     app._v82SyncEditTripPreview?.(false);
   };
 
@@ -1998,8 +2108,12 @@ export function applyV82TravelFix(app) {
       app.updateTripExpenseLive?.();
     } else if (id === 'te-title' && app.tripExpenseDraft) {
       app.tripExpenseDraft.title = e.target.value;
+      const hasTxt = Boolean(e.target.value.trim());
+      document.getElementById('te-title-clear')?.classList.toggle('hidden', !hasTxt);
+      document.getElementById('te-suggest-strip')?.classList.toggle('hidden', hasTxt || !app.tripExpenseDraft.titleFocused);
     } else if (id === 'te-custom-rate' && app.tripExpenseDraft) {
       app.tripExpenseDraft.customRateStr = e.target.value;
+      syncTeMetaBtn();
       app.updateTripExpenseLive?.();
     } else if (id === 'v82-te-custom-ronen' && app.tripExpenseDraft) {
       const td = app.tripExpenseDraft;
@@ -2067,6 +2181,7 @@ export function applyV82TravelFix(app) {
       app.updateTripExpenseLive?.();
     } else if (id === 'te-date' && app.tripExpenseDraft) {
       app.tripExpenseDraft.date = e.target.value;
+      syncTeMetaBtn();
     } else if (id === 'tc-currency') {
       setTimeout(() => app._v82SyncCreatePoolPreview?.(), 0);
     } else if (id === 'ete-curr') {
@@ -2076,6 +2191,55 @@ export function applyV82TravelFix(app) {
         rateEl.value = e.target.value === 'ILS' ? '1' : String(FxEngine.getRate(app.fxCache, e.target.value).rate);
       }
       setTimeout(() => app._v82SyncEditTripPreview?.(false), 0);
+    }
+  }, true);
+
+
+  let suggestBlurTimer = null;
+  let touchingSuggestStrip = false;
+  const cancelSuggestBlur = () => {
+    if (suggestBlurTimer) { clearTimeout(suggestBlurTimer); suggestBlurTimer = null; }
+  };
+
+  document.addEventListener('touchstart', (e) => {
+    if (e.target?.closest?.('#te-suggest-strip, [data-act="v82-te-clear-title"]')) {
+      touchingSuggestStrip = true;
+      cancelSuggestBlur();
+    } else {
+      touchingSuggestStrip = false;
+    }
+  }, { capture: true, passive: true });
+
+  document.addEventListener('touchend', () => {
+    if (touchingSuggestStrip) {
+      setTimeout(() => { touchingSuggestStrip = false; }, 260);
+    }
+  }, { capture: true, passive: true });
+
+  document.addEventListener('focusin', (e) => {
+    if (e.target?.id === 'te-title' && app.tripExpenseDraft) {
+      cancelSuggestBlur();
+      app.tripExpenseDraft.titleFocused = true;
+      const hasTxt = Boolean((e.target.value || '').trim());
+      document.getElementById('te-suggest-strip')?.classList.toggle('hidden', hasTxt);
+    }
+  }, true);
+
+  document.addEventListener('focusout', (e) => {
+    if (e.target?.id === 'te-title' && app.tripExpenseDraft) {
+      cancelSuggestBlur();
+      suggestBlurTimer = setTimeout(() => {
+        if (touchingSuggestStrip) return;
+        if (app.tripExpenseDraft) app.tripExpenseDraft.titleFocused = false;
+        document.getElementById('te-suggest-strip')?.classList.add('hidden');
+      }, 220);
+    }
+  }, true);
+
+  document.addEventListener('mousedown', (e) => {
+    if (e.target?.closest?.('[data-act="v82-te-suggest"], [data-act="v82-te-clear-title"]')) {
+      e.preventDefault();
+      cancelSuggestBlur();
     }
   }, true);
 
@@ -2121,37 +2285,69 @@ export function applyV82TravelFix(app) {
       e.preventDefault(); e.stopImmediatePropagation();
       const td = app.tripExpenseDraft;
       td.calcExpanded = !td.calcExpanded;
+      if (td.calcExpanded) {
+        td.metaExpanded = false;
+        document.getElementById('te-meta-drawer')?.classList.add('hidden');
+        syncTeMetaBtn();
+      }
+      document.getElementById('te-smart-row')?.classList.toggle('is-calc-open', td.calcExpanded);
       document.getElementById('te-calc-drawer')?.classList.toggle('hidden', !td.calcExpanded);
       document.getElementById('te-calc-toggle-btn')?.classList.toggle('is-active', td.calcExpanded);
+      if (td.calcExpanded) {
+        document.getElementById('te-suggest-strip')?.classList.add('hidden');
+        document.getElementById('te-amount')?.focus();
+      }
       app.updateTripExpenseLive?.();
       return;
     }
 
-    if (act === 'v82-te-toggle-split' && app.tripExpenseDraft) {
+    if (act === 'v82-te-toggle-meta' && app.tripExpenseDraft) {
       e.preventDefault(); e.stopImmediatePropagation();
-      app.tripExpenseDraft.splitExpanded = !app.tripExpenseDraft.splitExpanded;
-      if (app.tripExpenseDraft.splitExpanded) app.tripExpenseDraft.detailsExpanded = false;
-      app._v82RefreshTeControls();
+      const td = app.tripExpenseDraft;
+      td.metaExpanded = !td.metaExpanded;
+      if (td.metaExpanded && td.calcExpanded) {
+        td.calcExpanded = false;
+        document.getElementById('te-smart-row')?.classList.remove('is-calc-open');
+        document.getElementById('te-calc-drawer')?.classList.add('hidden');
+        document.getElementById('te-calc-toggle-btn')?.classList.remove('is-active');
+      }
+      document.getElementById('te-meta-drawer')?.classList.toggle('hidden', !td.metaExpanded);
+      syncTeMetaBtn();
       return;
     }
 
-    if (act === 'v82-te-toggle-details' && app.tripExpenseDraft) {
+    if (act === 'v82-te-suggest' && app.tripExpenseDraft) {
       e.preventDefault(); e.stopImmediatePropagation();
-      app.tripExpenseDraft.detailsExpanded = !app.tripExpenseDraft.detailsExpanded;
-      if (app.tripExpenseDraft.detailsExpanded) app.tripExpenseDraft.splitExpanded = false;
-      app._v82RefreshTeControls();
-      if (app.tripExpenseDraft.detailsExpanded) {
-        setTimeout(() => document.getElementById('te-title')?.focus(), 40);
-      }
+      cancelSuggestBlur();
+      touchingSuggestStrip = false;
+      const val = btn.dataset.val || '';
+      app.tripExpenseDraft.title = val;
+      const inp = document.getElementById('te-title');
+      if (inp) inp.value = val;
+      document.getElementById('te-title-clear')?.classList.toggle('hidden', !val);
+      document.getElementById('te-suggest-strip')?.classList.add('hidden');
+      return;
+    }
+
+    if (act === 'v82-te-clear-title' && app.tripExpenseDraft) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      cancelSuggestBlur();
+      app.tripExpenseDraft.title = '';
+      app.tripExpenseDraft.titleFocused = true;
+      const inp = document.getElementById('te-title');
+      if (inp) { inp.value = ''; inp.focus(); }
+      document.getElementById('te-title-clear')?.classList.add('hidden');
+      document.getElementById('te-suggest-strip')?.classList.remove('hidden');
       return;
     }
 
     if (act === 'v82-te-whofor' && app.tripExpenseDraft) {
       e.preventDefault(); e.stopImmediatePropagation();
-      const td = app.tripExpenseDraft;
-      td.whoFor = btn.dataset.val || 'both';
-      td.splitExpanded = td.whoFor === 'custom';
+      app.tripExpenseDraft.whoFor = btn.dataset.val || 'both';
       app._v82RefreshTeControls();
+      if (app.tripExpenseDraft.whoFor === 'custom') {
+        setTimeout(() => document.getElementById('v82-te-custom-ronen')?.focus(), 40);
+      }
       return;
     }
 
@@ -2159,6 +2355,8 @@ export function applyV82TravelFix(app) {
       e.preventDefault(); e.stopImmediatePropagation();
       app.tripExpenseDraft.category = btn.dataset.val || 'food';
       document.querySelectorAll('.v82-cat-btn').forEach(b => b.classList.toggle('is-active', b.dataset.val === app.tripExpenseDraft.category));
+      const sug = document.getElementById('te-suggest-strip');
+      if (sug) sug.innerHTML = buildSuggestChipsHtml(app.tripExpenseDraft.category);
       app.updateTripExpenseLive?.();
       return;
     }
@@ -2184,10 +2382,19 @@ export function applyV82TravelFix(app) {
       const eObj = app.editingTripExpense;
       const trip = app.tripsMap[eObj?.tripId] || app.selectedTrip;
       ed.payMode = btn.dataset.val === 'cash' ? 'cash' : 'credit';
-      if (ed.payMode === 'cash') {
+      if (ed.payMode === 'cash' && trip) {
         const sum = TravelFinanceEngine.computeTripSummary(trip, app.tripExpensesList, app.fxCache);
         if (ed.paidBy === 'joint' && (sum.pool.owners.joint.remainingCents || 0) <= 0) {
           ed.paidBy = pickSmartCashPayer(sum, app.user, app.user);
+        }
+        if (trip.cashMode === 'shared_pool' && ed.currency !== trip.currency) {
+          ed.currency = trip.currency;
+          const currEl = document.getElementById('ete-curr');
+          if (currEl) currEl.value = trip.currency;
+          const rateEl = document.getElementById('ete-rate');
+          const wk = (ed.paidBy === 'ronen' || ed.paidBy === 'adi') ? ed.paidBy : 'joint';
+          const wRate = sum.pool.owners[wk]?.weightedRate || sum.pool.weightedRate || FxEngine.getRate(app.fxCache, trip.currency).rate;
+          if (rateEl && wRate > 0) rateEl.value = String(wRate);
         }
       }
       app._v82RefreshEteControls();
@@ -2201,18 +2408,10 @@ export function applyV82TravelFix(app) {
       return;
     }
 
-    if (act === 'v82-ete-toggle-split' && app._v82EditDraft) {
-      e.preventDefault(); e.stopImmediatePropagation();
-      app._v82EditDraft.splitExpanded = !app._v82EditDraft.splitExpanded;
-      app._v82RefreshEteControls();
-      return;
-    }
-
     if (act === 'v82-ete-whofor' && app._v82EditDraft) {
       e.preventDefault(); e.stopImmediatePropagation();
       const wf = btn.dataset.val || 'both';
       app._v82EditDraft.whoFor = wf;
-      app._v82EditDraft.splitExpanded = wf === 'custom';
       app._v82RefreshEteControls();
       return;
     }
@@ -2747,10 +2946,10 @@ export function applyV82TravelFix(app) {
     ok('T7_ZeroReconcileAndAll7Categories', parseNonNegativeAmount('0').valid && parseNonNegativeAmount('0').value === 0 && parseNonNegativeAmount('5-5').valid && parseNonNegativeAmount('5-5').value === 0 && Object.keys(TRIP_CATEGORIES).length === 7);
 
     // T8: CSS + Popup hardening loaded + no duplicate sheet handle
-    ok('T8_CssAndPopupHardening', Boolean(document.getElementById('v82-travel-css')) && Boolean(window.__v823PopupHardeningInstalled));
+    ok('T8_CssAndPopupHardening', Boolean(document.getElementById('v82-travel-css')) && Boolean(window.__v825PopupHardeningInstalled));
 
-    // T9: Version 8.2.3 synced visibly
-    ok('T9_Version824VisibleSync', window.PULSE_DUO_VERSION === '8.2.4');
+    // T9: Version 8.2.7 synced visibly
+    ok('T9_Version827VisibleSync', window.PULSE_DUO_VERSION === '8.2.7');
 
     const passed = checks.filter(c => c.pass).length;
     console.table(checks);
