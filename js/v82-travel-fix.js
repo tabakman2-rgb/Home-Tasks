@@ -1,4 +1,4 @@
-// Pulse Duo v8.2.7 — Per-Wallet Cash, Simple Credit/Cash UX & iOS Pop-up / Peek Hardening
+// Pulse Duo v8.2.9 — Per-Wallet Cash, Simple Credit/Cash UX & iOS Pop-up / Peek Hardening
 // Drop-in ES module auto-loaded by js/engines.js (zero index.html edits required)
 import {
   USERS, TRIP_CATEGORIES, TRIP_CURRENCIES,
@@ -10,17 +10,107 @@ import {
   FxEngine, FeedbackEngine, TravelFinanceEngine, computeTripFinishProjection
 } from './engines.js';
 
-const V82_VERSION = '8.2.7';
+const V82_VERSION = '8.2.9';
 
-const TRIP_CAT_SUGGESTIONS = {
-  food: ['ארוחת ערב', 'ארוחת צהריים', 'ארוחת בוקר', 'טברנה', 'גלידה', 'מאפייה', 'סופר'],
-  coffee: ['קפה', 'אייס קפה', 'בר / דרינק', 'קוקטייל', 'נשנוש', 'שתייה'],
-  transport: ['מונית', 'דלק', 'חניה', 'השכרת רכב', 'אוטובוס', 'נמל תעופה'],
-  attractions: ['כרטיסים', 'יקב', 'כניסה', 'שייט', 'סיור', 'חוף / מיטות'],
-  shopping: ['שופינג', 'מזכרות', 'פארם', 'בגדים', 'סופר', 'דיוטי פרי'],
-  hotel: ['מלון', 'מס עירוני', 'טיפ לחדר', 'לילה נוסף'],
-  other: ['טיפ', 'סים / אינטרנט', 'כביסה', 'שונות']
-};
+const V82_TITLE_HIST_KEY = 'ra_v82_trip_title_hist';
+
+const TRIP_TITLE_BANK = [
+  { t: 'ארוחת ערב', cat: 'food' },
+  { t: 'ארוחת צהריים', cat: 'food' },
+  { t: 'ארוחת בוקר', cat: 'food' },
+  { t: 'טברנה', cat: 'food' },
+  { t: 'קפה', cat: 'coffee' },
+  { t: 'אייס קפה', cat: 'coffee' },
+  { t: 'בר / דרינק', cat: 'coffee' },
+  { t: 'קוקטייל', cat: 'coffee' },
+  { t: 'בירה', cat: 'coffee' },
+  { t: 'גלידה', cat: 'coffee' },
+  { t: 'נשנוש', cat: 'coffee' },
+  { t: 'מונית', cat: 'transport' },
+  { t: 'דלק', cat: 'transport' },
+  { t: 'חניה', cat: 'transport' },
+  { t: 'השכרת רכב', cat: 'transport' },
+  { t: 'אוטובוס', cat: 'transport' },
+  { t: 'נמל תעופה', cat: 'transport' },
+  { t: 'מסעדה', cat: 'food' },
+  { t: 'פיצה', cat: 'food' },
+  { t: 'פסטה', cat: 'food' },
+  { t: 'המבורגר', cat: 'food' },
+  { t: 'מאפייה', cat: 'food' },
+  { t: 'סופר', cat: 'food' },
+  { t: 'מים ושתייה', cat: 'coffee' },
+  { t: 'כרטיסים', cat: 'attractions' },
+  { t: 'יקב', cat: 'attractions' },
+  { t: 'כניסה', cat: 'attractions' },
+  { t: 'שייט', cat: 'attractions' },
+  { t: 'סיור', cat: 'attractions' },
+  { t: 'חוף / מיטות', cat: 'attractions' },
+  { t: 'מוזיאון', cat: 'attractions' },
+  { t: 'שופינג', cat: 'shopping' },
+  { t: 'מזכרות', cat: 'shopping' },
+  { t: 'קניון', cat: 'shopping' },
+  { t: 'פארם', cat: 'shopping' },
+  { t: 'בגדים', cat: 'shopping' },
+  { t: 'מתנה', cat: 'shopping' },
+  { t: 'דיוטי פרי', cat: 'shopping' },
+  { t: 'מלון', cat: 'hotel' },
+  { t: 'מס עירוני', cat: 'hotel' },
+  { t: 'טיפ', cat: 'other' },
+  { t: 'סים / אינטרנט', cat: 'other' },
+  { t: 'כביסה', cat: 'other' }
+];
+
+const TRIP_CAT_RULES = [
+  ['transport', /(?:מונית|טקסי|אובר|בולט|דלק|בנזין|חניה|חניון|רכב|השכר|אוטובוס|רכבת|טיסה|נמל תעופה|שדה|מטרו|מעבורת|אגרה|taxi|uber|bolt|fuel|gas|parking|rental|bus|airport|transfer)/i],
+  ['hotel', /(?:מלון|לינה|חדר|מס עירוני|לילה נוסף|אירבנב|hotel|airbnb|resort|suite|city tax|check-?in)/i],
+  ['attractions', /(?:יקב|כרטיס|כניסה|מוזיאון|שייט|הפלגה|סיור|אטרקצ|חוף|מיטות|שמשיה|תצפית|מנזר|כנסייה|הופעה|פסטיבל|winery|ticket|tour|cruise|beach|museum|entry|boat)/i],
+  ['shopping', /(?:שופינג|קניון|קניות|מזכר|מתנ|בגדים|נעליים|זארה|פארם|סופרפארם|בית מרקחת|קוסמטיקה|דיוטי|חנות|mall|zara|shop|souvenir|gift|pharmacy|duty free)/i],
+  ['coffee', /(?:קפה|אייס|הפוך|אספרסו|לאטה|קפוצ|דרינק|קוקטייל|בירה|יין|אלכוהול|נשנוש|גלידה|מתוק|שתייה|שתיה|פאב|נרגילה|(?:^|\s)בר(?:\s|$|\/)|coffee|cafe|pub|drink|cocktail|beer|wine|gelato|ice cream|hookah|\bbar\b)/i],
+  ['food', /(?:אוכל|ארוחת|בוקר|צהריים|ערב|טברנה|מסעדה|פיצה|פסטה|בורגר|סושי|בשר|סטייק|שווארמה|סופלקי|גירוס|מאפייה|סופר|מצרכים|taverna|restaurant|pizza|pasta|burger|steak|dinner|lunch|breakfast|bakery|supermarket)/i],
+  ['other', /(?:(?:^|\s)טיפ(?:\s|$)|סים|אינטרנט|כביסה|עמלה|כספומט|ביטוח|שונות|esim|\bsim\b|\btip\b|laundry|\batm\b)/i]
+];
+
+function inferTripCategory(raw = '', fallback = null) {
+  const s = String(raw || '').trim();
+  if (!s) return fallback;
+  for (const [cat, rx] of TRIP_CAT_RULES) {
+    if (rx.test(s)) return cat;
+  }
+  return fallback;
+}
+
+function loadTripTitleHistory() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(V82_TITLE_HIST_KEY) || '[]');
+    if (Array.isArray(arr)) return arr.filter(x => x && typeof x.t === 'string' && x.t.trim());
+  } catch {}
+  return [];
+}
+
+function recordTripTitleHistory(title = '', cat = 'food') {
+  const clean = String(title || '').trim();
+  if (!clean || clean.length < 2) return;
+  try {
+    const list = loadTripTitleHistory();
+    const key = clean.toLowerCase();
+    const idx = list.findIndex(x => String(x.t || '').trim().toLowerCase() === key);
+    if (idx >= 0) {
+      list[idx] = { t: clean, cat: cat || list[idx].cat || 'food', n: (Number(list[idx].n) || 1) + 1, ts: Date.now() };
+    } else {
+      list.unshift({ t: clean, cat: cat || 'food', n: 1, ts: Date.now() });
+    }
+    list.sort((a, b) => (b.n - a.n) || ((b.ts || 0) - (a.ts || 0)));
+    localStorage.setItem(V82_TITLE_HIST_KEY, JSON.stringify(list.slice(0, 80)));
+  } catch {}
+}
+
+function highlightMatchHtml(label = '', query = '') {
+  const q = String(query || '').trim();
+  if (!q) return esc(label);
+  const idx = label.toLowerCase().indexOf(q.toLowerCase());
+  if (idx < 0) return esc(label);
+  return `${esc(label.slice(0, idx))}<mark class="v82-hl">${esc(label.slice(idx, idx + q.length))}</mark>${esc(label.slice(idx + q.length))}`;
+}
 
 function injectTravelCss() {
   if (typeof document === 'undefined') return;
@@ -264,7 +354,8 @@ function installIOSPopupHardening(app) {
     );
     const isMobileViewport = (window.innerWidth < 768) || Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
     const heightDrop = baseH - vvH;
-    const kbdOpen = isMobileViewport && Boolean(app.sheet) && (heightDrop > 90 || (inputFocused && heightDrop > 45));
+    const holdActive = Boolean(app._v82KbdHoldUntil && Date.now() < app._v82KbdHoldUntil && app.sheet === 'trip-expense');
+    const kbdOpen = isMobileViewport && Boolean(app.sheet) && (holdActive || heightDrop > 90 || (inputFocused && heightDrop > 45));
 
     // Exact floating card ceiling STRICTLY above keyboard + iOS 26 liquid-glass accessory bar:
     // Card starts at (vvTop + sat + 6px). Leaving 22px total margin keeps it cleanly clear of the toolbar!
@@ -311,7 +402,7 @@ function installIOSPopupHardening(app) {
 
   document.addEventListener('focusout', (e) => {
     if (e.target?.closest?.('#sheet-root')) {
-      scheduleSyncBurst([80, 240, 440]);
+      scheduleSyncBurst([80, 240, 420, 620]);
     }
   }, true);
 
@@ -610,13 +701,13 @@ export function applyV82TravelFix(app) {
       } else if (!isCash && k === 'joint') {
         sub = `<span class="vp-sub">ללא החזר</span>`;
       }
-      return `<button type="button" data-act="${prefix}-payer" data-val="${k}" class="v82-payer-btn ${aCls}"><span class="vp-main">${getPayerBtnLabel(k, app.user)}</span>${sub}</button>`;
+      return `<button type="button" data-act="${prefix}-payer" data-val="${k}" tabindex="-1" class="v82-payer-btn ${aCls}"><span class="vp-main">${getPayerBtnLabel(k, app.user)}</span>${sub}</button>`;
     }).join('');
 
     return `
       <div class="v82-pay-toggle" role="tablist" aria-label="אמצעי תשלום">
-        <button type="button" data-act="${prefix}-paymode" data-val="credit" class="v82-pay-tab ${!isCash ? 'is-credit-active' : ''}">💳 אשראי</button>
-        <button type="button" data-act="${prefix}-paymode" data-val="cash" class="v82-pay-tab ${isCash ? 'is-cash-active' : ''}">💵 מזומן ${totalCashTag}</button>
+        <button type="button" data-act="${prefix}-paymode" data-val="credit" tabindex="-1" class="v82-pay-tab ${!isCash ? 'is-credit-active' : ''}">💳 אשראי</button>
+        <button type="button" data-act="${prefix}-paymode" data-val="cash" tabindex="-1" class="v82-pay-tab ${isCash ? 'is-cash-active' : ''}">💵 מזומן ${totalCashTag}</button>
       </div>
       <div class="v82-payer-row ${payerBtns.length === 2 ? 'cols-2' : ''}">
         ${payerHtml}
@@ -631,10 +722,10 @@ export function applyV82TravelFix(app) {
     const wf = draft.whoFor || 'both';
     return `
       <div class="v82-split-pills" role="group" aria-label="חלוקת ההוצאה">
-        <button type="button" data-act="${prefix}-whofor" data-val="both" class="v82-split-pill ${wf === 'both' ? 'is-active' : ''}">⚖️ חצי-חצי</button>
-        <button type="button" data-act="${prefix}-whofor" data-val="ronen" class="v82-split-pill ${wf === 'ronen' ? 'is-active' : ''}">👨🏻‍💻 רק רונן</button>
-        <button type="button" data-act="${prefix}-whofor" data-val="adi" class="v82-split-pill is-adi ${wf === 'adi' ? 'is-active' : ''}">👩🏻 רק עדי</button>
-        <button type="button" data-act="${prefix}-whofor" data-val="custom" class="v82-split-pill ${wf === 'custom' ? 'is-active' : ''}">✏️ ₪</button>
+        <button type="button" data-act="${prefix}-whofor" data-val="both" tabindex="-1" class="v82-split-pill ${wf === 'both' ? 'is-active' : ''}">⚖️ חצי-חצי</button>
+        <button type="button" data-act="${prefix}-whofor" data-val="ronen" tabindex="-1" class="v82-split-pill ${wf === 'ronen' ? 'is-active' : ''}">👨🏻‍💻 רק רונן</button>
+        <button type="button" data-act="${prefix}-whofor" data-val="adi" tabindex="-1" class="v82-split-pill is-adi ${wf === 'adi' ? 'is-active' : ''}">👩🏻 רק עדי</button>
+        <button type="button" data-act="${prefix}-whofor" data-val="custom" tabindex="-1" class="v82-split-pill ${wf === 'custom' ? 'is-active' : ''}">✏️ ₪</button>
       </div>
       <div id="${prefix}-custom-wrap" class="v82-custom-drawer ${wf === 'custom' ? '' : 'hidden'}">
         <div class="grid-2">
@@ -646,9 +737,92 @@ export function applyV82TravelFix(app) {
     `;
   };
 
-  const buildSuggestChipsHtml = (catId = 'food') => {
-    const list = TRIP_CAT_SUGGESTIONS[catId] || TRIP_CAT_SUGGESTIONS.other;
-    return list.map(label => `<button type="button" data-act="v82-te-suggest" data-val="${esc(label)}" class="v82-suggest-chip">${esc(label)}</button>`).join('');
+  const getTripTitleSuggestions = (queryStr = '', tripId = '') => {
+    const q = String(queryStr || '').trim().toLowerCase();
+    const map = new Map();
+    const upsert = (t, cat, score, learned) => {
+      const clean = String(t || '').trim();
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      const prev = map.get(key);
+      if (!prev) {
+        map.set(key, { t: clean, cat: cat || inferTripCategory(clean, 'food'), score, learned });
+      } else {
+        prev.score += score;
+        if (learned) {
+          prev.learned = true;
+          if (cat) prev.cat = cat;
+        }
+      }
+    };
+
+    // 1. Learned from actual saved trip expenses (active trip boosted!)
+    const allExps = Array.isArray(app.tripExpensesList) ? app.tripExpensesList : [];
+    for (const e of allExps) {
+      if (!e || e.entryType !== 'expense' || !e.title) continue;
+      const boost = e.tripId === tripId ? 24 : 12;
+      upsert(e.title, e.category || inferTripCategory(e.title, 'food'), boost, true);
+    }
+
+    // 2. Learned from persisted local history
+    for (const h of loadTripTitleHistory()) {
+      upsert(h.t, h.cat || inferTripCategory(h.t, 'food'), Math.min(40, (Number(h.n) || 1) * 8), true);
+    }
+
+    // 3. Curated travel bank (fallback & cold-start essentials)
+    TRIP_TITLE_BANK.forEach((item, idx) => {
+      upsert(item.t, item.cat, Math.max(1, 14 - Math.floor(idx / 4)), false);
+    });
+
+    const out = [];
+    for (const item of map.values()) {
+      const low = item.t.toLowerCase();
+      if (!q) {
+        out.push({ ...item, rank: item.score + (item.learned ? 40 : 0) });
+      } else {
+        if (low === q) continue;
+        let matchBonus = 0;
+        if (low.startsWith(q)) matchBonus = 120;
+        else if (low.split(/[\s/,-]+/).some(w => w.startsWith(q))) matchBonus = 80;
+        else if (low.includes(q)) matchBonus = 40;
+        else continue;
+        out.push({ ...item, rank: matchBonus + item.score + (item.learned ? 25 : 0) });
+      }
+    }
+    out.sort((a, b) => b.rank - a.rank);
+    return out.slice(0, q ? 8 : 10);
+  };
+
+  const buildSuggestChipsHtml = (queryStr = '', tripId = '') => {
+    const items = getTripTitleSuggestions(queryStr, tripId);
+    return items.map(it => {
+      const ico = (TRIP_CATEGORIES[it.cat] || TRIP_CATEGORIES.other).icon;
+      const cls = it.learned ? 'v82-suggest-chip is-learned' : 'v82-suggest-chip';
+      return `<button type="button" data-act="v82-te-suggest" data-val="${esc(it.t)}" data-cat="${esc(it.cat)}" tabindex="-1" class="${cls}"><span>${ico}</span><span>${highlightMatchHtml(it.t, queryStr)}</span></button>`;
+    }).join('');
+  };
+
+  const refreshTeSuggestStrip = () => {
+    const td = app.tripExpenseDraft;
+    const strip = document.getElementById('te-suggest-strip');
+    if (!td || !strip) return;
+    if (!td.titleFocused || td.calcExpanded || td.suggestDismissed) {
+      strip.classList.add('hidden');
+      return;
+    }
+    const html = buildSuggestChipsHtml(td.title || '', td.tripId || '');
+    strip.innerHTML = html;
+    strip.classList.toggle('hidden', !html);
+  };
+
+  const syncTeCatBadge = () => {
+    const td = app.tripExpenseDraft;
+    const badge = document.getElementById('te-cat-badge');
+    if (!td || !badge) return;
+    const cat = TRIP_CATEGORIES[td.category] || TRIP_CATEGORIES.food;
+    badge.textContent = cat.icon;
+    badge.title = `קטגוריה: ${cat.label} (לחץ לשינוי)`;
+    badge.classList.toggle('is-active', Boolean(td.catExpanded));
   };
 
   // -----------------------------------------------------------------------
@@ -1221,8 +1395,11 @@ export function applyV82TravelFix(app) {
       splitType: 'equal',
       calcExpanded: false,
       metaExpanded: false,
+      catExpanded: false,
+      catManual: Boolean(overrides.category),
       titleFocused: false,
-      category: overrides.category || 'food',
+      suggestDismissed: false,
+      category: overrides.category || inferTripCategory(overrides.title || '', 'food'),
       date: overrides.date || todayISO(0),
       customRateStr: '',
       customRonenStr: '',
@@ -1237,7 +1414,7 @@ export function applyV82TravelFix(app) {
   // 4. Travel Bottom Sheets Overrides (Simple Credit/Cash UX + Edit + Reconcile)
   // -----------------------------------------------------------------------
   const installSheetOverrides = () => {
-    // 4a. Add Trip Expense Sheet — v8.2.7 Floating Above-Keyboard Smart Capsule (~324px total!)
+    // 4a. Add Trip Expense Sheet — v8.2.9 Floating Smart Capsule (~282px total, Zero Category Row Clutter!)
     Proto.buildTripExpenseSheet = function () {
       ensureFreshFxOnTravel();
       const td = this.tripExpenseDraft, trip = this.tripsMap[td?.tripId] || this.selectedTrip;
@@ -1250,17 +1427,21 @@ export function applyV82TravelFix(app) {
 
       const currs = Array.from(new Set([trip.currency, 'EUR', 'USD', 'GBP', 'ILS'].filter(c => TRIP_CURRENCIES[c])));
       const catList = Object.values(TRIP_CATEGORIES);
+      const activeCat = TRIP_CATEGORIES[td.category] || TRIP_CATEGORIES.food;
       const calcOpen = Boolean(td.calcExpanded);
       const metaOpen = Boolean(td.metaExpanded);
+      const catOpen = Boolean(td.catExpanded);
       const hasCustomMeta = Boolean((td.date && td.date !== todayISO(0)) || String(td.customRateStr || '').trim());
       const metaBtnLabel = (td.date && td.date !== todayISO(0)) ? `📅 ${formatDateShortSlash(td.date)}` : '📅';
       const hasTitle = Boolean(String(td.title || '').trim());
+      const sugHtml = buildSuggestChipsHtml(td.title || '', trip.id);
+      const showSug = Boolean(td.titleFocused && !calcOpen && !td.suggestDismissed && sugHtml);
 
       return `
         <div class="v82-sheet-head">
           <strong class="v82-head-title">✈️ ${esc(trip.name)}</strong>
           <div id="te-fx-live" class="v82-head-pill mono"></div>
-          <button type="button" data-act="v82-te-toggle-meta" id="te-meta-toggle-btn" class="v82-head-icon-btn ${metaOpen || hasCustomMeta ? 'is-active' : ''}" title="תאריך ושער ידני">${metaBtnLabel}</button>
+          <button type="button" data-act="v82-te-toggle-meta" id="te-meta-toggle-btn" tabindex="-1" class="v82-head-icon-btn ${metaOpen || hasCustomMeta ? 'is-active' : ''}" title="תאריך ושער ידני">${metaBtnLabel}</button>
           <button type="button" data-act="close-sheet" class="close-btn" style="width:28px;height:28px;font-size:12px;flex-shrink:0" aria-label="סגור">✕</button>
         </div>
         <form id="trip-expense-form" class="v82-flex-form">
@@ -1271,29 +1452,36 @@ export function applyV82TravelFix(app) {
               </select>
               <input type="text" dir="ltr" inputmode="decimal" autocomplete="off" id="te-amount" value="${esc(td.amountStr)}" required placeholder="0" class="field mono v82-amt-input" aria-label="סכום" />
               <div class="v82-title-wrap">
-                <input type="text" id="te-title" value="${esc(td.title || '')}" autocomplete="off" placeholder="מה קניתם? (אופ׳)" class="field field-sm v82-title-input" aria-label="תיאור" />
-                <button type="button" data-act="v82-te-clear-title" id="te-title-clear" class="v82-title-clear ${hasTitle ? '' : 'hidden'}" aria-label="נקה תיאור">✕</button>
+                <button type="button" data-act="v82-te-toggle-cat" id="te-cat-badge" tabindex="-1" class="v82-cat-badge ${catOpen ? 'is-active' : ''}" title="קטגוריה: ${esc(activeCat.label)} (לחץ לשינוי)" aria-label="שנה קטגוריה">${activeCat.icon}</button>
+                <input type="text" id="te-title" value="${esc(td.title || '')}" autocomplete="off" placeholder="תיאור (אופ׳)" class="field field-sm v82-title-input" aria-label="תיאור" />
+                <button type="button" data-act="v82-te-clear-title" id="te-title-clear" tabindex="-1" class="v82-title-clear ${hasTitle ? '' : 'hidden'}" aria-label="נקה תיאור">✕</button>
               </div>
-              <button type="button" data-act="v82-te-toggle-calc" id="te-calc-toggle-btn" class="v82-calc-toggle ${calcOpen ? 'is-active' : ''}" title="מחשבון וטיפים" aria-label="מחשבון וטיפים">🧮</button>
+              <button type="button" data-act="v82-te-toggle-calc" id="te-calc-toggle-btn" tabindex="-1" class="v82-calc-toggle ${calcOpen ? 'is-active' : ''}" title="מחשבון וטיפים" aria-label="מחשבון וטיפים">🧮</button>
             </div>
 
-            <div id="te-suggest-strip" class="v82-suggest-strip no-scroll ${td.titleFocused && !hasTitle ? '' : 'hidden'}">
-              ${buildSuggestChipsHtml(td.category || 'food')}
+            <div id="te-suggest-strip" class="v82-suggest-strip no-scroll ${showSug ? '' : 'hidden'}">
+              ${sugHtml}
+            </div>
+
+            <div id="te-cat-drawer" class="v82-cat-drawer ${catOpen ? '' : 'hidden'}">
+              <div class="v82-cat-strip no-scroll">
+                ${catList.map(c => `<button type="button" data-act="te-cat" data-val="${c.id}" tabindex="-1" class="v82-cat-btn ${td.category === c.id ? 'is-active' : ''}"><span class="vc-ico">${c.icon}</span><span>${c.label}</span></button>`).join('')}
+              </div>
             </div>
 
             <div id="te-calc-drawer" class="v82-calc-drawer ${calcOpen ? '' : 'hidden'}">
               <div class="calc-strip" role="group" aria-label="מחשבון מהיר">
-                <button type="button" data-calc-target="te" data-calc-op="+" class="calc-btn">+</button>
-                <button type="button" data-calc-target="te" data-calc-op="-" class="calc-btn">−</button>
-                <button type="button" data-calc-target="te" data-calc-op="*" class="calc-btn">×</button>
-                <button type="button" data-calc-target="te" data-calc-op="/" class="calc-btn">÷</button>
-                <button type="button" data-calc-target="te" data-calc-op="half" class="calc-btn">÷2</button>
-                <button type="button" data-calc-target="te" data-calc-op="eq" id="te-calc-eq" class="calc-btn">=</button>
+                <button type="button" data-calc-target="te" data-calc-op="+" tabindex="-1" class="calc-btn">+</button>
+                <button type="button" data-calc-target="te" data-calc-op="-" tabindex="-1" class="calc-btn">−</button>
+                <button type="button" data-calc-target="te" data-calc-op="*" tabindex="-1" class="calc-btn">×</button>
+                <button type="button" data-calc-target="te" data-calc-op="/" tabindex="-1" class="calc-btn">÷</button>
+                <button type="button" data-calc-target="te" data-calc-op="half" tabindex="-1" class="calc-btn">÷2</button>
+                <button type="button" data-calc-target="te" data-calc-op="eq" id="te-calc-eq" tabindex="-1" class="calc-btn">=</button>
               </div>
               <div id="te-tip-strip" class="v82-tip-strip">
-                <button type="button" data-act="te-tip" data-pct="10" class="mini-act">+10% טיפ</button>
-                <button type="button" data-act="te-tip" data-pct="15" class="mini-act">+15% טיפ</button>
-                <button type="button" data-act="te-tip" data-pct="18" class="mini-act">+18% טיפ</button>
+                <button type="button" tabindex="-1" data-act="te-tip" data-pct="10" class="mini-act">+10% טיפ</button>
+                <button type="button" tabindex="-1" data-act="te-tip" data-pct="15" class="mini-act">+15% טיפ</button>
+                <button type="button" tabindex="-1" data-act="te-tip" data-pct="18" class="mini-act">+18% טיפ</button>
               </div>
             </div>
 
@@ -1306,10 +1494,6 @@ export function applyV82TravelFix(app) {
 
             <div id="te-payment-controls" class="v82-compact-stack">
               ${buildPaymentControlsHtml('v82-te', trip, td, sum)}
-            </div>
-
-            <div class="v82-cat-strip no-scroll">
-              ${catList.map(c => `<button type="button" data-act="te-cat" data-val="${c.id}" class="v82-cat-btn ${td.category === c.id ? 'is-active' : ''}"><span class="vc-ico">${c.icon}</span><span>${c.label}</span></button>`).join('')}
             </div>
 
             <div id="te-split-controls" class="v82-compact-stack">
@@ -1332,7 +1516,6 @@ export function applyV82TravelFix(app) {
       const rInfo = getExpenseDraftRate(trip, td, sum);
       const foreignCents = Math.round(amt * 100);
       const agorot = Math.round(foreignCents * rInfo.rate);
-      const totalILS = agorot / 100;
 
       document.getElementById('te-calc-eq')?.classList.toggle('is-eq', ev.isExpr && ev.valid);
       document.getElementById('te-tip-strip')?.classList.toggle('hidden', !(amt > 0));
@@ -1340,11 +1523,52 @@ export function applyV82TravelFix(app) {
       const isCashPool = td.payMode === 'cash' && trip.cashMode === 'shared_pool';
       const wk = (td.paidBy === 'ronen' || td.paidBy === 'adi') ? td.paidBy : 'joint';
       const walletRemCents = isCashPool ? (sum.pool.owners[wk]?.remainingCents || 0) : 0;
-      const walletRate = sum.pool.owners[wk]?.weightedRate || sum.pool.weightedRate || FxEngine.getRate(this.fxCache, trip.currency).rate;
-      const spCents = isCashPool
-        ? (td.currency === trip.currency ? foreignCents : Math.round(agorot / (walletRate || 1)))
-        : 0;
-      const walletExceeds = isCashPool && spCents > walletRemCents && amt > 0;
+      const dailyFxRate = td.currency === 'ILS' ? 1 : FxEngine.getRate(this.fxCache, td.currency).rate;
+
+      // Compute exact preview FIRST (using engine chronological wallet state at td.date!)
+      const pm = resolvePaymentMethod(trip, td.payMode, td.paidBy);
+      const probeBaseAg = (isCashPool && td.currency === trip.currency)
+        ? Math.round(foreignCents * dailyFxRate)
+        : agorot;
+      const customRAg = Math.round((parseFloat(td.customRonenStr) || 0) * 100);
+      const enc0 = encodeSplitForStorage(td.whoFor || 'both', td.paidBy, probeBaseAg, customRAg);
+      const makeCand = (baseAg, encSplit) => normTripExpense({
+        tripId: trip.id,
+        entryType: 'expense',
+        title: td.title || 'בדיקה',
+        currency: td.currency,
+        foreignCents,
+        amountAgorot: baseAg,
+        rateUsed: (isCashPool && td.currency === trip.currency) ? dailyFxRate : rInfo.rate,
+        paymentMethod: pm,
+        paidBy: td.paidBy,
+        splitType: encSplit.splitType,
+        ronenShareAgorot: encSplit.ronenShareAgorot,
+        adiShareAgorot: encSplit.adiShareAgorot,
+        date: td.date || todayISO(0)
+      }, this.user);
+
+      let preview = TravelFinanceEngine.previewNextEntryDelta(trip, this.tripExpensesList, makeCand(probeBaseAg, enc0), this.fxCache);
+      const effAg = preview.effectiveCostAg || agorot;
+      const effILS = effAg / 100;
+
+      // If custom split, re-evaluate against exact effAg so user's exact ₪ split is NEVER rescaled!
+      if (td.whoFor === 'custom' && effAg > 0 && effAg !== probeBaseAg) {
+        const encExact = encodeSplitForStorage('custom', td.paidBy, effAg, Math.min(effAg, Math.max(0, customRAg)));
+        const candExact = makeCand(probeBaseAg, encExact);
+        // Preserve exact custom ratio relative to probeBaseAg so computeExpenseShares lands on exact customRAg
+        const scaledR = probeBaseAg > 0 ? Math.round((encExact.ronenShareAgorot * probeBaseAg) / effAg) : encExact.ronenShareAgorot;
+        candExact.ronenShareAgorot = Math.min(probeBaseAg, Math.max(0, scaledR));
+        candExact.adiShareAgorot = Math.max(0, probeBaseAg - candExact.ronenShareAgorot);
+        preview = TravelFinanceEngine.previewNextEntryDelta(trip, this.tripExpensesList, candExact, this.fxCache);
+      }
+
+      const delta = preview.delta;
+      const overCents = isCashPool ? (preview.meta?.overCents || 0) : 0;
+      const walletExceeds = isCashPool && overCents > 0 && amt > 0;
+      const remAfterCents = isCashPool ? (preview.poolAfter?.owners?.[wk]?.remainingCents ?? Math.max(0, walletRemCents - foreignCents)) : 0;
+      const perPersonAg = (delta !== 0 && td.whoFor === 'both') ? Math.abs(delta) : Math.floor(effAg / 2);
+      const dInfo = formatDeltaForUser(delta, this.user, true);
 
       const fxEl = document.getElementById('te-fx-live');
       if (fxEl) {
@@ -1358,17 +1582,17 @@ export function applyV82TravelFix(app) {
           const exprBit = ev.isExpr ? `<bdi dir="ltr">=${sym}${amt.toLocaleString('he-IL', { maximumFractionDigits: 2 })}</bdi> • ` : '';
           const isEqualPersonal = td.whoFor === 'both' && !(td.payMode === 'credit' && td.paidBy === 'joint');
           if (walletExceeds) {
-            fxEl.innerHTML = `⚠️ מעל היתרה (<bdi dir="ltr">${formatForeign(walletRemCents, trip.currency)}</bdi>)`;
+            fxEl.innerHTML = `⚠️ חריגה <bdi dir="ltr">${formatForeign(overCents, trip.currency)}</bdi> • ≈ ${formatILS(effAg)}`;
+          } else if (isCashPool) {
+            fxEl.innerHTML = `${exprBit}≈ ${formatILS(effAg)} • נשאר <bdi dir="ltr">${formatForeign(remAfterCents, trip.currency)}</bdi>`;
           } else if (td.currency === 'ILS') {
             fxEl.innerHTML = isEqualPersonal
-              ? `${exprBit}${formatILS(agorot)} • ${formatILS(Math.round(agorot / 2))} לאדם`
-              : `${exprBit}${formatILS(agorot)} (בשקלים)`;
-          } else if (isCashPool && td.currency === trip.currency) {
-            fxEl.innerHTML = `${exprBit}≈ ${formatILS(agorot)} • נשאר <bdi dir="ltr">${formatForeign(walletRemCents - spCents, trip.currency)}</bdi>`;
+              ? `${exprBit}${formatILS(effAg)} • ${formatILS(perPersonAg)} לאדם`
+              : `${exprBit}${formatILS(effAg)} (בשקלים)`;
           } else if (isEqualPersonal) {
-            fxEl.innerHTML = `${exprBit}≈ ${formatILS(agorot)} • ${formatILS(Math.round(agorot / 2))} לאדם`;
+            fxEl.innerHTML = `${exprBit}≈ ${formatILS(effAg)} • ${formatILS(perPersonAg)} לאדם`;
           } else {
-            fxEl.innerHTML = `${exprBit}≈ ${formatILS(agorot)} • <bdi dir="ltr">×₪${formatRateDisplay(rInfo.rate)}</bdi>`;
+            fxEl.innerHTML = `${exprBit}≈ ${formatILS(effAg)} • <bdi dir="ltr">×₪${formatRateDisplay(rInfo.rate)}</bdi>`;
           }
         } else {
           if (td.currency === 'ILS') {
@@ -1382,14 +1606,14 @@ export function applyV82TravelFix(app) {
         }
       }
 
-      if (td.whoFor === 'custom' && totalILS > 0) {
+      if (td.whoFor === 'custom' && effILS > 0) {
         const activeId = document.activeElement?.id;
         if (activeId !== 'v82-te-custom-ronen' && activeId !== 'v82-te-custom-adi') {
           let rVal = parseFloat(td.customRonenStr);
-          if (!Number.isFinite(rVal) || rVal < 0) rVal = +(totalILS / 2).toFixed(2);
-          if (rVal > totalILS) rVal = +totalILS.toFixed(2);
+          if (!Number.isFinite(rVal) || rVal < 0) rVal = +(effILS / 2).toFixed(2);
+          if (rVal > effILS) rVal = +effILS.toFixed(2);
           td.customRonenStr = String(rVal);
-          td.customAdiStr = String(Math.max(0, +(totalILS - rVal).toFixed(2)));
+          td.customAdiStr = String(Math.max(0, +(effILS - rVal).toFixed(2)));
           const rIn = document.getElementById('v82-te-custom-ronen');
           const aIn = document.getElementById('v82-te-custom-adi');
           if (rIn && rIn.value !== td.customRonenStr) rIn.value = td.customRonenStr;
@@ -1397,34 +1621,10 @@ export function applyV82TravelFix(app) {
         }
         const sumHint = document.getElementById('v82-te-custom-sum-hint');
         if (sumHint) {
-          const rAg = Math.min(agorot, Math.max(0, Math.round((parseFloat(td.customRonenStr) || 0) * 100)));
-          sumHint.textContent = `רונן ${formatILS(rAg)} + עדי ${formatILS(agorot - rAg)} = ${formatILS(agorot)}`;
+          const rAg = Math.min(effAg, Math.max(0, Math.round((parseFloat(td.customRonenStr) || 0) * 100)));
+          sumHint.textContent = `רונן ${formatILS(rAg)} + עדי ${formatILS(effAg - rAg)} = ${formatILS(effAg)}`;
         }
       }
-
-      const pm = resolvePaymentMethod(trip, td.payMode, td.paidBy);
-      const customRAg = Math.round((parseFloat(td.customRonenStr) || 0) * 100);
-      const enc = encodeSplitForStorage(td.whoFor || 'both', td.paidBy, agorot, customRAg);
-      const cand = normTripExpense({
-        tripId: trip.id,
-        entryType: 'expense',
-        title: td.title || 'בדיקה',
-        currency: td.currency,
-        foreignCents,
-        amountAgorot: agorot,
-        rateUsed: rInfo.rate,
-        paymentMethod: pm,
-        paidBy: td.paidBy,
-        splitType: enc.splitType,
-        ronenShareAgorot: enc.ronenShareAgorot,
-        adiShareAgorot: enc.adiShareAgorot,
-        date: td.date || todayISO(0)
-      }, this.user);
-
-      const preview = TravelFinanceEngine.previewNextEntryDelta(trip, this.tripExpensesList, cand, this.fxCache);
-      const delta = preview.delta;
-      const effAg = preview.effectiveCostAg || agorot;
-      const dInfo = formatDeltaForUser(delta, this.user, true);
 
       const subBtn = document.getElementById('te-submit-btn');
       if (!subBtn) return;
@@ -1459,14 +1659,19 @@ export function applyV82TravelFix(app) {
         if (!this._v82EditDraft || this._v82EditDraft.id !== e.id) {
           const payMode = (e.paymentMethod === 'shared_pool' || e.paymentMethod === 'personal_cash') ? 'cash' : 'credit';
           const whoFor = decodeWhoForFromEntry(e);
+          const initSum = TravelFinanceEngine.computeTripSummary(trip, this.tripExpensesList, this.fxCache);
+          const initEffAg = initSum.entryMeta?.get(e.id)?.effectiveCostAg ?? e.amountAgorot;
+          const hasStoredCustom = e.splitType === 'custom' && (e.ronenShareAgorot > 0 || e.adiShareAgorot > 0);
+          const initRonenAg = hasStoredCustom ? Math.min(initEffAg, e.ronenShareAgorot) : (initEffAg - Math.floor(initEffAg / 2));
+          const initAdiAg = Math.max(0, initEffAg - initRonenAg);
           this._v82EditDraft = {
             id: e.id,
             payMode,
             paidBy: e.paidBy || (e.paymentMethod === 'joint_card' ? 'joint' : this.user),
             whoFor,
             currency: e.currency,
-            customRonenStr: (e.ronenShareAgorot / 100).toFixed(e.ronenShareAgorot % 100 ? 2 : 0),
-            customAdiStr: ((Math.max(0, e.amountAgorot - e.ronenShareAgorot)) / 100).toFixed((Math.max(0, e.amountAgorot - e.ronenShareAgorot)) % 100 ? 2 : 0)
+            customRonenStr: (initRonenAg / 100).toFixed(initRonenAg % 100 ? 2 : 0),
+            customAdiStr: (initAdiAg / 100).toFixed(initAdiAg % 100 ? 2 : 0)
           };
         }
         const ed = this._v82EditDraft;
@@ -1535,7 +1740,7 @@ export function applyV82TravelFix(app) {
       `;
     };
 
-    // Sync hooks so app.js / sheets.js callers route cleanly into v8.2.7
+    // Sync hooks so app.js / sheets.js callers route cleanly into v8.2.9
     Proto.syncTripExpenseSheetUI = function () {
       this._v82RefreshTeControls?.();
     };
@@ -1567,7 +1772,7 @@ export function applyV82TravelFix(app) {
               ${wallets.map(k => {
                 const act = wk === k;
                 const aCls = act ? (k === 'ronen' ? 'is-ronen-active' : k === 'adi' ? 'is-adi-active' : 'is-joint-active') : '';
-                return `<button type="button" data-act="v82-rec-owner" data-val="${k}" class="v82-payer-btn ${aCls}"><span class="vp-main">${getOwnerShortLabel(k, this.user)}</span><span class="vp-sub mono">רשום ${formatForeign(o[k].remainingCents, trip.currency)}</span></button>`;
+                return `<button type="button" data-act="v82-rec-owner" data-val="${k}" tabindex="-1" class="v82-payer-btn ${aCls}"><span class="vp-main">${getOwnerShortLabel(k, this.user)}</span><span class="vp-sub mono">רשום ${formatForeign(o[k].remainingCents, trip.currency)}</span></button>`;
               }).join('')}
             </div>
           </div>
@@ -1820,6 +2025,7 @@ export function applyV82TravelFix(app) {
     } else {
       this._v82EditDraft = null;
       this._v82ReconcileOwner = null;
+      this._v82KbdHoldUntil = 0;
       this._v82RecoverViewport?.();
     }
     return out;
@@ -1888,8 +2094,29 @@ export function applyV82TravelFix(app) {
       const beforeIds = new Set(Object.keys(this.tripExpensesMap || {}));
       const res = origSaveVoiceTrip.call(this, trip, mode, items, fromAI);
       if (res && trip) {
+        let added = Object.values(this.tripExpensesMap || {}).filter(x => x && x.tripId === trip.id && !beforeIds.has(x.id));
+        if (added.length && trip.cashMode === 'shared_pool') {
+          const preList = this.tripExpensesList.filter(x => x && beforeIds.has(x.id));
+          const preSum = TravelFinanceEngine.computeTripSummary(trip, preList, this.fxCache);
+          const jointEmpty = (preSum.pool.owners.joint.remainingCents || 0) <= 0;
+          const smartPayer = pickSmartCashPayer(preSum, this.user, this.user);
+          if (jointEmpty && smartPayer !== 'joint') {
+            let rewrote = false;
+            for (const x of added) {
+              if (x.entryType === 'expense' && x.paymentMethod === 'shared_pool' && x.paidBy === 'joint') {
+                const fixed = normTripExpense({ ...x, paidBy: smartPayer }, this.user);
+                this.tripExpensesMap[fixed.id] = fixed;
+                this.cloud?.atomicWrite?.('trip_expenses', fixed.id, fixed);
+                rewrote = true;
+              }
+            }
+            if (rewrote) {
+              this.saveLocalImmediate?.();
+              added = Object.values(this.tripExpensesMap || {}).filter(x => x && x.tripId === trip.id && !beforeIds.has(x.id));
+            }
+          }
+        }
         const afterSum = TravelFinanceEngine.computeTripSummary(trip, this.tripExpensesList, this.fxCache);
-        const added = Object.values(this.tripExpensesMap || {}).filter(x => x && x.tripId === trip.id && !beforeIds.has(x.id));
         if (added.length) {
           const totalDelta = added.reduce((s, x) => s + TravelFinanceEngine.entryDelta(x, afterSum), 0);
           const totalEffAg = added.reduce((s, x) => s + (afterSum.entryMeta?.get(x.id)?.effectiveCostAg ?? x.amountAgorot), 0);
@@ -1926,7 +2153,16 @@ export function applyV82TravelFix(app) {
     const sum = TravelFinanceEngine.computeTripSummary(trip, app.tripExpensesList, app.fxCache);
     host.innerHTML = buildPaymentControlsHtml('v82-te', trip, td, sum);
     const splitHost = document.getElementById('te-split-controls');
-    if (splitHost) splitHost.innerHTML = buildInlineSplitHtml('v82-te', td);
+    if (splitHost) {
+      const isJointCard = td.payMode !== 'cash' && td.paidBy === 'joint';
+      const hasCustomDom = Boolean(document.getElementById('v82-te-custom-ronen'));
+      if (!isJointCard && td.whoFor === 'custom' && hasCustomDom) {
+        splitHost.querySelectorAll('[data-act="v82-te-whofor"]').forEach(b => b.classList.toggle('is-active', b.dataset.val === 'custom'));
+        document.getElementById('v82-te-custom-wrap')?.classList.remove('hidden');
+      } else {
+        splitHost.innerHTML = buildInlineSplitHtml('v82-te', td);
+      }
+    }
     app.updateTripExpenseLive?.();
   };
 
@@ -2011,36 +2247,60 @@ export function applyV82TravelFix(app) {
     if (ed && e && e.entryType === 'expense' && subBtn) {
       const trip = app.tripsMap[e.tripId] || app.selectedTrip;
       const pm = resolvePaymentMethod(trip, ed.payMode, ed.paidBy);
+      const editDate = document.getElementById('ete-date')?.value || e.date || todayISO(0);
+      const dailyFxRate = curr === 'ILS' ? 1 : FxEngine.getRate(app.fxCache, curr).rate;
+      const probeBaseAg = (pm === 'shared_pool' && curr === trip.currency) ? Math.round(orig * 100 * dailyFxRate) : ag;
+      const probeRate = (pm === 'shared_pool' && curr === trip.currency) ? dailyFxRate : rate;
       const customRAg = Math.round((parseFloat(ed.customRonenStr) || 0) * 100);
-      const enc = encodeSplitForStorage(ed.whoFor || 'both', ed.paidBy, ag, customRAg);
-      const cand = normTripExpense({
+      const enc0 = encodeSplitForStorage(ed.whoFor || 'both', ed.paidBy, probeBaseAg, customRAg);
+      const makeCand = (encSplit) => normTripExpense({
         ...e,
+        date: editDate,
         currency: curr,
         foreignCents: Math.round(orig * 100),
-        rateUsed: rate,
-        amountAgorot: ag,
+        rateUsed: probeRate,
+        amountAgorot: probeBaseAg,
         paymentMethod: pm,
         paidBy: ed.paidBy,
-        splitType: enc.splitType,
-        ronenShareAgorot: enc.ronenShareAgorot,
-        adiShareAgorot: enc.adiShareAgorot
+        splitType: encSplit.splitType,
+        ronenShareAgorot: encSplit.ronenShareAgorot,
+        adiShareAgorot: encSplit.adiShareAgorot
       }, app.user);
-      const preview = TravelFinanceEngine.previewNextEntryDelta(trip, app.tripExpensesList, cand, app.fxCache);
+      let preview = TravelFinanceEngine.previewNextEntryDelta(trip, app.tripExpensesList, makeCand(enc0), app.fxCache);
       if (pm === 'shared_pool' && orig > 0 && preview.effectiveCostAg > 0) {
         shownAg = preview.effectiveCostAg;
         shownRate = preview.meta?.effectiveRate || rate;
-        rateNote = ' (שער טעינה)';
+        rateNote = (preview.meta?.overCents || 0) > 0 ? ' (טעינה+יומי)' : ' (שער טעינה)';
+      }
+      if (ed.whoFor === 'custom' && shownAg > 0) {
+        const shownILS = shownAg / 100;
+        const activeId = document.activeElement?.id;
+        if (activeId !== 'v82-ete-custom-ronen' && activeId !== 'v82-ete-custom-adi') {
+          let rVal = parseFloat(ed.customRonenStr);
+          if (!Number.isFinite(rVal) || rVal < 0) rVal = +(shownILS / 2).toFixed(2);
+          if (rVal > shownILS) rVal = +shownILS.toFixed(2);
+          ed.customRonenStr = String(rVal);
+          ed.customAdiStr = String(Math.max(0, +(shownILS - rVal).toFixed(2)));
+          const rIn = document.getElementById('v82-ete-custom-ronen');
+          const aIn = document.getElementById('v82-ete-custom-adi');
+          if (rIn && rIn.value !== ed.customRonenStr) rIn.value = ed.customRonenStr;
+          if (aIn && aIn.value !== ed.customAdiStr) aIn.value = ed.customAdiStr;
+        }
+        const finalRAg = Math.min(shownAg, Math.max(0, Math.round((parseFloat(ed.customRonenStr) || 0) * 100)));
+        if (shownAg !== probeBaseAg) {
+          const scaledR = probeBaseAg > 0 ? Math.round((finalRAg * probeBaseAg) / shownAg) : finalRAg;
+          const encExact = { splitType: 'custom', ronenShareAgorot: Math.min(probeBaseAg, Math.max(0, scaledR)), adiShareAgorot: Math.max(0, probeBaseAg - Math.min(probeBaseAg, Math.max(0, scaledR))) };
+          preview = TravelFinanceEngine.previewNextEntryDelta(trip, app.tripExpensesList, makeCand(encExact), app.fxCache);
+        }
+        const sumHint = document.getElementById('v82-ete-custom-sum-hint');
+        if (sumHint) {
+          sumHint.textContent = `רונן ${formatILS(finalRAg)} + עדי ${formatILS(shownAg - finalRAg)} = ${formatILS(shownAg)}`;
+        }
       }
       const dInfo = formatDeltaForUser(preview.delta, app.user, true);
       subBtn.classList.remove('is-credit', 'is-debt', 'is-neutral');
       subBtn.classList.add(pm === 'joint_card' || preview.delta === 0 ? 'is-neutral' : dInfo.btnCls);
       subBtn.textContent = preview.delta !== 0 ? `💾 שמור • ${dInfo.text}` : '💾 שמור שינויים';
-
-      const sumHint = document.getElementById('v82-ete-custom-sum-hint');
-      if (sumHint && ed.whoFor === 'custom') {
-        const rAg = Math.min(shownAg, Math.max(0, customRAg));
-        sumHint.textContent = `רונן ${formatILS(rAg)} + עדי ${formatILS(shownAg - rAg)} = ${formatILS(shownAg)}`;
-      }
     }
 
     box.innerHTML = orig > 0
@@ -2107,10 +2367,25 @@ export function applyV82TravelFix(app) {
       app.tripExpenseDraft.amountStr = e.target.value;
       app.updateTripExpenseLive?.();
     } else if (id === 'te-title' && app.tripExpenseDraft) {
-      app.tripExpenseDraft.title = e.target.value;
-      const hasTxt = Boolean(e.target.value.trim());
+      const td = app.tripExpenseDraft;
+      td.title = e.target.value;
+      td.suggestDismissed = false;
+      const trimmed = e.target.value.trim();
+      const hasTxt = Boolean(trimmed);
       document.getElementById('te-title-clear')?.classList.toggle('hidden', !hasTxt);
-      document.getElementById('te-suggest-strip')?.classList.toggle('hidden', hasTxt || !app.tripExpenseDraft.titleFocused);
+      if (!hasTxt) {
+        td.catManual = false;
+        td.category = 'food';
+        syncTeCatBadge();
+      } else if (!td.catManual) {
+        const guessed = inferTripCategory(trimmed, null);
+        if (guessed && guessed !== td.category) {
+          td.category = guessed;
+          syncTeCatBadge();
+          document.querySelectorAll('#te-cat-drawer .v82-cat-btn').forEach(b => b.classList.toggle('is-active', b.dataset.val === td.category));
+        }
+      }
+      refreshTeSuggestStrip();
     } else if (id === 'te-custom-rate' && app.tripExpenseDraft) {
       app.tripExpenseDraft.customRateStr = e.target.value;
       syncTeMetaBtn();
@@ -2182,6 +2457,9 @@ export function applyV82TravelFix(app) {
     } else if (id === 'te-date' && app.tripExpenseDraft) {
       app.tripExpenseDraft.date = e.target.value;
       syncTeMetaBtn();
+      app.updateTripExpenseLive?.();
+    } else if (id === 'ete-date' && app._v82EditDraft) {
+      app._v82SyncEditTripPreview?.(false);
     } else if (id === 'tc-currency') {
       setTimeout(() => app._v82SyncCreatePoolPreview?.(), 0);
     } else if (id === 'ete-curr') {
@@ -2195,18 +2473,72 @@ export function applyV82TravelFix(app) {
   }, true);
 
 
+  const KBD_LOCK_SELECTOR = [
+    '[data-act="v82-te-paymode"]',
+    '[data-act="v82-te-payer"]',
+    '[data-act="v82-te-whofor"]:not([data-val="custom"])',
+    '[data-act="v82-te-suggest"]',
+    '[data-act="v82-te-clear-title"]',
+    '[data-act="v82-te-toggle-cat"]',
+    '[data-act="te-cat"]',
+    '[data-act="v82-te-toggle-calc"]',
+    '[data-act="v82-te-toggle-meta"]',
+    '[data-act="te-tip"]',
+    'button.calc-btn'
+  ].join(', ');
+
+  const TE_HOLDABLE_INPUTS = new Set(['te-amount', 'te-title', 'v82-te-custom-ronen', 'v82-te-custom-adi']);
+  let kbdHoldInputId = '';
+  let kbdHoldVerifyTimer = null;
+  let isRestoringKbdFocus = false;
   let suggestBlurTimer = null;
   let touchingSuggestStrip = false;
+
   const cancelSuggestBlur = () => {
     if (suggestBlurTimer) { clearTimeout(suggestBlurTimer); suggestBlurTimer = null; }
   };
 
+  const armKbdHold = (inputId) => {
+    kbdHoldInputId = inputId;
+    app._v82KbdHoldUntil = Date.now() + 360;
+    if (kbdHoldVerifyTimer) clearTimeout(kbdHoldVerifyTimer);
+    kbdHoldVerifyTimer = setTimeout(() => {
+      kbdHoldVerifyTimer = null;
+      app._v82SyncViewport?.();
+    }, 395);
+  };
+
+  const restoreTeKbdFocusIfHeld = (overrideInputId = '') => {
+    const targetId = overrideInputId || kbdHoldInputId;
+    if (!targetId || app.sheet !== 'trip-expense') return;
+    const el = document.getElementById(targetId);
+    if (!el || el.offsetParent === null) return;
+    if (document.activeElement !== el) {
+      isRestoringKbdFocus = true;
+      try { el.focus({ preventScroll: true }); } catch { try { el.focus(); } catch {} }
+      isRestoringKbdFocus = false;
+    }
+  };
+
   document.addEventListener('touchstart', (e) => {
-    if (e.target?.closest?.('#te-suggest-strip, [data-act="v82-te-clear-title"]')) {
+    const target = e.target;
+    if (target?.closest?.('#te-suggest-strip, [data-act="v82-te-clear-title"]')) {
       touchingSuggestStrip = true;
       cancelSuggestBlur();
     } else {
       touchingSuggestStrip = false;
+    }
+
+    // Lock keyboard & floating stage position when tapping ANY selection button in Trip Expense sheet!
+    if (app.sheet === 'trip-expense' && target?.closest?.(KBD_LOCK_SELECTOR)) {
+      const ae = document.activeElement;
+      if (ae && TE_HOLDABLE_INPUTS.has(ae.id)) {
+        armKbdHold(ae.id);
+        if (ae.id === 'te-title') cancelSuggestBlur();
+      }
+    } else if (!target?.closest?.('#te-amount, #te-title, #te-suggest-strip, #v82-te-custom-ronen, #v82-te-custom-adi')) {
+      kbdHoldInputId = '';
+      app._v82KbdHoldUntil = 0;
     }
   }, { capture: true, passive: true });
 
@@ -2217,11 +2549,23 @@ export function applyV82TravelFix(app) {
   }, { capture: true, passive: true });
 
   document.addEventListener('focusin', (e) => {
-    if (e.target?.id === 'te-title' && app.tripExpenseDraft) {
+    const id = e.target?.id;
+    if (app.sheet === 'trip-expense' && TE_HOLDABLE_INPUTS.has(id)) {
+      kbdHoldInputId = id;
+    }
+    if (id === 'te-title' && app.tripExpenseDraft) {
       cancelSuggestBlur();
       app.tripExpenseDraft.titleFocused = true;
-      const hasTxt = Boolean((e.target.value || '').trim());
-      document.getElementById('te-suggest-strip')?.classList.toggle('hidden', hasTxt);
+      // Never pop suggestion strip back open when restoring focus after a button tap!
+      if (!isRestoringKbdFocus) {
+        if (app.tripExpenseDraft.catExpanded) {
+          app.tripExpenseDraft.catExpanded = false;
+          document.getElementById('te-cat-drawer')?.classList.add('hidden');
+          syncTeCatBadge();
+        }
+        app.tripExpenseDraft.suggestDismissed = false;
+        refreshTeSuggestStrip();
+      }
     }
   }, true);
 
@@ -2230,6 +2574,8 @@ export function applyV82TravelFix(app) {
       cancelSuggestBlur();
       suggestBlurTimer = setTimeout(() => {
         if (touchingSuggestStrip) return;
+        if (app._v82KbdHoldUntil && Date.now() < app._v82KbdHoldUntil) return;
+        if (document.activeElement?.id === 'te-title') return;
         if (app.tripExpenseDraft) app.tripExpenseDraft.titleFocused = false;
         document.getElementById('te-suggest-strip')?.classList.add('hidden');
       }, 220);
@@ -2237,9 +2583,13 @@ export function applyV82TravelFix(app) {
   }, true);
 
   document.addEventListener('mousedown', (e) => {
-    if (e.target?.closest?.('[data-act="v82-te-suggest"], [data-act="v82-te-clear-title"]')) {
-      e.preventDefault();
-      cancelSuggestBlur();
+    if (app.sheet === 'trip-expense' && e.target?.closest?.(KBD_LOCK_SELECTOR)) {
+      const ae = document.activeElement;
+      if (ae && TE_HOLDABLE_INPUTS.has(ae.id)) {
+        armKbdHold(ae.id);
+        e.preventDefault();
+        if (ae.id === 'te-title') cancelSuggestBlur();
+      }
     }
   }, true);
 
@@ -2248,7 +2598,7 @@ export function applyV82TravelFix(app) {
     if (!btn) return;
     const act = btn.dataset.act;
 
-    // Add Trip Expense controls
+    // Add Trip Expense controls (all preserve iOS keyboard focus to prevent card jumps!)
     if (act === 'v82-te-paymode' && app.tripExpenseDraft) {
       e.preventDefault(); e.stopImmediatePropagation();
       const td = app.tripExpenseDraft;
@@ -2268,6 +2618,7 @@ export function applyV82TravelFix(app) {
       }
       td.paymentMethod = resolvePaymentMethod(trip, td.payMode, td.paidBy);
       app._v82RefreshTeControls();
+      restoreTeKbdFocusIfHeld();
       return;
     }
 
@@ -2278,6 +2629,7 @@ export function applyV82TravelFix(app) {
       td.paidBy = btn.dataset.val || app.user;
       td.paymentMethod = resolvePaymentMethod(trip, td.payMode, td.paidBy);
       app._v82RefreshTeControls();
+      restoreTeKbdFocusIfHeld();
       return;
     }
 
@@ -2287,15 +2639,20 @@ export function applyV82TravelFix(app) {
       td.calcExpanded = !td.calcExpanded;
       if (td.calcExpanded) {
         td.metaExpanded = false;
+        td.catExpanded = false;
         document.getElementById('te-meta-drawer')?.classList.add('hidden');
+        document.getElementById('te-cat-drawer')?.classList.add('hidden');
         syncTeMetaBtn();
+        syncTeCatBadge();
       }
       document.getElementById('te-smart-row')?.classList.toggle('is-calc-open', td.calcExpanded);
       document.getElementById('te-calc-drawer')?.classList.toggle('hidden', !td.calcExpanded);
       document.getElementById('te-calc-toggle-btn')?.classList.toggle('is-active', td.calcExpanded);
       if (td.calcExpanded) {
         document.getElementById('te-suggest-strip')?.classList.add('hidden');
-        document.getElementById('te-amount')?.focus();
+        restoreTeKbdFocusIfHeld('te-amount');
+      } else {
+        restoreTeKbdFocusIfHeld();
       }
       app.updateTripExpenseLive?.();
       return;
@@ -2305,14 +2662,43 @@ export function applyV82TravelFix(app) {
       e.preventDefault(); e.stopImmediatePropagation();
       const td = app.tripExpenseDraft;
       td.metaExpanded = !td.metaExpanded;
-      if (td.metaExpanded && td.calcExpanded) {
-        td.calcExpanded = false;
-        document.getElementById('te-smart-row')?.classList.remove('is-calc-open');
-        document.getElementById('te-calc-drawer')?.classList.add('hidden');
-        document.getElementById('te-calc-toggle-btn')?.classList.remove('is-active');
+      if (td.metaExpanded) {
+        td.suggestDismissed = true;
+        document.getElementById('te-suggest-strip')?.classList.add('hidden');
+        if (td.calcExpanded) {
+          td.calcExpanded = false;
+          document.getElementById('te-smart-row')?.classList.remove('is-calc-open');
+          document.getElementById('te-calc-drawer')?.classList.add('hidden');
+          document.getElementById('te-calc-toggle-btn')?.classList.remove('is-active');
+        }
+        if (td.catExpanded) {
+          td.catExpanded = false;
+          document.getElementById('te-cat-drawer')?.classList.add('hidden');
+          syncTeCatBadge();
+        }
       }
       document.getElementById('te-meta-drawer')?.classList.toggle('hidden', !td.metaExpanded);
       syncTeMetaBtn();
+      restoreTeKbdFocusIfHeld();
+      return;
+    }
+
+    if (act === 'v82-te-toggle-cat' && app.tripExpenseDraft) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const td = app.tripExpenseDraft;
+      td.catExpanded = !td.catExpanded;
+      if (td.catExpanded) {
+        td.suggestDismissed = true;
+        document.getElementById('te-suggest-strip')?.classList.add('hidden');
+        if (td.metaExpanded) {
+          td.metaExpanded = false;
+          document.getElementById('te-meta-drawer')?.classList.add('hidden');
+          syncTeMetaBtn();
+        }
+      }
+      document.getElementById('te-cat-drawer')?.classList.toggle('hidden', !td.catExpanded);
+      syncTeCatBadge();
+      restoreTeKbdFocusIfHeld();
       return;
     }
 
@@ -2320,24 +2706,39 @@ export function applyV82TravelFix(app) {
       e.preventDefault(); e.stopImmediatePropagation();
       cancelSuggestBlur();
       touchingSuggestStrip = false;
+      const td = app.tripExpenseDraft;
       const val = btn.dataset.val || '';
-      app.tripExpenseDraft.title = val;
+      const sugCat = btn.dataset.cat || inferTripCategory(val, null);
+      td.title = val;
+      td.suggestDismissed = true;
+      if (sugCat && !td.catManual) {
+        td.category = sugCat;
+        syncTeCatBadge();
+        document.querySelectorAll('#te-cat-drawer .v82-cat-btn').forEach(b => b.classList.toggle('is-active', b.dataset.val === td.category));
+      }
       const inp = document.getElementById('te-title');
       if (inp) inp.value = val;
       document.getElementById('te-title-clear')?.classList.toggle('hidden', !val);
       document.getElementById('te-suggest-strip')?.classList.add('hidden');
+      restoreTeKbdFocusIfHeld('te-title');
       return;
     }
 
     if (act === 'v82-te-clear-title' && app.tripExpenseDraft) {
       e.preventDefault(); e.stopImmediatePropagation();
       cancelSuggestBlur();
-      app.tripExpenseDraft.title = '';
-      app.tripExpenseDraft.titleFocused = true;
+      const td = app.tripExpenseDraft;
+      td.title = '';
+      td.catManual = false;
+      td.category = 'food';
+      td.titleFocused = true;
+      td.suggestDismissed = false;
+      syncTeCatBadge();
+      document.querySelectorAll('#te-cat-drawer .v82-cat-btn').forEach(b => b.classList.toggle('is-active', b.dataset.val === 'food'));
       const inp = document.getElementById('te-title');
-      if (inp) { inp.value = ''; inp.focus(); }
+      if (inp) { inp.value = ''; inp.focus({ preventScroll: true }); }
       document.getElementById('te-title-clear')?.classList.add('hidden');
-      document.getElementById('te-suggest-strip')?.classList.remove('hidden');
+      refreshTeSuggestStrip();
       return;
     }
 
@@ -2346,18 +2747,26 @@ export function applyV82TravelFix(app) {
       app.tripExpenseDraft.whoFor = btn.dataset.val || 'both';
       app._v82RefreshTeControls();
       if (app.tripExpenseDraft.whoFor === 'custom') {
+        kbdHoldInputId = '';
+        app._v82KbdHoldUntil = 0;
         setTimeout(() => document.getElementById('v82-te-custom-ronen')?.focus(), 40);
+      } else {
+        restoreTeKbdFocusIfHeld();
       }
       return;
     }
 
     if (act === 'te-cat' && app.tripExpenseDraft) {
       e.preventDefault(); e.stopImmediatePropagation();
-      app.tripExpenseDraft.category = btn.dataset.val || 'food';
-      document.querySelectorAll('.v82-cat-btn').forEach(b => b.classList.toggle('is-active', b.dataset.val === app.tripExpenseDraft.category));
-      const sug = document.getElementById('te-suggest-strip');
-      if (sug) sug.innerHTML = buildSuggestChipsHtml(app.tripExpenseDraft.category);
+      const td = app.tripExpenseDraft;
+      td.category = btn.dataset.val || 'food';
+      td.catManual = true;
+      td.catExpanded = false;
+      document.querySelectorAll('#te-cat-drawer .v82-cat-btn').forEach(b => b.classList.toggle('is-active', b.dataset.val === td.category));
+      document.getElementById('te-cat-drawer')?.classList.add('hidden');
+      syncTeCatBadge();
       app.updateTripExpenseLive?.();
+      restoreTeKbdFocusIfHeld();
       return;
     }
 
@@ -2372,6 +2781,7 @@ export function applyV82TravelFix(app) {
         if (inp) inp.value = String(next);
         app.updateTripExpenseLive?.();
       }
+      restoreTeKbdFocusIfHeld('te-amount');
       return;
     }
 
@@ -2488,25 +2898,55 @@ export function applyV82TravelFix(app) {
 
       const sumBefore = TravelFinanceEngine.computeTripSummary(trip, app.tripExpensesList, app.fxCache);
       const rInfo = getExpenseDraftRate(trip, td, sumBefore);
+      const curr = td.currency || trip.currency;
       const foreignCents = Math.round(amt * 100);
-      const agorot = Math.round(foreignCents * rInfo.rate);
       const pm = resolvePaymentMethod(trip, td.payMode, td.paidBy);
-      const customRAg = Math.round((parseFloat(td.customRonenStr) || 0) * 100);
-      const enc = encodeSplitForStorage(td.whoFor || 'both', td.paidBy, agorot, customRAg);
-      const titleInput = (document.getElementById('te-title')?.value ?? td.title ?? '').trim();
-      const cat = TRIP_CATEGORIES[td.category] || TRIP_CATEGORIES.other;
       const date = document.getElementById('te-date')?.value || td.date || todayISO(0);
+      const dailyFxRate = curr === 'ILS' ? 1 : FxEngine.getRate(app.fxCache, curr).rate;
+      const isCashPoolTripCurr = pm === 'shared_pool' && curr === trip.currency;
+      const baseRate = isCashPoolTripCurr ? dailyFxRate : rInfo.rate;
+      let storedRate = baseRate;
+      let storedAgorot = Math.round(foreignCents * baseRate);
+      let effectiveForSplit = storedAgorot;
+
+      if (isCashPoolTripCurr) {
+        const probe = normTripExpense({
+          tripId: trip.id, entryType: 'expense', currency: curr, foreignCents,
+          rateUsed: dailyFxRate, amountAgorot: storedAgorot, paymentMethod: pm,
+          paidBy: td.paidBy, splitType: 'equal', date
+        }, app.user);
+        const pv = TravelFinanceEngine.previewNextEntryDelta(trip, app.tripExpensesList, probe, app.fxCache);
+        if (pv.effectiveCostAg > 0) {
+          effectiveForSplit = pv.effectiveCostAg;
+          if ((pv.meta?.overCents || 0) === 0) {
+            storedAgorot = pv.effectiveCostAg;
+            storedRate = pv.meta?.effectiveRate || rInfo.rate;
+          }
+        }
+      }
+
+      const customRAg = Math.round((parseFloat(td.customRonenStr) || 0) * 100);
+      let enc = encodeSplitForStorage(td.whoFor || 'both', td.paidBy, effectiveForSplit, customRAg);
+      if (td.whoFor === 'custom' && storedAgorot > 0 && effectiveForSplit > 0 && storedAgorot !== effectiveForSplit) {
+        const scaledR = Math.min(storedAgorot, Math.max(0, Math.round((enc.ronenShareAgorot * storedAgorot) / effectiveForSplit)));
+        enc = { splitType: 'custom', ronenShareAgorot: scaledR, adiShareAgorot: Math.max(0, storedAgorot - scaledR) };
+      }
+
+      const titleInput = (document.getElementById('te-title')?.value ?? td.title ?? '').trim();
+      const finalCatId = td.catManual ? (td.category || 'food') : (inferTripCategory(titleInput, td.category || 'food') || 'food');
+      const cat = TRIP_CATEGORIES[finalCatId] || TRIP_CATEGORIES.other;
+      if (titleInput) recordTripTitleHistory(titleInput, finalCatId);
 
       const exp = normTripExpense({
         tripId: trip.id,
         entryType: 'expense',
         title: titleInput || cat.label,
-        category: td.category || 'food',
-        currency: td.currency || trip.currency,
+        category: finalCatId,
+        currency: curr,
         foreignCents,
-        rateUsed: rInfo.rate,
+        rateUsed: storedRate,
         rateDate: todayISO(0),
-        amountAgorot: agorot,
+        amountAgorot: storedAgorot,
         paymentMethod: pm,
         paidBy: td.paidBy,
         splitType: pm === 'joint_card' ? 'equal' : enc.splitType,
@@ -2836,35 +3276,50 @@ export function applyV82TravelFix(app) {
       if (prev.entryType === 'expense' && app._v82EditDraft) {
         const ed = app._v82EditDraft;
         const pm = resolvePaymentMethod(trip, ed.payMode, ed.paidBy);
-        let effRate = rate;
-        let effAg = agorot;
+        const editDate = document.getElementById('ete-date')?.value || prev.date;
+        const dailyFxRate = curr === 'ILS' ? 1 : FxEngine.getRate(app.fxCache, curr).rate;
+        let storedRate = rate;
+        let storedAg = agorot;
+        let effectiveForSplit = agorot;
         if (pm === 'shared_pool' && trip && curr === trip.currency) {
+          const baseAg = Math.round(fc * dailyFxRate);
           const probe = normTripExpense({
             ...prev,
+            date: editDate,
             currency: curr,
             foreignCents: fc,
-            rateUsed: rate,
-            amountAgorot: agorot,
+            rateUsed: dailyFxRate,
+            amountAgorot: baseAg,
             paymentMethod: pm,
             paidBy: ed.paidBy
           }, app.user);
           const pv = TravelFinanceEngine.previewNextEntryDelta(trip, app.tripExpensesList, probe, app.fxCache);
           if (pv.effectiveCostAg > 0) {
-            effAg = pv.effectiveCostAg;
-            effRate = pv.meta?.effectiveRate || effRate;
+            effectiveForSplit = pv.effectiveCostAg;
+            if ((pv.meta?.overCents || 0) === 0) {
+              storedAg = pv.effectiveCostAg;
+              storedRate = pv.meta?.effectiveRate || rate;
+            } else {
+              storedAg = baseAg;
+              storedRate = dailyFxRate;
+            }
           }
         }
         const customRAg = Math.round((parseFloat(ed.customRonenStr) || 0) * 100);
-        const enc = encodeSplitForStorage(ed.whoFor || 'both', ed.paidBy, effAg, customRAg);
+        let enc = encodeSplitForStorage(ed.whoFor || 'both', ed.paidBy, effectiveForSplit, customRAg);
+        if (ed.whoFor === 'custom' && storedAg > 0 && effectiveForSplit > 0 && storedAg !== effectiveForSplit) {
+          const scaledR = Math.min(storedAg, Math.max(0, Math.round((enc.ronenShareAgorot * storedAg) / effectiveForSplit)));
+          enc = { splitType: 'custom', ronenShareAgorot: scaledR, adiShareAgorot: Math.max(0, storedAg - scaledR) };
+        }
         updated = normTripExpense({
           ...prev,
           createdAt: prev.createdAt,
           title: document.getElementById('ete-title')?.value.trim() || prev.title,
-          date: document.getElementById('ete-date')?.value || prev.date,
+          date: editDate,
           currency: curr,
           foreignCents: fc,
-          rateUsed: effRate,
-          amountAgorot: effAg,
+          rateUsed: storedRate,
+          amountAgorot: storedAg,
           paymentMethod: pm,
           paidBy: ed.paidBy,
           splitType: pm === 'joint_card' ? 'equal' : enc.splitType,
@@ -2945,11 +3400,11 @@ export function applyV82TravelFix(app) {
     // T7: Reconcile to 0 parser & all 7 categories present
     ok('T7_ZeroReconcileAndAll7Categories', parseNonNegativeAmount('0').valid && parseNonNegativeAmount('0').value === 0 && parseNonNegativeAmount('5-5').valid && parseNonNegativeAmount('5-5').value === 0 && Object.keys(TRIP_CATEGORIES).length === 7);
 
-    // T8: CSS + Popup hardening loaded + no duplicate sheet handle
-    ok('T8_CssAndPopupHardening', Boolean(document.getElementById('v82-travel-css')) && Boolean(window.__v825PopupHardeningInstalled));
+    // T8: CSS + Popup hardening + Smart Auto-Categorizer
+    ok('T8_CssPopupAndAutoCategory', Boolean(document.getElementById('v82-travel-css')) && Boolean(window.__v825PopupHardeningInstalled) && inferTripCategory('קפה הפוך') === 'coffee' && inferTripCategory('מונית לשדה') === 'transport' && inferTripCategory('טברנה בנמל') === 'food' && inferTripCategory('יקב אומודוס') === 'attractions');
 
-    // T9: Version 8.2.7 synced visibly
-    ok('T9_Version827VisibleSync', window.PULSE_DUO_VERSION === '8.2.7');
+    // T9: Version 8.2.9 synced visibly
+    ok('T9_Version829VisibleSync', window.PULSE_DUO_VERSION === '8.2.9');
 
     const passed = checks.filter(c => c.pass).length;
     console.table(checks);

@@ -1,4 +1,4 @@
-// Pulse Duo v8.2.7 — Core Engines (FX, TravelFinance v2.1 Per-Wallet Cash Accounting, Feedback, Finance, Alerts, CloudSync)
+// Pulse Duo v8.2.9 — Core Engines (FX, TravelFinance v2.1 Per-Wallet Cash Accounting, Feedback, Finance, Alerts, CloudSync)
 import {
   KEYS, USERS, DEFAULT_SETTINGS, TRIP_CURRENCIES,
   uid, todayISO, parseLocalDate, formatShortHebDate, formatILS,
@@ -101,7 +101,7 @@ export class FxEngine {
 }
 
 // -------------------------------------------------------------------------
-// מנוע התחשבנות חו״ל וארנקי מזומן v8.2.7 (Per-Wallet Cash Accounting)
+// מנוע התחשבנות חו״ל וארנקי מזומן v8.2.9 (Per-Wallet Cash Accounting)
 // - כל צד (רונן / עדי / משותף) מחזיק ארנק מזומן נפרד עם שער יום הטעינה הנעול שלו.
 // - טעינת מזומן (pool_deposit) אינה יוצרת חוב לפני השימוש בפועל (0 ש״ח חוב).
 // - הוצאה במזומן (shared_pool) מורידה אך ורק מארנק המשלם שנבחר (paidBy),
@@ -197,7 +197,7 @@ function computeExpenseShares(entry, totalAg) {
   return { ronen: amt - adi, adi };
 }
 
-function consumeSingleWallet(owners, walletKey, spCents, fallbackAgorot) {
+function consumeSingleWallet(owners, walletKey, spCents, fallbackAgorot, overdraftRate = 0) {
   const k = (walletKey === 'ronen' || walletKey === 'adi') ? walletKey : 'joint';
   const o = owners[k];
   const reqCents = Math.max(0, SAFE_INT(spCents));
@@ -227,7 +227,9 @@ function consumeSingleWallet(owners, walletKey, spCents, fallbackAgorot) {
   let shortfallAg = 0;
 
   if (overCents > 0) {
-    if (takeCents === 0) {
+    if (overdraftRate > 0) {
+      shortfallAg = Math.max(0, Math.round(overCents * overdraftRate));
+    } else if (takeCents === 0) {
       shortfallAg = targetAg;
     } else if (reqCents > 0) {
       shortfallAg = Math.max(0, Math.round((targetAg * overCents) / reqCents));
@@ -432,7 +434,10 @@ export class TravelFinanceEngine {
             : Math.max(0, Math.round(amtAg / walletRate));
 
           // Direct per-wallet deduction (Option B: each person holds their own cash!)
-          const cons = consumeSingleWallet(owners, walletKey, spCents, amtAg);
+          const entryOverRate = e.currency === trip.currency
+            ? (Number(e.overdraftRate) > 0 ? Number(e.overdraftRate) : (e.rateUsed > 0 && Math.abs(e.rateUsed - walletRate) > 1e-5 ? e.rateUsed : fallbackPoolRate))
+            : 0;
+          const cons = consumeSingleWallet(owners, walletKey, spCents, amtAg, entryOverRate);
           effectiveCostAg = cons.effectiveAg;
 
           const shares = computeExpenseShares(e, effectiveCostAg);
@@ -1157,7 +1162,7 @@ export class CloudSyncEngine {
   disconnect() { if (this.es) { this.es.close(); this.es = null; } if (this.reconnectTimer) { clearTimeout(this.reconnectTimer); this.reconnectTimer = null; } }
 }
 
-// Auto-bootstrap Travel v8.2.7 UI, Per-Wallet Cash, Pop-ups, Peek & iOS Hardening Drop-In (Zero index.html edits!)
+// Auto-bootstrap Travel v8.2.9 UI, Per-Wallet Cash, Pop-ups, Peek & iOS Hardening Drop-In (Zero index.html edits!)
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-  import('./v82-travel-fix.js?v=8.2.7').catch(() => {});
+  import('./v82-travel-fix.js?v=8.2.9').catch(() => {});
 }
