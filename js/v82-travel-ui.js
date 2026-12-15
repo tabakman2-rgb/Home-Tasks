@@ -2,12 +2,13 @@ import {
 USERS, TRIP_CATEGORIES, TRIP_CURRENCIES,
 esc, evalMathExpr, formatForeign, formatILS,
 formatRateDisplay, formatShortHebDate, getCurrSym, getTripDefaultCurrency,
-normTrip, normTripExpense, normTask, todayISO
+TRIP_CHECKLIST_TEMPLATES, calcTripChecklistDueDate, normTrip, normTripExpense, normTask, todayISO, uid
 } from './constants.js';
 import {
 FxEngine, FeedbackEngine, TravelFinanceEngine, computeTripFinishProjection
 } from './engines.js';
-const V82_VERSION = '8.3.1';
+import { ensurePhotoTasksLoaded } from './v82-ios-guard.js';
+const V82_VERSION = '8.4.1';
 const V82_TITLE_HIST_KEY = 'ra_v82_trip_title_hist';
 const TRIP_TITLE_BANK = [
 { t: 'ארוחת ערב', cat: 'food' },
@@ -295,6 +296,56 @@ const d = Math.round(Number(deltaAgorot) || 0);
 if (d === 0) return '₪0 פער';
 return formatDeltaForUser(d, activeUser, true).text;
 }
+const V84_CUSTOM_CL_KEY = 'ra_v84_trip_cl_custom_v1';
+const DEFAULT_CUSTOM_CL_ITEMS = [
+{ key: 'cust_pills', title: 'כדורים ותרופות קבועות', offsetDays: -2, priority: 'high' }
+];
+function loadCustomTripChecklist() {
+try {
+const raw = JSON.parse(localStorage.getItem(V84_CUSTOM_CL_KEY) || 'null');
+if (Array.isArray(raw)) return raw.filter(x => x && typeof x.title === 'string' && x.title.trim());
+} catch {}
+return DEFAULT_CUSTOM_CL_ITEMS.map(x => ({ ...x }));
+}
+function saveCustomTripChecklist(appRef, items) {
+const clean = (items || []).filter(x => x && String(x.title || '').trim()).slice(0, 40).map(x => ({
+key: String(x.key || uid('cust')),
+title: String(x.title).trim().slice(0, 90),
+offsetDays: Number.isFinite(Number(x.offsetDays)) ? Number(x.offsetDays) : -2,
+priority: ['medium', 'high', 'urgent'].includes(x.priority) ? x.priority : 'medium'
+}));
+try { localStorage.setItem(V84_CUSTOM_CL_KEY, JSON.stringify(clean)); } catch {}
+const base = appRef?.cloud?.base;
+if (base) {
+fetch(`${base}/trip_checklist_custom.json`, {
+method: 'PUT',
+headers: { 'Content-Type': 'application/json' },
+body: JSON.stringify({ items: clean, updatedAt: new Date().toISOString() })
+}).catch(() => {});
+}
+return clean;
+}
+async function syncCustomTripChecklistFromCloud(appRef) {
+const base = appRef?.cloud?.base;
+const now = Date.now();
+if (!base || (now - (appRef._v84ClCloudSyncedAt || 0)) < 60000) return;
+appRef._v84ClCloudSyncedAt = now;
+try {
+const res = await fetch(`${base}/trip_checklist_custom.json`);
+if (!res || !res.ok) return;
+const data = await res.json();
+if (data && Array.isArray(data.items)) {
+const prevStr = localStorage.getItem(V84_CUSTOM_CL_KEY) || '';
+const nextStr = JSON.stringify(data.items);
+if (nextStr !== prevStr) {
+localStorage.setItem(V84_CUSTOM_CL_KEY, nextStr);
+if (appRef.sheet === 'trip-checklist' && document.activeElement?.id !== 'v84-cl-new-title') {
+appRef.renderSheet();
+}
+}
+}
+} catch {}
+}
 export function applyV82TravelUI(app) {
 if (!app || app._v82TravelVersion === V82_VERSION) return;
 app._v82TravelVersion = V82_VERSION;
@@ -330,11 +381,12 @@ const syncSettingsVersionText = () => {
 try {
 const root = document.getElementById('sheet-root');
 if (!root) return;
+const tag = window.__PD_TURBO_BUNDLE__ ? `v${V82_VERSION} ⚡ Turbo` : `v${V82_VERSION}`;
 const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
 let node;
 while ((node = walker.nextNode())) {
-if (node.nodeValue && /v8\.(?:1\.\d+|2\.\d+|3\.\d+)\b/.test(node.nodeValue)) {
-node.nodeValue = node.nodeValue.replace(/v8\.(?:1\.\d+|2\.\d+|3\.\d+)\b/g, `v${V82_VERSION}`);
+if (node.nodeValue && /v(?:6|7|8)\.\d+(?:\.\d+)?\b/.test(node.nodeValue)) {
+node.nodeValue = node.nodeValue.replace(/v(?:6|7|8)\.\d+(?:\.\d+)?(?:\s*⚡\s*Turbo)?\b/g, tag);
 }
 }
 } catch {}
@@ -1567,6 +1619,35 @@ return `• ${c.icon} ${c.label}: ${formatILS(v)} (${sum.totalCostAgorot > 0 ? M
 }).join('\n');
 return `✈️ *סיכום טיול — ${trip.name}*${trip.status === 'archived' ? ' (הסתיים ✅)' : ''}${datesLine}\n\n💰 *סה״כ עלות הטיול:* ${formatILS(sum.totalCostAgorot)} (${formatILS(Math.round(sum.totalCostAgorot / 2))} לאדם)\n• הזמנות מראש: ${formatILS(sum.preTripCostAgorot)}\n• שוטף בטיול: ${formatILS(sum.onTripCostAgorot)}${dayLine}${budgetLine}${poolLine}\n\n📊 *חלוקה לפי קטגוריות:*\n${cats || '• אין הוצאות עדיין'}\n\n🤝 *מאזן הטיול:* ${sum.direction.fullText}\n\n🔗 לפתיחה:\n${link}`;
 };
+Proto.buildTripChecklistSheet = function () {
+syncCustomTripChecklistFromCloud(this);
+const d = this.tripChecklistDraft, trip = this.tripsMap[d?.tripId] || this.selectedTrip;
+if (!d || !trip) return '';
+const customItems = loadCustomTripChecklist();
+const customPack = { id: 'custom_personal', label: '⭐ שלנו', desc: 'פריטים קבועים שלכם (כדורים, ציוד אישי) — נשמר לכל טיול עתידי', items: customItems };
+const allPacks = [...TRIP_CHECKLIST_TEMPLATES, customPack];
+const existingSet = new Set(this.tasksList.filter(t => t.category === 'trip' && (!t.tripId || t.tripId === trip.id)).map(t => t.title.trim().toLowerCase()));
+const pack = allPacks.find(p => p.id === d.packId) || allPacks[0];
+const isCustom = pack.id === 'custom_personal';
+const totalSelected = d.selectedKeys.size;
+const packSelectable = pack.items.filter(it => !existingSet.has(it.title.trim().toLowerCase()));
+const packSelectedCount = packSelectable.filter(it => d.selectedKeys.has(it.key)).length;
+return `
+<div class="sheet-head"><strong style="font-size:16px">📋 צ׳ק-ליסט טיסה — ${esc(trip.name)}</strong><button type="button" data-act="close-sheet" class="close-btn">✕</button></div>
+<div class="chip-strip no-scroll">${allPacks.map(pk => { const pkSel = pk.items.filter(it => d.selectedKeys.has(it.key)).length; return `<button type="button" data-act="cl-pack" data-val="${pk.id}" class="chip ${pk.id === pack.id ? 'active-indigo' : ''}">${pk.label}${pkSel ? ` (${pkSel})` : ''}</button>`; }).join('')}</div>
+<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px;color:var(--text-2)"><span>${esc(pack.desc)}</span><div style="display:flex;gap:5px;flex-shrink:0"><button type="button" data-act="cl-select-pack" class="mini-act indigo">✓ בחר הכל (${packSelectable.length})</button>${packSelectedCount ? `<button type="button" data-act="cl-clear-pack" class="mini-act">נקה</button>` : ''}</div></div>
+${isCustom ? `<div class="v84-cl-add-row"><input type="text" id="v84-cl-new-title" placeholder="הוסף פריט קבוע (למשל: אקמול / כדורים)" class="field field-sm" style="flex:1;font-weight:700" /><button type="button" data-act="v84-cl-add-custom" class="btn-primary" style="padding:8px 12px;font-size:12px">+ שמור</button></div>` : ''}
+<form id="trip-checklist-form" class="stack-sm">
+<div class="stack-sm cl-scroll-list">
+${pack.items.length ? pack.items.map(it => {
+const exists = existingSet.has(it.title.trim().toLowerCase()), checked = !exists && d.selectedKeys.has(it.key), due = calcTripChecklistDueDate(trip, it.offsetDays);
+return `<label class="cl-row ${exists ? 'is-exists' : (checked ? 'is-checked' : '')}"><input type="checkbox" data-cl-key="${esc(it.key)}" ${checked ? 'checked' : ''} ${exists ? 'disabled' : ''} /><div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:800;line-height:1.3">${it.priority === 'urgent' ? '🔥 ' : it.priority === 'high' ? '⚡ ' : ''}${esc(it.title)}</div><div style="margin-top:3px;font-size:11px;color:var(--text-2)">${exists ? `<span class="badge badge-emerald">✓ כבר ברשימה</span>` : (due ? `<span class="badge">📅 ${esc(formatShortHebDate(due))}</span>` : 'ללא תאריך')}</div></div>${isCustom ? `<button type="button" data-act="v84-cl-del-custom" data-key="${esc(it.key)}" class="v84-cl-del-btn" title="הסר מהרשימה הקבועה">✕</button>` : ''}</label>`;
+}).join('') : `<div style="text-align:center;font-size:12px;color:var(--text-2);padding:14px">הוסף למעלה פריטים קבועים שילוו אתכם לכל טיול ✈️</div>`}
+</div>
+<button type="submit" id="cl-submit-btn" class="btn-primary" style="width:100%;padding:13px;font-size:14px;margin-top:4px;${totalSelected === 0 ? 'opacity:.55' : ''}">${totalSelected > 0 ? `🧳 הוסף ${totalSelected} משימות ל-${esc(trip.name)}` : 'בחר לפחות משימה אחת להוספה'}</button>
+</form>
+`;
+};
 };
 installSheetOverrides();
 const origEnsureSheets = Proto.ensureSheetsLoaded;
@@ -1596,7 +1677,8 @@ else if (this.sheet === 'trip-deposit') this._v82SyncDepositPreview?.();
 else if (this.sheet === 'trip-create') this._v82SyncCreatePoolPreview?.();
 else if (this.sheet === 'edit-trip-expense') this._v82SyncEditTripPreview?.();
 else if (this.sheet === 'trip-reconcile') this._v82SyncReconcilePreview?.();
-else if (this.sheet === 'settings') syncSettingsVersionText();
+else if (this.sheet === 'tools' || this.sheet === 'settings') syncSettingsVersionText();
+else if ((this.sheet === 'quick-add' || this.sheet === 'edit-task') && !this._v84PhotoTasksApplied) ensurePhotoTasksLoaded(this).catch(() => {});
 } else {
 this._v82EditDraft = null;
 this._v82ReconcileOwner = null;
@@ -2146,6 +2228,13 @@ if (ae.id === 'te-title') cancelSuggestBlur();
 }
 }
 }, true);
+document.addEventListener('keydown', (e) => {
+if (e.key === 'Enter' && e.target?.id === 'v84-cl-new-title' && app.tripChecklistDraft) {
+e.preventDefault();
+e.stopImmediatePropagation();
+document.querySelector('[data-act="v84-cl-add-custom"]')?.click();
+}
+}, true);
 document.addEventListener('click', (e) => {
 const btn = e.target?.closest?.('[data-act]');
 if (!btn) return;
@@ -2406,6 +2495,45 @@ app.closePeek({ keepScrollLock: true });
 app.openTripExpenseSheet(tr?.id, { paymentMethod: 'shared_pool', currency: tr?.currency || 'EUR' });
 return;
 }
+if (act === 'v84-cl-add-custom' && app.tripChecklistDraft) {
+e.preventDefault(); e.stopImmediatePropagation();
+const inp = document.getElementById('v84-cl-new-title');
+const title = (inp?.value || '').trim();
+if (!title) { app.toast?.('הקלד שם פריט קבוע', 'amber'); return; }
+const list = loadCustomTripChecklist();
+const newItem = { key: uid('cust'), title, offsetDays: -2, priority: 'medium' };
+list.unshift(newItem);
+saveCustomTripChecklist(app, list);
+app.tripChecklistDraft.selectedKeys.add(newItem.key);
+app.renderSheet();
+app.toast?.(`נשמר בקבועים לכל הטיולים: ${title} ⭐`, 'emerald');
+return;
+}
+if (act === 'v84-cl-del-custom' && app.tripChecklistDraft) {
+e.preventDefault(); e.stopImmediatePropagation();
+const k = btn.dataset.key || '';
+const next = loadCustomTripChecklist().filter(x => x.key !== k);
+saveCustomTripChecklist(app, next);
+app.tripChecklistDraft.selectedKeys.delete(k);
+app.renderSheet();
+return;
+}
+if (act === 'cl-select-pack' && app.tripChecklistDraft && app.tripChecklistDraft.packId === 'custom_personal') {
+e.preventDefault(); e.stopImmediatePropagation();
+const trip = app.tripsMap[app.tripChecklistDraft.tripId] || app.selectedTrip;
+const existingSet = new Set(app.tasksList.filter(t => t.category === 'trip' && (!t.tripId || t.tripId === trip?.id)).map(t => t.title.trim().toLowerCase()));
+for (const it of loadCustomTripChecklist()) {
+if (!existingSet.has(it.title.trim().toLowerCase())) app.tripChecklistDraft.selectedKeys.add(it.key);
+}
+app.renderSheet();
+return;
+}
+if (act === 'cl-clear-pack' && app.tripChecklistDraft && app.tripChecklistDraft.packId === 'custom_personal') {
+e.preventDefault(); e.stopImmediatePropagation();
+for (const it of loadCustomTripChecklist()) app.tripChecklistDraft.selectedKeys.delete(it.key);
+app.renderSheet();
+return;
+}
 if (act === 'tc-curr-chip') {
 setTimeout(() => app._v82SyncCreatePoolPreview?.(), 0);
 }
@@ -2413,6 +2541,33 @@ setTimeout(() => app._v82SyncCreatePoolPreview?.(), 0);
 document.addEventListener('submit', (e) => {
 const form = e.target;
 if (!form) return;
+if (form.id === 'trip-checklist-form' && app.tripChecklistDraft) {
+const d = app.tripChecklistDraft, trip = app.tripsMap[d.tripId] || app.selectedTrip;
+const customList = loadCustomTripChecklist();
+const customSelected = customList.filter(it => d.selectedKeys.has(it.key));
+if (trip && customSelected.length) {
+const existingSet = new Set(app.tasksList.filter(t => t.category === 'trip' && (!t.tripId || t.tripId === trip.id)).map(t => t.title.trim().toLowerCase()));
+const builtInKeys = new Set(TRIP_CHECKLIST_TEMPLATES.flatMap(p => p.items.map(i => i.key)));
+const hasBuiltIn = Array.from(d.selectedKeys).some(k => builtInKeys.has(k));
+let addedCustom = 0;
+for (const it of customSelected) {
+if (existingSet.has(it.title.trim().toLowerCase())) continue;
+const due = calcTripChecklistDueDate(trip, it.offsetDays);
+app.saveTask(normTask({ title: it.title, category: 'trip', tripId: trip.id, priority: it.priority || 'medium', dueDate: due || '', assignee: 'both' }, app.user), '');
+addedCustom++;
+d.selectedKeys.delete(it.key);
+}
+if (!hasBuiltIn) {
+e.preventDefault(); e.stopImmediatePropagation();
+app.sheet = null;
+app.tripChecklistDraft = null;
+app.renderSheet();
+app.renderMainPreservingFocus();
+if (addedCustom > 0) app.toast?.(`נוספו ${addedCustom} משימות קבועות ל-${trip.name} ⭐`, 'emerald');
+return;
+}
+}
+}
 if (form.id === 'trip-expense-form' && app.tripExpenseDraft) {
 e.preventDefault(); e.stopImmediatePropagation();
 const td = app.tripExpenseDraft;
@@ -2881,7 +3036,7 @@ const s6 = TravelFinanceEngine.computeTripSummary(mockTrip, [depAdi, depRonen, e
 ok('T6_CloseoutOwnersZeroExtra', s6.balanceAgorot === -26500 && s6.pool.remainingCents === 0, `bal=${s6.balanceAgorot}`);
 ok('T7_ZeroReconcileAndAll7Categories', parseNonNegativeAmount('0').valid && parseNonNegativeAmount('0').value === 0 && parseNonNegativeAmount('5-5').valid && parseNonNegativeAmount('5-5').value === 0 && Object.keys(TRIP_CATEGORIES).length === 7);
 ok('T8_CssPopupAndAutoCategory', (Boolean(document.getElementById('v82-travel-css')) || Boolean(window.__PD_TURBO_BUNDLE__)) && Boolean(window.__v825PopupHardeningInstalled) && inferTripCategory('קפה הפוך') === 'coffee' && inferTripCategory('מונית לשדה') === 'transport' && inferTripCategory('טברנה בנמל') === 'food' && inferTripCategory('יקב אומודוס') === 'attractions');
-ok('T9_Version831VisibleSync', window.PULSE_DUO_VERSION === '8.3.1');
+ok('T9_Version841VisibleSync', window.PULSE_DUO_VERSION === '8.4.1');
 const passed = checks.filter(c => c.pass).length;
 console.table(checks);
 return { version: V82_VERSION, status: passed === checks.length ? 'PASS' : 'FAIL', score: `${passed}/${checks.length}`, checks };

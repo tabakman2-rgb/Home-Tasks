@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Pulse Duo v8.3.1 — Hardened Automated Turbo Bundler & Strict Cache-First Service Worker Builder
+// Pulse Duo v8.4.1 — Hardened Automated Turbo Bundler & Strict Cache-First Service Worker Builder
 // Runs in GitHub Actions (or locally via `node scripts/build-turbo.mjs`) without modifying source files.
 // Produces a complete, self-verified, ultra-fast PWA bundle inside ./dist ready for GitHub Pages.
 import fs from 'node:fs';
@@ -9,7 +9,7 @@ import * as esbuild from 'esbuild';
 
 const ROOT = process.cwd();
 const DIST = path.join(ROOT, 'dist');
-const APP_VERSION = '8.3.1';
+const APP_VERSION = '8.4.1';
 
 function ensureDir(p) {
   fs.mkdirSync(p, { recursive: true });
@@ -108,6 +108,7 @@ function isExtractedPushSelfContained(origSw, pushBlock, clickBlock) {
   while ((m = topDeclRe.exec(strippedOrig)) !== null) {
     const name = m[1] || m[2];
     if (!name || allowedShared.has(name)) continue;
+    // Check if the extracted listener calls or references this external helper (not as a property access .name)
     const refRe = new RegExp(`(?<![.\\w$])${name}\\b`);
     if (refRe.test(combined)) {
       return false;
@@ -292,6 +293,7 @@ async function main() {
         if (!rel.startsWith('js/')) return null;
         const src = fs.readFileSync(args.path, 'utf8');
         if (!src.includes('import(') || !src.includes('?')) return null;
+        // Convert import(`./foo.js?v=${VER}`) -> import('./foo.js') ONLY when target file exists locally
         const rewritten = src.replace(
           /import\s*\(\s*`(\.\.?\/[^`$?#\n]+\.m?js)\?[^`\n]*`\s*\)/g,
           (full, modPath) => {
@@ -360,6 +362,7 @@ async function main() {
       ensureDir(path.dirname(outPath));
       const hasLocalImport = /\b(?:import|export)\b[\s\S]*?from\s*['"]\.\.?\//.test(raw);
       if (hasLocalImport) {
+        // Bundle self-contained so dynamic runtime imports NEVER 404 on consumed files like ./constants.js!
         await esbuild.build({
           entryPoints: [path.join(ROOT, fullRel)],
           bundle: true,
@@ -518,12 +521,12 @@ async function precacheInWaves(cache, assets, waveSize = 6) {
   }
 }
 
-// Install: precache hashed bundle in small waves, signal update ready, wait cleanly (never break mid-session chunks!)
+// Install: precache 100% of content-hashed bundle in waves of 6, then skipWaiting immediately (0 waiting deadlock on iOS!)
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
       .then((cache) => precacheInWaves(cache, PRECACHE_ASSETS, 6))
-      .then(() => notifyClients({ type: 'PD_UPDATE_READY', version: '${APP_VERSION}', buildHash: '${buildHash}', ready: true }))
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -535,6 +538,7 @@ self.addEventListener('activate', (event) => {
       ))
       .then(() => self.clients.claim())
       .then(() => notifyClients({ type: 'PD_SW_ACTIVATED', version: '${APP_VERSION}', buildHash: '${buildHash}' }))
+      .then(() => notifyClients({ type: 'PD_UPDATE_READY', version: '${APP_VERSION}', buildHash: '${buildHash}', ready: true }))
   );
 });
 
@@ -676,6 +680,7 @@ ${pushSection}
   const swContracts = [
     [/addEventListener\s*\(\s*['"]push['"]/, "addEventListener('push')"],
     [/addEventListener\s*\(\s*['"]notificationclick['"]/, "addEventListener('notificationclick')"],
+    [/skipWaiting\s*\(/, 'skipWaiting()'],
     [/SKIP_WAITING/, 'SKIP_WAITING'],
     [/PD_UPDATE_READY/, 'PD_UPDATE_READY'],
     [/pulse-duo-media/, 'pulse-duo-media'],
