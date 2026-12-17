@@ -1,9 +1,9 @@
-// Pulse Duo v8.5.4 — Full-Screen Interactive Trip Itinerary (Polished Zero-Overlap UI & iOS-Hardened)
+// Pulse Duo v8.5.5 — Full-Screen Interactive Trip Itinerary (Long-Press Resize Guard + Multi-Step Undo)
 // Self-contained lazy CSS (0% 404 risk in Turbo-Boot), 60fps GPU drag, zero iOS black-flash.
 
 const getStore = () => window.__PULSE_ITINERARY_STORE__;
 
-const IT_VER = '8.5.4';
+const IT_VER = '8.5.5';
 const START_MIN = 300;   // 05:00 (supports early flights; auto-scroll opens at 08:30 or first stop)
 const END_MIN = 1440;    // 24:00
 const TOTAL_MIN = END_MIN - START_MIN; // 1140
@@ -171,6 +171,34 @@ html.dark #pd-it-overlay {
   color: #ffffff;
   font-size: 19px;
 }
+.it-ico-btn.undo {
+  position: relative;
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(217, 119, 6, 0.36);
+  color: #b45309;
+  font-size: 15px;
+}
+html.dark .it-ico-btn.undo {
+  background: rgba(245, 158, 11, 0.22);
+  border-color: rgba(251, 191, 36, 0.38);
+  color: #fde68a;
+}
+.it-undo-badge {
+  position: absolute;
+  top: -4px;
+  inset-inline-start: -4px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: #d97706;
+  color: #ffffff;
+  font-size: 9.5px;
+  font-weight: 900;
+  line-height: 15px;
+  text-align: center;
+  pointer-events: none;
+}
 
 /* Day Strip */
 .it-day-strip {
@@ -309,7 +337,8 @@ html.dark #pd-it-overlay {
   overflow: hidden;
   touch-action: pan-y;
 }
-.it-canvas.is-gesture {
+.it-canvas.is-gesture,
+.it-canvas.is-gesture .it-resize-handle {
   touch-action: none !important;
 }
 .it-hour-line {
@@ -508,17 +537,17 @@ html.dark .it-blk-nav {
   bottom: 0;
   left: 0;
   right: 0;
-  height: 14px;
+  height: 16px;
   display: flex;
   align-items: flex-end;
   justify-content: center;
   padding-bottom: 3px;
   cursor: ns-resize;
-  touch-action: none;
+  touch-action: pan-y;
   z-index: 8;
 }
 .it-block.is-compact .it-resize-handle {
-  height: 9px;
+  height: 12px;
   padding-bottom: 2px;
 }
 .it-block.is-inline .it-resize-handle {
@@ -849,6 +878,8 @@ html.dark .it-paste-btn { color: #c7d2fe; background: rgba(99, 102, 241, 0.22); 
 .it-btn.sm { padding: 8px 10px; font-size: 12.5px; border-radius: 10px; }
 `;
 
+const MAX_UNDO_STEPS = 25;
+
 const ui = {
   open: false,
   trip: null,
@@ -861,8 +892,62 @@ const ui = {
   nowTimer: null,
   prevScrollY: 0,
   isGestureActive: false,
-  pendingRender: false
+  pendingRender: false,
+  undoTripId: '',
+  undoStack: [],
+  undoSeq: 0
 };
+
+function pushUndo(entry) {
+  if (!entry || !entry.tripId) return null;
+  if (ui.undoTripId !== entry.tripId) {
+    ui.undoTripId = entry.tripId;
+    ui.undoStack = [];
+  }
+  const uid = ++ui.undoSeq;
+  ui.undoStack.push({ ...entry, uid });
+  if (ui.undoStack.length > MAX_UNDO_STEPS) ui.undoStack.shift();
+  return uid;
+}
+
+function performUndo(expectedUid = null) {
+  const S = getStore();
+  if (!S || !ui.trip || !ui.undoStack.length) return false;
+  let entry = null;
+  if (expectedUid !== null) {
+    const idx = ui.undoStack.findIndex((x) => x.uid === expectedUid);
+    if (idx === -1) return false;
+    entry = ui.undoStack.splice(idx, 1)[0];
+  } else {
+    entry = ui.undoStack.pop();
+  }
+  if (!entry || entry.tripId !== ui.trip.id) return false;
+
+  if (entry.kind === 'item') {
+    if (entry.prev) {
+      ui.selectedDay = entry.prev.day || 'backlog';
+      S.saveItem(entry.tripId, { ...entry.prev });
+    } else {
+      S.deleteItem(entry.tripId, entry.id);
+    }
+  } else if (entry.kind === 'bulk') {
+    if (Array.isArray(entry.prevItems) && entry.prevItems.length > 0) {
+      S.importItems(entry.tripId, entry.prevItems.map((x) => ({ ...x })), { replace: true });
+    } else {
+      const cur = S.getTripItems(entry.tripId);
+      for (const it of cur) S.deleteItem(entry.tripId, it.id);
+    }
+  }
+
+  haptic(10);
+  if (ui.open) renderOverlay({ preserveScroll: true });
+  toast(`↩️ בוטל: ${entry.label || 'פעולה אחרונה'}`, 'dark');
+  return true;
+}
+
+function undoAction(uid) {
+  return uid ? { label: '↩️ בטל', onClick: () => performUndo(uid) } : null;
+}
 
 function ensureCss() {
   let st = document.getElementById('pd-it-style');
@@ -1094,6 +1179,7 @@ function renderOverlay({ preserveScroll = true } = {}) {
         <button type="button" data-it-view="multi" class="${ui.view === 'multi' ? 'active' : ''}">${S.escHtml(multiLabel)}</button>
       </div>
       <div class="it-hdr-end">
+        ${ui.undoStack.length > 0 ? `<button type="button" class="it-ico-btn undo" id="it-undo-btn" title="בטל פעולה אחרונה" aria-label="בטל פעולה אחרונה">↩️${ui.undoStack.length > 1 ? `<span class="it-undo-badge">${ui.undoStack.length}</span>` : ''}</button>` : ''}
         <button type="button" class="it-ico-btn" id="it-import-btn" title="ייבוא / גיבוי JSON">📥</button>
         <button type="button" class="it-ico-btn primary" id="it-add-btn" title="הוסף תחנה">+</button>
       </div>
@@ -1225,7 +1311,7 @@ function renderOverlay({ preserveScroll = true } = {}) {
                data-it-block="${S.escHtml(it.id)}"
                style="top:${top}px;height:${height}px;inset-inline-start:calc(${startPct}% + 3px);width:calc(${wPct}% - 6px);background:${st.bg};color:${st.text};--blk-bar:${st.bar};--blk-border:${st.border}">
             ${innerHtml}
-            <div class="it-resize-handle" data-it-resize="${S.escHtml(it.id)}" aria-label="מתח משך"></div>
+            ${!isInline ? `<div class="it-resize-handle" data-it-resize="${S.escHtml(it.id)}" aria-label="מתח משך"></div>` : ''}
           </div>
         `;
       }).join('');
@@ -1233,7 +1319,7 @@ function renderOverlay({ preserveScroll = true } = {}) {
       bodyHtml = `
         <div class="it-scroll" id="it-scroll">
           <div class="it-hint-bar">
-            <span>גע בשעה להוספה • לחיצה ארוכה לציור או הזזה</span>
+            <span>גע להוספה • לחיצה ארוכה להזזה, מתיחה או ציור</span>
             <span>${dayItems.length ? `${dayItems.length} תחנות` : 'יום פנוי'} • <bdi dir="ltr">v${IT_VER}</bdi></span>
           </div>
           <div class="it-day-wrap">
@@ -1428,17 +1514,20 @@ function bindCanvasGestures(ov) {
       }
       showPill(`הזזה: <bdi dir="ltr">${S.minToHHMM(nextS)}–${S.minToHHMM(nextE)}</bdi>`, clientY);
     } else if (g.mode === 'RESIZING') {
-      if (Math.abs(clientY - g.startY) >= 5) g.didDrag = true;
-      if (!g.didDrag) return;
-      const curMin = clientYToMin(clientY);
-      const nextE = Math.max(g.origStart + 15, Math.min(END_MIN, curMin));
-      g.nextEnd = nextE;
-      if (g.blockEl) {
-        const bTop = Math.round((g.origStart - START_MIN) * DAY_PX_PER_MIN);
-        const bBot = Math.round((nextE - START_MIN) * DAY_PX_PER_MIN);
-        g.blockEl.style.height = `${Math.max(26, (bBot - bTop) - 2)}px`;
+      const scrollDelta = scrollEl.scrollTop - (g.startScrollTop || 0);
+      if (Math.abs(clientY - g.startY) >= 5 || Math.abs(scrollDelta) >= 5) g.didDrag = true;
+      let nextE = g.origEnd;
+      if (g.didDrag) {
+        const curMin = clientYToMin(clientY);
+        nextE = Math.max(g.origStart + 15, Math.min(END_MIN, curMin));
+        g.nextEnd = nextE;
+        if (g.blockEl) {
+          const bTop = Math.round((g.origStart - START_MIN) * DAY_PX_PER_MIN);
+          const bBot = Math.round((nextE - START_MIN) * DAY_PX_PER_MIN);
+          g.blockEl.style.height = `${Math.max(26, (bBot - bTop) - 2)}px`;
+        }
       }
-      showPill(`<bdi dir="ltr">${S.minToHHMM(g.origStart)}–${S.minToHHMM(nextE)}</bdi> • ${formatDurationHe(nextE - g.origStart)}`, clientY);
+      showPill(`מתיחה: <bdi dir="ltr">${S.minToHHMM(g.origStart)}–${S.minToHHMM(nextE)}</bdi> • ${formatDurationHe(nextE - g.origStart)}`, clientY);
     }
   }
 
@@ -1469,15 +1558,16 @@ function bindCanvasGestures(ov) {
     if (target.closest('[data-it-nav]')) return;
 
     const resizeHandle = target.closest('[data-it-resize]');
-    if (resizeHandle) {
+    // Desktop mouse: immediate drag on resize handle. Touch (iOS): scroll-first with HOLD_MS delay!
+    if (resizeHandle && !isTouch) {
       const id = resizeHandle.dataset.itResize;
       const item = S.getTripItems(ui.trip.id).find((x) => x.id === id);
       const blockEl = resizeHandle.closest('.it-block');
       if (!item || !blockEl) return;
-      haptic(8);
       g = {
         mode: 'RESIZING',
-        isTouch,
+        isTouch: false,
+        wantResize: true,
         didDrag: false,
         id,
         item,
@@ -1485,6 +1575,7 @@ function bindCanvasGestures(ov) {
         startX: clientX,
         startY: clientY,
         lastClientY: clientY,
+        startScrollTop: scrollEl.scrollTop,
         origStart: item.startMin,
         origEnd: item.endMin,
         nextEnd: item.endMin,
@@ -1501,10 +1592,12 @@ function bindCanvasGestures(ov) {
     const blockEl = target.closest('.it-block[data-it-block]');
     const blockId = blockEl ? blockEl.dataset.itBlock : '';
     const item = blockId ? S.getTripItems(ui.trip.id).find((x) => x.id === blockId) : null;
+    const wantResize = Boolean(resizeHandle && item && blockEl && !blockEl.classList.contains('is-inline'));
 
     g = {
       mode: 'PENDING',
       isTouch,
+      wantResize,
       didDrag: false,
       id: blockId,
       item,
@@ -1534,7 +1627,12 @@ function bindCanvasGestures(ov) {
       ui.isGestureActive = true;
       canvas.classList.add('is-gesture');
       document.body.classList.add('pd-it-dragging');
-      if (g.item && g.blockEl) {
+      if (g.wantResize && g.item && g.blockEl) {
+        g.mode = 'RESIZING';
+        g.startScrollTop = scrollEl.scrollTop;
+        g.blockEl.classList.add('is-dragging');
+        updateActiveGesture(g.lastClientY);
+      } else if (g.item && g.blockEl) {
         g.mode = 'MOVING';
         g.startScrollTop = scrollEl.scrollTop;
         g.blockEl.classList.add('is-dragging');
@@ -1618,21 +1716,23 @@ function bindCanvasGestures(ov) {
     } else if (cur.mode === 'MOVING' && cur.item) {
       if (cur.nextStart !== cur.origStart || cur.nextEnd !== cur.origEnd) {
         ui.pendingRender = false;
+        const undoUid = pushUndo({ kind: 'item', tripId: ui.trip.id, id: cur.item.id, prev: { ...cur.item }, label: `הזזת "${cur.item.title}"` });
         S.saveItem(ui.trip.id, { ...cur.item, startMin: cur.nextStart, endMin: cur.nextEnd });
         haptic(8);
-        toast(`הוזז ל-${S.minToHHMM(cur.nextStart)}–${S.minToHHMM(cur.nextEnd)}`, 'indigo');
+        toast(`הוזז ל-${S.minToHHMM(cur.nextStart)}–${S.minToHHMM(cur.nextEnd)}`, 'indigo', undoAction(undoUid));
       } else {
         flushDeferred();
       }
     } else if (cur.mode === 'RESIZING' && cur.item) {
       if (!cur.didDrag) {
-        openBlockActionModal(cur.item);
+        if (!cur.isTouch) openBlockActionModal(cur.item);
         flushDeferred();
       } else if (cur.nextEnd !== cur.origEnd) {
         ui.pendingRender = false;
+        const undoUid = pushUndo({ kind: 'item', tripId: ui.trip.id, id: cur.item.id, prev: { ...cur.item }, label: `שינוי אורך "${cur.item.title}"` });
         S.saveItem(ui.trip.id, { ...cur.item, endMin: cur.nextEnd });
         haptic(8);
-        toast(`משך עודכן ל-${formatDurationHe(cur.nextEnd - cur.origStart)}`, 'indigo');
+        toast(`משך עודכן ל-${formatDurationHe(cur.nextEnd - cur.origStart)}`, 'indigo', undoAction(undoUid));
       } else {
         ui.pendingRender = false;
         renderOverlay({ preserveScroll: true });
@@ -1644,9 +1744,8 @@ function bindCanvasGestures(ov) {
 
   canvas.addEventListener('touchstart', (e) => {
     if (e.touches.length !== 1) { endGesture(true); return; }
-    if (e.target.closest('[data-it-resize]') && e.cancelable) e.preventDefault();
     startGesture(e.touches[0].clientX, e.touches[0].clientY, e.target, true);
-  }, { passive: false });
+  }, { passive: true });
 
   canvas.addEventListener('touchmove', (e) => {
     if (!g || !g.isTouch || e.touches.length !== 1) return;
@@ -1684,6 +1783,8 @@ function bindOverlayInteractions(ov) {
       endMin: 660
     });
   };
+  const undoBtn = ov.querySelector('#it-undo-btn');
+  if (undoBtn) undoBtn.onclick = () => performUndo();
   ov.querySelector('#it-import-btn').onclick = openImportExportModal;
 
   ov.querySelectorAll('[data-it-view]').forEach((b) => {
@@ -1787,12 +1888,14 @@ function openBlockActionModal(item) {
 
         ${item.day ? `
           <div>
-            <span class="it-lbl">הזזה מהירה</span>
+            <span class="it-lbl">הזזה ושינוי אורך מהיר</span>
             <div class="it-chip-row">
               <button type="button" class="it-chip" data-it-shift="-30">−30 דק׳</button>
               <button type="button" class="it-chip" data-it-shift="30">+30 דק׳</button>
               <button type="button" class="it-chip" data-it-shift="60">+שעה</button>
+              <button type="button" class="it-chip" data-it-dur="15">+15 דק׳ אורך</button>
               <button type="button" class="it-chip" data-it-dur="30">+30 דק׳ אורך</button>
+              ${(item.endMin - item.startMin) > 15 ? '<button type="button" class="it-chip" data-it-dur="-15">−15 דק׳ אורך</button>' : ''}
             </div>
           </div>
         ` : ''}
@@ -1820,9 +1923,11 @@ function openBlockActionModal(item) {
   if (navBtn) navBtn.onclick = () => { window.open(navUrl, '_blank', 'noopener,noreferrer'); };
 
   bd.querySelector('#it-act-done').onclick = () => {
+    const undoUid = pushUndo({ kind: 'item', tripId: trip.id, id: item.id, prev: { ...item }, label: `סטטוס "${item.title}"` });
     S.saveItem(trip.id, { ...item, done: !item.done });
     haptic(10);
     closeModal();
+    toast(!item.done ? `✓ "${item.title}" בוצע` : `בוטל סימון "${item.title}"`, 'indigo', undoAction(undoUid));
   };
 
   bd.querySelector('#it-act-edit').onclick = () => {
@@ -1841,21 +1946,25 @@ function openBlockActionModal(item) {
       const delta = Number(b.dataset.itShift) || 0;
       const dur = item.endMin - item.startMin;
       const ns = Math.max(START_MIN, Math.min(END_MIN - dur, item.startMin + delta));
+      if (ns === item.startMin) { closeModal(); return; }
+      const undoUid = pushUndo({ kind: 'item', tripId: trip.id, id: item.id, prev: { ...item }, label: `הזזת "${item.title}"` });
       S.saveItem(trip.id, { ...item, startMin: ns, endMin: ns + dur });
       haptic(8);
       closeModal();
-      toast(`הוזז ל-${S.minToHHMM(ns)}–${S.minToHHMM(ns + dur)}`, 'indigo');
+      toast(`הוזז ל-${S.minToHHMM(ns)}–${S.minToHHMM(ns + dur)}`, 'indigo', undoAction(undoUid));
     };
   });
 
   bd.querySelectorAll('[data-it-dur]').forEach((b) => {
     b.onclick = () => {
-      const add = Number(b.dataset.itDur) || 30;
-      const ne = Math.min(END_MIN, item.endMin + add);
+      const add = Number(b.dataset.itDur) || 0;
+      const ne = Math.max(item.startMin + 15, Math.min(END_MIN, item.endMin + add));
+      if (ne === item.endMin) { closeModal(); return; }
+      const undoUid = pushUndo({ kind: 'item', tripId: trip.id, id: item.id, prev: { ...item }, label: `שינוי אורך "${item.title}"` });
       S.saveItem(trip.id, { ...item, endMin: ne });
       haptic(8);
       closeModal();
-      toast(`הוארך עד ${S.minToHHMM(ne)}`, 'indigo');
+      toast(`${add < 0 ? 'קוצר' : 'הוארך'} ל-${formatDurationHe(ne - item.startMin)} (עד ${S.minToHHMM(ne)})`, 'indigo', undoAction(undoUid));
     };
   });
 
@@ -1865,22 +1974,23 @@ function openBlockActionModal(item) {
       if (nextDay === item.day) return;
       const startMin = nextDay ? (item.startMin || 600) : 0;
       const endMin = nextDay ? (item.endMin > startMin ? item.endMin : Math.min(END_MIN, startMin + 60)) : 0;
+      const undoUid = pushUndo({ kind: 'item', tripId: trip.id, id: item.id, prev: { ...item }, label: `העברת "${item.title}"` });
       S.saveItem(trip.id, { ...item, day: nextDay, startMin, endMin });
       ui.selectedDay = nextDay || 'backlog';
       haptic(10);
       closeModal();
-      toast(nextDay ? `הועבר ל-${S.formatDayShort(nextDay)}` : 'הועבר לבלת״ם 🎲', 'indigo');
+      toast(nextDay ? `הועבר ל-${S.formatDayShort(nextDay)}` : 'הועבר לבלת״ם 🎲', 'indigo', undoAction(undoUid));
     };
   });
 
   bd.querySelector('#it-act-del').onclick = () => {
+    const undoUid = pushUndo({ kind: 'item', tripId: trip.id, id: item.id, prev: { ...item }, label: `מחיקת "${item.title}"` });
     const backup = S.deleteItem(trip.id, item.id);
     closeModal();
     if (backup) {
-      toast(`"${backup.title}" נמחק מהלו״ז`, 'dark', {
-        label: '↩️ בטל',
-        onClick: () => S.saveItem(trip.id, backup)
-      });
+      toast(`"${backup.title}" נמחק מהלו״ז`, 'dark', undoAction(undoUid));
+    } else {
+      ui.undoStack = ui.undoStack.filter((x) => x.uid !== undoUid);
     }
   };
 
@@ -2079,7 +2189,15 @@ function openEditModal(draft = {}) {
     const sMin = selDay ? (timeInputToMin(startInp.value, false) ?? 600) : 0;
     const eMin = selDay ? Math.max(sMin + 15, Math.min(END_MIN, timeInputToMin(endInp.value, true) ?? (sMin + 60))) : 0;
 
-    S.saveItem(trip.id, {
+    const prevItem = isEdit
+      ? (S.getTripItems(trip.id).find((x) => x.id === draft.id) || draft)
+      : null;
+    ui.selectedDay = selDay || 'backlog';
+    let undoUid = null;
+    if (isEdit && prevItem) {
+      undoUid = pushUndo({ kind: 'item', tripId: trip.id, id: draft.id, prev: { ...prevItem }, label: `עריכת "${prevItem.title || title}"` });
+    }
+    const saved = S.saveItem(trip.id, {
       ...(isEdit ? draft : {}),
       title,
       day: selDay,
@@ -2089,11 +2207,17 @@ function openEditModal(draft = {}) {
       mapUrl: S.safeUrl(mapInp.value),
       note: bd.querySelector('#it-f-note').value.trim()
     });
+    if (!saved && undoUid) {
+      ui.undoStack = ui.undoStack.filter((x) => x.uid !== undoUid);
+      undoUid = null;
+    } else if (saved && !isEdit) {
+      undoUid = pushUndo({ kind: 'item', tripId: trip.id, id: saved.id, prev: null, label: `הוספת "${saved.title}"` });
+      if (ui.open) renderOverlay({ preserveScroll: true });
+    }
 
-    ui.selectedDay = selDay || 'backlog';
     haptic(12);
     closeModal();
-    toast(isEdit ? '✅ התחנה עודכנה' : `✅ נוסף ללו״ז: ${title}`, 'emerald');
+    toast(isEdit ? '✅ התחנה עודכנה' : `✅ נוסף ללו״ז: ${title}`, 'emerald', undoAction(undoUid));
   };
 
   document.body.appendChild(bd);
@@ -2148,11 +2272,14 @@ function openImportExportModal() {
       const parsed = JSON.parse(m ? m[1] : raw);
       const arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.items) ? parsed.items : null);
       if (!arr || !arr.length) { toast('לא נמצאו תחנות תקינות ב-JSON', 'rose'); return; }
+      const prevItems = S.getTripItems(trip.id).map((x) => ({ ...x }));
       const cnt = S.importItems(trip.id, arr, { replace });
       if (cnt === 0) { toast('לא נמצאו תחנות עם שם תקין ב-JSON', 'rose'); return; }
+      const undoUid = pushUndo({ kind: 'bulk', tripId: trip.id, prevItems, label: `ייבוא ${cnt} תחנות` });
+      if (ui.open) renderOverlay({ preserveScroll: true });
       haptic(14);
       closeModal();
-      toast(`📥 נטענו ${cnt} תחנות ללו״ז הטיול!`, 'emerald');
+      toast(`📥 נטענו ${cnt} תחנות ללו״ז הטיול!`, 'emerald', undoAction(undoUid));
     } catch {
       toast('שגיאה בקריאת ה-JSON — בדוק שהפורמט תקין', 'rose');
     }
@@ -2180,6 +2307,10 @@ export function openTripItinerary(trip, opts = {}) {
   if (!trip || !S) return;
   ensureCss();
 
+  if (ui.undoTripId && ui.undoTripId !== trip.id) {
+    ui.undoStack = [];
+    ui.undoTripId = trip.id;
+  }
   ui.trip = trip;
   const days = S.getTripDays(trip);
   const today = S.todayISO(0);
@@ -2209,9 +2340,18 @@ export function openTripItinerary(trip, opts = {}) {
   }
   if (!ui.keyHandler) {
     ui.keyHandler = (e) => {
-      if (e.key !== 'Escape') return;
-      if (document.getElementById('pd-it-modal')) closeModal();
-      else closeTripItinerary();
+      if (e.key === 'Escape') {
+        if (document.getElementById('pd-it-modal')) closeModal();
+        else closeTripItinerary();
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && String(e.key || '').toLowerCase() === 'z') {
+        if (document.getElementById('pd-it-modal')) return;
+        if (ui.undoStack.length > 0) {
+          e.preventDefault();
+          performUndo();
+        }
+      }
     };
     document.addEventListener('keydown', ui.keyHandler);
   }

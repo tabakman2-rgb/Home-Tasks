@@ -1,10 +1,10 @@
-// Pulse Duo v8.5.4 — Trip Itinerary Lightweight Boot Tile, Firebase Sync & Lazy Loader (Audited)
+// Pulse Duo v8.5.5 — Trip Itinerary Lightweight Boot Tile, Firebase Sync & Lazy Loader (Audited)
 // Replaces Travel Hub Cash tile cleanly with 0 changes to v82-travel-ui.js, index.html, sw.js or Firebase Rules.
 
 if (!window.__PULSE_ITINERARY_BOOT__) {
   window.__PULSE_ITINERARY_BOOT__ = true;
 
-  const ITINERARY_VER = '8.5.4';
+  const ITINERARY_VER = '8.5.5';
   const LOCAL_KEY = 'ra_v85_trip_itinerary_v1';
   const QUEUE_KEY = 'ra_v85_trip_itinerary_q_v1';
   const COLORS = ['indigo', 'teal', 'amber', 'emerald', 'rose', 'slate'];
