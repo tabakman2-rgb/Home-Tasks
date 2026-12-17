@@ -1,24 +1,25 @@
-// Pulse Duo v8.5.2 — Full-Screen Interactive Trip Itinerary (Audited & iOS-Hardened)
+// Pulse Duo v8.5.4 — Full-Screen Interactive Trip Itinerary (Polished Zero-Overlap UI & iOS-Hardened)
 // Self-contained lazy CSS (0% 404 risk in Turbo-Boot), 60fps GPU drag, zero iOS black-flash.
 
 const getStore = () => window.__PULSE_ITINERARY_STORE__;
 
+const IT_VER = '8.5.4';
 const START_MIN = 300;   // 05:00 (supports early flights; auto-scroll opens at 08:30 or first stop)
 const END_MIN = 1440;    // 24:00
 const TOTAL_MIN = END_MIN - START_MIN; // 1140
-const DAY_PX_PER_MIN = 1;     // 60px / hr
-const WEEK_PX_PER_MIN = 0.65; // 39px / hr
+const DAY_PX_PER_MIN = 2;     // 120px / hr (exact integer px/min — zero rounding drift, zero overlap)
+const WEEK_PX_PER_MIN = 0.9;  // 54px / hr
 const SNAP_MIN = 15;
 const HOLD_MS = 280;
 const MOVE_CANCEL_PX = 8;
 
 const COLOR_META = {
-  indigo:  { bg: 'rgba(99, 102, 241, 0.14)',  darkBg: 'rgba(99, 102, 241, 0.24)',  bar: '#6366f1', text: '#312e81', darkText: '#e0e7ff', label: 'כחול' },
-  teal:    { bg: 'rgba(20, 184, 166, 0.15)',  darkBg: 'rgba(20, 184, 166, 0.24)',  bar: '#0d9488', text: '#134e4a', darkText: '#ccfbf1', label: 'טורקיז' },
-  amber:   { bg: 'rgba(245, 158, 11, 0.16)',  darkBg: 'rgba(245, 158, 11, 0.24)',  bar: '#d97706', text: '#78350f', darkText: '#fef3c7', label: 'כתום' },
-  emerald: { bg: 'rgba(16, 185, 129, 0.15)',  darkBg: 'rgba(16, 185, 129, 0.24)',  bar: '#059669', text: '#064e3b', darkText: '#d1fae5', label: 'ירוק' },
-  rose:    { bg: 'rgba(244, 63, 94, 0.14)',   darkBg: 'rgba(244, 63, 94, 0.24)',   bar: '#e11d48', text: '#881337', darkText: '#ffe4e6', label: 'ורוד' },
-  slate:   { bg: 'rgba(100, 116, 139, 0.15)', darkBg: 'rgba(148, 163, 184, 0.22)', bar: '#64748b', text: '#1e293b', darkText: '#f1f5f9', label: 'אפור' }
+  indigo:  { bg: '#eef2ff', darkBg: 'rgba(99, 102, 241, 0.22)',  border: 'rgba(99, 102, 241, 0.26)',  darkBorder: 'rgba(129, 140, 248, 0.34)', bar: '#4f46e5', text: '#1e1b4b', darkText: '#e0e7ff', label: 'כחול' },
+  teal:    { bg: '#f0fdfa', darkBg: 'rgba(20, 184, 166, 0.22)',  border: 'rgba(13, 148, 136, 0.26)',  darkBorder: 'rgba(45, 212, 191, 0.34)',  bar: '#0d9488', text: '#134e4a', darkText: '#ccfbf1', label: 'טורקיז' },
+  amber:   { bg: '#fffbeb', darkBg: 'rgba(245, 158, 11, 0.20)',  border: 'rgba(217, 119, 6, 0.28)',   darkBorder: 'rgba(251, 191, 36, 0.34)',  bar: '#d97706', text: '#78350f', darkText: '#fef3c7', label: 'כתום' },
+  emerald: { bg: '#ecfdf5', darkBg: 'rgba(16, 185, 129, 0.22)',  border: 'rgba(5, 150, 105, 0.26)',   darkBorder: 'rgba(52, 211, 153, 0.34)',  bar: '#059669', text: '#064e3b', darkText: '#d1fae5', label: 'ירוק' },
+  rose:    { bg: '#fff1f2', darkBg: 'rgba(244, 63, 94, 0.20)',   border: 'rgba(225, 29, 72, 0.24)',   darkBorder: 'rgba(251, 113, 133, 0.34)', bar: '#e11d48', text: '#881337', darkText: '#ffe4e6', label: 'ורוד' },
+  slate:   { bg: '#f1f5f9', darkBg: 'rgba(148, 163, 184, 0.20)', border: 'rgba(100, 116, 139, 0.26)', darkBorder: 'rgba(148, 163, 184, 0.32)', bar: '#64748b', text: '#0f172a', darkText: '#f1f5f9', label: 'אפור' }
 };
 
 const ITINERARY_CSS = `
@@ -176,12 +177,13 @@ html.dark #pd-it-overlay {
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 8px 10px;
+  gap: 4px;
+  padding: 7px 6px;
   background: var(--it-surface);
   border-bottom: 1px solid var(--it-border);
   overflow-x: auto;
   scroll-snap-type: x proximity;
+  scroll-padding-inline: 6px;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
 }
@@ -192,32 +194,33 @@ html.dark #pd-it-overlay {
   border: 1px solid var(--it-border);
   background: var(--it-surface-2);
   color: var(--it-text);
-  border-radius: 12px;
-  padding: 6px 11px;
-  font-size: 12.5px;
+  border-radius: 11px;
+  padding: 5px 7px;
+  font-size: 11px;
   font-weight: 800;
   font-family: inherit;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 3px;
   white-space: nowrap;
 }
 .it-day-pill.active {
   background: var(--it-accent);
   border-color: var(--it-accent);
   color: #ffffff;
+  box-shadow: 0 2px 6px rgba(79, 70, 229, 0.26);
 }
 .it-day-pill.is-today:not(.active) {
   border-color: var(--it-accent);
   color: var(--it-accent);
 }
 .it-day-cnt {
-  font-size: 10.5px;
+  font-size: 9.5px;
   font-weight: 900;
-  min-width: 17px;
-  height: 17px;
-  padding: 0 4px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
   border-radius: 999px;
   background: rgba(15, 23, 42, 0.1);
   display: inline-flex;
@@ -281,7 +284,7 @@ html.dark #pd-it-overlay {
   width: 44px;
   flex-shrink: 0;
   position: relative;
-  height: ${TOTAL_MIN * DAY_PX_PER_MIN}px;
+  height: ${Math.round(TOTAL_MIN * DAY_PX_PER_MIN)}px;
 }
 .it-axis-lbl {
   position: absolute;
@@ -291,6 +294,7 @@ html.dark #pd-it-overlay {
   transform: translateY(-50%);
   font-size: 11px;
   font-weight: 800;
+  font-variant-numeric: tabular-nums;
   color: var(--it-muted);
   pointer-events: none;
 }
@@ -298,7 +302,7 @@ html.dark #pd-it-overlay {
   flex: 1;
   min-width: 0;
   position: relative;
-  height: ${TOTAL_MIN * DAY_PX_PER_MIN}px;
+  height: ${Math.round(TOTAL_MIN * DAY_PX_PER_MIN)}px;
   background: var(--it-surface);
   border: 1px solid var(--it-border);
   border-radius: 16px;
@@ -347,9 +351,10 @@ html.dark #pd-it-overlay {
 /* Event Block */
 .it-block {
   position: absolute;
-  border-radius: 12px;
-  border: 1px solid rgba(15, 23, 42, 0.08);
-  padding: 5px 9px 14px 8px;
+  border-radius: 11px;
+  border: 1px solid var(--blk-border, rgba(15, 23, 42, 0.1));
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+  padding: 5px 11px 11px 7px;
   overflow: hidden;
   cursor: pointer;
   z-index: 5;
@@ -370,57 +375,93 @@ html.dark #pd-it-overlay {
   width: 4px;
   background: var(--blk-bar, #6366f1);
 }
+.it-block.is-inline {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 0 10px 0 5px;
+  border-radius: 9px;
+}
 .it-block.is-compact {
-  padding: 3px 8px 4px 6px;
-  justify-content: center;
+  padding: 4px 11px 8px 7px;
+  gap: 2px;
+}
+.it-block.has-tight-note {
+  padding: 5px 11px 10px 7px;
+  gap: 1px;
 }
 .it-block.is-done {
-  opacity: 0.56;
+  opacity: 0.54;
 }
 .it-block.is-done .it-blk-title {
   text-decoration: line-through;
 }
 .it-block.is-dragging {
   z-index: 30;
-  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.26);
-  opacity: 0.94;
+  box-shadow: 0 14px 30px rgba(15, 23, 42, 0.24);
+  opacity: 0.96;
 }
 .it-blk-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
+  gap: 6px;
   min-width: 0;
 }
 .it-blk-time {
   font-size: 11px;
   font-weight: 800;
-  opacity: 0.82;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  opacity: 0.78;
   white-space: nowrap;
+  flex-shrink: 0;
+}
+.it-block.is-inline .it-blk-time {
+  font-size: 10.5px;
+  background: rgba(255, 255, 255, 0.62);
+  padding: 1px 5px;
+  border-radius: 6px;
+  opacity: 0.9;
+}
+html.dark .it-block.is-inline .it-blk-time {
+  background: rgba(15, 23, 42, 0.38);
 }
 .it-blk-nav {
-  border: 0;
-  background: rgba(255, 255, 255, 0.65);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  background: rgba(255, 255, 255, 0.8);
   color: inherit;
   border-radius: 8px;
-  min-width: 26px;
+  width: 24px;
   height: 22px;
-  padding: 0 5px;
+  padding: 0;
   font-size: 11px;
-  font-weight: 800;
   cursor: pointer;
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
+.it-block.is-inline .it-blk-nav {
+  width: 22px;
+  height: 20px;
+  font-size: 10.5px;
+  border-radius: 6px;
+}
+.it-block.is-compact .it-blk-nav {
+  width: 23px;
+  height: 20px;
+  font-size: 10.5px;
+}
 html.dark .it-blk-nav {
   background: rgba(15, 23, 42, 0.48);
+  border-color: rgba(255, 255, 255, 0.12);
 }
 .it-blk-title {
   font-size: 13.5px;
   font-weight: 900;
-  line-height: 1.25;
+  line-height: 1.24;
   overflow: hidden;
   text-overflow: ellipsis;
   display: -webkit-box;
@@ -428,23 +469,46 @@ html.dark .it-blk-nav {
   -webkit-box-orient: vertical;
   word-break: break-word;
 }
-.it-block.is-compact .it-blk-title {
+.it-block.is-inline .it-blk-title {
   font-size: 12.5px;
+  line-height: 1.2;
+  display: block;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+.it-block.is-compact .it-blk-title,
+.it-block.has-tight-note .it-blk-title {
+  font-size: 13px;
   -webkit-line-clamp: 1;
 }
 .it-blk-note {
-  font-size: 11px;
-  opacity: 0.8;
+  font-size: 11.5px;
+  line-height: 1.32;
+  opacity: 0.78;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  margin-top: 1px;
+}
+.it-block.has-med-note .it-blk-note {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.it-block.has-tall-note .it-blk-note {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
 }
 .it-resize-handle {
   position: absolute;
   bottom: 0;
   left: 0;
   right: 0;
-  height: 16px;
+  height: 14px;
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -454,16 +518,23 @@ html.dark .it-blk-nav {
   z-index: 8;
 }
 .it-block.is-compact .it-resize-handle {
-  height: 8px;
+  height: 9px;
+  padding-bottom: 2px;
+}
+.it-block.is-inline .it-resize-handle {
+  height: 6px;
   padding-bottom: 1px;
 }
 .it-resize-handle::after {
   content: '';
-  width: 28px;
+  width: 26px;
   height: 3px;
   border-radius: 999px;
   background: currentColor;
-  opacity: 0.34;
+  opacity: 0.24;
+}
+.it-block.is-inline .it-resize-handle::after {
+  opacity: 0;
 }
 
 /* Ghost Draw Block & Live Floating Pill */
@@ -573,7 +644,15 @@ html.dark .it-drag-pill {
   font-size: 10px;
   font-weight: 800;
   line-height: 1.15;
+  border: 1px solid var(--blk-border, transparent);
   border-inline-start: 3px solid var(--blk-bar, #6366f1);
+}
+.it-multi-blk.is-thin {
+  padding: 1px 3px;
+  font-size: 9px;
+  line-height: 1.1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 /* Unscheduled (Backlog / בלת״ם) */
@@ -786,11 +865,15 @@ const ui = {
 };
 
 function ensureCss() {
-  if (document.getElementById('pd-it-style')) return;
-  const st = document.createElement('style');
-  st.id = 'pd-it-style';
+  let st = document.getElementById('pd-it-style');
+  if (st && st.dataset.ver === IT_VER) return;
+  if (!st) {
+    st = document.createElement('style');
+    st.id = 'pd-it-style';
+    document.head.appendChild(st);
+  }
+  st.dataset.ver = IT_VER;
   st.textContent = ITINERARY_CSS;
-  document.head.appendChild(st);
 }
 
 function haptic(ms = 12) {
@@ -918,6 +1001,7 @@ function getBlockStyle(colorKey) {
   const m = COLOR_META[colorKey] || COLOR_META.indigo;
   return {
     bg: isDark ? m.darkBg : m.bg,
+    border: isDark ? m.darkBorder : m.border,
     text: isDark ? m.darkText : m.text,
     bar: m.bar
   };
@@ -940,7 +1024,7 @@ function updateLiveNowLine() {
   const nowMin = now.getHours() * 60 + now.getMinutes();
   if (nowMin < START_MIN || nowMin > END_MIN) { line.style.display = 'none'; return; }
   line.style.display = 'block';
-  line.style.top = `${(nowMin - START_MIN) * DAY_PX_PER_MIN}px`;
+  line.style.top = `${Math.round((nowMin - START_MIN) * DAY_PX_PER_MIN)}px`;
 }
 
 function closeModal() {
@@ -1083,35 +1167,64 @@ function renderOverlay({ preserveScroll = true } = {}) {
       for (let h = 5; h <= 23; h++) hours.push(h);
 
       const axisHtml = hours.map((h) => {
-        const top = (h * 60 - START_MIN) * DAY_PX_PER_MIN;
+        const top = Math.round((h * 60 - START_MIN) * DAY_PX_PER_MIN);
         return `<span class="it-axis-lbl" style="top:${top}px"><bdi dir="ltr">${String(h).padStart(2, '0')}:00</bdi></span>`;
       }).join('');
 
       const linesHtml = hours.map((h) => {
-        const top = (h * 60 - START_MIN) * DAY_PX_PER_MIN;
-        return `<div class="it-hour-line" style="top:${top}px"></div><div class="it-half-line" style="top:${top + 30}px"></div>`;
+        const top = Math.round((h * 60 - START_MIN) * DAY_PX_PER_MIN);
+        const halfTop = Math.round((h * 60 + 30 - START_MIN) * DAY_PX_PER_MIN);
+        return `<div class="it-hour-line" style="top:${top}px"></div><div class="it-half-line" style="top:${halfTop}px"></div>`;
       }).join('');
 
       const blocksHtml = laid.map(({ item: it, s, e, col, totalCols }) => {
-        const top = (s - START_MIN) * DAY_PX_PER_MIN;
-        const height = Math.max(28, (e - s) * DAY_PX_PER_MIN);
-        const isCompact = height < 46;
-        const showNote = Boolean(it.note) && height >= 76;
+        const top = Math.round((s - START_MIN) * DAY_PX_PER_MIN);
+        const bottom = Math.round((e - START_MIN) * DAY_PX_PER_MIN);
+        const height = Math.max(26, (bottom - top) - 2);
+        const isInline = height < 52;
+        const isCompact = !isInline && height < 72;
+        const showNote = Boolean(it.note) && height >= 88;
+        const hasTightNote = showNote && height < 118;
+        const hasMedNote = showNote && height >= 118 && height < 164;
+        const hasTallNote = showNote && height >= 164;
         const wPct = +(100 / totalCols).toFixed(2);
         const startPct = +(col * wPct).toFixed(2);
         const st = getBlockStyle(it.color);
         const navUrl = S.buildMapsLink(it, trip.name);
+        const timeStr = (isInline && totalCols > 1)
+          ? S.minToHHMM(s)
+          : `${S.minToHHMM(s)}–${S.minToHHMM(e)}`;
 
-        return `
-          <div class="it-block ${isCompact ? 'is-compact' : ''} ${it.done ? 'is-done' : ''}"
-               data-it-block="${S.escHtml(it.id)}"
-               style="top:${top}px;height:${height}px;inset-inline-start:calc(${startPct}% + 3px);width:calc(${wPct}% - 6px);background:${st.bg};color:${st.text};--blk-bar:${st.bar}">
+        const cls = [
+          'it-block',
+          isInline ? 'is-inline' : '',
+          isCompact ? 'is-compact' : '',
+          hasTightNote ? 'has-tight-note' : '',
+          hasMedNote ? 'has-med-note' : '',
+          hasTallNote ? 'has-tall-note' : '',
+          it.done ? 'is-done' : ''
+        ].filter(Boolean).join(' ');
+
+        const innerHtml = isInline
+          ? `
+            <span class="it-blk-time"><bdi dir="ltr">${timeStr}</bdi></span>
+            <span class="it-blk-title">${S.escHtml(it.title)}${it.done ? ' ✓' : ''}</span>
+            ${navUrl ? `<button type="button" class="it-blk-nav" data-it-nav="${S.escHtml(navUrl)}" title="נווט ב-Google Maps">📍</button>` : ''}
+          `
+          : `
             <div class="it-blk-top">
-              <span class="it-blk-time"><bdi dir="ltr">${S.minToHHMM(s)}–${S.minToHHMM(e)}</bdi>${it.done ? ' ✓' : ''}</span>
+              <span class="it-blk-time"><bdi dir="ltr">${timeStr}</bdi>${it.done ? ' ✓' : ''}</span>
               ${navUrl ? `<button type="button" class="it-blk-nav" data-it-nav="${S.escHtml(navUrl)}" title="נווט ב-Google Maps">📍</button>` : ''}
             </div>
             <div class="it-blk-title">${S.escHtml(it.title)}</div>
             ${showNote ? `<div class="it-blk-note">${S.escHtml(it.note)}</div>` : ''}
+          `;
+
+        return `
+          <div class="${cls}"
+               data-it-block="${S.escHtml(it.id)}"
+               style="top:${top}px;height:${height}px;inset-inline-start:calc(${startPct}% + 3px);width:calc(${wPct}% - 6px);background:${st.bg};color:${st.text};--blk-bar:${st.bar};--blk-border:${st.border}">
+            ${innerHtml}
             <div class="it-resize-handle" data-it-resize="${S.escHtml(it.id)}" aria-label="מתח משך"></div>
           </div>
         `;
@@ -1120,14 +1233,14 @@ function renderOverlay({ preserveScroll = true } = {}) {
       bodyHtml = `
         <div class="it-scroll" id="it-scroll">
           <div class="it-hint-bar">
-            <span>גע בשעה להוספה • לחיצה ארוכה וגרירה לציור או הזזה</span>
-            <span>${dayItems.length ? `${dayItems.length} תחנות` : 'יום פנוי'}</span>
+            <span>גע בשעה להוספה • לחיצה ארוכה לציור או הזזה</span>
+            <span>${dayItems.length ? `${dayItems.length} תחנות` : 'יום פנוי'} • <bdi dir="ltr">v${IT_VER}</bdi></span>
           </div>
           <div class="it-day-wrap">
             <div class="it-axis">${axisHtml}</div>
             <div class="it-canvas" id="it-canvas">
               ${linesHtml}
-              <div class="it-now-line" style="display:${showNow ? 'block' : 'none'};top:${Math.max(0, (nowMin - START_MIN) * DAY_PX_PER_MIN)}px"></div>
+              <div class="it-now-line" style="display:${showNow ? 'block' : 'none'};top:${Math.max(0, Math.round((nowMin - START_MIN) * DAY_PX_PER_MIN))}px"></div>
               ${blocksHtml}
             </div>
           </div>
@@ -1179,14 +1292,15 @@ function renderOverlay({ preserveScroll = true } = {}) {
       const laid = layoutDayBlocks(allItems.filter((it) => it.day === d));
       const blks = laid.map(({ item: it, s, e, col, totalCols }) => {
         const top = Math.round((s - START_MIN) * WEEK_PX_PER_MIN);
-        const height = Math.max(18, Math.round((e - s) * WEEK_PX_PER_MIN));
+        const bottom = Math.round((e - START_MIN) * WEEK_PX_PER_MIN);
+        const height = Math.max(12, (bottom - top) - 1);
         const wPct = +(100 / totalCols).toFixed(2);
         const startPct = +(col * wPct).toFixed(2);
         const st = getBlockStyle(it.color);
         return `
-          <div class="it-multi-blk"
+          <div class="it-multi-blk ${height < 20 ? 'is-thin' : ''}"
                data-it-jump-day="${d}" data-it-jump-min="${s}"
-               style="top:${top}px;height:${height}px;inset-inline-start:${startPct}%;width:calc(${wPct}% - 2px);background:${st.bg};color:${st.text};--blk-bar:${st.bar};${it.done ? 'opacity:.5' : ''}">
+               style="top:${top}px;height:${height}px;inset-inline-start:${startPct}%;width:calc(${wPct}% - 2px);background:${st.bg};color:${st.text};--blk-bar:${st.bar};--blk-border:${st.border};${it.done ? 'opacity:.5' : ''}">
             ${S.escHtml(it.title)}
           </div>
         `;
@@ -1207,6 +1321,7 @@ function renderOverlay({ preserveScroll = true } = {}) {
 
   ov.innerHTML = `${hdrHtml}${subBarHtml}${bodyHtml}`;
   bindOverlayInteractions(ov);
+  ov.querySelector('.it-day-pill.active')?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
 
   const newScrollEl = ov.querySelector('.it-scroll');
   if (newScrollEl) {
@@ -1222,7 +1337,7 @@ function renderOverlay({ preserveScroll = true } = {}) {
       } else if (dayItems.length) {
         targetMin = Math.max(START_MIN, dayItems[0].startMin - 45);
       }
-      newScrollEl.scrollTop = Math.max(0, (targetMin - START_MIN) * DAY_PX_PER_MIN);
+      newScrollEl.scrollTop = Math.max(0, Math.round((targetMin - START_MIN) * DAY_PX_PER_MIN));
     } else if (ui.view === 'multi') {
       const earliest = allItems.filter((x) => x.day).reduce((acc, x) => Math.min(acc, x.startMin), 510);
       newScrollEl.scrollTop = Math.max(0, Math.round((Math.max(START_MIN, earliest - 30) - START_MIN) * WEEK_PX_PER_MIN));
@@ -1290,21 +1405,24 @@ function bindCanvasGestures(ov) {
       g.drawStart = s;
       g.drawEnd = e;
       if (ghostEl) {
-        ghostEl.style.top = `${(s - START_MIN) * DAY_PX_PER_MIN}px`;
-        ghostEl.style.height = `${Math.max(30, (e - s) * DAY_PX_PER_MIN)}px`;
+        const gTop = Math.round((s - START_MIN) * DAY_PX_PER_MIN);
+        const gBot = Math.round((e - START_MIN) * DAY_PX_PER_MIN);
+        ghostEl.style.top = `${gTop}px`;
+        ghostEl.style.height = `${Math.max(26, (gBot - gTop) - 2)}px`;
         ghostEl.innerHTML = `<bdi dir="ltr">${S.minToHHMM(s)}–${S.minToHHMM(e)}</bdi>&nbsp;•&nbsp;${formatDurationHe(e - s)}`;
       }
       showPill(`<bdi dir="ltr">${S.minToHHMM(s)}–${S.minToHHMM(e)}</bdi> • ${formatDurationHe(e - s)}`, clientY);
     } else if (g.mode === 'MOVING') {
       const scrollDelta = scrollEl.scrollTop - g.startScrollTop;
+      if (Math.abs(clientY - g.startY) >= 5 || Math.abs(scrollDelta) >= 5) g.didDrag = true;
       const rawDeltaMin = ((clientY - g.startY) + scrollDelta) / DAY_PX_PER_MIN;
       const dur = g.origEnd - g.origStart;
-      let nextS = snap15(g.origStart + rawDeltaMin);
+      let nextS = g.didDrag ? snap15(g.origStart + rawDeltaMin) : g.origStart;
       nextS = Math.max(START_MIN, Math.min(END_MIN - dur, nextS));
       const nextE = nextS + dur;
       g.nextStart = nextS;
       g.nextEnd = nextE;
-      const dyPx = (nextS - g.origStart) * DAY_PX_PER_MIN;
+      const dyPx = Math.round((nextS - START_MIN) * DAY_PX_PER_MIN) - Math.round((g.origStart - START_MIN) * DAY_PX_PER_MIN);
       if (g.blockEl) {
         g.blockEl.style.transform = `translate3d(0, ${dyPx}px, 0) scale(1.02)`;
       }
@@ -1313,10 +1431,12 @@ function bindCanvasGestures(ov) {
       if (Math.abs(clientY - g.startY) >= 5) g.didDrag = true;
       if (!g.didDrag) return;
       const curMin = clientYToMin(clientY);
-      const nextE = Math.max(g.origStart + 30, Math.min(END_MIN, curMin));
+      const nextE = Math.max(g.origStart + 15, Math.min(END_MIN, curMin));
       g.nextEnd = nextE;
       if (g.blockEl) {
-        g.blockEl.style.height = `${Math.max(28, (nextE - g.origStart) * DAY_PX_PER_MIN)}px`;
+        const bTop = Math.round((g.origStart - START_MIN) * DAY_PX_PER_MIN);
+        const bBot = Math.round((nextE - START_MIN) * DAY_PX_PER_MIN);
+        g.blockEl.style.height = `${Math.max(26, (bBot - bTop) - 2)}px`;
       }
       showPill(`<bdi dir="ltr">${S.minToHHMM(g.origStart)}–${S.minToHHMM(nextE)}</bdi> • ${formatDurationHe(nextE - g.origStart)}`, clientY);
     }
@@ -1596,7 +1716,7 @@ function bindOverlayInteractions(ov) {
       renderOverlay({ preserveScroll: false });
       if (jumpMin > 0) {
         const sc = ov.querySelector('#it-scroll');
-        if (sc) sc.scrollTop = Math.max(0, (jumpMin - START_MIN - 45) * DAY_PX_PER_MIN);
+        if (sc) sc.scrollTop = Math.max(0, Math.round((jumpMin - START_MIN - 45) * DAY_PX_PER_MIN));
       }
     };
   });
