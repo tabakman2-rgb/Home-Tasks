@@ -41,7 +41,11 @@ const CORE_ASSETS = [
   './js/vouchers/queue-service.js',
   './js/vouchers/ui-modals.js',
   './js/vouchers/wallet-view.js',
-  './js/vouchers/index.js'
+  './js/vouchers/index.js',
+  './js/spareeat/boot-pill.js',
+  './js/spareeat/api.js',
+  './js/spareeat/ui-modals.js',
+  './js/spareeat/ui-radar.js'
 ];
 
 async function notifyClients(payload) {
@@ -248,6 +252,10 @@ self.addEventListener('notificationclick', (event) => {
       await existing.focus();
       if (data.kind === 'voucher_job') {
         existing.postMessage({ type: 'PULSE_VOUCHER_NAVIGATE', data });
+        return;
+      }
+      if (data.kind === 'spareeat_alert') {
+        existing.postMessage({ type: 'PULSE_SPAREEAT_NAVIGATE', data });
         return;
       }
       if ('navigate' in existing && data.url) {
