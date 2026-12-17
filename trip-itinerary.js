@@ -1,0 +1,2223 @@
+// Pulse Duo v8.5.3 — Full-Screen Interactive Trip Itinerary (Audited, iOS-Hardened & Zero-Overlap UI)
+// Self-contained lazy CSS (0% 404 risk in Turbo-Boot), 60fps GPU drag, zero iOS black-flash.
+
+const getStore = () => window.__PULSE_ITINERARY_STORE__;
+
+const START_MIN = 300;   // 05:00 (supports early flights; auto-scroll opens at 08:30 or first stop)
+const END_MIN = 1440;    // 24:00
+const TOTAL_MIN = END_MIN - START_MIN; // 1140
+const DAY_PX_PER_MIN = 1.8;   // 108px / hr (zero overlap even on back-to-back 15-min stops)
+const WEEK_PX_PER_MIN = 0.85; // 51px / hr
+const SNAP_MIN = 15;
+const HOLD_MS = 280;
+const MOVE_CANCEL_PX = 8;
+
+const COLOR_META = {
+  indigo:  { bg: 'rgba(99, 102, 241, 0.14)',  darkBg: 'rgba(99, 102, 241, 0.24)',  bar: '#6366f1', text: '#312e81', darkText: '#e0e7ff', label: 'כחול' },
+  teal:    { bg: 'rgba(20, 184, 166, 0.15)',  darkBg: 'rgba(20, 184, 166, 0.24)',  bar: '#0d9488', text: '#134e4a', darkText: '#ccfbf1', label: 'טורקיז' },
+  amber:   { bg: 'rgba(245, 158, 11, 0.16)',  darkBg: 'rgba(245, 158, 11, 0.24)',  bar: '#d97706', text: '#78350f', darkText: '#fef3c7', label: 'כתום' },
+  emerald: { bg: 'rgba(16, 185, 129, 0.15)',  darkBg: 'rgba(16, 185, 129, 0.24)',  bar: '#059669', text: '#064e3b', darkText: '#d1fae5', label: 'ירוק' },
+  rose:    { bg: 'rgba(244, 63, 94, 0.14)',   darkBg: 'rgba(244, 63, 94, 0.24)',   bar: '#e11d48', text: '#881337', darkText: '#ffe4e6', label: 'ורוד' },
+  slate:   { bg: 'rgba(100, 116, 139, 0.15)', darkBg: 'rgba(148, 163, 184, 0.22)', bar: '#64748b', text: '#1e293b', darkText: '#f1f5f9', label: 'אפור' }
+};
+
+const ITINERARY_CSS = `
+body.pd-it-open {
+  overflow: hidden !important;
+  overscroll-behavior: none !important;
+}
+body.pd-it-open .bottom-nav {
+  pointer-events: none !important;
+}
+body.pd-it-open *, body.pd-it-dragging * {
+  scroll-behavior: auto;
+}
+html.amb-anim body.pd-it-open::before,
+html.amb-anim body.pd-it-open::after {
+  animation-play-state: paused !important;
+}
+
+#pd-it-overlay {
+  --it-bg: #f4f6fb;
+  --it-surface: #ffffff;
+  --it-surface-2: #eef2f9;
+  --it-border: rgba(15, 23, 42, 0.1);
+  --it-grid: rgba(15, 23, 42, 0.08);
+  --it-grid-half: rgba(15, 23, 42, 0.04);
+  --it-text: #0f172a;
+  --it-muted: #64748b;
+  --it-accent: #4f46e5;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  z-index: 900;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  direction: rtl;
+  background: var(--it-bg);
+  color: var(--it-text);
+  font-family: 'Heebo', -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+html.dark #pd-it-overlay {
+  --it-bg: #0b1220;
+  --it-surface: #131d31;
+  --it-surface-2: #1b2842;
+  --it-border: rgba(148, 163, 184, 0.18);
+  --it-grid: rgba(148, 163, 184, 0.13);
+  --it-grid-half: rgba(148, 163, 184, 0.06);
+  --it-text: #f8fafc;
+  --it-muted: #94a3b8;
+  --it-accent: #818cf8;
+}
+#pd-it-overlay *, #pd-it-overlay *::before, #pd-it-overlay *::after {
+  box-sizing: border-box;
+}
+
+/* Compact 375px-Safe Header */
+.it-hdr {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: max(10px, env(safe-area-inset-top)) 10px 9px;
+  background: var(--it-surface);
+  border-bottom: 1px solid var(--it-border);
+}
+.it-hdr-start {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+.it-back-btn {
+  border: 1px solid var(--it-border);
+  background: var(--it-surface-2);
+  color: var(--it-text);
+  border-radius: 10px;
+  height: 34px;
+  padding: 0 9px;
+  font-size: 12.5px;
+  font-weight: 800;
+  font-family: inherit;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.it-title {
+  font-size: 14.5px;
+  font-weight: 900;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.it-seg {
+  display: inline-flex;
+  background: var(--it-surface-2);
+  border: 1px solid var(--it-border);
+  border-radius: 10px;
+  padding: 2px;
+  flex-shrink: 0;
+}
+.it-seg button {
+  border: 0;
+  background: transparent;
+  color: var(--it-muted);
+  border-radius: 8px;
+  padding: 5px 9px;
+  font-size: 12px;
+  font-weight: 800;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.it-seg button.active {
+  background: var(--it-surface);
+  color: var(--it-accent);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.1);
+}
+.it-hdr-end {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.it-ico-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid var(--it-border);
+  background: var(--it-surface-2);
+  color: var(--it-text);
+  font-size: 14.5px;
+  font-weight: 900;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.it-ico-btn.primary {
+  background: var(--it-accent);
+  border-color: var(--it-accent);
+  color: #ffffff;
+  font-size: 19px;
+}
+
+/* Day Strip */
+.it-day-strip {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 6px;
+  background: var(--it-surface);
+  border-bottom: 1px solid var(--it-border);
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 6px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.it-day-strip::-webkit-scrollbar { display: none; }
+.it-day-pill {
+  flex-shrink: 0;
+  scroll-snap-align: start;
+  border: 1px solid var(--it-border);
+  background: var(--it-surface-2);
+  color: var(--it-text);
+  border-radius: 11px;
+  padding: 5px 7px;
+  font-size: 11px;
+  font-weight: 800;
+  font-family: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+.it-day-pill.active {
+  background: var(--it-accent);
+  border-color: var(--it-accent);
+  color: #ffffff;
+}
+.it-day-pill.is-today:not(.active) {
+  border-color: var(--it-accent);
+  color: var(--it-accent);
+}
+.it-day-cnt {
+  font-size: 9.5px;
+  font-weight: 900;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.1);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.it-day-pill.active .it-day-cnt {
+  background: rgba(255, 255, 255, 0.25);
+  color: #ffffff;
+}
+
+/* Week Nav Bar (only if > 7 days in multi-day mode) */
+.it-week-bar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 12px;
+  background: var(--it-surface);
+  border-bottom: 1px solid var(--it-border);
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+/* Main Scroll Body */
+.it-scroll {
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: max(28px, env(safe-area-inset-bottom));
+  position: relative;
+}
+
+/* Hint strip */
+.it-hint-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--it-muted);
+  background: var(--it-bg);
+}
+
+/* Daily Timeline Grid */
+.it-day-wrap {
+  display: flex;
+  position: relative;
+  width: 100%;
+  padding: 10px 8px 14px 10px;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.it-axis {
+  width: 44px;
+  flex-shrink: 0;
+  position: relative;
+  height: ${Math.round(TOTAL_MIN * DAY_PX_PER_MIN)}px;
+}
+.it-axis-lbl {
+  position: absolute;
+  inset-inline-start: 0;
+  width: 38px;
+  text-align: center;
+  transform: translateY(-50%);
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--it-muted);
+  pointer-events: none;
+}
+.it-canvas {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  height: ${Math.round(TOTAL_MIN * DAY_PX_PER_MIN)}px;
+  background: var(--it-surface);
+  border: 1px solid var(--it-border);
+  border-radius: 16px;
+  overflow: hidden;
+  touch-action: pan-y;
+}
+.it-canvas.is-gesture {
+  touch-action: none !important;
+}
+.it-hour-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--it-grid);
+  pointer-events: none;
+}
+.it-half-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  border-top: 1px dashed var(--it-grid-half);
+  pointer-events: none;
+}
+.it-now-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: #ef4444;
+  z-index: 12;
+  pointer-events: none;
+}
+.it-now-line::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: -4px;
+  top: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: #ef4444;
+}
+
+/* Event Block */
+.it-block {
+  position: absolute;
+  border-radius: 12px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  padding: 5px 10px 11px 7px;
+  overflow: hidden;
+  cursor: pointer;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  will-change: transform;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.it-block::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  inset-inline-start: 0;
+  width: 4px;
+  background: var(--blk-bar, #6366f1);
+}
+.it-block.is-inline {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 0 9px 1px 5px;
+  border-radius: 9px;
+}
+.it-block.is-compact {
+  padding: 3px 10px 8px 6px;
+  gap: 1px;
+}
+.it-block.has-tight-note {
+  padding-top: 4px;
+  gap: 1px;
+}
+.it-block.is-done {
+  opacity: 0.56;
+}
+.it-block.is-done .it-blk-title {
+  text-decoration: line-through;
+}
+.it-block.is-dragging {
+  z-index: 30;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.26);
+  opacity: 0.94;
+}
+.it-blk-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+}
+.it-blk-time {
+  font-size: 11px;
+  font-weight: 800;
+  opacity: 0.82;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.it-block.is-inline .it-blk-time,
+.it-block.is-compact .it-blk-time {
+  font-size: 10.5px;
+}
+.it-blk-nav {
+  border: 0;
+  background: rgba(255, 255, 255, 0.65);
+  color: inherit;
+  border-radius: 8px;
+  min-width: 26px;
+  height: 21px;
+  padding: 0 5px;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.it-block.is-inline .it-blk-nav {
+  min-width: 22px;
+  height: 19px;
+  font-size: 10px;
+  border-radius: 6px;
+}
+.it-block.is-compact .it-blk-nav {
+  min-width: 24px;
+  height: 19px;
+  font-size: 10.5px;
+}
+html.dark .it-blk-nav {
+  background: rgba(15, 23, 42, 0.48);
+}
+.it-blk-title {
+  font-size: 13.5px;
+  font-weight: 900;
+  line-height: 1.22;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  word-break: break-word;
+}
+.it-block.is-inline .it-blk-title {
+  font-size: 12px;
+  line-height: 1.18;
+  display: block;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+.it-block.is-compact .it-blk-title,
+.it-block.has-tight-note .it-blk-title {
+  font-size: 13px;
+  -webkit-line-clamp: 1;
+}
+.it-blk-note {
+  font-size: 11px;
+  line-height: 1.28;
+  opacity: 0.82;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.it-block.has-tall-note .it-blk-note {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.it-resize-handle {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 14px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 3px;
+  cursor: ns-resize;
+  touch-action: none;
+  z-index: 8;
+}
+.it-block.is-compact .it-resize-handle {
+  height: 9px;
+  padding-bottom: 2px;
+}
+.it-block.is-inline .it-resize-handle {
+  height: 6px;
+  padding-bottom: 1px;
+}
+.it-resize-handle::after {
+  content: '';
+  width: 28px;
+  height: 3px;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.34;
+}
+.it-block.is-inline .it-resize-handle::after {
+  width: 20px;
+  height: 2px;
+  opacity: 0.22;
+}
+
+/* Ghost Draw Block & Live Floating Pill */
+.it-ghost {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  border-radius: 12px;
+  border: 2px dashed var(--it-accent);
+  background: rgba(79, 70, 229, 0.16);
+  z-index: 25;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12.5px;
+  font-weight: 900;
+  color: var(--it-accent);
+}
+.it-drag-pill {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 980;
+  background: #0f172a;
+  color: #ffffff;
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 900;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.32);
+  pointer-events: none;
+  white-space: nowrap;
+}
+html.dark .it-drag-pill {
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+/* Multi-Day / Week Overview (Sticky header INSIDE scroll container = 0px misalignment) */
+.it-multi-head {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: grid;
+  background: var(--it-surface);
+  border-bottom: 1px solid var(--it-border);
+  padding: 6px;
+  gap: 3px;
+}
+.it-multi-day-hd {
+  border: 0;
+  background: transparent;
+  color: var(--it-text);
+  border-radius: 9px;
+  padding: 5px 2px;
+  font-size: 11px;
+  font-weight: 900;
+  font-family: inherit;
+  cursor: pointer;
+  text-align: center;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.it-multi-day-hd.is-today {
+  background: rgba(79, 70, 229, 0.14);
+  color: var(--it-accent);
+}
+.it-multi-grid {
+  display: grid;
+  padding: 6px 6px 14px 6px;
+  gap: 3px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.it-multi-axis {
+  position: relative;
+  height: ${Math.round(TOTAL_MIN * WEEK_PX_PER_MIN)}px;
+}
+.it-multi-axis-lbl {
+  position: absolute;
+  inset-inline-start: 0;
+  width: 100%;
+  text-align: center;
+  transform: translateY(-50%);
+  font-size: 9.5px;
+  font-weight: 800;
+  color: var(--it-muted);
+}
+.it-multi-col {
+  position: relative;
+  height: ${Math.round(TOTAL_MIN * WEEK_PX_PER_MIN)}px;
+  background: var(--it-surface);
+  border: 1px solid var(--it-border);
+  border-radius: 10px;
+  overflow: hidden;
+  min-width: 0;
+  cursor: pointer;
+}
+.it-multi-blk {
+  position: absolute;
+  border-radius: 6px;
+  padding: 2px 4px;
+  overflow: hidden;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.15;
+  border-inline-start: 3px solid var(--blk-bar, #6366f1);
+}
+.it-multi-blk.is-thin {
+  padding: 1px 3px;
+  font-size: 9px;
+  line-height: 1.1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Unscheduled (Backlog / בלת״ם) */
+.it-backlog-wrap {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.it-backlog-card {
+  background: var(--it-surface);
+  border: 1px solid var(--it-border);
+  border-radius: 14px;
+  padding: 11px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* Top-Anchored Zero-Jump Modal (Opaque dark scrim for iOS WebKit stability) */
+.it-modal-bd {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  background: rgba(8, 12, 24, 0.62);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: max(12px, env(safe-area-inset-top)) 10px 12px;
+  direction: rtl;
+}
+.it-modal-card {
+  width: 100%;
+  max-width: 440px;
+  max-height: calc(var(--it-vv-h, 100dvh) - max(18px, env(safe-area-inset-top)) - 16px);
+  background: var(--it-surface, #ffffff);
+  color: var(--it-text, #0f172a);
+  border-radius: 20px;
+  border: 1px solid var(--it-border, rgba(15, 23, 42, 0.12));
+  box-shadow: 0 18px 44px rgba(15, 23, 42, 0.3);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+html.dark .it-modal-card {
+  background: #131d31;
+  color: #f8fafc;
+}
+.it-modal-hdr {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid var(--it-border, rgba(15, 23, 42, 0.1));
+}
+.it-modal-hdr h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 900;
+}
+.it-modal-body {
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.it-modal-foot {
+  flex-shrink: 0;
+  padding: 10px 14px max(10px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--it-border, rgba(15, 23, 42, 0.1));
+  display: flex;
+  gap: 8px;
+  background: var(--it-surface, #ffffff);
+}
+html.dark .it-modal-foot { background: #131d31; }
+
+.it-lbl {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--it-muted, #64748b);
+  margin-bottom: 4px;
+}
+.it-inp, .it-sel, .it-ta {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  border: 1.5px solid var(--it-border, rgba(15, 23, 42, 0.14));
+  background: var(--it-surface-2, #f1f5f9);
+  color: inherit;
+  border-radius: 12px;
+  padding: 9px 11px;
+  font-size: 16px;
+  font-weight: 600;
+  font-family: inherit;
+  box-sizing: border-box;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.it-inp:focus, .it-sel:focus, .it-ta:focus {
+  outline: none;
+  border-color: #4f46e5;
+}
+.it-row-2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+.it-title-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.it-paste-btn {
+  flex-shrink: 0;
+  height: 42px;
+  padding: 0 10px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(79, 70, 229, 0.35);
+  background: rgba(79, 70, 229, 0.1);
+  color: #4338ca;
+  font-size: 12px;
+  font-weight: 900;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+html.dark .it-paste-btn { color: #c7d2fe; background: rgba(99, 102, 241, 0.22); }
+.it-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.it-chip {
+  border: 1px solid var(--it-border, rgba(15, 23, 42, 0.14));
+  background: var(--it-surface-2, #f1f5f9);
+  color: inherit;
+  border-radius: 10px;
+  padding: 6px 10px;
+  font-size: 12.5px;
+  font-weight: 800;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.it-chip.active {
+  background: #4f46e5;
+  border-color: #4f46e5;
+  color: #ffffff;
+}
+.it-color-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.it-color-dot {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 2.5px solid transparent;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.it-color-dot.active {
+  border-color: var(--it-text, #0f172a);
+  transform: scale(1.1);
+}
+.it-btn {
+  border: 0;
+  border-radius: 12px;
+  padding: 11px 14px;
+  font-size: 14px;
+  font-weight: 900;
+  font-family: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.it-btn.primary { background: #4f46e5; color: #ffffff; flex: 1; }
+.it-btn.ok { background: #059669; color: #ffffff; flex: 1; }
+.it-btn.ghost { background: var(--it-surface-2, #eef2f9); color: inherit; border: 1px solid var(--it-border); }
+.it-btn.danger { background: rgba(225, 29, 72, 0.12); color: #e11d48; border: 1px solid rgba(225, 29, 72, 0.25); }
+.it-btn.sm { padding: 8px 10px; font-size: 12.5px; border-radius: 10px; }
+`;
+
+const ui = {
+  open: false,
+  trip: null,
+  view: 'day', // 'day' | 'multi'
+  selectedDay: '', // 'YYYY-MM-DD' | 'backlog'
+  weekOffset: 0,
+  unsub: null,
+  vvHandler: null,
+  keyHandler: null,
+  nowTimer: null,
+  prevScrollY: 0,
+  isGestureActive: false,
+  pendingRender: false
+};
+
+function ensureCss() {
+  if (document.getElementById('pd-it-style')) return;
+  const st = document.createElement('style');
+  st.id = 'pd-it-style';
+  st.textContent = ITINERARY_CSS;
+  document.head.appendChild(st);
+}
+
+function haptic(ms = 12) {
+  if (navigator.vibrate) { try { navigator.vibrate(ms); } catch {} }
+}
+
+function toast(msg, tone = 'indigo', action = null) {
+  if (window.app?.toast) window.app.toast(msg, tone, action);
+}
+
+function snap15(mins) {
+  return Math.round(mins / SNAP_MIN) * SNAP_MIN;
+}
+
+function minToTimeInput(mins) {
+  const S = getStore();
+  const m = Math.max(0, Math.min(1439, Math.round(Number(mins) || 0)));
+  return S.minToHHMM(m);
+}
+
+function timeInputToMin(str, isEnd = false) {
+  const S = getStore();
+  if (str === '23:59') return END_MIN;
+  if (isEnd && str === '00:00') return END_MIN;
+  return S.hhmmToMin(str);
+}
+
+function formatDurationHe(mins) {
+  const m = Math.max(0, Math.round(mins));
+  const h = Math.floor(m / 60);
+  const rem = m % 60;
+  if (h === 0) return `${rem} דק׳`;
+  if (rem === 0) return h === 1 ? 'שעה' : (h === 2 ? 'שעתיים' : `${h} שעות`);
+  if (rem === 30) return h === 1 ? 'שעה וחצי' : `${h}.5 שעות`;
+  return `${h}:${String(rem).padStart(2, '0')} ש׳`;
+}
+
+// =========================================================================
+// Resilient Expense Bridge (Works Across All Pulse Duo v8.x Travel Implementations)
+// =========================================================================
+function triggerExpenseForStop(tripId, title) {
+  const app = window.app;
+  if (!app) return;
+
+  if (typeof app.openTripExpenseSheet === 'function') {
+    app.openTripExpenseSheet(tripId, { title });
+    return;
+  }
+  if (typeof app.openAddTripExpense === 'function') {
+    app.openAddTripExpense(tripId, { title });
+    return;
+  }
+
+  // Fallback: trigger existing Travel Hub expense CTA or FAB and pre-fill title
+  const triggerBtn =
+    document.querySelector('#main-root .tile-exp .hub-cta-btn, #main-root [data-act="trip-add-expense"], #main-root [data-act="add-trip-expense"], #main-root [data-act="open-trip-expense"]')
+    || document.querySelector('.bottom-nav .nav-fab, #fab-btn, [data-act="fab"]');
+
+  if (triggerBtn) {
+    triggerBtn.click();
+    setTimeout(() => {
+      const inp = document.querySelector('#sheet-root input[name="title"], #sheet-root input[name="desc"], #sheet-root input[type="text"]');
+      if (inp && !inp.value) {
+        inp.value = title;
+        inp.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    }, 90);
+    return;
+  }
+
+  toast(`לחץ "+" למטה לרישום הוצאה עבור "${title}"`, 'indigo');
+}
+
+// =========================================================================
+// Collision Column Layout (Zero Overlapping Blocks)
+// =========================================================================
+export function layoutDayBlocks(items = []) {
+  if (!items.length) return [];
+  const sorted = items
+    .map((it) => {
+      const s = Math.max(START_MIN, Math.min(END_MIN - 15, Number(it.startMin) || START_MIN));
+      const e = Math.max(s + 15, Math.min(END_MIN, Number(it.endMin) || (s + 60)));
+      return { item: it, s, e };
+    })
+    .sort((a, b) => a.s - b.s || (b.e - b.s) - (a.e - a.s));
+
+  const clusters = [];
+  let cur = [];
+  let maxEnd = -1;
+  for (const x of sorted) {
+    if (!cur.length || x.s < maxEnd) {
+      cur.push(x);
+      maxEnd = Math.max(maxEnd, x.e);
+    } else {
+      clusters.push(cur);
+      cur = [x];
+      maxEnd = x.e;
+    }
+  }
+  if (cur.length) clusters.push(cur);
+
+  const out = [];
+  for (const cluster of clusters) {
+    const colEnds = [];
+    for (const x of cluster) {
+      let col = colEnds.findIndex((endMin) => endMin <= x.s);
+      if (col === -1) {
+        col = colEnds.length;
+        colEnds.push(x.e);
+      } else {
+        colEnds[col] = x.e;
+      }
+      x.col = col;
+    }
+    const totalCols = Math.max(1, colEnds.length);
+    for (const x of cluster) {
+      out.push({ ...x, totalCols });
+    }
+  }
+  return out;
+}
+
+function getBlockStyle(colorKey) {
+  const isDark = document.documentElement.classList.contains('dark');
+  const m = COLOR_META[colorKey] || COLOR_META.indigo;
+  return {
+    bg: isDark ? m.darkBg : m.bg,
+    text: isDark ? m.darkText : m.text,
+    bar: m.bar
+  };
+}
+
+function syncVisualViewport() {
+  const ov = document.getElementById('pd-it-overlay');
+  if (!ov) return;
+  const h = window.visualViewport ? Math.round(window.visualViewport.height) : window.innerHeight;
+  ov.style.setProperty('--it-vv-h', `${h}px`);
+}
+
+function updateLiveNowLine() {
+  const S = getStore();
+  if (!ui.open || !S || ui.view !== 'day') return;
+  const line = document.querySelector('#pd-it-overlay .it-now-line');
+  if (!line) return;
+  if (ui.selectedDay !== S.todayISO(0)) { line.style.display = 'none'; return; }
+  const now = new Date();
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  if (nowMin < START_MIN || nowMin > END_MIN) { line.style.display = 'none'; return; }
+  line.style.display = 'block';
+  line.style.top = `${Math.round((nowMin - START_MIN) * DAY_PX_PER_MIN)}px`;
+}
+
+function closeModal() {
+  const m = document.getElementById('pd-it-modal');
+  if (m) m.remove();
+}
+
+export function closeTripItinerary() {
+  if (!ui.open) return;
+  ui.open = false;
+  ui.isGestureActive = false;
+  ui.pendingRender = false;
+  closeModal();
+  const ov = document.getElementById('pd-it-overlay');
+  if (ov) {
+    ov.querySelector('#it-canvas')?._cleanupGesture?.();
+    ov.remove();
+  }
+  document.querySelectorAll('.it-drag-pill').forEach((el) => el.remove());
+  document.body.classList.remove('pd-it-open', 'pd-it-dragging');
+  if (ui.unsub) { ui.unsub(); ui.unsub = null; }
+  if (ui.nowTimer) { clearInterval(ui.nowTimer); ui.nowTimer = null; }
+  if (ui.vvHandler && window.visualViewport) {
+    window.visualViewport.removeEventListener('resize', ui.vvHandler);
+    ui.vvHandler = null;
+  }
+  if (ui.keyHandler) {
+    document.removeEventListener('keydown', ui.keyHandler);
+    ui.keyHandler = null;
+  }
+  window.scrollTo(0, ui.prevScrollY || 0);
+  window.PulseItinerary?.refreshTile?.();
+}
+
+// =========================================================================
+// Render Full-Screen Overlay
+// =========================================================================
+function renderOverlay({ preserveScroll = true } = {}) {
+  const S = getStore();
+  const ov = document.getElementById('pd-it-overlay');
+  if (!ov || !ui.trip || !S) return;
+
+  ov.querySelector('#it-canvas')?._cleanupGesture?.();
+  const prevScrollEl = ov.querySelector('.it-scroll');
+  const savedScrollTop = preserveScroll && prevScrollEl ? prevScrollEl.scrollTop : null;
+
+  const trip = ui.trip;
+  const days = S.getTripDays(trip);
+  const allItems = S.getTripItems(trip.id);
+  const today = S.todayISO(0);
+  const backlogItems = allItems.filter((it) => !it.day);
+
+  if (ui.selectedDay !== 'backlog' && !days.includes(ui.selectedDay)) {
+    ui.selectedDay = days.includes(today) ? today : days[0];
+  }
+
+  const multiLabel = days.length <= 7 ? `${days.length} ימים` : 'שבוע';
+
+  const hdrHtml = `
+    <header class="it-hdr">
+      <div class="it-hdr-start">
+        <button type="button" class="it-back-btn" id="it-close-btn">← חזור</button>
+        <div class="it-title">✈️ ${S.escHtml(trip.name)}</div>
+      </div>
+      <div class="it-seg" role="tablist">
+        <button type="button" data-it-view="day" class="${ui.view === 'day' ? 'active' : ''}">יומי</button>
+        <button type="button" data-it-view="multi" class="${ui.view === 'multi' ? 'active' : ''}">${S.escHtml(multiLabel)}</button>
+      </div>
+      <div class="it-hdr-end">
+        <button type="button" class="it-ico-btn" id="it-import-btn" title="ייבוא / גיבוי JSON">📥</button>
+        <button type="button" class="it-ico-btn primary" id="it-add-btn" title="הוסף תחנה">+</button>
+      </div>
+    </header>
+  `;
+
+  let subBarHtml = '';
+  let bodyHtml = '';
+
+  if (ui.view === 'day') {
+    const countByDay = {};
+    for (const it of allItems) {
+      if (it.day) countByDay[it.day] = (countByDay[it.day] || 0) + 1;
+    }
+
+    subBarHtml = `
+      <div class="it-day-strip" id="it-day-strip">
+        ${days.map((d) => {
+          const cnt = countByDay[d] || 0;
+          return `
+            <button type="button" class="it-day-pill ${ui.selectedDay === d ? 'active' : ''} ${d === today ? 'is-today' : ''}" data-it-day="${d}">
+              <span>${S.escHtml(S.formatDayShort(d))}</span>
+              ${cnt > 0 ? `<span class="it-day-cnt">${cnt}</span>` : ''}
+            </button>
+          `;
+        }).join('')}
+        <button type="button" class="it-day-pill ${ui.selectedDay === 'backlog' ? 'active' : ''}" data-it-day="backlog">
+          <span>🎲 בלת״ם</span>
+          ${backlogItems.length > 0 ? `<span class="it-day-cnt">${backlogItems.length}</span>` : ''}
+        </button>
+      </div>
+    `;
+
+    if (ui.selectedDay === 'backlog') {
+      bodyHtml = `
+        <div class="it-scroll" id="it-scroll">
+          <div class="it-backlog-wrap">
+            ${backlogItems.length ? backlogItems.map((it) => {
+              const url = S.buildMapsLink(it, trip.name);
+              return `
+                <div class="it-backlog-card">
+                  <div style="min-width:0;flex:1;cursor:pointer" data-it-tap-block="${S.escHtml(it.id)}">
+                    <div style="font-size:14.5px;font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${S.escHtml(it.title)}</div>
+                    ${it.note ? `<div style="font-size:12px;color:var(--it-muted);margin-top:2px">${S.escHtml(it.note)}</div>` : ''}
+                  </div>
+                  <div style="display:flex;gap:5px;flex-shrink:0">
+                    ${url ? `<button type="button" class="it-btn ghost sm" data-it-nav="${S.escHtml(url)}">📍</button>` : ''}
+                    <button type="button" class="it-btn primary sm" data-it-edit="${S.escHtml(it.id)}">שבץ</button>
+                  </div>
+                </div>
+              `;
+            }).join('') : `
+              <div style="text-align:center;padding:42px 18px;color:var(--it-muted)">
+                <div style="font-size:32px;margin-bottom:6px">🎲</div>
+                <div style="font-size:15px;font-weight:900;color:var(--it-text)">אין פריטים בבלת״ם</div>
+                <div style="font-size:12.5px;margin-top:4px">שמור כאן מקומות או מסעדות בצד בלי שעה קבועה.</div>
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    } else {
+      const dayItems = allItems.filter((it) => it.day === ui.selectedDay);
+      const laid = layoutDayBlocks(dayItems);
+
+      const now = new Date();
+      const nowMin = now.getHours() * 60 + now.getMinutes();
+      const showNow = ui.selectedDay === today && nowMin >= START_MIN && nowMin <= END_MIN;
+
+      const hours = [];
+      for (let h = 5; h <= 23; h++) hours.push(h);
+
+      const axisHtml = hours.map((h) => {
+        const top = Math.round((h * 60 - START_MIN) * DAY_PX_PER_MIN);
+        return `<span class="it-axis-lbl" style="top:${top}px"><bdi dir="ltr">${String(h).padStart(2, '0')}:00</bdi></span>`;
+      }).join('');
+
+      const linesHtml = hours.map((h) => {
+        const top = Math.round((h * 60 - START_MIN) * DAY_PX_PER_MIN);
+        const halfTop = Math.round((h * 60 + 30 - START_MIN) * DAY_PX_PER_MIN);
+        return `<div class="it-hour-line" style="top:${top}px"></div><div class="it-half-line" style="top:${halfTop}px"></div>`;
+      }).join('');
+
+      const blocksHtml = laid.map(({ item: it, s, e, col, totalCols }) => {
+        const top = Math.round((s - START_MIN) * DAY_PX_PER_MIN);
+        const bottom = Math.round((e - START_MIN) * DAY_PX_PER_MIN);
+        const height = Math.max(24, (bottom - top) - 2);
+        const isInline = height < 50;
+        const isCompact = !isInline && height < 74;
+        const showNote = Boolean(it.note) && height >= 86;
+        const hasTightNote = showNote && height < 114;
+        const hasTallNote = showNote && height >= 145;
+        const wPct = +(100 / totalCols).toFixed(2);
+        const startPct = +(col * wPct).toFixed(2);
+        const st = getBlockStyle(it.color);
+        const navUrl = S.buildMapsLink(it, trip.name);
+        const timeStr = (isInline && totalCols > 1)
+          ? S.minToHHMM(s)
+          : `${S.minToHHMM(s)}–${S.minToHHMM(e)}`;
+
+        const cls = [
+          'it-block',
+          isInline ? 'is-inline' : '',
+          isCompact ? 'is-compact' : '',
+          hasTightNote ? 'has-tight-note' : '',
+          hasTallNote ? 'has-tall-note' : '',
+          it.done ? 'is-done' : ''
+        ].filter(Boolean).join(' ');
+
+        const innerHtml = isInline
+          ? `
+            <span class="it-blk-time"><bdi dir="ltr">${timeStr}</bdi></span>
+            <span class="it-blk-title">${S.escHtml(it.title)}${it.done ? ' ✓' : ''}</span>
+            ${navUrl ? `<button type="button" class="it-blk-nav" data-it-nav="${S.escHtml(navUrl)}" title="נווט ב-Google Maps">📍</button>` : ''}
+          `
+          : `
+            <div class="it-blk-top">
+              <span class="it-blk-time"><bdi dir="ltr">${timeStr}</bdi>${it.done ? ' ✓' : ''}</span>
+              ${navUrl ? `<button type="button" class="it-blk-nav" data-it-nav="${S.escHtml(navUrl)}" title="נווט ב-Google Maps">📍</button>` : ''}
+            </div>
+            <div class="it-blk-title">${S.escHtml(it.title)}</div>
+            ${showNote ? `<div class="it-blk-note">${S.escHtml(it.note)}</div>` : ''}
+          `;
+
+        return `
+          <div class="${cls}"
+               data-it-block="${S.escHtml(it.id)}"
+               style="top:${top}px;height:${height}px;inset-inline-start:calc(${startPct}% + 3px);width:calc(${wPct}% - 6px);background:${st.bg};color:${st.text};--blk-bar:${st.bar}">
+            ${innerHtml}
+            <div class="it-resize-handle" data-it-resize="${S.escHtml(it.id)}" aria-label="מתח משך"></div>
+          </div>
+        `;
+      }).join('');
+
+      bodyHtml = `
+        <div class="it-scroll" id="it-scroll">
+          <div class="it-hint-bar">
+            <span>גע בשעה להוספה • לחיצה ארוכה וגרירה לציור או הזזה</span>
+            <span>${dayItems.length ? `${dayItems.length} תחנות` : 'יום פנוי'}</span>
+          </div>
+          <div class="it-day-wrap">
+            <div class="it-axis">${axisHtml}</div>
+            <div class="it-canvas" id="it-canvas">
+              ${linesHtml}
+              <div class="it-now-line" style="display:${showNow ? 'block' : 'none'};top:${Math.max(0, Math.round((nowMin - START_MIN) * DAY_PX_PER_MIN))}px"></div>
+              ${blocksHtml}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+  } else {
+    // Multi-Day / Week Overview (Sticky header INSIDE .it-scroll for 0px scrollbar misalignment)
+    const pageSize = 7;
+    const totalPages = Math.max(1, Math.ceil(days.length / pageSize));
+    ui.weekOffset = Math.max(0, Math.min(totalPages - 1, ui.weekOffset));
+    const sliceDays = days.slice(ui.weekOffset * pageSize, (ui.weekOffset + 1) * pageSize);
+    const colsCss = `34px repeat(${sliceDays.length}, minmax(0, 1fr))`;
+
+    if (totalPages > 1) {
+      subBarHtml += `
+        <div class="it-week-bar">
+          <button type="button" class="it-btn ghost sm" data-it-wk="-1" ${ui.weekOffset === 0 ? 'disabled' : ''}>‹ קודם</button>
+          <span>שבוע ${ui.weekOffset + 1} מתוך ${totalPages}</span>
+          <button type="button" class="it-btn ghost sm" data-it-wk="1" ${ui.weekOffset >= totalPages - 1 ? 'disabled' : ''}>הבא ›</button>
+        </div>
+      `;
+    }
+
+    const multiHeadHtml = `
+      <div class="it-multi-head" style="grid-template-columns:${colsCss}">
+        <div style="font-size:9.5px;font-weight:800;color:var(--it-muted);text-align:center;align-self:center">שעה</div>
+        ${sliceDays.map((d) => `
+          <button type="button" class="it-multi-day-hd ${d === today ? 'is-today' : ''}" data-it-jump-day="${d}">
+            ${S.escHtml(S.formatDayShort(d))}
+          </button>
+        `).join('')}
+      </div>
+    `;
+
+    const hours = [];
+    for (let h = 5; h <= 23; h += 2) hours.push(h);
+    const axisHtml = hours.map((h) => {
+      const top = Math.round((h * 60 - START_MIN) * WEEK_PX_PER_MIN);
+      return `<span class="it-multi-axis-lbl" style="top:${top}px"><bdi dir="ltr">${String(h).padStart(2, '0')}</bdi></span>`;
+    }).join('');
+
+    const colLines = hours.map((h) => {
+      const top = Math.round((h * 60 - START_MIN) * WEEK_PX_PER_MIN);
+      return `<div class="it-hour-line" style="top:${top}px"></div>`;
+    }).join('');
+
+    const colsHtml = sliceDays.map((d) => {
+      const laid = layoutDayBlocks(allItems.filter((it) => it.day === d));
+      const blks = laid.map(({ item: it, s, e, col, totalCols }) => {
+        const top = Math.round((s - START_MIN) * WEEK_PX_PER_MIN);
+        const bottom = Math.round((e - START_MIN) * WEEK_PX_PER_MIN);
+        const height = Math.max(11, (bottom - top) - 1);
+        const wPct = +(100 / totalCols).toFixed(2);
+        const startPct = +(col * wPct).toFixed(2);
+        const st = getBlockStyle(it.color);
+        return `
+          <div class="it-multi-blk ${height < 20 ? 'is-thin' : ''}"
+               data-it-jump-day="${d}" data-it-jump-min="${s}"
+               style="top:${top}px;height:${height}px;inset-inline-start:${startPct}%;width:calc(${wPct}% - 2px);background:${st.bg};color:${st.text};--blk-bar:${st.bar};${it.done ? 'opacity:.5' : ''}">
+            ${S.escHtml(it.title)}
+          </div>
+        `;
+      }).join('');
+      return `<div class="it-multi-col" data-it-jump-day="${d}">${colLines}${blks}</div>`;
+    }).join('');
+
+    bodyHtml = `
+      <div class="it-scroll" id="it-scroll">
+        ${multiHeadHtml}
+        <div class="it-multi-grid" style="grid-template-columns:${colsCss}">
+          <div class="it-multi-axis">${axisHtml}</div>
+          ${colsHtml}
+        </div>
+      </div>
+    `;
+  }
+
+  ov.innerHTML = `${hdrHtml}${subBarHtml}${bodyHtml}`;
+  bindOverlayInteractions(ov);
+  ov.querySelector('.it-day-pill.active')?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
+
+  const newScrollEl = ov.querySelector('.it-scroll');
+  if (newScrollEl) {
+    if (savedScrollTop !== null) {
+      newScrollEl.scrollTop = savedScrollTop;
+    } else if (ui.view === 'day' && ui.selectedDay !== 'backlog') {
+      const dayItems = allItems.filter((it) => it.day === ui.selectedDay);
+      const now = new Date();
+      const nowMin = now.getHours() * 60 + now.getMinutes();
+      let targetMin = 510; // 08:30 default (hides 05:00-08:00 unless early flight exists)
+      if (ui.selectedDay === today && nowMin >= START_MIN && nowMin <= END_MIN) {
+        targetMin = Math.max(START_MIN, nowMin - 90);
+      } else if (dayItems.length) {
+        targetMin = Math.max(START_MIN, dayItems[0].startMin - 45);
+      }
+      newScrollEl.scrollTop = Math.max(0, Math.round((targetMin - START_MIN) * DAY_PX_PER_MIN));
+    } else if (ui.view === 'multi') {
+      const earliest = allItems.filter((x) => x.day).reduce((acc, x) => Math.min(acc, x.startMin), 510);
+      newScrollEl.scrollTop = Math.max(0, Math.round((Math.max(START_MIN, earliest - 30) - START_MIN) * WEEK_PX_PER_MIN));
+    }
+  }
+}
+
+// =========================================================================
+// Scroll-First Touch & Mouse Gesture Engine (Draw, Move, Resize, Edge Auto-Scroll)
+// =========================================================================
+function bindCanvasGestures(ov) {
+  const S = getStore();
+  const canvas = ov.querySelector('#it-canvas');
+  const scrollEl = ov.querySelector('#it-scroll');
+  if (!canvas || !scrollEl || !S) return;
+
+  let g = null;
+  let pillEl = null;
+  let ghostEl = null;
+  let autoScrollRaf = 0;
+
+  function showPill(text, clientY) {
+    if (!pillEl) {
+      pillEl = document.createElement('div');
+      pillEl.className = 'it-drag-pill';
+      document.body.appendChild(pillEl);
+    }
+    pillEl.innerHTML = text;
+    const topPx = Math.max(54, Math.min(window.innerHeight - 80, clientY - 56));
+    pillEl.style.top = `${topPx}px`;
+  }
+
+  function removeOverlays() {
+    if (autoScrollRaf) { cancelAnimationFrame(autoScrollRaf); autoScrollRaf = 0; }
+    if (pillEl) { pillEl.remove(); pillEl = null; }
+    if (ghostEl) { ghostEl.remove(); ghostEl = null; }
+    canvas.classList.remove('is-gesture');
+    document.body.classList.remove('pd-it-dragging');
+    ui.isGestureActive = false;
+  }
+
+  function clientYToMin(clientY) {
+    const rect = canvas.getBoundingClientRect();
+    const y = clientY - rect.top;
+    const raw = START_MIN + (y / DAY_PX_PER_MIN);
+    return Math.max(START_MIN, Math.min(END_MIN, snap15(raw)));
+  }
+
+  function updateActiveGesture(clientY) {
+    if (!g) return;
+    if (g.mode === 'DRAWING') {
+      const curMin = clientYToMin(clientY);
+      if (Math.abs(clientY - g.startY) >= 10) g.didDrag = true;
+      let s, e;
+      if (!g.didDrag) {
+        s = g.anchorMin;
+        e = Math.min(END_MIN, s + 60);
+      } else if (curMin >= g.anchorMin) {
+        s = g.anchorMin;
+        e = Math.min(END_MIN, Math.max(s + 30, curMin));
+      } else {
+        e = Math.min(END_MIN, g.anchorMin + 30);
+        s = Math.max(START_MIN, Math.min(e - 30, curMin));
+      }
+      g.drawStart = s;
+      g.drawEnd = e;
+      if (ghostEl) {
+        const gTop = Math.round((s - START_MIN) * DAY_PX_PER_MIN);
+        const gBot = Math.round((e - START_MIN) * DAY_PX_PER_MIN);
+        ghostEl.style.top = `${gTop}px`;
+        ghostEl.style.height = `${Math.max(24, (gBot - gTop) - 2)}px`;
+        ghostEl.innerHTML = `<bdi dir="ltr">${S.minToHHMM(s)}–${S.minToHHMM(e)}</bdi>&nbsp;•&nbsp;${formatDurationHe(e - s)}`;
+      }
+      showPill(`<bdi dir="ltr">${S.minToHHMM(s)}–${S.minToHHMM(e)}</bdi> • ${formatDurationHe(e - s)}`, clientY);
+    } else if (g.mode === 'MOVING') {
+      const scrollDelta = scrollEl.scrollTop - g.startScrollTop;
+      if (Math.abs(clientY - g.startY) >= 5 || Math.abs(scrollDelta) >= 5) g.didDrag = true;
+      const rawDeltaMin = ((clientY - g.startY) + scrollDelta) / DAY_PX_PER_MIN;
+      const dur = g.origEnd - g.origStart;
+      let nextS = g.didDrag ? snap15(g.origStart + rawDeltaMin) : g.origStart;
+      nextS = Math.max(START_MIN, Math.min(END_MIN - dur, nextS));
+      const nextE = nextS + dur;
+      g.nextStart = nextS;
+      g.nextEnd = nextE;
+      const dyPx = Math.round((nextS - START_MIN) * DAY_PX_PER_MIN) - Math.round((g.origStart - START_MIN) * DAY_PX_PER_MIN);
+      if (g.blockEl) {
+        g.blockEl.style.transform = `translate3d(0, ${dyPx}px, 0) scale(1.02)`;
+      }
+      showPill(`הזזה: <bdi dir="ltr">${S.minToHHMM(nextS)}–${S.minToHHMM(nextE)}</bdi>`, clientY);
+    } else if (g.mode === 'RESIZING') {
+      if (Math.abs(clientY - g.startY) >= 5) g.didDrag = true;
+      if (!g.didDrag) return;
+      const curMin = clientYToMin(clientY);
+      const nextE = Math.max(g.origStart + 15, Math.min(END_MIN, curMin));
+      g.nextEnd = nextE;
+      if (g.blockEl) {
+        const bTop = Math.round((g.origStart - START_MIN) * DAY_PX_PER_MIN);
+        const bBot = Math.round((nextE - START_MIN) * DAY_PX_PER_MIN);
+        g.blockEl.style.height = `${Math.max(24, (bBot - bTop) - 2)}px`;
+      }
+      showPill(`<bdi dir="ltr">${S.minToHHMM(g.origStart)}–${S.minToHHMM(nextE)}</bdi> • ${formatDurationHe(nextE - g.origStart)}`, clientY);
+    }
+  }
+
+  function tickAutoScroll() {
+    if (!g || !['DRAWING', 'MOVING', 'RESIZING'].includes(g.mode)) {
+      autoScrollRaf = 0;
+      return;
+    }
+    const sr = scrollEl.getBoundingClientRect();
+    const edge = 56;
+    let delta = 0;
+    if (g.lastClientY > sr.bottom - edge) {
+      delta = Math.min(9, Math.max(3, Math.round((g.lastClientY - (sr.bottom - edge)) / 6)));
+    } else if (g.lastClientY < sr.top + edge) {
+      delta = -Math.min(9, Math.max(3, Math.round(((sr.top + edge) - g.lastClientY) / 6)));
+    }
+    if (delta !== 0) {
+      const before = scrollEl.scrollTop;
+      scrollEl.scrollTop = before + delta;
+      if (scrollEl.scrollTop !== before) {
+        updateActiveGesture(g.lastClientY);
+      }
+    }
+    autoScrollRaf = requestAnimationFrame(tickAutoScroll);
+  }
+
+  function startGesture(clientX, clientY, target, isTouch) {
+    if (target.closest('[data-it-nav]')) return;
+
+    const resizeHandle = target.closest('[data-it-resize]');
+    if (resizeHandle) {
+      const id = resizeHandle.dataset.itResize;
+      const item = S.getTripItems(ui.trip.id).find((x) => x.id === id);
+      const blockEl = resizeHandle.closest('.it-block');
+      if (!item || !blockEl) return;
+      haptic(8);
+      g = {
+        mode: 'RESIZING',
+        isTouch,
+        didDrag: false,
+        id,
+        item,
+        blockEl,
+        startX: clientX,
+        startY: clientY,
+        lastClientY: clientY,
+        origStart: item.startMin,
+        origEnd: item.endMin,
+        nextEnd: item.endMin,
+        timer: null
+      };
+      ui.isGestureActive = true;
+      blockEl.classList.add('is-dragging');
+      canvas.classList.add('is-gesture');
+      document.body.classList.add('pd-it-dragging');
+      autoScrollRaf = requestAnimationFrame(tickAutoScroll);
+      return;
+    }
+
+    const blockEl = target.closest('.it-block[data-it-block]');
+    const blockId = blockEl ? blockEl.dataset.itBlock : '';
+    const item = blockId ? S.getTripItems(ui.trip.id).find((x) => x.id === blockId) : null;
+
+    g = {
+      mode: 'PENDING',
+      isTouch,
+      didDrag: false,
+      id: blockId,
+      item,
+      blockEl,
+      startX: clientX,
+      startY: clientY,
+      lastClientY: clientY,
+      startScrollTop: scrollEl.scrollTop,
+      anchorMin: clientYToMin(clientY),
+      drawStart: 0,
+      drawEnd: 0,
+      origStart: item ? item.startMin : 0,
+      origEnd: item ? item.endMin : 0,
+      nextStart: item ? item.startMin : 0,
+      nextEnd: item ? item.endMin : 0,
+      timer: null
+    };
+
+    g.timer = setTimeout(() => {
+      if (!g || g.mode !== 'PENDING') return;
+      // Cancel long-press if momentum scroll moved the timeline during the 280ms hold
+      if (Math.abs(scrollEl.scrollTop - g.startScrollTop) > 2) {
+        g.mode = 'SCROLLING';
+        return;
+      }
+      haptic(14);
+      ui.isGestureActive = true;
+      canvas.classList.add('is-gesture');
+      document.body.classList.add('pd-it-dragging');
+      if (g.item && g.blockEl) {
+        g.mode = 'MOVING';
+        g.startScrollTop = scrollEl.scrollTop;
+        g.blockEl.classList.add('is-dragging');
+        updateActiveGesture(g.lastClientY);
+      } else {
+        g.mode = 'DRAWING';
+        g.anchorMin = Math.max(START_MIN, Math.min(END_MIN - 30, clientYToMin(g.startY)));
+        g.drawStart = g.anchorMin;
+        g.drawEnd = Math.min(END_MIN, g.anchorMin + 60);
+        ghostEl = document.createElement('div');
+        ghostEl.className = 'it-ghost';
+        canvas.appendChild(ghostEl);
+        updateActiveGesture(g.lastClientY);
+      }
+      autoScrollRaf = requestAnimationFrame(tickAutoScroll);
+    }, HOLD_MS);
+  }
+
+  function moveGesture(clientX, clientY, e) {
+    if (!g) return;
+    g.lastClientY = clientY;
+    if (g.mode === 'PENDING') {
+      if (Math.abs(clientX - g.startX) > MOVE_CANCEL_PX || Math.abs(clientY - g.startY) > MOVE_CANCEL_PX) {
+        clearTimeout(g.timer);
+        g.timer = null;
+        g.mode = 'SCROLLING';
+      }
+      return;
+    }
+    if (g.mode === 'DRAWING' || g.mode === 'MOVING' || g.mode === 'RESIZING') {
+      if (e.cancelable) e.preventDefault();
+      updateActiveGesture(clientY);
+    }
+  }
+
+  function endGesture(canceled = false) {
+    if (!g) return;
+    clearTimeout(g.timer);
+    const cur = g;
+    g = null;
+    removeOverlays();
+
+    if (cur.blockEl) {
+      cur.blockEl.classList.remove('is-dragging');
+      cur.blockEl.style.transform = '';
+    }
+    const flushDeferred = () => {
+      if (ui.pendingRender) {
+        ui.pendingRender = false;
+        renderOverlay({ preserveScroll: true });
+      }
+    };
+
+    if (canceled) {
+      if (cur.mode === 'RESIZING' || ui.pendingRender) {
+        ui.pendingRender = false;
+        renderOverlay({ preserveScroll: true });
+      }
+      return;
+    }
+
+    if (cur.mode === 'PENDING') {
+      if (cur.item) {
+        openBlockActionModal(cur.item);
+      } else {
+        const startMin = Math.max(START_MIN, Math.min(END_MIN - 60, Math.floor(cur.anchorMin / 30) * 30));
+        openEditModal({
+          day: ui.selectedDay,
+          startMin,
+          endMin: Math.min(END_MIN, startMin + 60)
+        });
+      }
+      flushDeferred();
+    } else if (cur.mode === 'DRAWING') {
+      openEditModal({
+        day: ui.selectedDay,
+        startMin: cur.drawStart,
+        endMin: cur.drawEnd
+      });
+      flushDeferred();
+    } else if (cur.mode === 'MOVING' && cur.item) {
+      if (cur.nextStart !== cur.origStart || cur.nextEnd !== cur.origEnd) {
+        ui.pendingRender = false;
+        S.saveItem(ui.trip.id, { ...cur.item, startMin: cur.nextStart, endMin: cur.nextEnd });
+        haptic(8);
+        toast(`הוזז ל-${S.minToHHMM(cur.nextStart)}–${S.minToHHMM(cur.nextEnd)}`, 'indigo');
+      } else {
+        flushDeferred();
+      }
+    } else if (cur.mode === 'RESIZING' && cur.item) {
+      if (!cur.didDrag) {
+        openBlockActionModal(cur.item);
+        flushDeferred();
+      } else if (cur.nextEnd !== cur.origEnd) {
+        ui.pendingRender = false;
+        S.saveItem(ui.trip.id, { ...cur.item, endMin: cur.nextEnd });
+        haptic(8);
+        toast(`משך עודכן ל-${formatDurationHe(cur.nextEnd - cur.origStart)}`, 'indigo');
+      } else {
+        ui.pendingRender = false;
+        renderOverlay({ preserveScroll: true });
+      }
+    } else {
+      flushDeferred();
+    }
+  }
+
+  canvas.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) { endGesture(true); return; }
+    if (e.target.closest('[data-it-resize]') && e.cancelable) e.preventDefault();
+    startGesture(e.touches[0].clientX, e.touches[0].clientY, e.target, true);
+  }, { passive: false });
+
+  canvas.addEventListener('touchmove', (e) => {
+    if (!g || !g.isTouch || e.touches.length !== 1) return;
+    moveGesture(e.touches[0].clientX, e.touches[0].clientY, e);
+  }, { passive: false });
+
+  canvas.addEventListener('touchend', () => { if (g?.isTouch) endGesture(false); }, { passive: true });
+  canvas.addEventListener('touchcancel', () => { if (g?.isTouch) endGesture(true); }, { passive: true });
+
+  canvas.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    if (e.target.closest('[data-it-resize]')) e.preventDefault();
+    startGesture(e.clientX, e.clientY, e.target, false);
+  });
+  const onWinMove = (e) => { if (g && !g.isTouch) moveGesture(e.clientX, e.clientY, e); };
+  const onWinUp = () => { if (g && !g.isTouch) endGesture(false); };
+  window.addEventListener('mousemove', onWinMove);
+  window.addEventListener('mouseup', onWinUp);
+
+  canvas._cleanupGesture = () => {
+    if (g) { clearTimeout(g.timer); g = null; }
+    removeOverlays();
+    window.removeEventListener('mousemove', onWinMove);
+    window.removeEventListener('mouseup', onWinUp);
+  };
+}
+
+function bindOverlayInteractions(ov) {
+  const S = getStore();
+  ov.querySelector('#it-close-btn').onclick = closeTripItinerary;
+  ov.querySelector('#it-add-btn').onclick = () => {
+    openEditModal({
+      day: ui.selectedDay === 'backlog' ? '' : ui.selectedDay,
+      startMin: 600,
+      endMin: 660
+    });
+  };
+  ov.querySelector('#it-import-btn').onclick = openImportExportModal;
+
+  ov.querySelectorAll('[data-it-view]').forEach((b) => {
+    b.onclick = () => {
+      ui.view = b.dataset.itView;
+      renderOverlay({ preserveScroll: false });
+    };
+  });
+
+  ov.querySelectorAll('[data-it-day]').forEach((b) => {
+    b.onclick = () => {
+      ui.selectedDay = b.dataset.itDay;
+      renderOverlay({ preserveScroll: false });
+    };
+  });
+
+  ov.querySelectorAll('[data-it-wk]').forEach((b) => {
+    b.onclick = () => {
+      ui.weekOffset += Number(b.dataset.itWk) || 0;
+      renderOverlay({ preserveScroll: false });
+    };
+  });
+
+  ov.querySelectorAll('[data-it-jump-day]').forEach((el) => {
+    el.onclick = (e) => {
+      e.stopPropagation();
+      ui.selectedDay = el.dataset.itJumpDay;
+      ui.view = 'day';
+      const jumpMin = Number(el.dataset.itJumpMin) || 0;
+      renderOverlay({ preserveScroll: false });
+      if (jumpMin > 0) {
+        const sc = ov.querySelector('#it-scroll');
+        if (sc) sc.scrollTop = Math.max(0, Math.round((jumpMin - START_MIN - 45) * DAY_PX_PER_MIN));
+      }
+    };
+  });
+
+  ov.querySelectorAll('[data-it-nav]').forEach((b) => {
+    b.onclick = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      window.open(b.dataset.itNav, '_blank', 'noopener,noreferrer');
+    };
+  });
+
+  ov.querySelectorAll('[data-it-edit]').forEach((b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      const it = S.getTripItems(ui.trip.id).find((x) => x.id === b.dataset.itEdit);
+      if (it) openEditModal(it);
+    };
+  });
+
+  ov.querySelectorAll('[data-it-tap-block]').forEach((el) => {
+    el.onclick = () => {
+      const it = S.getTripItems(ui.trip.id).find((x) => x.id === el.dataset.itTapBlock);
+      if (it) openBlockActionModal(it);
+    };
+  });
+
+  bindCanvasGestures(ov);
+}
+
+// =========================================================================
+// Quick Block Action Modal
+// =========================================================================
+function openBlockActionModal(item) {
+  const S = getStore();
+  closeModal();
+  const trip = ui.trip;
+  const days = S.getTripDays(trip);
+  const navUrl = S.buildMapsLink(item, trip.name);
+
+  const bd = document.createElement('div');
+  bd.id = 'pd-it-modal';
+  bd.className = 'it-modal-bd';
+  bd.innerHTML = `
+    <div class="it-modal-card">
+      <div class="it-modal-hdr">
+        <div style="min-width:0;flex:1">
+          <h3 style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${S.escHtml(item.title)}</h3>
+          <div style="font-size:12px;color:var(--it-muted);margin-top:2px">
+            ${item.day
+              ? `${S.escHtml(S.formatDayShort(item.day))} • <bdi dir="ltr">${S.minToHHMM(item.startMin)}–${S.minToHHMM(item.endMin)}</bdi> (${formatDurationHe(item.endMin - item.startMin)})`
+              : '🎲 בלת״ם (ללא שעה)'}
+          </div>
+        </div>
+        <button type="button" class="it-btn ghost sm" id="it-act-close">✕</button>
+      </div>
+
+      <div class="it-modal-body">
+        ${item.note ? `<div style="font-size:13px;line-height:1.45;background:var(--it-surface-2);padding:9px 11px;border-radius:12px">📝 ${S.escHtml(item.note)}</div>` : ''}
+
+        ${navUrl ? `<button type="button" class="it-btn primary" style="width:100%" id="it-act-nav">📍 פתח ניווט ב-Google Maps</button>` : ''}
+
+        <div style="display:flex;gap:6px">
+          <button type="button" class="it-btn ${item.done ? 'ghost' : 'ok'} sm" style="flex:1" id="it-act-done">${item.done ? '↩️ בטל בוצע' : '✓ בוצע'}</button>
+          <button type="button" class="it-btn ghost sm" style="flex:1" id="it-act-edit">✏️ ערוך</button>
+          <button type="button" class="it-btn ghost sm" style="flex:1" id="it-act-exp">💸 הוצאה</button>
+        </div>
+
+        ${item.day ? `
+          <div>
+            <span class="it-lbl">הזזה מהירה</span>
+            <div class="it-chip-row">
+              <button type="button" class="it-chip" data-it-shift="-30">−30 דק׳</button>
+              <button type="button" class="it-chip" data-it-shift="30">+30 דק׳</button>
+              <button type="button" class="it-chip" data-it-shift="60">+שעה</button>
+              <button type="button" class="it-chip" data-it-dur="30">+30 דק׳ אורך</button>
+            </div>
+          </div>
+        ` : ''}
+
+        <div>
+          <span class="it-lbl">העבר ליום אחר</span>
+          <div class="it-chip-row">
+            ${days.map((d) => `<button type="button" class="it-chip ${item.day === d ? 'active' : ''}" data-it-move-day="${d}">${S.escHtml(S.formatDayShort(d))}</button>`).join('')}
+            <button type="button" class="it-chip ${!item.day ? 'active' : ''}" data-it-move-day="">🎲 בלת״ם</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="it-modal-foot">
+        <button type="button" class="it-btn danger sm" id="it-act-del" style="width:100%">🗑️ מחק תחנה</button>
+      </div>
+    </div>
+  `;
+
+  const openedAt = Date.now();
+  bd.onclick = (e) => { if (e.target === bd && (Date.now() - openedAt) > 320) closeModal(); };
+  bd.querySelector('#it-act-close').onclick = closeModal;
+
+  const navBtn = bd.querySelector('#it-act-nav');
+  if (navBtn) navBtn.onclick = () => { window.open(navUrl, '_blank', 'noopener,noreferrer'); };
+
+  bd.querySelector('#it-act-done').onclick = () => {
+    S.saveItem(trip.id, { ...item, done: !item.done });
+    haptic(10);
+    closeModal();
+  };
+
+  bd.querySelector('#it-act-edit').onclick = () => {
+    closeModal();
+    openEditModal(item);
+  };
+
+  bd.querySelector('#it-act-exp').onclick = () => {
+    closeModal();
+    closeTripItinerary();
+    triggerExpenseForStop(trip.id, item.title);
+  };
+
+  bd.querySelectorAll('[data-it-shift]').forEach((b) => {
+    b.onclick = () => {
+      const delta = Number(b.dataset.itShift) || 0;
+      const dur = item.endMin - item.startMin;
+      const ns = Math.max(START_MIN, Math.min(END_MIN - dur, item.startMin + delta));
+      S.saveItem(trip.id, { ...item, startMin: ns, endMin: ns + dur });
+      haptic(8);
+      closeModal();
+      toast(`הוזז ל-${S.minToHHMM(ns)}–${S.minToHHMM(ns + dur)}`, 'indigo');
+    };
+  });
+
+  bd.querySelectorAll('[data-it-dur]').forEach((b) => {
+    b.onclick = () => {
+      const add = Number(b.dataset.itDur) || 30;
+      const ne = Math.min(END_MIN, item.endMin + add);
+      S.saveItem(trip.id, { ...item, endMin: ne });
+      haptic(8);
+      closeModal();
+      toast(`הוארך עד ${S.minToHHMM(ne)}`, 'indigo');
+    };
+  });
+
+  bd.querySelectorAll('[data-it-move-day]').forEach((b) => {
+    b.onclick = () => {
+      const nextDay = b.dataset.itMoveDay;
+      if (nextDay === item.day) return;
+      const startMin = nextDay ? (item.startMin || 600) : 0;
+      const endMin = nextDay ? (item.endMin > startMin ? item.endMin : Math.min(END_MIN, startMin + 60)) : 0;
+      S.saveItem(trip.id, { ...item, day: nextDay, startMin, endMin });
+      ui.selectedDay = nextDay || 'backlog';
+      haptic(10);
+      closeModal();
+      toast(nextDay ? `הועבר ל-${S.formatDayShort(nextDay)}` : 'הועבר לבלת״ם 🎲', 'indigo');
+    };
+  });
+
+  bd.querySelector('#it-act-del').onclick = () => {
+    const backup = S.deleteItem(trip.id, item.id);
+    closeModal();
+    if (backup) {
+      toast(`"${backup.title}" נמחק מהלו״ז`, 'dark', {
+        label: '↩️ בטל',
+        onClick: () => S.saveItem(trip.id, backup)
+      });
+    }
+  };
+
+  document.body.appendChild(bd);
+}
+
+// =========================================================================
+// Add / Edit Modal (Top-Anchored Above iOS Keyboard + Smart Maps Paste)
+// =========================================================================
+function openEditModal(draft = {}) {
+  const S = getStore();
+  closeModal();
+  const trip = ui.trip;
+  const days = S.getTripDays(trip);
+  const isEdit = Boolean(draft.id);
+
+  let day = draft.day !== undefined ? draft.day : (ui.selectedDay === 'backlog' ? '' : ui.selectedDay);
+  if (day && !days.includes(day)) day = days[0];
+  let startMin = Number.isFinite(Number(draft.startMin)) && Number(draft.startMin) >= START_MIN ? Number(draft.startMin) : 600;
+  let endMin = Number.isFinite(Number(draft.endMin)) && Number(draft.endMin) > startMin ? Number(draft.endMin) : Math.min(END_MIN, startMin + 60);
+  let color = S.COLORS.includes(draft.color) ? draft.color : 'indigo';
+
+  const bd = document.createElement('div');
+  bd.id = 'pd-it-modal';
+  bd.className = 'it-modal-bd';
+  bd.innerHTML = `
+    <form class="it-modal-card" id="it-edit-form">
+      <div class="it-modal-hdr">
+        <h3>${isEdit ? '✏️ עריכת תחנה' : '➕ תחנה חדשה בלו״ז'}</h3>
+        <button type="button" class="it-btn ghost sm" id="it-ed-close">✕</button>
+      </div>
+
+      <div class="it-modal-body">
+        <div>
+          <label class="it-lbl">שם מקום / פעילות</label>
+          <div class="it-title-row">
+            <input type="text" class="it-inp" id="it-f-title" value="${S.escHtml(draft.title || '')}" placeholder="למשל: Red Pepper או אגם המלח" autocomplete="off" required />
+            <button type="button" class="it-paste-btn" id="it-f-paste" title="הדבק מ-Google Maps">📋 Maps</button>
+          </div>
+          <div id="it-f-maps-hint" style="font-size:11px;color:#059669;font-weight:800;margin-top:3px;display:${draft.mapUrl ? 'block' : 'none'}">📍 קישור Google Maps מחובר</div>
+        </div>
+
+        <div>
+          <label class="it-lbl">יום</label>
+          <select class="it-sel" id="it-f-day">
+            ${days.map((d) => `<option value="${d}" ${day === d ? 'selected' : ''}>${S.escHtml(S.formatDayShort(d))}</option>`).join('')}
+            <option value="" ${!day ? 'selected' : ''}>🎲 בלת״ם (ללא שעה)</option>
+          </select>
+        </div>
+
+        <div id="it-f-time-section" style="display:${day ? 'flex' : 'none'};flex-direction:column;gap:8px">
+          <div class="it-row-2">
+            <div>
+              <label class="it-lbl">התחלה</label>
+              <input type="time" class="it-inp" id="it-f-start" value="${minToTimeInput(startMin)}" dir="ltr" />
+            </div>
+            <div>
+              <label class="it-lbl">סיום</label>
+              <input type="time" class="it-inp" id="it-f-end" value="${minToTimeInput(endMin)}" dir="ltr" />
+            </div>
+          </div>
+
+          <div class="it-chip-row" id="it-f-durs">
+            ${[
+              [30, '30 דק׳'],
+              [60, 'שעה'],
+              [90, '1.5 ש׳'],
+              [120, 'שעתיים'],
+              [180, '3 שעות']
+            ].map(([m, lbl]) => `<button type="button" class="it-chip ${(endMin - startMin) === m ? 'active' : ''}" data-dur-min="${m}">${lbl}</button>`).join('')}
+          </div>
+        </div>
+
+        <div>
+          <label class="it-lbl">צבע</label>
+          <div class="it-color-row" id="it-f-colors">
+            ${S.COLORS.map((c) => `<button type="button" class="it-color-dot ${c === color ? 'active' : ''}" data-col="${c}" style="background:${COLOR_META[c].bar}" aria-label="${COLOR_META[c].label}"></button>`).join('')}
+          </div>
+        </div>
+
+        <div>
+          <label class="it-lbl">קישור Google Maps (אופציונלי — ריק = חיפוש אוטומטי)</label>
+          <input type="url" class="it-inp" id="it-f-map" value="${S.escHtml(draft.mapUrl || '')}" placeholder="https://maps.app.goo.gl/..." dir="ltr" />
+        </div>
+
+        <div>
+          <label class="it-lbl">הערה קצרה (אופציונלי)</label>
+          <input type="text" class="it-inp" id="it-f-note" value="${S.escHtml(draft.note || '')}" placeholder="חניה, מה להזמין, טלפון..." />
+        </div>
+      </div>
+
+      <div class="it-modal-foot">
+        <button type="submit" class="it-btn ok">💾 שמור בלו״ז</button>
+      </div>
+    </form>
+  `;
+
+  const openedAt = Date.now();
+  bd.onclick = (e) => { if (e.target === bd && (Date.now() - openedAt) > 320) closeModal(); };
+  bd.querySelector('#it-ed-close').onclick = closeModal;
+
+  const titleInp = bd.querySelector('#it-f-title');
+  const mapInp = bd.querySelector('#it-f-map');
+  const mapHint = bd.querySelector('#it-f-maps-hint');
+  const daySel = bd.querySelector('#it-f-day');
+  const timeSec = bd.querySelector('#it-f-time-section');
+  const startInp = bd.querySelector('#it-f-start');
+  const endInp = bd.querySelector('#it-f-end');
+
+  function syncDurChips() {
+    const s = timeInputToMin(startInp.value, false);
+    const e = timeInputToMin(endInp.value, true);
+    const diff = (s !== null && e !== null) ? (e - s) : 0;
+    bd.querySelectorAll('#it-f-durs [data-dur-min]').forEach((b) => {
+      b.classList.toggle('active', Number(b.dataset.durMin) === diff);
+    });
+  }
+
+  function applyMapsParse(rawText) {
+    const parsed = S.parseMapsClipboardText(rawText);
+    if (parsed.mapUrl) {
+      mapInp.value = parsed.mapUrl;
+      mapHint.style.display = 'block';
+    }
+    if (parsed.title) {
+      titleInp.value = parsed.title;
+    }
+    if (parsed.mapUrl || parsed.title) {
+      toast(parsed.mapUrl ? '📍 מיקום וקישור מ-Maps נקלטו!' : '📋 הודבק מהלוח', 'emerald');
+    }
+  }
+
+  titleInp.addEventListener('paste', (e) => {
+    const pasted = e.clipboardData?.getData('text') || '';
+    if (/https?:\/\//i.test(pasted)) {
+      e.preventDefault();
+      applyMapsParse(pasted);
+    }
+  });
+
+  bd.querySelector('#it-f-paste').onclick = async () => {
+    try {
+      if (navigator.clipboard?.readText) {
+        const txt = await navigator.clipboard.readText();
+        if (txt && txt.trim()) { applyMapsParse(txt); return; }
+      }
+      toast('הדבק ישירות לשדה השם או לקישור המפה 📋', 'amber');
+      titleInp.focus();
+    } catch {
+      toast('הדבק ישירות בשדה השם (iOS חסם גישה אוטומטית ללוח)', 'amber');
+      titleInp.focus();
+    }
+  };
+
+  mapInp.addEventListener('input', () => {
+    mapHint.style.display = S.safeUrl(mapInp.value) ? 'block' : 'none';
+  });
+
+  daySel.onchange = () => {
+    day = daySel.value;
+    timeSec.style.display = day ? 'flex' : 'none';
+  };
+
+  startInp.onchange = () => {
+    const s = timeInputToMin(startInp.value, false);
+    const e = timeInputToMin(endInp.value, true);
+    if (s !== null && (e === null || e <= s)) {
+      endInp.value = minToTimeInput(Math.min(END_MIN, s + 60));
+    }
+    syncDurChips();
+  };
+  endInp.onchange = syncDurChips;
+
+  bd.querySelectorAll('#it-f-durs [data-dur-min]').forEach((b) => {
+    b.onclick = () => {
+      const dur = Number(b.dataset.durMin) || 60;
+      const s = timeInputToMin(startInp.value, false) ?? 600;
+      endInp.value = minToTimeInput(Math.min(END_MIN, s + dur));
+      syncDurChips();
+      haptic(6);
+    };
+  });
+
+  bd.querySelectorAll('#it-f-colors [data-col]').forEach((b) => {
+    b.onclick = () => {
+      color = b.dataset.col;
+      bd.querySelectorAll('#it-f-colors [data-col]').forEach((x) => x.classList.toggle('active', x === b));
+    };
+  });
+
+  bd.querySelector('#it-edit-form').onsubmit = (e) => {
+    e.preventDefault();
+    const title = titleInp.value.trim();
+    if (!title) { titleInp.focus(); return; }
+    const selDay = daySel.value;
+    const sMin = selDay ? (timeInputToMin(startInp.value, false) ?? 600) : 0;
+    const eMin = selDay ? Math.max(sMin + 15, Math.min(END_MIN, timeInputToMin(endInp.value, true) ?? (sMin + 60))) : 0;
+
+    S.saveItem(trip.id, {
+      ...(isEdit ? draft : {}),
+      title,
+      day: selDay,
+      startMin: sMin,
+      endMin: eMin,
+      color,
+      mapUrl: S.safeUrl(mapInp.value),
+      note: bd.querySelector('#it-f-note').value.trim()
+    });
+
+    ui.selectedDay = selDay || 'backlog';
+    haptic(12);
+    closeModal();
+    toast(isEdit ? '✅ התחנה עודכנה' : `✅ נוסף ללו״ז: ${title}`, 'emerald');
+  };
+
+  document.body.appendChild(bd);
+  syncVisualViewport();
+  if (!draft.title) setTimeout(() => titleInp.focus(), 40);
+}
+
+// =========================================================================
+// JSON Import / Export Modal
+// =========================================================================
+function openImportExportModal() {
+  const S = getStore();
+  closeModal();
+  const trip = ui.trip;
+  const current = S.getTripItems(trip.id);
+
+  const bd = document.createElement('div');
+  bd.id = 'pd-it-modal';
+  bd.className = 'it-modal-bd';
+  bd.innerHTML = `
+    <div class="it-modal-card">
+      <div class="it-modal-hdr">
+        <h3>📥 ייבוא / גיבוי לו״ז (JSON)</h3>
+        <button type="button" class="it-btn ghost sm" id="it-imp-close">✕</button>
+      </div>
+      <div class="it-modal-body">
+        <div style="font-size:12px;color:var(--it-muted);line-height:1.45">
+          הדבק כאן JSON של תחנות (מ-Gemini או מגיבוי) לטעינה מיידית וסנכרון בין רונן לעדי.
+        </div>
+        <textarea class="it-ta" id="it-imp-box" rows="6" dir="ltr" placeholder='[{"day":"2026-12-18","startTime":"10:00","endTime":"11:30","title":"Salt Lake","mapUrl":"..."}]'></textarea>
+        <div style="display:flex;gap:8px">
+          <button type="button" class="it-btn primary sm" id="it-imp-merge">➕ מזג עם הקיים</button>
+          <button type="button" class="it-btn danger sm" id="it-imp-replace">🔄 החלף הכל</button>
+        </div>
+        <div style="border-top:1px solid var(--it-border);padding-top:10px;display:flex;align-items:center;justify-content:space-between">
+          <span style="font-size:12px;color:var(--it-muted)">כרגע בטיול: <strong>${current.length} תחנות</strong></span>
+          <button type="button" class="it-btn ghost sm" id="it-exp-copy">📋 העתק גיבוי JSON</button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const openedAt = Date.now();
+  bd.onclick = (e) => { if (e.target === bd && (Date.now() - openedAt) > 320) closeModal(); };
+  bd.querySelector('#it-imp-close').onclick = closeModal;
+
+  const parseAndImport = (replace) => {
+    const raw = bd.querySelector('#it-imp-box').value.trim();
+    if (!raw) { toast('הדבק JSON קודם', 'amber'); return; }
+    try {
+      const m = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
+      const parsed = JSON.parse(m ? m[1] : raw);
+      const arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.items) ? parsed.items : null);
+      if (!arr || !arr.length) { toast('לא נמצאו תחנות תקינות ב-JSON', 'rose'); return; }
+      const cnt = S.importItems(trip.id, arr, { replace });
+      if (cnt === 0) { toast('לא נמצאו תחנות עם שם תקין ב-JSON', 'rose'); return; }
+      haptic(14);
+      closeModal();
+      toast(`📥 נטענו ${cnt} תחנות ללו״ז הטיול!`, 'emerald');
+    } catch {
+      toast('שגיאה בקריאת ה-JSON — בדוק שהפורמט תקין', 'rose');
+    }
+  };
+
+  bd.querySelector('#it-imp-merge').onclick = () => parseAndImport(false);
+  bd.querySelector('#it-imp-replace').onclick = () => {
+    if (current.length && !window.confirm('להחליף את כל הלו״ז הקיים של הטיול בנתונים שהודבקו?')) return;
+    parseAndImport(true);
+  };
+  bd.querySelector('#it-exp-copy').onclick = () => {
+    const json = JSON.stringify({ trip: trip.name, items: current }, null, 2);
+    if (window.app?.copyText) window.app.copyText(json);
+    else navigator.clipboard?.writeText?.(json).then(() => toast('הועתק ללוח 📋', 'emerald'));
+  };
+
+  document.body.appendChild(bd);
+}
+
+// =========================================================================
+// Public Entry Point
+// =========================================================================
+export function openTripItinerary(trip, opts = {}) {
+  const S = getStore();
+  if (!trip || !S) return;
+  ensureCss();
+
+  ui.trip = trip;
+  const days = S.getTripDays(trip);
+  const today = S.todayISO(0);
+  if (!ui.open) {
+    ui.prevScrollY = window.scrollY || 0;
+    ui.view = 'day';
+    ui.selectedDay = days.includes(today) ? today : days[0];
+    ui.weekOffset = 0;
+  }
+
+  let ov = document.getElementById('pd-it-overlay');
+  if (!ov) {
+    ov = document.createElement('div');
+    ov.id = 'pd-it-overlay';
+    document.body.appendChild(ov);
+  }
+
+  ui.open = true;
+  ui.isGestureActive = false;
+  ui.pendingRender = false;
+  document.body.classList.add('pd-it-open');
+  syncVisualViewport();
+
+  if (!ui.vvHandler && window.visualViewport) {
+    ui.vvHandler = syncVisualViewport;
+    window.visualViewport.addEventListener('resize', ui.vvHandler);
+  }
+  if (!ui.keyHandler) {
+    ui.keyHandler = (e) => {
+      if (e.key !== 'Escape') return;
+      if (document.getElementById('pd-it-modal')) closeModal();
+      else closeTripItinerary();
+    };
+    document.addEventListener('keydown', ui.keyHandler);
+  }
+  if (!ui.unsub) {
+    ui.unsub = S.subscribe((tid) => {
+      if (!ui.open || !ui.trip) return;
+      if (tid !== '*' && tid !== ui.trip.id) return;
+      if (ui.isGestureActive) {
+        ui.pendingRender = true;
+        return;
+      }
+      renderOverlay({ preserveScroll: true });
+    });
+  }
+  if (!ui.nowTimer) {
+    ui.nowTimer = setInterval(updateLiveNowLine, 60_000);
+  }
+
+  S.syncFromCloud(trip.id, true);
+  renderOverlay({ preserveScroll: false });
+
+  if (opts.openAdd) {
+    const d = opts.draft || {};
+    const sMin = S.hhmmToMin(d.start) ?? 600;
+    const eMin = Math.min(END_MIN, sMin + (d.dur > 0 ? d.dur : 60));
+    openEditModal({
+      title: d.title || '',
+      mapUrl: d.mapUrl || '',
+      day: d.day || (ui.selectedDay === 'backlog' ? '' : ui.selectedDay),
+      startMin: sMin,
+      endMin: eMin
+    });
+  }
+}
