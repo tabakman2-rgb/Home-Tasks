@@ -1,4 +1,4 @@
-// Pulse Duo — SpareEat Radar v1.1.1 Lightweight Boot Pill & Lazy Router
+// Pulse Duo — SpareEat Radar v1.1.1 Lightweight Boot Pill & Lazy Router (+ v8.5.2 Trip Itinerary Lazy Bootstrap)
 import { getPulseConfig } from '../vouchers/config.js';
 
 const DEFAULT_RADAR_URL = 'https://spareeat-radar.tabakman2.workers.dev';
@@ -20,7 +20,8 @@ if (!window.__PULSE_SPAREEAT_BOOT__) {
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
   function getRadarUrl() {
@@ -327,6 +328,7 @@ if (!window.__PULSE_SPAREEAT_BOOT__) {
     bindLifecycle();
     tryHookApp(0);
     setTimeout(() => refreshBadgeSilently(true), 2400);
+    import('../itinerary/boot-tile.js').catch(() => {});
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });
