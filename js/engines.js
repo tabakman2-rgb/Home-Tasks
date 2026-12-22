@@ -1,4 +1,4 @@
-// Pulse Duo v8.4.1 — Core Engines (FX, TravelFinance v2.1 Per-Wallet Cash Accounting, Feedback, Finance, Alerts, CloudSync)
+// Pulse Duo v8.7.0 — Core Engines (FX, TravelFinance v2.2 Per-Wallet Cash + itineraryOnly Guard, Feedback, Finance, Alerts, CloudSync)
 import {
   KEYS, USERS, DEFAULT_SETTINGS, TRIP_CURRENCIES,
   uid, todayISO, parseLocalDate, formatShortHebDate, formatILS,
@@ -101,7 +101,7 @@ export class FxEngine {
 }
 
 // -------------------------------------------------------------------------
-// מנוע התחשבנות חו״ל וארנקי מזומן v8.4.1 (Per-Wallet Cash Accounting)
+// מנוע התחשבנות חו״ל וארנקי מזומן v8.7.0 (Per-Wallet Cash Accounting + itineraryOnly Guard)
 // - כל צד (רונן / עדי / משותף) מחזיק ארנק מזומן נפרד עם שער יום הטעינה הנעול שלו.
 // - טעינת מזומן (pool_deposit) אינה יוצרת חוב לפני השימוש בפועל (0 ש״ח חוב).
 // - הוצאה במזומן (shared_pool) מורידה אך ורק מארנק המשלם שנבחר (paidBy),
@@ -251,7 +251,73 @@ function consumeSingleWallet(owners, walletKey, spCents, fallbackAgorot, overdra
   };
 }
 
+function formatTripDayRelative(iso = '') {
+  const s = String(iso || '').trim().slice(0, 10);
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return s ? formatShortHebDate(s).replace(/באיחור/g, 'לפני') : '';
+  const today = todayISO(0);
+  const tm = today.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const dUtc = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const tUtc = tm ? Date.UTC(Number(tm[1]), Number(tm[2]) - 1, Number(tm[3])) : dUtc;
+  const diff = Math.round((dUtc - tUtc) / 86400000);
+  if (diff === 0) return 'היום';
+  if (diff === -1) return 'אתמול';
+  if (diff === -2) return 'לפני יומיים';
+  if (diff < -2 && diff >= -30) return `לפני ${Math.abs(diff)} ימים`;
+  if (diff === 1) return 'מחר';
+  if (diff > 1 && diff <= 30) return `בעוד ${diff} ימים`;
+  return `${Number(m[3])}/${Number(m[2])}`;
+}
+
 export class TravelFinanceEngine {
+  static _normalizeTripsList(tripsInput) {
+    if (!tripsInput) return [];
+    if (Array.isArray(tripsInput)) return tripsInput.filter(Boolean);
+    if (typeof tripsInput === 'object') return Object.values(tripsInput).filter(Boolean);
+    return [];
+  }
+
+  static _isItineraryOnlyTrip(t, metaMap = null) {
+    if (!t || !t.id) return false;
+    if (t.itineraryOnly) return true;
+    let m = metaMap;
+    if (!m && typeof localStorage !== 'undefined') {
+      try { m = JSON.parse(localStorage.getItem('ra_v86_trip_meta_v1') || '{}') || {}; } catch { m = {}; }
+    }
+    return Boolean(m && m[t.id]?.itineraryOnly);
+  }
+
+  // Strictly excludes itineraryOnly: true trips so Apple Pay, Home Boot & 0ms Snapshot never hijack daily home expenses
+  static getActiveExpenseTrip(tripsInput) {
+    const list = this._normalizeTripsList(tripsInput);
+    let m = null;
+    if (typeof localStorage !== 'undefined') {
+      try { m = JSON.parse(localStorage.getItem('ra_v86_trip_meta_v1') || '{}') || {}; } catch { m = {}; }
+    }
+    return list.find(t => t && t.id && (t.status === 'active' || t.isActive || t.active) && !this._isItineraryOnlyTrip(t, m)) || null;
+  }
+
+  // Returns an active Israeli day-trip (itineraryOnly: true) for the lightweight Home quick-jump capsule
+  static getActiveDayTrip(tripsInput) {
+    const list = this._normalizeTripsList(tripsInput);
+    let m = null;
+    if (typeof localStorage !== 'undefined') {
+      try { m = JSON.parse(localStorage.getItem('ra_v86_trip_meta_v1') || '{}') || {}; } catch { m = {}; }
+    }
+    return list.find(t => t && t.id && (t.status === 'active' || t.isActive || t.active) && this._isItineraryOnlyTrip(t, m)) || null;
+  }
+
+  // Package B (v8.7.0): Resolve active trip leg (e.g. NYC vs Cruise) for a given ISO date
+  static getActiveLegForDate(trip, dateIso = '') {
+    const legs = Array.isArray(trip?.legs) ? trip.legs : [];
+    if (!legs.length) return null;
+    const d = String(dateIso || todayISO(0)).slice(0, 10);
+    return legs.find(l => l && l.startDate && l.endDate && d >= l.startDate && d <= l.endDate)
+      || legs.find(l => l && l.startDate && !l.endDate && d >= l.startDate)
+      || legs[0]
+      || null;
+  }
+
   static entryDelta(entry, summary = null) {
     if (!entry) return 0;
     if (summary && summary.entryDeltas instanceof Map && entry.id && summary.entryDeltas.has(entry.id)) {
@@ -531,7 +597,7 @@ export class TravelFinanceEngine {
         const meta = entryMeta.get(x.id);
         return s + (meta?.effectiveCostAg ?? SAFE_INT(x.amountAgorot));
       }, 0);
-      let dayLabel = formatShortHebDate(dISO);
+      let dayLabel = formatTripDayRelative(dISO);
       const dLocal = parseLocalDate(dISO);
       if (startLocal && dLocal) {
         const dayNum = Math.round((dLocal - startLocal) / 86400000) + 1;
@@ -1162,7 +1228,7 @@ export class CloudSyncEngine {
   disconnect() { if (this.es) { this.es.close(); this.es = null; } if (this.reconnectTimer) { clearTimeout(this.reconnectTimer); this.reconnectTimer = null; } }
 }
 
-// Auto-bootstrap Turbo-Boot v8.4.1 UI, Per-Wallet Cash, Pop-ups, Peek & iOS Hardening Drop-In (Zero index.html edits!)
+// Auto-bootstrap Turbo-Boot v8.7.0 Unified Release (v8.7.0 Unified Release) UI, Per-Wallet Cash, Donut, itineraryOnly & iOS Hardening Drop-In (Zero index.html edits!)
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-  import('./v82-ios-guard.js?v=8.4.1').catch(() => {});
+  import('./v82-ios-guard.js?v=8.7.0').catch(() => {});
 }

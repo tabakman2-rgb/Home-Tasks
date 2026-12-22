@@ -1,9 +1,9 @@
-// Pulse Duo v8.5.5 — Full-Screen Interactive Trip Itinerary (Long-Press Resize Guard + Multi-Step Undo)
+// Pulse Duo v8.7.0 — Full-Screen Interactive Trip Itinerary (Places/Routes/Weather/AI Assistant/Closest Backlog/Day Map/Text Bridge/Sheets Time Machine) (Universal iOS Flex Stage, Waze/Maps Deep-Links, Stop Expense Sync & Smart Paste)
 // Self-contained lazy CSS (0% 404 risk in Turbo-Boot), 60fps GPU drag, zero iOS black-flash.
 
 const getStore = () => window.__PULSE_ITINERARY_STORE__;
 
-const IT_VER = '8.5.5';
+const IT_VER = '8.7.0';
 const START_MIN = 300;   // 05:00 (supports early flights; auto-scroll opens at 08:30 or first stop)
 const END_MIN = 1440;    // 24:00
 const TOTAL_MIN = END_MIN - START_MIN; // 1140
@@ -149,6 +149,28 @@ html.dark #pd-it-overlay {
   align-items: center;
   gap: 5px;
   flex-shrink: 0;
+}
+@media (max-width: 460px) {
+  .it-hdr {
+    flex-wrap: wrap;
+    row-gap: 6px;
+    padding: max(10px, env(safe-area-inset-top)) 10px 8px;
+  }
+  .it-hdr-start {
+    flex: 1 1 55%;
+    min-width: 0;
+  }
+  .it-hdr-end {
+    width: 100%;
+    justify-content: flex-end;
+    gap: 6px;
+    padding-top: 2px;
+    border-top: 1px solid var(--it-border);
+  }
+  .it-ico-btn {
+    width: 36px;
+    height: 36px;
+  }
 }
 .it-ico-btn {
   width: 34px;
@@ -446,6 +468,8 @@ html.dark .it-ico-btn.undo {
   opacity: 0.78;
   white-space: nowrap;
   flex-shrink: 0;
+  direction: ltr;
+  unicode-bidi: isolate;
 }
 .it-block.is-inline .it-blk-time {
   font-size: 10.5px;
@@ -757,6 +781,9 @@ html.dark .it-modal-card {
   gap: 10px;
 }
 .it-modal-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
   flex-shrink: 0;
   padding: 10px 14px max(10px, env(safe-area-inset-bottom));
   border-top: 1px solid var(--it-border, rgba(15, 23, 42, 0.1));
@@ -765,6 +792,63 @@ html.dark .it-modal-card {
   background: var(--it-surface, #ffffff);
 }
 html.dark .it-modal-foot { background: #131d31; }
+.it-modal-bd.is-kbd-compact {
+  padding-top: max(6px, env(safe-area-inset-top)) !important;
+  padding-bottom: 6px !important;
+}
+.it-modal-bd.is-kbd-compact .it-modal-card {
+  max-height: var(--v82-kbd-maxh, calc(var(--it-vv-h, 100dvh) - 16px)) !important;
+}
+.it-modal-bd.is-kbd-compact .it-modal-foot {
+  padding-bottom: 8px !important;
+}
+.it-nav-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 7px;
+}
+.it-nav-pair > button {
+  min-height: 44px;
+  font-size: 13px;
+}
+.it-nav-waze-btn {
+  background: linear-gradient(135deg, #0ea5e9, #0284c7) !important;
+  color: #ffffff !important;
+  border: 0 !important;
+}
+.it-spent-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: 12px;
+  background: rgba(16, 185, 129, 0.13);
+  border: 1px solid rgba(5, 150, 105, 0.32);
+  color: #047857;
+  font-size: 12.5px;
+  font-weight: 800;
+}
+html.dark .it-spent-pill {
+  background: rgba(16, 185, 129, 0.2);
+  border-color: rgba(52, 211, 153, 0.38);
+  color: #6ee7b7;
+}
+.it-backlog-nav-btn { min-width: 44px !important; min-height: 44px !important; padding: 0 10px !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; }
+.it-transit-chip { position: absolute; inset-inline-start: 10px; z-index: 10; display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 900; background: rgba(255, 255, 255, 0.92); border: 1px solid rgba(79, 70, 229, 0.28); color: #3730a3; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.1); cursor: pointer; white-space: nowrap; }
+html.dark .it-transit-chip { background: rgba(15, 23, 42, 0.92); color: #c7d2fe; border-color: rgba(129, 140, 248, 0.36); }
+.it-transit-chip.is-tight { background: rgba(254, 243, 199, 0.96); border-color: rgba(217, 119, 6, 0.55); color: #b45309; }
+.it-weather-tag { font-size: 10px; font-weight: 800; opacity: 0.85; }
+.it-rain-badge { display: inline-flex; align-items: center; padding: 1px 5px; border-radius: 6px; background: rgba(14, 165, 233, 0.18); color: #0369a1; font-size: 10px; font-weight: 900; margin-inline-start: 4px; }
+html.dark .it-rain-badge { color: #7dd3fc; background: rgba(56, 189, 248, 0.25); }
+.it-search-results { display: flex; flex-direction: column; gap: 5px; margin-top: 5px; }
+.it-search-hit { width: 100%; text-align: right; padding: 8px 10px; border-radius: 11px; border: 1px solid var(--it-border); background: var(--it-surface-2); color: inherit; font-family: inherit; cursor: pointer; display: flex; flex-direction: column; gap: 1px; }
+.it-search-hit strong { font-size: 13px; }
+.it-search-hit span { font-size: 11px; color: var(--it-muted); }
+.it-toolbar-mini { display: flex; align-items: center; gap: 5px; padding: 5px 10px; background: var(--it-bg); border-bottom: 1px solid var(--it-border); overflow-x: auto; scrollbar-width: none; }
+.it-toolbar-mini::-webkit-scrollbar { display: none; }
+.it-toolbar-pill { flex-shrink: 0; border: 1px solid var(--it-border); background: var(--it-surface); color: var(--it-text); border-radius: 999px; padding: 5px 10px; min-height: 32px; font-size: 11.5px; font-weight: 800; font-family: inherit; cursor: pointer; white-space: nowrap; }
+.it-toolbar-pill.is-active { background: var(--it-accent); border-color: var(--it-accent); color: #fff; }
 
 .it-lbl {
   display: block;
@@ -893,17 +977,87 @@ const ui = {
   prevScrollY: 0,
   isGestureActive: false,
   pendingRender: false,
-  undoTripId: '',
-  undoStack: [],
-  undoSeq: 0
+  undoTripId: '', undoStack: [], undoSeq: 0,
+  legFilter: 'all', weatherData: null, weatherTripId: '', dayRoutesCache: {}, backlogEtaMap: {},
+  sheetsSyncTimer: null, lastSheetHash: '', appSyncRev: 0
 };
+function wmoToIcon(code) { const c = Number(code) || 0; if (c === 0) return '☀️'; if (c <= 3) return '⛅'; if (c <= 48) return '🌫️'; if (c <= 67 || (c >= 80 && c <= 82)) return '🌧️'; if (c <= 77) return '❄️'; return '⛈️'; }
+function getWeatherForDay(dayIso) { const d = ui.weatherData?.daily; if (!d || !Array.isArray(d.time)) return null; const idx = d.time.indexOf(dayIso); if (idx < 0) return null; return { icon: wmoToIcon(d.weather_code?.[idx]), maxTemp: Math.round(Number(d.temperature_2m_max?.[idx]) || 0), rainPct: Math.round(Number(d.precipitation_probability_max?.[idx]) || 0) }; }
+function getHourlyRainProb(dayIso, startMin) { const h = ui.weatherData?.hourly; if (!h || !Array.isArray(h.time)) return 0; const key = `${dayIso}T${String(Math.floor((Number(startMin) || 600) / 60)).padStart(2, '0')}:00`; const idx = h.time.indexOf(key); return idx >= 0 ? (Number(h.precipitation_probability?.[idx]) || 0) : 0; }
+function isOutdoorStop(it) { const txt = `${it?.title || ''} ${it?.placeType || ''} ${it?.note || ''}`.toLowerCase(); return it?.color === 'emerald' || it?.color === 'teal' || /(?:חוף|פארק|תצפית|שייט|טיילת|שוק|גן|יער|יקב|מסלול|beach|park|promenade|cruise|outdoor|view|nature|winery|castle|garden)/.test(txt); }
+async function refreshWeatherAndRoutesAsync() {
+  const S = getStore(); if (!ui.open || !ui.trip || !S) return;
+  const allItems = S.getTripItems(ui.trip.id);
+  const withCoords = allItems.filter((x) => Number.isFinite(Number(x.lat)) && Number.isFinite(Number(x.lng)));
+  if (withCoords.length && ui.weatherTripId !== ui.trip.id) {
+    const reqTripId = ui.trip.id;
+    ui.weatherTripId = reqTripId;
+    S.fetchOpenMeteoForecast?.(withCoords[0].lat, withCoords[0].lng).then((data) => { if (data && ui.open && ui.trip && ui.trip.id === reqTripId) { ui.weatherData = data; if (!ui.isGestureActive) renderOverlay({ preserveScroll: true }); } }).catch(() => {});
+  }
+  if (ui.view === 'day' && ui.selectedDay && ui.selectedDay !== 'backlog') {
+    const dayStops = allItems.filter((x) => x.day === ui.selectedDay && Number.isFinite(Number(x.lat)) && Number.isFinite(Number(x.lng))).sort((a, b) => (a.startMin || 0) - (b.startMin || 0));
+    if (dayStops.length >= 2) {
+      const sig = `${ui.selectedDay}|${dayStops.map((s) => `${s.id}:${Number(s.lat).toFixed(4)},${Number(s.lng).toFixed(4)}`).join(';')}`;
+      if (!ui.dayRoutesCache[sig]) {
+        ui.dayRoutesCache[sig] = { loading: true, legs: [] };
+        S.edgeFetch?.('/utils/routes-day', { method: 'POST', body: { day: ui.selectedDay, stops: dayStops.map((s) => ({ id: s.id, lat: s.lat, lng: s.lng })) } }, 6500).then((res) => {
+          if (res?.ok && Array.isArray(res.legs)) { ui.dayRoutesCache[sig] = { loading: false, legs: res.legs }; }
+          else {
+            const fb = [];
+            for (let i = 0; i < dayStops.length - 1; i++) {
+              const km = S.haversineKm(dayStops[i].lat, dayStops[i].lng, dayStops[i + 1].lat, dayStops[i + 1].lng);
+              fb.push({ fromId: dayStops[i].id, toId: dayStops[i + 1].id, distanceMeters: Math.round(km * 1000), durationSec: Math.round((km < 1.1 ? km / 4.5 : km / 36) * 3600), mode: km < 1.1 ? 'walk' : 'drive', estimated: true });
+            }
+            ui.dayRoutesCache[sig] = { loading: false, legs: fb };
+          }
+          if (ui.open && !ui.isGestureActive) renderOverlay({ preserveScroll: true });
+        }).catch(() => {});
+      }
+    }
+  }
+}
+async function syncFromGoogleSheetIfLinked({ manual = false, mode = 'pull' } = {}) {
+  const S = getStore(); const trip = ui.trip; if (!trip || !trip.sheetId || !S) return;
+  const curItems = S.getTripItems(trip.id);
+  if (mode === 'push') {
+    const res = await S.edgeFetch?.('/sheets/sync', { method: 'POST', body: { mode: 'push', sheetId: trip.sheetId, tripName: trip.name, prefs: trip.prefs || '', appSyncRev: ui.appSyncRev, items: curItems } }, 10000);
+    if (res?.ok) { ui.lastSheetHash = res.sheetHash || ui.lastSheetHash; ui.appSyncRev = Number(res.syncRev) || (ui.appSyncRev + 1); if (manual) toast(`📊 הלו״ז סונכרן ל-Google Sheets (${res.count || curItems.length} תחנות)`, 'emerald'); }
+    else if (manual) toast('לא ניתן לסנכרן ל-Sheets — בדוק הגדרת GAS_BRIDGE', 'amber');
+    return;
+  }
+  const res = await S.edgeFetch?.('/sheets/sync', { method: 'POST', body: { mode: 'pull', sheetId: trip.sheetId, tripName: trip.name, prefs: trip.prefs || '', lastSyncedSheetHash: manual ? '' : ui.lastSheetHash, appSyncRev: ui.appSyncRev } }, 10000);
+  if (!res?.ok) { if (manual) toast('שגיאה במשיכה מ-Google Sheets', 'amber'); return; }
+  if (!res.changed || !Array.isArray(res.items)) { if (manual) toast('✨ הלו״ז כבר מסונכרן עם Drive', 'indigo'); return; }
+  if (!manual && Number(res.syncRev) > 0 && ui.appSyncRev > Number(res.syncRev)) return;
+  const prevCount = curItems.length, nextCount = res.items.length;
+  const prevDays = new Set(curItems.map((x) => x.day).filter(Boolean));
+  const nextDays = new Set(res.items.map((x) => x.day).filter(Boolean));
+  let wipedFullDay = false; for (const d of prevDays) { if (!nextDays.has(d)) { wipedFullDay = true; break; } }
+  if (prevCount >= 3 && ((prevCount - nextCount) / prevCount > 0.40 || wipedFullDay) && !window.confirm(`⚠️ הסנכרון מ-Google Sheets מוחק חלק משמעותי מהלו״ז (${prevCount} ← ${nextCount} תחנות). להמשיך?`)) return;
+  const prevById = new Map(curItems.map((x) => [x.id, x]));
+  const merged = res.items.map((it) => { const old = prevById.get(it.id); return { ...(old || {}), ...it, lat: old?.lat ?? it.lat, lng: old?.lng ?? it.lng, placeId: old?.placeId || it.placeId || '', placeType: old?.placeType || it.placeType || '' }; });
+  await S.saveItineraryHistorySnapshot?.(trip.id, curItems, 'לפני עדכון מ-Drive');
+  const undoUid = pushUndo({ kind: 'bulk', tripId: trip.id, prevItems: curItems.map((x) => ({ ...x })), label: 'עדכון מ-Drive' }, { bumpRev: false });
+  S.importItems(trip.id, merged, { replace: true });
+  ui.lastSheetHash = res.sheetHash || ''; ui.appSyncRev = Number(res.syncRev) || 0;
+  if (ui.open) renderOverlay({ preserveScroll: true });
+  toast('📊 עודכן מ-Drive', 'emerald', undoAction(undoUid));
+}
+function buildDayGoogleMapsUrl(stops = [], tripName = '') {
+  if (!stops.length) return '';
+  const fmt = (s) => (Number.isFinite(Number(s.lat)) && Number.isFinite(Number(s.lng))) ? `${s.lat},${s.lng}` : [s.title, tripName].filter(Boolean).join(' ');
+  if (stops.length === 1) return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fmt(stops[0]))}`;
+  const wp = stops.slice(1, -1).map((s) => encodeURIComponent(fmt(s))).join('|');
+  return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(fmt(stops[0]))}&destination=${encodeURIComponent(fmt(stops[stops.length - 1]))}${wp ? `&waypoints=${wp}` : ''}&travelmode=driving`;
+}
 
-function pushUndo(entry) {
+function pushUndo(entry, { bumpRev = true } = {}) {
   if (!entry || !entry.tripId) return null;
   if (ui.undoTripId !== entry.tripId) {
     ui.undoTripId = entry.tripId;
     ui.undoStack = [];
   }
+  if (bumpRev) ui.appSyncRev = (Number(ui.appSyncRev) || 0) + 1;
   const uid = ++ui.undoSeq;
   ui.undoStack.push({ ...entry, uid });
   if (ui.undoStack.length > MAX_UNDO_STEPS) ui.undoStack.shift();
@@ -999,20 +1153,60 @@ function formatDurationHe(mins) {
 // =========================================================================
 // Resilient Expense Bridge (Works Across All Pulse Duo v8.x Travel Implementations)
 // =========================================================================
-function triggerExpenseForStop(tripId, title) {
+function getLinkedExpensesSummaryForStop(tripId, itemId) {
   const app = window.app;
-  if (!app) return;
+  const list = Array.isArray(app?.tripExpensesList) ? app.tripExpensesList : [];
+  if (!tripId || !itemId || !list.length) return { count: 0, text: '' };
+  let metaMap = {};
+  try { metaMap = JSON.parse(localStorage.getItem('ra_v86_trip_exp_meta_v1') || '{}') || {}; } catch {}
+  const byCur = {};
+  let totalIlsAg = 0;
+  let count = 0;
+  for (const e of list) {
+    if (!e || e.tripId !== tripId || e.entryType !== 'expense') continue;
+    const sid = e.itineraryItemId || metaMap[e.id]?.itineraryItemId || '';
+    if (sid !== itemId) continue;
+    count += 1;
+    const cur = String(e.currency || 'ILS').toUpperCase();
+    const fc = Math.max(0, Math.round(Number(e.foreignCents) || 0));
+    if (fc > 0) byCur[cur] = (byCur[cur] || 0) + fc;
+    totalIlsAg += Math.max(0, Math.round(Number(e.amountAgorot) || 0));
+  }
+  if (!count) return { count: 0, text: '' };
+  const syms = { EUR: '€', USD: '$', GBP: '£', ILS: '₪' };
+  const fmtC = (c) => { const v = c / 100; return Number.isInteger(v) ? String(v) : v.toFixed(2).replace(/\.00$/, ''); };
+  const curParts = Object.entries(byCur).map(([cur, cents]) => `${syms[cur] || cur}${fmtC(cents)}`);
+  const ilsTxt = `₪${fmtC(totalIlsAg)}`;
+  const mainTxt = curParts.length && !(curParts.length === 1 && byCur.ILS)
+    ? `${curParts.join(' + ')} (${ilsTxt})`
+    : ilsTxt;
+  return { count, text: mainTxt };
+}
+
+function triggerExpenseForStop(trip, item) {
+  const app = window.app;
+  if (!app || !trip || !item) return;
+  const title = String(item.title || '').trim();
+  const payload = {
+    tripId: trip.id,
+    itineraryItemId: item.id,
+    title,
+    note: item.note || '',
+    color: item.color || '',
+    date: item.day || '',
+    ts: Date.now()
+  };
+  window.__PULSE_PENDING_STOP_EXP__ = payload;
 
   if (typeof app.openTripExpenseSheet === 'function') {
-    app.openTripExpenseSheet(tripId, { title });
+    app.openTripExpenseSheet(trip.id, payload);
     return;
   }
   if (typeof app.openAddTripExpense === 'function') {
-    app.openAddTripExpense(tripId, { title });
+    app.openAddTripExpense(trip.id, payload);
     return;
   }
 
-  // Fallback: trigger existing Travel Hub expense CTA or FAB and pre-fill title
   const triggerBtn =
     document.querySelector('#main-root .tile-exp .hub-cta-btn, #main-root [data-act="trip-add-expense"], #main-root [data-act="add-trip-expense"], #main-root [data-act="open-trip-expense"]')
     || document.querySelector('.bottom-nav .nav-fab, #fab-btn, [data-act="fab"]');
@@ -1115,6 +1309,7 @@ function updateLiveNowLine() {
 function closeModal() {
   const m = document.getElementById('pd-it-modal');
   if (m) m.remove();
+  window.app?._v82RecoverViewport?.();
 }
 
 export function closeTripItinerary() {
@@ -1132,6 +1327,7 @@ export function closeTripItinerary() {
   document.body.classList.remove('pd-it-open', 'pd-it-dragging');
   if (ui.unsub) { ui.unsub(); ui.unsub = null; }
   if (ui.nowTimer) { clearInterval(ui.nowTimer); ui.nowTimer = null; }
+  if (ui.sheetsSyncTimer) { clearInterval(ui.sheetsSyncTimer); ui.sheetsSyncTimer = null; }
   if (ui.vvHandler && window.visualViewport) {
     window.visualViewport.removeEventListener('resize', ui.vvHandler);
     ui.vvHandler = null;
@@ -1180,7 +1376,9 @@ function renderOverlay({ preserveScroll = true } = {}) {
       </div>
       <div class="it-hdr-end">
         ${ui.undoStack.length > 0 ? `<button type="button" class="it-ico-btn undo" id="it-undo-btn" title="בטל פעולה אחרונה" aria-label="בטל פעולה אחרונה">↩️${ui.undoStack.length > 1 ? `<span class="it-undo-badge">${ui.undoStack.length}</span>` : ''}</button>` : ''}
-        <button type="button" class="it-ico-btn" id="it-import-btn" title="ייבוא / גיבוי JSON">📥</button>
+        <button type="button" class="it-ico-btn" id="it-ai-btn" title="עוזר AI פנימי ללו״ז">✨</button>
+        <button type="button" class="it-ico-btn" id="it-txt-btn" title="גשר טקסט / AI (.txt)">📝</button>
+        <button type="button" class="it-ico-btn" id="it-import-btn" title="ייבוא, גיבוי, Sheets ו-Time Machine">📥</button>
         <button type="button" class="it-ico-btn primary" id="it-add-btn" title="הוסף תחנה">+</button>
       </div>
     </header>
@@ -1195,43 +1393,16 @@ function renderOverlay({ preserveScroll = true } = {}) {
       if (it.day) countByDay[it.day] = (countByDay[it.day] || 0) + 1;
     }
 
-    subBarHtml = `
-      <div class="it-day-strip" id="it-day-strip">
-        ${days.map((d) => {
-          const cnt = countByDay[d] || 0;
-          return `
-            <button type="button" class="it-day-pill ${ui.selectedDay === d ? 'active' : ''} ${d === today ? 'is-today' : ''}" data-it-day="${d}">
-              <span>${S.escHtml(S.formatDayShort(d))}</span>
-              ${cnt > 0 ? `<span class="it-day-cnt">${cnt}</span>` : ''}
-            </button>
-          `;
-        }).join('')}
-        <button type="button" class="it-day-pill ${ui.selectedDay === 'backlog' ? 'active' : ''}" data-it-day="backlog">
-          <span>🎲 בלת״ם</span>
-          ${backlogItems.length > 0 ? `<span class="it-day-cnt">${backlogItems.length}</span>` : ''}
-        </button>
-      </div>
-    `;
+    const tripLegs = Array.isArray(trip.legs) ? trip.legs : [];
+    const activeLeg = ui.legFilter !== 'all' ? tripLegs.find((l) => l && l.id === ui.legFilter) || null : null;
+    const shownDays = activeLeg ? days.filter((d) => (!activeLeg.startDate || d >= activeLeg.startDate) && (!activeLeg.endDate || d <= activeLeg.endDate)) : days;
+    const renderDays = shownDays.length ? shownDays : days;
+    const legsToolbarHtml = tripLegs.length > 1 ? `<div class="it-toolbar-mini"><button type="button" class="it-toolbar-pill ${ui.legFilter === 'all' ? 'is-active' : ''}" data-it-leg="all">🌍 הכל</button>${tripLegs.map((l) => `<button type="button" class="it-toolbar-pill ${ui.legFilter === l.id ? 'is-active' : ''}" data-it-leg="${S.escHtml(l.id)}">📍 ${S.escHtml(l.name)}</button>`).join('')}</div>` : '';
+    subBarHtml = `${legsToolbarHtml}<div class="it-day-strip" id="it-day-strip">${renderDays.map((d) => { const cnt = countByDay[d] || 0; const wx = getWeatherForDay(d); return `<button type="button" class="it-day-pill ${ui.selectedDay === d ? 'active' : ''} ${d === today ? 'is-today' : ''}" data-it-day="${d}"><span>${S.escHtml(S.formatDayShort(d))}</span>${wx ? `<span class="it-weather-tag">${wx.icon}${wx.maxTemp}°</span>` : ''}${cnt > 0 ? `<span class="it-day-cnt">${cnt}</span>` : ''}</button>`; }).join('')}<button type="button" class="it-day-pill ${ui.selectedDay === 'backlog' ? 'active' : ''}" data-it-day="backlog"><span>🎲 בלת״ם</span>${backlogItems.length > 0 ? `<span class="it-day-cnt">${backlogItems.length}</span>` : ''}</button></div>`;
 
     if (ui.selectedDay === 'backlog') {
-      bodyHtml = `
-        <div class="it-scroll" id="it-scroll">
-          <div class="it-backlog-wrap">
-            ${backlogItems.length ? backlogItems.map((it) => {
-              const url = S.buildMapsLink(it, trip.name);
-              return `
-                <div class="it-backlog-card">
-                  <div style="min-width:0;flex:1;cursor:pointer" data-it-tap-block="${S.escHtml(it.id)}">
-                    <div style="font-size:14.5px;font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${S.escHtml(it.title)}</div>
-                    ${it.note ? `<div style="font-size:12px;color:var(--it-muted);margin-top:2px">${S.escHtml(it.note)}</div>` : ''}
-                  </div>
-                  <div style="display:flex;gap:5px;flex-shrink:0">
-                    ${url ? `<button type="button" class="it-btn ghost sm" data-it-nav="${S.escHtml(url)}">📍</button>` : ''}
-                    <button type="button" class="it-btn primary sm" data-it-edit="${S.escHtml(it.id)}">שבץ</button>
-                  </div>
-                </div>
-              `;
-            }).join('') : `
+      const sortedBacklog = [...backlogItems].sort((a, b) => (ui.backlogEtaMap[a.id]?.durationSec ?? 999999) - (ui.backlogEtaMap[b.id]?.durationSec ?? 999999));
+      bodyHtml = `<div class="it-scroll" id="it-scroll"><div class="it-backlog-wrap">${backlogItems.length ? `<div style="display:flex;gap:6px;margin-bottom:2px"><button type="button" class="it-btn primary sm" id="it-closest-now-btn" style="flex:1">📍 הכי קרוב אליי עכשיו (GPS)</button></div>` : ''}${sortedBacklog.length ? sortedBacklog.map((it) => { const url = S.buildMapsLink(it, trip.name); const eta = ui.backlogEtaMap[it.id] || null; const etaBadge = eta ? `<span class="it-rain-badge" style="margin:0 4px 0 0">${eta.mode === 'walk' ? '🚶' : '🚗'} ${Math.max(1, Math.round(eta.durationSec / 60))} דק׳</span>` : ''; return `<div class="it-backlog-card"><div style="min-width:0;flex:1;cursor:pointer" data-it-tap-block="${S.escHtml(it.id)}"><div style="font-size:14.5px;font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${S.escHtml(it.title)} ${etaBadge}</div>${it.note ? `<div style="font-size:12px;color:var(--it-muted);margin-top:2px">${S.escHtml(it.note)}</div>` : ''}</div><div style="display:flex;gap:5px;flex-shrink:0">${url ? `<button type="button" class="it-btn ghost sm it-backlog-nav-btn" data-it-nav="${S.escHtml(url)}" data-it-nav-id="${S.escHtml(it.id)}" title="נווט">${S.isIsraelTrip?.(trip) ? '🚗' : '📍'}</button>` : ''}${eta ? `<button type="button" class="it-btn ok sm" data-it-sched-now="${S.escHtml(it.id)}">שבץ עכשיו</button>` : `<button type="button" class="it-btn primary sm" data-it-edit="${S.escHtml(it.id)}">שבץ</button>`}</div></div>`; }).join('') : `
               <div style="text-align:center;padding:42px 18px;color:var(--it-muted)">
                 <div style="font-size:32px;margin-bottom:6px">🎲</div>
                 <div style="font-size:15px;font-weight:900;color:var(--it-text)">אין פריטים בבלת״ם</div>
@@ -1291,20 +1462,11 @@ function renderOverlay({ preserveScroll = true } = {}) {
           it.done ? 'is-done' : ''
         ].filter(Boolean).join(' ');
 
+        const rainProb = isOutdoorStop(it) ? getHourlyRainProb(ui.selectedDay, s) : 0;
+        const rainHtml = rainProb > 50 ? `<span class="it-rain-badge">🌧️ ${rainProb}%</span>` : '';
         const innerHtml = isInline
-          ? `
-            <span class="it-blk-time"><bdi dir="ltr">${timeStr}</bdi></span>
-            <span class="it-blk-title">${S.escHtml(it.title)}${it.done ? ' ✓' : ''}</span>
-            ${navUrl ? `<button type="button" class="it-blk-nav" data-it-nav="${S.escHtml(navUrl)}" title="נווט ב-Google Maps">📍</button>` : ''}
-          `
-          : `
-            <div class="it-blk-top">
-              <span class="it-blk-time"><bdi dir="ltr">${timeStr}</bdi>${it.done ? ' ✓' : ''}</span>
-              ${navUrl ? `<button type="button" class="it-blk-nav" data-it-nav="${S.escHtml(navUrl)}" title="נווט ב-Google Maps">📍</button>` : ''}
-            </div>
-            <div class="it-blk-title">${S.escHtml(it.title)}</div>
-            ${showNote ? `<div class="it-blk-note">${S.escHtml(it.note)}</div>` : ''}
-          `;
+          ? `<span class="it-blk-time"><bdi dir="ltr">${timeStr}</bdi></span><span class="it-blk-title">${S.escHtml(it.title)}${it.done ? ' ✓' : ''}${rainHtml}</span>${navUrl ? `<button type="button" class="it-blk-nav" data-it-nav="${S.escHtml(navUrl)}" data-it-nav-id="${S.escHtml(it.id)}" title="נווט">${S.isIsraelTrip?.(trip) ? '🚗' : '📍'}</button>` : ''}`
+          : `<div class="it-blk-top"><span class="it-blk-time"><bdi dir="ltr">${timeStr}</bdi>${it.done ? ' ✓' : ''}${rainHtml}</span>${navUrl ? `<button type="button" class="it-blk-nav" data-it-nav="${S.escHtml(navUrl)}" data-it-nav-id="${S.escHtml(it.id)}" title="נווט">${S.isIsraelTrip?.(trip) ? '🚗' : '📍'}</button>` : ''}</div><div class="it-blk-title">${S.escHtml(it.title)}</div>${showNote ? `<div class="it-blk-note">${S.escHtml(it.note)}</div>` : ''}`;
 
         return `
           <div class="${cls}"
@@ -1316,22 +1478,18 @@ function renderOverlay({ preserveScroll = true } = {}) {
         `;
       }).join('');
 
-      bodyHtml = `
-        <div class="it-scroll" id="it-scroll">
-          <div class="it-hint-bar">
-            <span>גע להוספה • לחיצה ארוכה להזזה, מתיחה או ציור</span>
-            <span>${dayItems.length ? `${dayItems.length} תחנות` : 'יום פנוי'} • <bdi dir="ltr">v${IT_VER}</bdi></span>
-          </div>
-          <div class="it-day-wrap">
-            <div class="it-axis">${axisHtml}</div>
-            <div class="it-canvas" id="it-canvas">
-              ${linesHtml}
-              <div class="it-now-line" style="display:${showNow ? 'block' : 'none'};top:${Math.max(0, Math.round((nowMin - START_MIN) * DAY_PX_PER_MIN))}px"></div>
-              ${blocksHtml}
-            </div>
-          </div>
-        </div>
-      `;
+      const coordStops = dayItems.filter((x) => Number.isFinite(Number(x.lat)) && Number.isFinite(Number(x.lng))).sort((a, b) => (a.startMin || 0) - (b.startMin || 0));
+      const routeSig = coordStops.length >= 2 ? `${ui.selectedDay}|${coordStops.map((s) => `${s.id}:${Number(s.lat).toFixed(4)},${Number(s.lng).toFixed(4)}`).join(';')}` : '';
+      const routeLegs = (routeSig && ui.dayRoutesCache[routeSig]?.legs) || [];
+      const transitChipsHtml = routeLegs.map((leg, i) => {
+        const fromSt = coordStops[i], toSt = coordStops[i + 1]; if (!fromSt || !toSt) return '';
+        const gapMin = (toSt.startMin || 0) - (fromSt.endMin || 0); if (gapMin < 0) return '';
+        const durMin = Math.max(1, Math.round((Number(leg.durationSec) || 0) / 60));
+        const isDrive = leg.mode !== 'walk'; const tight = gapMin < (durMin + (isDrive ? 7 : 0));
+        const topPx = Math.round((((fromSt.endMin || 0) + Math.min(gapMin / 2, 12)) - START_MIN) * DAY_PX_PER_MIN) - 11;
+        return `<button type="button" class="it-transit-chip ${tight ? 'is-tight' : ''}" style="top:${Math.max(2, topPx)}px" data-it-nav="${S.escHtml(S.buildMapsLink(toSt, trip.name))}" data-it-nav-id="${S.escHtml(toSt.id)}">${isDrive ? '🚗' : '🚶'} ${durMin} דק׳${tight ? ' ⚠️ צפוף!' : ''}</button>`;
+      }).join('');
+      bodyHtml = `<div class="it-scroll" id="it-scroll"><div class="it-hint-bar"><span>${dayItems.length ? `${dayItems.length} תחנות` : 'יום פנוי'} • <bdi dir="ltr">v${IT_VER}</bdi></span>${dayItems.length >= 2 ? `<button type="button" class="it-toolbar-pill" id="it-day-map-btn">🗺️ מפת היום</button>` : '<span>גע להוספה • לחיצה ארוכה להזזה</span>'}</div><div class="it-day-wrap"><div class="it-axis">${axisHtml}</div><div class="it-canvas" id="it-canvas">${linesHtml}<div class="it-now-line" style="display:${showNow ? 'block' : 'none'};top:${Math.max(0, Math.round((nowMin - START_MIN) * DAY_PX_PER_MIN))}px"></div>${transitChipsHtml}${blocksHtml}</div></div></div>`;
     }
   } else {
     // Multi-Day / Week Overview (Sticky header INSIDE .it-scroll for 0px scrollbar misalignment)
@@ -1786,6 +1944,15 @@ function bindOverlayInteractions(ov) {
   const undoBtn = ov.querySelector('#it-undo-btn');
   if (undoBtn) undoBtn.onclick = () => performUndo();
   ov.querySelector('#it-import-btn').onclick = openImportExportModal;
+  const aiBtn = ov.querySelector('#it-ai-btn'); if (aiBtn) aiBtn.onclick = openItineraryAiModal;
+  const txtBtn = ov.querySelector('#it-txt-btn');
+  if (txtBtn) txtBtn.onclick = async () => { try { const mod = await import('../pulse-text-bridge.js?v=8.7.0'); mod.openTextBridgeModal(ui.trip, { selectedDay: ui.selectedDay, onApplied: ({ prevSnapshot, count }) => { if (prevSnapshot) pushUndo({ kind: 'bulk', tripId: ui.trip.id, prevItems: prevSnapshot, label: `קליטת ${count} תחנות מטקסט` }); if (ui.open) renderOverlay({ preserveScroll: true }); } }); } catch (err) { toast(`שגיאה בטעינת גשר הטקסט: ${err?.message || err}`, 'rose'); } };
+  ov.querySelectorAll('[data-it-leg]').forEach((b) => { b.onclick = () => { ui.legFilter = b.dataset.itLeg || 'all'; renderOverlay({ preserveScroll: false }); }; });
+  const dayMapBtn = ov.querySelector('#it-day-map-btn');
+  if (dayMapBtn) dayMapBtn.onclick = () => { const stops = S.getTripItems(ui.trip.id).filter((x) => x.day === ui.selectedDay).sort((a, b) => (a.startMin || 0) - (b.startMin || 0)); if (stops.length <= 9) window.open(buildDayGoogleMapsUrl(stops, ui.trip.name), '_blank', 'noopener,noreferrer'); else { const mid = Math.ceil(stops.length / 2); const pickMorn = window.confirm(`ביום זה ${stops.length} תחנות. אישור=בוקר (${mid}), ביטול=אחה״צ (${stops.length - mid + 1})`); window.open(buildDayGoogleMapsUrl(pickMorn ? stops.slice(0, mid) : stops.slice(mid - 1), ui.trip.name), '_blank', 'noopener,noreferrer'); } };
+  const closestBtn = ov.querySelector('#it-closest-now-btn');
+  if (closestBtn) closestBtn.onclick = () => { if (!navigator.geolocation) { toast('GPS לא נתמך', 'amber'); return; } closestBtn.disabled = true; closestBtn.textContent = '📍 מאתר...'; navigator.geolocation.getCurrentPosition(async (pos) => { const oLat = pos.coords.latitude, oLng = pos.coords.longitude; const cands = S.getTripItems(ui.trip.id).filter((x) => !x.day && Number.isFinite(Number(x.lat)) && Number.isFinite(Number(x.lng))).map((x) => ({ ...x, _km: S.haversineKm(oLat, oLng, x.lat, x.lng) })).sort((a, b) => a._km - b._km).slice(0, 6); if (!cands.length) { toast('אין בבלת״ם תחנות עם GPS', 'amber'); closestBtn.disabled = false; closestBtn.textContent = '📍 הכי קרוב אליי עכשיו (GPS)'; return; } const res = await S.edgeFetch?.('/utils/routes-matrix', { method: 'POST', body: { origin: { lat: oLat, lng: oLng }, destinations: cands.map((c) => ({ id: c.id, lat: c.lat, lng: c.lng })) } }, 6500); const rows = (res?.ok && Array.isArray(res.results)) ? res.results : cands.map((c) => ({ id: c.id, distanceMeters: Math.round(c._km * 1000), durationSec: Math.round((c._km < 1.1 ? c._km / 4.5 : c._km / 35) * 3600), mode: c._km < 1.1 ? 'walk' : 'drive' })); for (const r of rows) if (r.id) ui.backlogEtaMap[r.id] = r; renderOverlay({ preserveScroll: true }); toast('📍 הבלת״ם מוין לפי זמן הגעה חי!', 'emerald'); }, () => { toast('לא אושרה גישת GPS', 'amber'); closestBtn.disabled = false; closestBtn.textContent = '📍 הכי קרוב אליי עכשיו (GPS)'; }, { timeout: 6000 }); };
+  ov.querySelectorAll('[data-it-sched-now]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const it = S.getTripItems(ui.trip.id).find((x) => x.id === b.dataset.itSchedNow); if (!it) return; const now = new Date(); const sMin = Math.max(START_MIN, Math.min(END_MIN - 60, snap15(now.getHours() * 60 + now.getMinutes()))); const undoUid = pushUndo({ kind: 'item', tripId: ui.trip.id, id: it.id, prev: { ...it }, label: `שיבוץ "${it.title}"` }); S.saveItem(ui.trip.id, { ...it, day: S.todayISO(0), startMin: sMin, endMin: Math.min(END_MIN, sMin + 60) }); ui.selectedDay = S.todayISO(0); renderOverlay({ preserveScroll: false }); toast(`✅ "${it.title}" שובץ להיום ב-${S.minToHHMM(sMin)}`, 'emerald', undoAction(undoUid)); }; });
 
   ov.querySelectorAll('[data-it-view]').forEach((b) => {
     b.onclick = () => {
@@ -1798,6 +1965,7 @@ function bindOverlayInteractions(ov) {
     b.onclick = () => {
       ui.selectedDay = b.dataset.itDay;
       renderOverlay({ preserveScroll: false });
+      refreshWeatherAndRoutesAsync();
     };
   });
 
@@ -1826,7 +1994,13 @@ function bindOverlayInteractions(ov) {
     b.onclick = (e) => {
       e.preventDefault();
       e.stopPropagation();
-      window.open(b.dataset.itNav, '_blank', 'noopener,noreferrer');
+      const nid = b.dataset.itNavId || '';
+      const item = nid ? S.getTripItems(ui.trip.id).find((x) => x.id === nid) : null;
+      if (item && typeof S.openMapsLink === 'function') {
+        S.openMapsLink(item, ui.trip, 'auto');
+      } else {
+        window.open(b.dataset.itNav, '_blank', 'noopener,noreferrer');
+      }
     };
   });
 
@@ -1858,9 +2032,12 @@ function openBlockActionModal(item) {
   const days = S.getTripDays(trip);
   const navUrl = S.buildMapsLink(item, trip.name);
 
+  const israel = Boolean(S.isIsraelTrip?.(trip));
+  const spentSummary = getLinkedExpensesSummaryForStop(trip.id, item.id);
   const bd = document.createElement('div');
   bd.id = 'pd-it-modal';
   bd.className = 'it-modal-bd';
+  bd.setAttribute('data-v82-flex-stage', '1');
   bd.innerHTML = `
     <div class="it-modal-card">
       <div class="it-modal-hdr">
@@ -1877,14 +2054,24 @@ function openBlockActionModal(item) {
 
       <div class="it-modal-body">
         ${item.note ? `<div style="font-size:13px;line-height:1.45;background:var(--it-surface-2);padding:9px 11px;border-radius:12px">📝 ${S.escHtml(item.note)}</div>` : ''}
+        ${spentSummary.count > 0 ? `<div class="it-spent-pill"><span>💸 הוצאו בתחנה זו (${spentSummary.count})</span><strong style="direction:ltr;unicode-bidi:embed">${S.escHtml(spentSummary.text)}</strong></div>` : ''}
 
-        ${navUrl ? `<button type="button" class="it-btn primary" style="width:100%" id="it-act-nav">📍 פתח ניווט ב-Google Maps</button>` : ''}
+        ${navUrl ? (israel
+          ? `<div class="it-nav-pair">
+               <button type="button" class="it-btn it-nav-waze-btn" id="it-act-nav-waze">🚗 נווט ב-Waze</button>
+               <button type="button" class="it-btn ghost" id="it-act-nav-gmaps">📍 Maps</button>
+             </div>`
+          : `<div class="it-nav-pair">
+               <button type="button" class="it-btn primary" id="it-act-nav-gmaps">📍 Google Maps</button>
+               <button type="button" class="it-btn ghost" id="it-act-nav-waze">🚗 Waze</button>
+             </div>`) : ''}
 
         <div style="display:flex;gap:6px">
           <button type="button" class="it-btn ${item.done ? 'ghost' : 'ok'} sm" style="flex:1" id="it-act-done">${item.done ? '↩️ בטל בוצע' : '✓ בוצע'}</button>
           <button type="button" class="it-btn ghost sm" style="flex:1" id="it-act-edit">✏️ ערוך</button>
           <button type="button" class="it-btn ghost sm" style="flex:1" id="it-act-exp">💸 הוצאה</button>
         </div>
+        ${item.placeId ? `<div style="display:flex;flex-direction:column;gap:5px"><button type="button" class="it-btn ghost sm" id="it-act-hours" style="width:100%">🕒 פתוח עכשיו? (בדיקה לפי דרישה)</button><div id="it-act-hours-box" style="display:none;font-size:12px;padding:8px 10px;border-radius:10px;background:var(--it-surface-2);line-height:1.45"></div></div>` : ''}
 
         ${item.day ? `
           <div>
@@ -1919,8 +2106,10 @@ function openBlockActionModal(item) {
   bd.onclick = (e) => { if (e.target === bd && (Date.now() - openedAt) > 320) closeModal(); };
   bd.querySelector('#it-act-close').onclick = closeModal;
 
-  const navBtn = bd.querySelector('#it-act-nav');
-  if (navBtn) navBtn.onclick = () => { window.open(navUrl, '_blank', 'noopener,noreferrer'); };
+  const gmapsBtn = bd.querySelector('#it-act-nav-gmaps');
+  if (gmapsBtn) gmapsBtn.onclick = () => { S.openMapsLink ? S.openMapsLink(item, trip, 'gmaps') : window.open(navUrl, '_blank', 'noopener,noreferrer'); };
+  const wazeBtn = bd.querySelector('#it-act-nav-waze');
+  if (wazeBtn) wazeBtn.onclick = () => { S.openMapsLink ? S.openMapsLink(item, trip, 'waze') : window.open(navUrl, '_blank', 'noopener,noreferrer'); };
 
   bd.querySelector('#it-act-done').onclick = () => {
     const undoUid = pushUndo({ kind: 'item', tripId: trip.id, id: item.id, prev: { ...item }, label: `סטטוס "${item.title}"` });
@@ -1930,15 +2119,14 @@ function openBlockActionModal(item) {
     toast(!item.done ? `✓ "${item.title}" בוצע` : `בוטל סימון "${item.title}"`, 'indigo', undoAction(undoUid));
   };
 
-  bd.querySelector('#it-act-edit').onclick = () => {
-    closeModal();
-    openEditModal(item);
-  };
+  bd.querySelector('#it-act-edit').onclick = () => { closeModal(); openEditModal(item); };
+  const hoursBtn = bd.querySelector('#it-act-hours');
+  if (hoursBtn && item.placeId) hoursBtn.onclick = async () => { hoursBtn.disabled = true; hoursBtn.textContent = '🕒 בודק...'; const box = bd.querySelector('#it-act-hours-box'); const res = await S.edgeFetch?.(`/utils/place-hours?placeId=${encodeURIComponent(item.placeId)}`, {}, 5500); if (res?.ok && (res.openNow !== null || res.weekdayDescriptions?.length)) { const b = res.openNow === true ? '🟢 פתוח עכשיו' : (res.openNow === false ? '🔴 סגור כרגע' : '🕒 שעות פתיחה'); box.innerHTML = `<strong>${b}</strong>${(res.weekdayDescriptions || []).slice(0, 7).map((l) => `<div>${S.escHtml(l)}</div>`).join('')}`; box.style.display = 'block'; hoursBtn.textContent = b; } else { box.textContent = 'לא ניתן לשלוף שעות פתיחה כרגע.'; box.style.display = 'block'; hoursBtn.disabled = false; hoursBtn.textContent = '🕒 נסה שוב'; } };
 
   bd.querySelector('#it-act-exp').onclick = () => {
     closeModal();
     closeTripItinerary();
-    triggerExpenseForStop(trip.id, item.title);
+    triggerExpenseForStop(trip, item);
   };
 
   bd.querySelectorAll('[data-it-shift]').forEach((b) => {
@@ -1995,6 +2183,8 @@ function openBlockActionModal(item) {
   };
 
   document.body.appendChild(bd);
+  syncVisualViewport();
+  window.app?._v82SyncViewport?.();
 }
 
 // =========================================================================
@@ -2016,6 +2206,7 @@ function openEditModal(draft = {}) {
   const bd = document.createElement('div');
   bd.id = 'pd-it-modal';
   bd.className = 'it-modal-bd';
+  bd.setAttribute('data-v82-flex-stage', '1');
   bd.innerHTML = `
     <form class="it-modal-card" id="it-edit-form">
       <div class="it-modal-hdr">
@@ -2027,10 +2218,12 @@ function openEditModal(draft = {}) {
         <div>
           <label class="it-lbl">שם מקום / פעילות</label>
           <div class="it-title-row">
-            <input type="text" class="it-inp" id="it-f-title" value="${S.escHtml(draft.title || '')}" placeholder="למשל: Red Pepper או אגם המלח" autocomplete="off" required />
-            <button type="button" class="it-paste-btn" id="it-f-paste" title="הדבק מ-Google Maps">📋 Maps</button>
+            <input type="text" class="it-inp" id="it-f-title" value="${S.escHtml(draft.title || '')}" placeholder="למשל: Red Pepper או אגם המלח" autocomplete="off" enterkeyhint="done" required />
+            <button type="button" class="it-paste-btn" id="it-f-search" title="חפש מקום ב-Google Places" style="min-width:44px">🔍</button>
+            <button type="button" class="it-paste-btn" id="it-f-paste" title="הדבק מ-Google Maps">📋</button>
           </div>
-          <div id="it-f-maps-hint" style="font-size:11px;color:#059669;font-weight:800;margin-top:3px;display:${draft.mapUrl ? 'block' : 'none'}">📍 קישור Google Maps מחובר</div>
+          <div id="it-f-search-hits" class="it-search-results"></div>
+          <div id="it-f-maps-hint" style="font-size:11px;color:#059669;font-weight:800;margin-top:3px;display:${draft.mapUrl || Number.isFinite(Number(draft.lat)) ? 'block' : 'none'}">📍 מיקום / קישור Google Maps מחובר</div>
         </div>
 
         <div>
@@ -2053,7 +2246,7 @@ function openEditModal(draft = {}) {
             </div>
           </div>
 
-          <div class="it-chip-row" id="it-f-durs">
+          <div class="it-chip-row it-dur-row" id="it-f-durs">
             ${[
               [30, '30 דק׳'],
               [60, 'שעה'],
@@ -2073,12 +2266,12 @@ function openEditModal(draft = {}) {
 
         <div>
           <label class="it-lbl">קישור Google Maps (אופציונלי — ריק = חיפוש אוטומטי)</label>
-          <input type="url" class="it-inp" id="it-f-map" value="${S.escHtml(draft.mapUrl || '')}" placeholder="https://maps.app.goo.gl/..." dir="ltr" />
+          <input type="url" class="it-inp" id="it-f-map" value="${S.escHtml(draft.mapUrl || '')}" placeholder="https://maps.app.goo.gl/..." dir="ltr" enterkeyhint="done" />
         </div>
 
         <div>
           <label class="it-lbl">הערה קצרה (אופציונלי)</label>
-          <input type="text" class="it-inp" id="it-f-note" value="${S.escHtml(draft.note || '')}" placeholder="חניה, מה להזמין, טלפון..." />
+          <input type="text" class="it-inp" id="it-f-note" value="${S.escHtml(draft.note || '')}" placeholder="חניה, מה להזמין, טלפון..." enterkeyhint="done" />
         </div>
       </div>
 
@@ -2109,6 +2302,23 @@ function openEditModal(draft = {}) {
     });
   }
 
+  const noteInp = bd.querySelector('#it-f-note');
+  const hitsBox = bd.querySelector('#it-f-search-hits');
+  let selLat = Number.isFinite(Number(draft.lat)) ? Number(draft.lat) : null;
+  let selLng = Number.isFinite(Number(draft.lng)) ? Number(draft.lng) : null;
+  let selPlaceId = String(draft.placeId || ''), selPlaceType = String(draft.placeType || ''), searchDebounce = null;
+  const runPlaceSearch = async (manualTrigger = false) => {
+    const q = titleInp.value.trim(); if (q.length < 3) { if (manualTrigger) toast('הקלד לפחות 3 תווים 🔍', 'amber'); return; }
+    const sBtn = bd.querySelector('#it-f-search'); if (sBtn) sBtn.textContent = '⏳';
+    const res = await S.edgeFetch?.('/utils/search-place', { method: 'POST', body: { query: q, cityHint: trip?.baseCity || trip?.name || '', limit: 4 } }, 5500);
+    if (sBtn) sBtn.textContent = '🔍';
+    if (!res?.ok || !Array.isArray(res.places) || !res.places.length) { if (manualTrigger) hitsBox.innerHTML = '<div style="font-size:11.5px;color:var(--it-muted)">לא נמצאו תוצאות (בדוק GOOGLE_MAPS_API_KEY ב-Edge).</div>'; return; }
+    hitsBox.innerHTML = res.places.map((p, idx) => `<button type="button" class="it-search-hit" data-hit-idx="${idx}"><strong>📍 ${S.escHtml(p.name)}</strong><span>${S.escHtml(p.address || p.primaryType || '')}</span></button>`).join('');
+    hitsBox.querySelectorAll('[data-hit-idx]').forEach((hb) => { hb.onclick = () => { const p = res.places[Number(hb.dataset.hitIdx)]; if (!p) return; titleInp.value = p.name; if (p.googleMapsUri) mapInp.value = p.googleMapsUri; if (Number.isFinite(p.lat) && Number.isFinite(p.lng)) { selLat = p.lat; selLng = p.lng; } selPlaceId = p.placeId || ''; selPlaceType = p.primaryType || ''; if (/(restaurant|food|cafe|bar|bakery)/i.test(selPlaceType)) color = 'amber'; else if (/(shop|store|mall)/i.test(selPlaceType)) color = 'rose'; else if (/(winery|museum|park|beach|attraction)/i.test(selPlaceType)) color = 'emerald'; else if (/(hotel|lodging|airport|parking)/i.test(selPlaceType)) color = 'slate'; bd.querySelectorAll('#it-f-colors [data-col]').forEach((x) => x.classList.toggle('active', x.dataset.col === color)); mapHint.style.display = 'block'; hitsBox.innerHTML = ''; toast(`📍 נבחר: ${p.name}`, 'emerald'); }; });
+  };
+  bd.querySelector('#it-f-search').onclick = () => runPlaceSearch(true);
+  titleInp.addEventListener('input', () => { if (searchDebounce) clearTimeout(searchDebounce); if (titleInp.value.trim().length < 3) { hitsBox.innerHTML = ''; return; } searchDebounce = setTimeout(() => runPlaceSearch(false), 700); });
+
   function applyMapsParse(rawText) {
     const parsed = S.parseMapsClipboardText(rawText);
     if (parsed.mapUrl) {
@@ -2117,6 +2327,9 @@ function openEditModal(draft = {}) {
     }
     if (parsed.title) {
       titleInp.value = parsed.title;
+    }
+    if (parsed.note && noteInp && !noteInp.value.trim()) {
+      noteInp.value = parsed.note;
     }
     if (parsed.mapUrl || parsed.title) {
       toast(parsed.mapUrl ? '📍 מיקום וקישור מ-Maps נקלטו!' : '📋 הודבק מהלוח', 'emerald');
@@ -2203,9 +2416,10 @@ function openEditModal(draft = {}) {
       day: selDay,
       startMin: sMin,
       endMin: eMin,
-      color,
-      mapUrl: S.safeUrl(mapInp.value),
-      note: bd.querySelector('#it-f-note').value.trim()
+      color, mapUrl: S.safeUrl(mapInp.value), note: bd.querySelector('#it-f-note').value.trim(),
+      ...(selLat !== null && selLng !== null ? { lat: selLat, lng: selLng } : {}),
+      ...(selPlaceId ? { placeId: selPlaceId } : {}),
+      ...(selPlaceType ? { placeType: selPlaceType } : {})
     });
     if (!saved && undoUid) {
       ui.undoStack = ui.undoStack.filter((x) => x.uid !== undoUid);
@@ -2222,12 +2436,41 @@ function openEditModal(draft = {}) {
 
   document.body.appendChild(bd);
   syncVisualViewport();
-  if (!draft.title) setTimeout(() => titleInp.focus(), 40);
+  window.app?._v82SyncViewport?.();
+  if (!draft.title) setTimeout(() => titleInp.focus({ preventScroll: true }), 40);
 }
 
 // =========================================================================
 // JSON Import / Export Modal
 // =========================================================================
+function openItineraryAiModal() {
+  const S = getStore(); closeModal(); const trip = ui.trip; if (!trip || !S) return;
+  const bd = document.createElement('div'); bd.id = 'pd-it-modal'; bd.className = 'it-modal-bd'; bd.setAttribute('data-v82-flex-stage', '1');
+  bd.innerHTML = `<div class="it-modal-card"><div class="it-modal-hdr"><h3>✨ עוזר AI ללו״ז (${S.escHtml(trip.name)})</h3><button type="button" class="it-btn ghost sm" id="it-ai-close">✕</button></div><div class="it-modal-body"><div class="it-chip-row"><button type="button" class="it-chip" data-ai-q="אחרנו ב-30 דקות — דחה את התחנות הבאות היום בהתאם">🕒 אחרנו 30 דק׳</button><button type="button" class="it-chip" data-ai-q="שבץ מסעדה קרובה מהבלת״ם לצהריים/ערב בשעה הפנויה הבאה">🍽️ אוכל מהבלת״ם</button><button type="button" class="it-chip" data-ai-q="סדר את תחנות היום בסדר גאוגרפי והגיוני">🗺️ סדר מסלול</button><button type="button" class="it-chip" data-ai-q="הצע חלופה מקורה לגשם היום">🌦️ חלופה לגשם</button></div><textarea class="it-ta" id="it-ai-input" rows="3" placeholder="כתוב מה לשנות בלו״ז..."></textarea><div id="it-ai-preview" style="display:none;flex-direction:column;gap:6px;padding:10px;border-radius:12px;background:var(--it-surface-2);font-size:12.5px"></div></div><div class="it-modal-foot"><button type="button" class="it-btn primary" id="it-ai-run">✨ הצע שינוי (Diff)</button><button type="button" class="it-btn ok" id="it-ai-apply" style="display:none">✅ החל שינויים</button></div></div>`;
+  const openedAt = Date.now(); bd.onclick = (e) => { if (e.target === bd && (Date.now() - openedAt) > 320) closeModal(); }; bd.querySelector('#it-ai-close').onclick = closeModal;
+  const inp = bd.querySelector('#it-ai-input'), prevBox = bd.querySelector('#it-ai-preview'), runBtn = bd.querySelector('#it-ai-run'), applyBtn = bd.querySelector('#it-ai-apply');
+  let pendingOps = null;
+  const runCmd = async () => {
+    const instruction = inp.value.trim(); if (!instruction) { toast('הקלד הנחיה ✨', 'amber'); return; }
+    runBtn.disabled = true; runBtn.textContent = '✨ חושב...'; prevBox.style.display = 'none'; applyBtn.style.display = 'none'; pendingOps = null;
+    const res = await S.edgeFetch?.('/ai/itinerary-command', { method: 'POST', body: { instruction, day: ui.selectedDay === 'backlog' ? S.todayISO(0) : ui.selectedDay, trip: { id: trip.id, name: trip.name, baseCity: trip.baseCity || '' }, items: S.getTripItems(trip.id) } }, 9500);
+    runBtn.disabled = false; runBtn.textContent = '✨ הצע שינוי (Diff)';
+    if (!res?.ok || !Array.isArray(res.ops) || !res.ops.length) { toast('לא התקבלו שינויים מ-AI (ודא Edge v7.9.21)', 'amber'); return; }
+    pendingOps = res.ops;
+    prevBox.innerHTML = `<div style="font-weight:900;color:var(--it-accent)">${S.escHtml(res.summaryHe || 'תצוגה מקדימה:')}</div>${res.ops.map((o) => `<div>${o.op === 'add' ? '➕' : (o.op === 'delete' ? '🗑️' : '✏️')} <strong>${S.escHtml(o.title || o.id)}</strong></div>`).join('')}`;
+    prevBox.style.display = 'flex'; applyBtn.style.display = 'inline-flex';
+  };
+  bd.querySelectorAll('[data-ai-q]').forEach((b) => { b.onclick = () => { inp.value = b.dataset.aiQ || ''; runCmd(); }; });
+  runBtn.onclick = runCmd;
+  applyBtn.onclick = () => {
+    if (!pendingOps?.length) return;
+    const prevItems = S.getTripItems(trip.id).map((x) => ({ ...x }));
+    const undoUid = pushUndo({ kind: 'bulk', tripId: trip.id, prevItems, label: 'שינויי AI בלו״ז' });
+    for (const o of pendingOps) { if (o.op === 'delete' && o.id) S.deleteItem(trip.id, o.id); else if (o.op === 'update' && o.id) { const cur = S.getTripItems(trip.id).find((x) => x.id === o.id); if (cur) { const patch = { ...cur }; if (o.day !== undefined && o.day !== null) patch.day = o.day; if (Number.isFinite(Number(o.startMin)) && Number(o.startMin) >= 0 && (o.startMin > 0 || patch.day === '')) patch.startMin = Number(o.startMin); if (Number.isFinite(Number(o.endMin)) && Number(o.endMin) > 0) patch.endMin = Number(o.endMin); if (typeof o.title === 'string' && o.title.trim()) patch.title = o.title.trim(); if (typeof o.note === 'string' && o.note.trim()) patch.note = o.note.trim(); if (['indigo', 'teal', 'amber', 'emerald', 'rose', 'slate'].includes(o.color)) patch.color = o.color; S.saveItem(trip.id, { ...patch, id: cur.id }); } } else if (o.op === 'add' && o.title) S.saveItem(trip.id, { ...o, id: undefined }); }
+    haptic(12); closeModal(); if (ui.open) renderOverlay({ preserveScroll: true }); toast(`✨ הוחלו ${pendingOps.length} שינויי AI!`, 'emerald', undoAction(undoUid));
+  };
+  document.body.appendChild(bd); syncVisualViewport(); window.app?._v82SyncViewport?.();
+}
 function openImportExportModal() {
   const S = getStore();
   closeModal();
@@ -2237,6 +2480,7 @@ function openImportExportModal() {
   const bd = document.createElement('div');
   bd.id = 'pd-it-modal';
   bd.className = 'it-modal-bd';
+  bd.setAttribute('data-v82-flex-stage', '1');
   bd.innerHTML = `
     <div class="it-modal-card">
       <div class="it-modal-hdr">
@@ -2256,6 +2500,8 @@ function openImportExportModal() {
           <span style="font-size:12px;color:var(--it-muted)">כרגע בטיול: <strong>${current.length} תחנות</strong></span>
           <button type="button" class="it-btn ghost sm" id="it-exp-copy">📋 העתק גיבוי JSON</button>
         </div>
+        ${trip.sheetId ? `<div style="border-top:1px solid var(--it-border);padding-top:10px;display:flex;flex-direction:column;gap:6px"><span class="it-lbl">📊 סנכרון Google Sheets (Pulse_Sync)</span><div style="display:flex;gap:6px"><button type="button" class="it-btn primary sm" id="it-sh-pull" style="flex:1">⬇️ משוך מ-Drive</button><button type="button" class="it-btn ghost sm" id="it-sh-push" style="flex:1">⬆️ דחוף ל-Drive</button></div></div>` : ''}
+        <div style="border-top:1px solid var(--it-border);padding-top:10px;display:flex;flex-direction:column;gap:6px"><button type="button" class="it-btn ghost sm" id="it-tm-load" style="width:100%">🕒 שחזר גרסה קודמת (Time Machine)</button><div id="it-tm-list" style="display:none;flex-direction:column;gap:5px"></div></div>
       </div>
     </div>
   `;
@@ -2290,13 +2536,15 @@ function openImportExportModal() {
     if (current.length && !window.confirm('להחליף את כל הלו״ז הקיים של הטיול בנתונים שהודבקו?')) return;
     parseAndImport(true);
   };
-  bd.querySelector('#it-exp-copy').onclick = () => {
-    const json = JSON.stringify({ trip: trip.name, items: current }, null, 2);
-    if (window.app?.copyText) window.app.copyText(json);
-    else navigator.clipboard?.writeText?.(json).then(() => toast('הועתק ללוח 📋', 'emerald'));
-  };
+  bd.querySelector('#it-exp-copy').onclick = () => { const json = JSON.stringify({ trip: trip.name, items: current }, null, 2); if (window.app?.copyText) window.app.copyText(json); else navigator.clipboard?.writeText?.(json).then(() => toast('הועתק ללוח 📋', 'emerald')); };
+  const shPull = bd.querySelector('#it-sh-pull'); if (shPull) shPull.onclick = () => { closeModal(); syncFromGoogleSheetIfLinked({ manual: true, mode: 'pull' }); };
+  const shPush = bd.querySelector('#it-sh-push'); if (shPush) shPush.onclick = () => { closeModal(); syncFromGoogleSheetIfLinked({ manual: true, mode: 'push' }); };
+  const tmBtn = bd.querySelector('#it-tm-load'), tmBox = bd.querySelector('#it-tm-list');
+  if (tmBtn && tmBox) tmBtn.onclick = async () => { tmBtn.disabled = true; const snaps = await S.loadItineraryHistorySnapshots?.(trip.id) || []; tmBtn.disabled = false; if (!snaps.length) { tmBox.innerHTML = '<div style="font-size:12px;color:var(--it-muted);text-align:center">אין גרסאות שמורות.</div>'; tmBox.style.display = 'flex'; return; } tmBox.innerHTML = snaps.map((sn, idx) => `<button type="button" class="it-search-hit" data-tm-idx="${idx}"><strong>🕒 ${S.escHtml(sn.label || 'גרסה')} (${sn.count || 0})</strong><span>${S.escHtml(new Date(sn.ts || 0).toLocaleString('he-IL'))}</span></button>`).join(''); tmBox.style.display = 'flex'; tmBox.querySelectorAll('[data-tm-idx]').forEach((b) => { b.onclick = () => { const sn = snaps[Number(b.dataset.tmIdx)]; if (!sn?.items) return; const undoUid = pushUndo({ kind: 'bulk', tripId: trip.id, prevItems: S.getTripItems(trip.id).map((x) => ({ ...x })), label: 'שחזור Time Machine' }); S.importItems(trip.id, sn.items, { replace: true }); closeModal(); if (ui.open) renderOverlay({ preserveScroll: true }); toast(`🕒 שוחזרה גרסה (${sn.items.length} תחנות)!`, 'emerald', undoAction(undoUid)); }; }); };
 
   document.body.appendChild(bd);
+  syncVisualViewport();
+  window.app?._v82SyncViewport?.();
 }
 
 // =========================================================================
@@ -2310,6 +2558,13 @@ export function openTripItinerary(trip, opts = {}) {
   if (ui.undoTripId && ui.undoTripId !== trip.id) {
     ui.undoStack = [];
     ui.undoTripId = trip.id;
+    ui.legFilter = 'all';
+    ui.dayRoutesCache = {};
+    ui.backlogEtaMap = {};
+    ui.lastSheetHash = '';
+    ui.appSyncRev = 0;
+    ui.weatherData = null;
+    ui.weatherTripId = '';
   }
   ui.trip = trip;
   const days = S.getTripDays(trip);
@@ -2372,6 +2627,12 @@ export function openTripItinerary(trip, opts = {}) {
 
   S.syncFromCloud(trip.id, true);
   renderOverlay({ preserveScroll: false });
+  refreshWeatherAndRoutesAsync();
+  if (ui.sheetsSyncTimer) { clearInterval(ui.sheetsSyncTimer); ui.sheetsSyncTimer = null; }
+  if (trip.sheetId) {
+    syncFromGoogleSheetIfLinked({ manual: false, mode: 'pull' });
+    ui.sheetsSyncTimer = setInterval(() => { if (ui.open && ui.trip?.sheetId) syncFromGoogleSheetIfLinked({ manual: false, mode: 'pull' }); }, 5 * 60 * 1000);
+  }
 
   if (opts.openAdd) {
     const d = opts.draft || {};

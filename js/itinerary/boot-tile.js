@@ -1,10 +1,10 @@
-// Pulse Duo v8.5.5 — Trip Itinerary Lightweight Boot Tile, Firebase Sync & Lazy Loader (Audited)
-// Replaces Travel Hub Cash tile cleanly with 0 changes to v82-travel-ui.js, index.html, sw.js or Firebase Rules.
+// Pulse Duo v8.7.0 — Trip Itinerary Lightweight Boot Tile, Native Maps/Waze Deep-Links, Day-Trip Capsule & Firebase Sync
+// Works seamlessly with v82-ios-guard.js, v82-travel-ui.js & engines.js (v8.7.0).
 
 if (!window.__PULSE_ITINERARY_BOOT__) {
   window.__PULSE_ITINERARY_BOOT__ = true;
 
-  const ITINERARY_VER = '8.5.5';
+  const ITINERARY_VER = '8.7.0';
   const LOCAL_KEY = 'ra_v85_trip_itinerary_v1';
   const QUEUE_KEY = 'ra_v85_trip_itinerary_q_v1';
   const COLORS = ['indigo', 'teal', 'amber', 'emerald', 'rose', 'slate'];
@@ -111,16 +111,27 @@ if (!window.__PULSE_ITINERARY_BOOT__) {
     }
 
     const color = COLORS.includes(raw.color) ? raw.color : 'indigo';
+    const cleanMapUrl = safeUrl(raw.mapUrl || raw.url || '');
+    let rawLat = raw.lat !== undefined && raw.lat !== null && raw.lat !== '' ? Number(raw.lat) : NaN;
+    let rawLng = raw.lng !== undefined && raw.lng !== null && raw.lng !== '' ? Number(raw.lng) : NaN;
+    if ((!Number.isFinite(rawLat) || !Number.isFinite(rawLng)) && cleanMapUrl) {
+      const fromUrl = extractCoordsFromUrl(cleanMapUrl);
+      if (fromUrl) { rawLat = Number(fromUrl.lat); rawLng = Number(fromUrl.lng); }
+    }
+    const hasCoords = Number.isFinite(rawLat) && Number.isFinite(rawLng) && Math.abs(rawLat) <= 90 && Math.abs(rawLng) <= 180;
+    const placeId = String(raw.placeId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
+    const placeType = String(raw.placeType || '').trim().slice(0, 64);
+    const rowHash = String(raw.rowHash || '').trim().slice(0, 32);
     return {
-      id,
-      day,
-      startMin: sMin,
-      endMin: eMin,
+      id, day, startMin: sMin, endMin: eMin,
       title: String(raw.title || '').trim().slice(0, 120),
-      mapUrl: safeUrl(raw.mapUrl || raw.url || ''),
+      mapUrl: cleanMapUrl,
       note: String(raw.note || raw.notes || '').trim().slice(0, 400),
-      color,
-      done: Boolean(raw.done),
+      color, done: Boolean(raw.done),
+      ...(hasCoords ? { lat: rawLat, lng: rawLng } : {}),
+      ...(placeId ? { placeId } : {}),
+      ...(placeType ? { placeType } : {}),
+      ...(rowHash ? { rowHash } : {}),
       updatedAt: Number(raw.updatedAt) || Date.now()
     };
   }
@@ -165,7 +176,19 @@ if (!window.__PULSE_ITINERARY_BOOT__) {
       const hit = list.find((t) => t && t.id === targetId);
       if (hit) return hit;
     }
-    return list.find((t) => t && (t.status === 'active' || t.isActive || t.active)) || list.find((t) => t && t.id) || null;
+    const expTrip = list.find((t) => t && (t.status === 'active' || t.isActive || t.active) && !t.itineraryOnly);
+    return expTrip || list.find((t) => t && (t.status === 'active' || t.isActive || t.active)) || list.find((t) => t && t.id) || null;
+  }
+
+  function getActiveDayTrip(app) {
+    if (!app) return null;
+    let list = [];
+    if (Array.isArray(app.tripsList) && app.tripsList.length) list = app.tripsList;
+    else if (app.tripsMap && typeof app.tripsMap === 'object') list = Object.values(app.tripsMap);
+    else if (app.trips && typeof app.trips === 'object') list = Array.isArray(app.trips) ? app.trips : Object.values(app.trips);
+    let metaMap = {};
+    try { metaMap = JSON.parse(localStorage.getItem('ra_v86_trip_meta_v1') || '{}') || {}; } catch {}
+    return list.find((t) => t && t.id && (t.status === 'active' || t.isActive || t.active) && (Boolean(t.itineraryOnly) || Boolean(metaMap[t.id]?.itineraryOnly))) || null;
   }
 
   function getCloudConfig() {
@@ -219,11 +242,116 @@ if (!window.__PULSE_ITINERARY_BOOT__) {
     return Array.from({ length: span }, (_, i) => addDaysISO(start, i));
   }
 
+  const ISRAEL_TRIP_RE = /(?:ישראל|גליל|גולן|כרמל|זכרון|זיכרון|חיפה|תל\s*אביב|ת״א|ירושלים|אילת|ים\s*המלח|נגב|ערבה|צפון|דרום|כנרת|צפת|עכו|קיסריה|יפו|הרצליה|נתניה|אשדוד|באר\s*שבע|עמק|יקב|יקבים|israel|galilee|golan|haifa|tel\s*aviv|jerusalem|eilat)/i;
+
+  function isIsraelTrip(trip) {
+    if (!trip) return false;
+    if (trip.itineraryOnly) return true;
+    if (String(trip.currency || '').toUpperCase() === 'ILS') return true;
+    return ISRAEL_TRIP_RE.test(String(trip.name || ''));
+  }
+
+  function extractCoordsFromUrl(url = '') {
+    const s = String(url || '');
+    if (!s) return null;
+    const mAt = s.match(/@(-?\d{1,2}\.\d{3,}),(-?\d{1,3}\.\d{3,})/);
+    if (mAt) return { lat: mAt[1], lng: mAt[2] };
+    const mBang = s.match(/!3d(-?\d{1,2}\.\d{3,})!4d(-?\d{1,3}\.\d{3,})/);
+    if (mBang) return { lat: mBang[1], lng: mBang[2] };
+    const mLl = s.match(/[?&](?:ll|q|query|destination)=(-?\d{1,2}\.\d{3,}),\s*(-?\d{1,3}\.\d{3,})/);
+    if (mLl) return { lat: mLl[1], lng: mLl[2] };
+    return null;
+  }
+
   function buildMapsLink(item, tripName = '') {
     if (item?.mapUrl && safeUrl(item.mapUrl)) return item.mapUrl;
     const q = [item?.title || '', tripName || ''].filter(Boolean).join(' ').trim();
     if (!q) return '';
     return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
+  }
+
+  function buildWazeLink(item, tripName = '') {
+    const coords = extractCoordsFromUrl(item?.mapUrl || '');
+    if (coords) {
+      return `https://waze.com/ul?ll=${encodeURIComponent(`${coords.lat},${coords.lng}`)}&navigate=yes`;
+    }
+    const q = [item?.title || '', tripName || ''].filter(Boolean).join(' ').trim();
+    if (!q) return '';
+    return `https://waze.com/ul?q=${encodeURIComponent(q)}&navigate=yes`;
+  }
+
+  function launchAppSchemeWithFallback(schemeUrl, webFallbackUrl) {
+    if (!schemeUrl) {
+      if (webFallbackUrl) window.open(webFallbackUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    let settled = false;
+    let timer = null;
+    const cleanup = () => {
+      settled = true;
+      if (timer) { clearTimeout(timer); timer = null; }
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('pagehide', onHide);
+      window.removeEventListener('blur', onHide);
+    };
+    const onVis = () => { if (document.visibilityState === 'hidden') cleanup(); };
+    const onHide = () => cleanup();
+    document.addEventListener('visibilitychange', onVis, { passive: true });
+    window.addEventListener('pagehide', onHide, { passive: true });
+    window.addEventListener('blur', onHide, { passive: true });
+
+    timer = setTimeout(() => {
+      if (settled) return;
+      cleanup();
+      if (webFallbackUrl && document.visibilityState !== 'hidden') {
+        window.open(webFallbackUrl, '_blank', 'noopener,noreferrer');
+      }
+    }, 1200);
+
+    try {
+      window.location.href = schemeUrl;
+    } catch {
+      cleanup();
+      if (webFallbackUrl) window.open(webFallbackUrl, '_blank', 'noopener,noreferrer');
+    }
+  }
+
+  function openMapsLink(item, trip = null, prefer = 'auto') {
+    const tripName = typeof trip === 'string' ? trip : (trip?.name || '');
+    const israel = typeof trip === 'object' ? isIsraelTrip(trip) : ISRAEL_TRIP_RE.test(tripName);
+    const mode = prefer === 'waze' ? 'waze' : (prefer === 'gmaps' ? 'gmaps' : (israel ? 'waze' : 'gmaps'));
+    const ua = String(navigator?.userAgent || '');
+    const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator?.platform === 'MacIntel' && (navigator?.maxTouchPoints || 0) > 1);
+    const coords = extractCoordsFromUrl(item?.mapUrl || '');
+    const q = [item?.title || '', tripName || ''].filter(Boolean).join(' ').trim();
+
+    if (mode === 'waze') {
+      const webUrl = buildWazeLink(item, tripName);
+      if (!webUrl) return;
+      if (isIOS) {
+        const scheme = coords
+          ? `waze://?ll=${encodeURIComponent(`${coords.lat},${coords.lng}`)}&navigate=yes`
+          : `waze://?q=${encodeURIComponent(q)}&navigate=yes`;
+        launchAppSchemeWithFallback(scheme, webUrl);
+      } else {
+        window.open(webUrl, '_blank', 'noopener,noreferrer');
+      }
+      return;
+    }
+
+    const webUrl = buildMapsLink(item, tripName);
+    if (!webUrl) return;
+    const isShortMapsLink = /^https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps)\//i.test(webUrl);
+    if (isIOS && !isShortMapsLink) {
+      const scheme = coords
+        ? `comgooglemaps://?center=${encodeURIComponent(`${coords.lat},${coords.lng}`)}&q=${encodeURIComponent(`${coords.lat},${coords.lng}`)}`
+        : (q ? `comgooglemaps://?q=${encodeURIComponent(q)}` : '');
+      if (scheme) {
+        launchAppSchemeWithFallback(scheme, webUrl);
+        return;
+      }
+    }
+    window.open(webUrl, '_blank', 'noopener,noreferrer');
   }
 
   function notifyListeners(tripId) {
@@ -482,15 +610,20 @@ if (!window.__PULSE_ITINERARY_BOOT__) {
 
   function parseMapsClipboardText(raw = '') {
     const text = String(raw || '').trim();
-    if (!text) return { title: '', mapUrl: '' };
+    if (!text) return { title: '', mapUrl: '', note: '' };
 
     const urlMatch = text.match(/https?:\/\/[^\s<>"']+/i);
     const mapUrl = urlMatch ? urlMatch[0].replace(/[),.;]+$/, '') : '';
-    let remainder = mapUrl ? text.replace(urlMatch[0], ' ').trim() : text;
-    remainder = remainder.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)[0] || '';
-    remainder = remainder.replace(/^[-–—•·:\s]+|[-–—•·:\s]+$/g, '').trim();
+    const cleanedBlock = mapUrl ? text.replace(urlMatch[0], '\n') : text;
+    const isNoiseLine = (line) => /^(?:[★⭐]?\s*\d[.,]\d(?:\s*\([\d,]+\))?|\$+|[₪€£]{1,4}|פתוח\b|סגור\b|open\b|closed\b|shared\s+via\b|google\s+maps|waze|apple\s+maps)$/i.test(line);
+    const lines = cleanedBlock
+      .split(/\r?\n/)
+      .map((l) => l.replace(/^[-–—•·:\s]+|[-–—•·:\s]+$/g, '').trim())
+      .filter((l) => l && !isNoiseLine(l));
 
-    let title = remainder;
+    let title = lines[0] || '';
+    let note = lines.slice(1).join(' • ').trim();
+
     if (!title && mapUrl) {
       try {
         const u = new URL(mapUrl);
@@ -506,7 +639,7 @@ if (!window.__PULSE_ITINERARY_BOOT__) {
       } catch {}
     }
 
-    return { title: title.slice(0, 120), mapUrl: safeUrl(mapUrl) };
+    return { title: title.slice(0, 120), mapUrl: safeUrl(mapUrl), note: note.slice(0, 220) };
   }
 
   function computeTileSummary(trip) {
@@ -587,6 +720,81 @@ if (!window.__PULSE_ITINERARY_BOOT__) {
         white-space: nowrap;
         flex-shrink: 0;
       }
+      .pd-daytrip-capsule {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 9px 12px;
+        margin: 8px 0 2px;
+        border-radius: 15px;
+        background: linear-gradient(135deg, rgba(14, 165, 233, 0.15), rgba(16, 185, 129, 0.13)), var(--card, #ffffff);
+        border: 1.5px solid rgba(14, 165, 233, 0.34);
+        box-shadow: 0 4px 14px rgba(14, 165, 233, 0.12);
+        cursor: pointer;
+        direction: rtl;
+        touch-action: manipulation;
+      }
+      html.dark .pd-daytrip-capsule {
+        background: linear-gradient(135deg, rgba(14, 165, 233, 0.22), rgba(16, 185, 129, 0.16)), var(--card, #111a2e);
+        border-color: rgba(56, 189, 248, 0.38);
+      }
+      .pd-daytrip-cap-main {
+        min-width: 0;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .pd-daytrip-cap-title {
+        font-size: 13px;
+        font-weight: 900;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .pd-daytrip-cap-sub {
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--text-2, #475569);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      html.dark .pd-daytrip-cap-sub { color: #cbd5e1; }
+      .pd-daytrip-cap-acts {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+      .pd-daytrip-cap-btn {
+        border: 0;
+        border-radius: 10px;
+        padding: 6px 10px;
+        min-height: 36px;
+        font-size: 11.5px;
+        font-weight: 900;
+        font-family: inherit;
+        background: linear-gradient(135deg, #0284c7, #0d9488);
+        color: #ffffff;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .pd-daytrip-cap-nav {
+        border: 1px solid rgba(14, 165, 233, 0.35);
+        background: rgba(14, 165, 233, 0.14);
+        color: #0369a1;
+        border-radius: 10px;
+        padding: 6px 9px;
+        min-height: 36px;
+        font-size: 11.5px;
+        font-weight: 900;
+        font-family: inherit;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      html.dark .pd-daytrip-cap-nav { color: #7dd3fc; background: rgba(56, 189, 248, 0.2); }
     `;
     document.head.appendChild(s);
   }
@@ -608,13 +816,70 @@ if (!window.__PULSE_ITINERARY_BOOT__) {
     return null;
   }
 
+  function refreshHomeDayTripCapsule(app, main) {
+    const existing = main.querySelector('#pd-daytrip-capsule');
+    const dayTrip = getActiveDayTrip(app);
+    if (!dayTrip) {
+      if (existing) existing.remove();
+      return;
+    }
+    injectBootStyle();
+    syncFromCloud(dayTrip.id, false);
+    const summary = computeTileSummary(dayTrip);
+    const sig = `cap|${summary.sig}`;
+    if (existing && existing.dataset.capSig === sig) return;
+
+    const nextStop = summary.nextStop;
+    const cap = existing || document.createElement('section');
+    cap.id = 'pd-daytrip-capsule';
+    cap.className = 'pd-daytrip-capsule';
+    cap.dataset.capSig = sig;
+    cap.dataset.daytripId = dayTrip.id;
+    cap.setAttribute('role', 'button');
+    cap.setAttribute('tabindex', '0');
+
+    const subText = nextStop
+      ? `${minToHHMM(nextStop.startMin)} • ${nextStop.title}`
+      : summary.sub;
+
+    cap.innerHTML = `
+      <div class="pd-daytrip-cap-main">
+        <div class="pd-daytrip-cap-title">🗺️ טיול יום: ${escHtml(dayTrip.name)}</div>
+        <div class="pd-daytrip-cap-sub">${escHtml(subText)}</div>
+      </div>
+      <div class="pd-daytrip-cap-acts">
+        ${nextStop ? `<button type="button" data-it-cap-act="nav" data-tid="${escHtml(dayTrip.id)}" data-item-id="${escHtml(nextStop.id)}" class="pd-daytrip-cap-nav">🚗 Waze</button>` : ''}
+        <button type="button" data-it-cap-act="open" data-tid="${escHtml(dayTrip.id)}" class="pd-daytrip-cap-btn">ללו״ז ←</button>
+      </div>
+    `;
+
+    if (!existing) {
+      const greeting = main.querySelector('.hub-greeting');
+      const grid = main.querySelector('.hub-grid');
+      if (greeting && greeting.parentNode) {
+        greeting.insertAdjacentElement('afterend', cap);
+      } else if (grid && grid.parentNode) {
+        grid.parentNode.insertBefore(cap, grid);
+      } else {
+        main.insertBefore(cap, main.firstChild);
+      }
+    }
+  }
+
   function refreshTravelTileInDom() {
     const app = window.app;
-    if (!app || app.tab !== 'travel') return;
-    const trip = resolveCurrentTrip(app);
-    if (!trip) return;
+    if (!app) return;
     const main = document.getElementById('main-root');
     if (!main) return;
+
+    if (app.tab === 'hub') {
+      refreshHomeDayTripCapsule(app, main);
+      return;
+    }
+    if (app.tab !== 'travel') return;
+
+    const trip = resolveCurrentTrip(app);
+    if (!trip) return;
 
     injectBootStyle();
 
@@ -633,6 +898,7 @@ if (!window.__PULSE_ITINERARY_BOOT__) {
       }
 
       const navUrl = summary.nextStop ? buildMapsLink(summary.nextStop, trip.name) : '';
+      const navLbl = isIsraelTrip(trip) ? '🚗 Waze' : '📍 נווט';
 
       tile.classList.remove('tile-pool', 'tile-cash');
       tile.classList.add('tile-itinerary');
@@ -654,7 +920,7 @@ if (!window.__PULSE_ITINERARY_BOOT__) {
         </div>
         <div class="hub-cta-row">
           ${navUrl
-            ? `<button type="button" data-it-tile-act="nav" data-url="${escHtml(navUrl)}" class="hub-cta-btn">📍 נווט</button>
+            ? `<button type="button" data-it-tile-act="nav" data-tid="${escHtml(trip.id)}" data-item-id="${escHtml(summary.nextStop.id)}" data-url="${escHtml(navUrl)}" class="hub-cta-btn">${navLbl}</button>
                <button type="button" data-it-tile-act="add" class="hub-mic-btn" title="הוסף תחנה" aria-label="הוסף תחנה">＋</button>`
             : `<button type="button" data-it-tile-act="add" class="hub-cta-btn">+ תחנה ללו״ז</button>`}
         </div>
@@ -664,7 +930,7 @@ if (!window.__PULSE_ITINERARY_BOOT__) {
 
     if (app.travelView === 'expenses' || app.travelView === 'balance') {
       const subhead = main.querySelector('.travel-subhead');
-      if (subhead && !subhead.querySelector('.pd-it-cash-shortcut')) {
+      if (subhead && !subhead.querySelector('.pd-it-cash-shortcut, .v86-cash-subhead-btn')) {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'pd-it-cash-shortcut';
@@ -709,7 +975,7 @@ if (!window.__PULSE_ITINERARY_BOOT__) {
             </div>
           </div>
           <div class="peek-act-wrap">
-            ${url ? `<button type="button" data-it-peek-act="nav" data-url="${escHtml(url)}" class="peek-act-btn" title="נווט">📍</button>` : ''}
+            ${url ? `<button type="button" data-it-peek-act="nav" data-tid="${escHtml(trip.id)}" data-item-id="${escHtml(it.id)}" data-url="${escHtml(url)}" class="peek-act-btn" title="נווט">${isIsraelTrip(trip) ? '🚗' : '📍'}</button>` : ''}
             <button type="button" data-it-peek-act="done" data-tid="${escHtml(trip.id)}" data-id="${escHtml(it.id)}" class="peek-act-btn is-check" title="סמן בוצע">✓</button>
           </div>
         </div>
@@ -746,7 +1012,7 @@ if (!window.__PULSE_ITINERARY_BOOT__) {
 
   async function loadItineraryModule() {
     if (!itineraryModPromise) {
-      itineraryModPromise = import('./trip-itinerary.js').catch((err) => {
+      itineraryModPromise = import('./trip-itinerary.js?v=8.7.0').catch((err) => {
         itineraryModPromise = null;
         throw err;
       });
@@ -756,7 +1022,8 @@ if (!window.__PULSE_ITINERARY_BOOT__) {
 
   async function openItineraryFull(opts = {}) {
     const app = window.app;
-    const trip = resolveCurrentTrip(app);
+    const explicitTrip = opts?.trip || (opts?.tripId && app?.tripsMap?.[opts.tripId]) || null;
+    const trip = explicitTrip || resolveCurrentTrip(app) || getActiveDayTrip(app);
     if (!trip) {
       app?.toast?.('אין טיול פעיל כרגע — פתח טיול קודם ✈️', 'amber');
       return;
@@ -905,14 +1172,44 @@ if (!window.__PULSE_ITINERARY_BOOT__) {
 
   function bindGlobalEvents() {
     document.addEventListener('click', (e) => {
+      const capActBtn = e.target?.closest?.('[data-it-cap-act]');
+      if (capActBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const act = capActBtn.dataset.itCapAct;
+        const tid = capActBtn.dataset.tid || '';
+        const trip = window.app?.tripsMap?.[tid] || getActiveDayTrip(window.app);
+        if (act === 'nav') {
+          const it = storeMap[tid]?.[capActBtn.dataset.itemId];
+          if (it) openMapsLink(it, trip, 'auto');
+        } else if (trip) {
+          openItineraryFull({ trip });
+        }
+        return;
+      }
+
+      const capWrap = e.target?.closest?.('#pd-daytrip-capsule');
+      if (capWrap) {
+        e.preventDefault();
+        e.stopPropagation();
+        const tid = capWrap.dataset.daytripId || '';
+        const trip = window.app?.tripsMap?.[tid] || getActiveDayTrip(window.app);
+        if (trip) openItineraryFull({ trip });
+        return;
+      }
+
       const tileActBtn = e.target?.closest?.('[data-it-tile-act]');
       if (tileActBtn) {
         if (window.app?.peekActive || window.app?.suppressNextClick) return;
         e.preventDefault();
         e.stopPropagation();
         const act = tileActBtn.dataset.itTileAct;
-        if (act === 'nav' && tileActBtn.dataset.url) {
-          window.open(tileActBtn.dataset.url, '_blank', 'noopener,noreferrer');
+        if (act === 'nav') {
+          const tid = tileActBtn.dataset.tid || resolveCurrentTrip(window.app)?.id || '';
+          const trip = window.app?.tripsMap?.[tid] || resolveCurrentTrip(window.app);
+          const it = storeMap[tid]?.[tileActBtn.dataset.itemId];
+          if (it) openMapsLink(it, trip, 'auto');
+          else if (tileActBtn.dataset.url) window.open(tileActBtn.dataset.url, '_blank', 'noopener,noreferrer');
         } else if (act === 'add') {
           openItineraryFull({ openAdd: true });
         }
@@ -933,8 +1230,12 @@ if (!window.__PULSE_ITINERARY_BOOT__) {
         e.preventDefault();
         e.stopPropagation();
         const act = peekBtn.dataset.itPeekAct;
-        if (act === 'nav' && peekBtn.dataset.url) {
-          window.open(peekBtn.dataset.url, '_blank', 'noopener,noreferrer');
+        if (act === 'nav') {
+          const tid = peekBtn.dataset.tid || resolveCurrentTrip(window.app)?.id || '';
+          const trip = window.app?.tripsMap?.[tid] || resolveCurrentTrip(window.app);
+          const it = storeMap[tid]?.[peekBtn.dataset.itemId];
+          if (it) openMapsLink(it, trip, 'auto');
+          else if (peekBtn.dataset.url) window.open(peekBtn.dataset.url, '_blank', 'noopener,noreferrer');
         } else if (act === 'done') {
           const tid = peekBtn.dataset.tid;
           const id = peekBtn.dataset.id;
@@ -971,13 +1272,85 @@ if (!window.__PULSE_ITINERARY_BOOT__) {
     if (mainEl && typeof MutationObserver !== 'undefined') {
       let t = null;
       const obs = new MutationObserver(() => {
-        if (t || window.app?.tab !== 'travel') return;
+        if (t || (window.app?.tab !== 'travel' && window.app?.tab !== 'hub')) return;
         t = setTimeout(() => { t = null; refreshTravelTileInDom(); }, 40);
       });
       obs.observe(mainEl, { childList: true, subtree: false });
     }
   }
 
+  function haversineKm(lat1, lng1, lat2, lng2) {
+    const toRad = (d) => (Number(d) * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1), dLng = toRad(lng2 - lng1);
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+    return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+  function getEdgeConfig() {
+    const app = window.app;
+    return {
+      url: String(localStorage.getItem('ra_v72_edge_url') || app?.settings?.edgeUrl || '').trim().replace(/\/+$/, ''),
+      token: String(localStorage.getItem('ra_v72_edge_token') || app?.settings?.edgeToken || '').trim()
+    };
+  }
+  async function edgeFetch(path, { method = 'GET', body = undefined } = {}, timeoutMs = 8000) {
+    const { url, token } = getEdgeConfig();
+    if (!url || !token) return { ok: false, error: 'edge_not_configured' };
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+    try {
+      const res = await fetch(`${url}${path}`, {
+        method,
+        headers: { Authorization: `Bearer ${token}`, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        ...(ctrl ? { signal: ctrl.signal } : {})
+      });
+      if (!res.ok) return { ok: false, status: res.status };
+      return await res.json();
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; } finally { if (timer) clearTimeout(timer); }
+  }
+  const WEATHER_LS_KEY = 'ra_v87_open_meteo_cache_v1';
+  async function fetchOpenMeteoForecast(lat, lng) {
+    if (!Number.isFinite(Number(lat)) || !Number.isFinite(Number(lng))) return null;
+    const key = `${Number(lat).toFixed(2)},${Number(lng).toFixed(2)}`;
+    const now = Date.now();
+    let cache = {};
+    try { cache = JSON.parse(localStorage.getItem(WEATHER_LS_KEY) || '{}') || {}; } catch {}
+    if (cache[key] && (now - (cache[key].ts || 0)) < 3 * 3600 * 1000) return cache[key].data;
+    try {
+      const u = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lng)}&hourly=precipitation_probability,weather_code&daily=weather_code,temperature_2m_max,precipitation_probability_max&timezone=auto&forecast_days=14`;
+      const res = await fetch(u);
+      if (!res.ok) return null;
+      const data = await res.json();
+      cache[key] = { ts: now, data };
+      try { localStorage.setItem(WEATHER_LS_KEY, JSON.stringify(cache)); } catch {}
+      return data;
+    } catch { return null; }
+  }
+  async function saveItineraryHistorySnapshot(tripId, items, label = 'סנכרון') {
+    if (!tripId || !Array.isArray(items)) return false;
+    const { base, auth } = getCloudConfig(); if (!base) return false;
+    const qs = auth ? `?auth=${encodeURIComponent(auth)}` : '';
+    const histUrl = `${base}_snapshots/itinerary_history/${encodeURIComponent(tripId)}.json${qs}`;
+    try {
+      const prevRes = await fetch(histUrl).catch(() => null);
+      const list = (prevRes && prevRes.ok) ? (await prevRes.json().catch(() => [])) : [];
+      const arr = Array.isArray(list) ? list : [];
+      arr.unshift({ ts: Date.now(), label: String(label || 'גרסה').slice(0, 60), count: items.length, items: items.map((x) => ({ ...x })) });
+      const putRes = await fetch(histUrl, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(arr.slice(0, 5)) });
+      return Boolean(putRes && putRes.ok);
+    } catch { return false; }
+  }
+  async function loadItineraryHistorySnapshots(tripId) {
+    if (!tripId) return [];
+    const { base, auth } = getCloudConfig(); if (!base) return [];
+    const qs = auth ? `?auth=${encodeURIComponent(auth)}` : '';
+    try {
+      const res = await fetch(`${base}_snapshots/itinerary_history/${encodeURIComponent(tripId)}.json${qs}`);
+      if (!res.ok) return [];
+      const arr = await res.json();
+      return Array.isArray(arr) ? arr : [];
+    } catch { return []; }
+  }
   window.__PULSE_ITINERARY_STORE__ = {
     COLORS,
     MIN_DAY_MIN,
@@ -994,12 +1367,18 @@ if (!window.__PULSE_ITINERARY_BOOT__) {
     normalizeItem,
     parseMapsClipboardText,
     buildMapsLink,
+    buildWazeLink,
+    openMapsLink,
+    isIsraelTrip,
+    extractCoordsFromUrl,
     resolveCurrentTrip,
+    getActiveDayTrip,
     getTripItems,
     getTripDays,
     saveItem,
     deleteItem,
     importItems,
+    haversineKm, getEdgeConfig, edgeFetch, fetchOpenMeteoForecast, saveItineraryHistorySnapshot, loadItineraryHistorySnapshots,
     syncFromCloud,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }
   };
