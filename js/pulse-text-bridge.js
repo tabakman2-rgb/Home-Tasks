@@ -1,7 +1,9 @@
-// Pulse Duo v8.7.0 — Generic Text AI Bridge (.txt Export/Copy/Share + Forgiving Paste + Google Places Auto-Enrich)
+// Pulse Duo v8.8.0 — Generic Text AI Bridge (.txt Export/Copy/Share + Forgiving Paste + Smart Places Auto-Enrich)
 // Lazy-loaded on demand from trip-itinerary.js (0 KB boot impact).
 
-const BRIDGE_VER = '8.7.0';
+const BRIDGE_VER = '8.8.0';
+const LOGISTICS_SKIP_RE = /^(?:ארוחת\s*(?:בוקר|צהריים|ערב)|בוקר\s*טוב|מנוחה|נסיעה|התארגנות|זמן\s*חופשי|צ['׳]?ק[\s-]*(?:אין|אאוט)|check[\s-]*(?:in|out)|הגעה|יציאה|טיסה|המראה|נחיתה|שינה|לינה|מקלחת|הפסקה|אריזה|סיכום)(?:\s|$|[-–—:])/i;
+const GENERIC_HINT_TB_RE = /^(?:ה?(?:מרכז|צפון|דרום|שפלה|שרון|גליל|גולן|נגב|ארץ)|בארץ|ישראל|טיול(?:\s+יום)?|יום\s*כיף|סופ["״׳]?ש|שבת|יקבים|בדיקה|בדיקת\s*מפות|ניסיון|חופשה|דייט|מסלול|test|trip|day\s*trip)$/i;
 
 const INTENT_PROMPTS = {
   plan: 'תכנן וסדר לי את היום בצורה רגועה והגיונית (מעט הליכה מהרכב, ללא כבישי אגרה, התחשבות בחניה ובשעות פתיחה). החזר את הלו״ז המעודכן בפורמט הטקסט הנקי בלבד (YYYY-MM-DD ומתחתיו HH:MM-HH:MM | שם | הערה).',
@@ -195,7 +197,7 @@ export function parseForgivingItineraryTxt(rawText = '', existingItems = [], fal
       placeType: match?.placeType || '',
       color: match?.color || 'indigo',
       done: Boolean(match?.done),
-      _needsEnrich: !(match && Number.isFinite(Number(match.lat)) && Number.isFinite(Number(match.lng)))
+      _needsEnrich: !(match && (S?.isValidCoordPair ? S.isValidCoordPair(match.lat, match.lng) : (Number.isFinite(Number(match.lat)) && Number.isFinite(Number(match.lng)) && (Number(match.lat) !== 0 || Number(match.lng) !== 0))))
     });
   }
 
@@ -214,22 +216,36 @@ function colorForPlaceType(pt = '') {
 export async function autoEnrichNewStopsViaEdge(trip, items = []) {
   const S = window.__PULSE_ITINERARY_STORE__;
   if (!S || typeof S.edgeFetch !== 'function') return { enriched: 0, items };
-  const targets = items.filter((it) => it && it._needsEnrich && it.title);
+  const validCoord = (la, ln) => S.isValidCoordPair ? S.isValidCoordPair(la, ln) : (Number.isFinite(Number(la)) && Number.isFinite(Number(ln)) && (Number(la) !== 0 || Number(ln) !== 0));
+  const targets = items.filter((it) => it && it._needsEnrich && it.title && !LOGISTICS_SKIP_RE.test(String(it.title).trim()));
   if (!targets.length) return { enriched: 0, items };
+
+  const existingGeo = (S.getTripItems?.(trip?.id) || []).filter((x) => x && validCoord(x.lat, x.lng));
+  const biasLat = existingGeo.length ? existingGeo.reduce((s, x) => s + Number(x.lat), 0) / existingGeo.length : undefined;
+  const biasLng = existingGeo.length ? existingGeo.reduce((s, x) => s + Number(x.lng), 0) / existingGeo.length : undefined;
 
   let enriched = 0;
   const maxBatch = Math.min(targets.length, 8);
-  const cityHint = trip?.baseCity || trip?.name || '';
+  const rawHint = String(trip?.baseCity || trip?.name || '').trim();
+  const baseHint = GENERIC_HINT_TB_RE.test(rawHint) ? '' : rawHint;
 
-  for (let i = 0; i < maxBatch; i++) {
-    const it = targets[i];
-    try {
+  const sliceTargets = targets.slice(0, maxBatch);
+  for (let i = 0; i < sliceTargets.length; i += 3) {
+    const chunk = sliceTargets.slice(i, i + 3);
+    await Promise.allSettled(chunk.map(async (it) => {
+      const q = String(it.title || '').trim();
+      const cityHint = (q.includes(',') || /\d/.test(q)) ? '' : baseHint;
       const res = await S.edgeFetch('/utils/search-place', {
         method: 'POST',
-        body: { query: it.title, cityHint, limit: 1 }
+        body: {
+          query: q,
+          cityHint,
+          ...(biasLat !== undefined && biasLng !== undefined ? { lat: biasLat, lng: biasLng } : {}),
+          limit: 1
+        }
       }, 4500);
       const hit = res?.ok && Array.isArray(res.places) ? res.places[0] : null;
-      if (hit && Number.isFinite(Number(hit.lat)) && Number.isFinite(Number(hit.lng))) {
+      if (hit && validCoord(hit.lat, hit.lng)) {
         it.lat = Number(hit.lat);
         it.lng = Number(hit.lng);
         if (hit.googleMapsUri && !it.mapUrl) it.mapUrl = hit.googleMapsUri;
@@ -241,7 +257,7 @@ export async function autoEnrichNewStopsViaEdge(trip, items = []) {
         it._needsEnrich = false;
         enriched++;
       }
-    } catch {}
+    }));
   }
   return { enriched, items };
 }

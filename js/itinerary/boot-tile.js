@@ -1,12 +1,14 @@
-// Pulse Duo v8.7.0 — Trip Itinerary Lightweight Boot Tile, Native Maps/Waze Deep-Links, Day-Trip Capsule & Firebase Sync
-// Works seamlessly with v82-ios-guard.js, v82-travel-ui.js & engines.js (v8.7.0).
+// Pulse Duo v8.8.0 — Trip Itinerary Lightweight Boot Tile, Tombstones, Day-Trip Quick Actions Capsule & Firebase Sync
+// Works seamlessly with v82-ios-guard.js, v82-travel-ui.js & engines.js (v8.8.0).
 
 if (!window.__PULSE_ITINERARY_BOOT__) {
   window.__PULSE_ITINERARY_BOOT__ = true;
 
-  const ITINERARY_VER = '8.7.0';
+  const ITINERARY_VER = '8.8.0';
   const LOCAL_KEY = 'ra_v85_trip_itinerary_v1';
   const QUEUE_KEY = 'ra_v85_trip_itinerary_q_v1';
+  const TOMBSTONE_KEY = 'ra_v88_itinerary_tombstones_v1';
+  const TOMBSTONE_TTL_MS = 14 * 86400 * 1000;
   const COLORS = ['indigo', 'teal', 'amber', 'emerald', 'rose', 'slate'];
   const MIN_DAY_MIN = 300;  // 05:00 (supports early morning flights & airport arrival)
   const MAX_DAY_MIN = 1440; // 24:00
@@ -14,6 +16,7 @@ if (!window.__PULSE_ITINERARY_BOOT__) {
 
   let storeMap = loadLocalMap();
   let offlineQueue = loadQueue();
+  let tombstonesMap = loadTombstonesMap();
   let recentWrites = new Map();
   let itineraryModPromise = null;
   let appHooked = false;
@@ -21,6 +24,9 @@ if (!window.__PULSE_ITINERARY_BOOT__) {
   let syncedTrips = new Set();
   let detectedCashView = 'pool';
   const listeners = new Set();
+  const mutationListeners = new Set();
+  let activeSheetLinkedHandler = null;
+  let activeTripUpdatedHandler = null;
 
   function escHtml(s = '') {
     return String(s ?? '')
@@ -114,11 +120,11 @@ if (!window.__PULSE_ITINERARY_BOOT__) {
     const cleanMapUrl = safeUrl(raw.mapUrl || raw.url || '');
     let rawLat = raw.lat !== undefined && raw.lat !== null && raw.lat !== '' ? Number(raw.lat) : NaN;
     let rawLng = raw.lng !== undefined && raw.lng !== null && raw.lng !== '' ? Number(raw.lng) : NaN;
-    if ((!Number.isFinite(rawLat) || !Number.isFinite(rawLng)) && cleanMapUrl) {
+    if ((!isValidCoordPair(rawLat, rawLng)) && cleanMapUrl) {
       const fromUrl = extractCoordsFromUrl(cleanMapUrl);
       if (fromUrl) { rawLat = Number(fromUrl.lat); rawLng = Number(fromUrl.lng); }
     }
-    const hasCoords = Number.isFinite(rawLat) && Number.isFinite(rawLng) && Math.abs(rawLat) <= 90 && Math.abs(rawLng) <= 180;
+    const hasCoords = isValidCoordPair(rawLat, rawLng);
     const placeId = String(raw.placeId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
     const placeType = String(raw.placeType || '').trim().slice(0, 64);
     const rowHash = String(raw.rowHash || '').trim().slice(0, 32);
@@ -146,6 +152,62 @@ if (!window.__PULSE_ITINERARY_BOOT__) {
 
   function persistLocalMap() {
     try { localStorage.setItem(LOCAL_KEY, JSON.stringify(storeMap)); } catch {}
+  }
+
+  function isValidCoordPair(lat, lng) {
+    if (lat === null || lat === undefined || lat === '' || lng === null || lng === undefined || lng === '') return false;
+    const la = Number(lat), ln = Number(lng);
+    if (!Number.isFinite(la) || !Number.isFinite(ln)) return false;
+    if (Math.abs(la) > 90 || Math.abs(ln) > 180) return false;
+    if (Math.abs(la) < 0.0001 && Math.abs(ln) < 0.0001) return false;
+    return true;
+  }
+
+  function loadTombstonesMap() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(TOMBSTONE_KEY) || '{}');
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+      const cutoff = Date.now() - TOMBSTONE_TTL_MS;
+      const clean = {};
+      for (const [tid, bag] of Object.entries(raw)) {
+        if (!bag || typeof bag !== 'object') continue;
+        const nextBag = {};
+        for (const [iid, ts] of Object.entries(bag)) {
+          if (Number(ts) > cutoff) nextBag[iid] = Number(ts);
+        }
+        if (Object.keys(nextBag).length) clean[tid] = nextBag;
+      }
+      return clean;
+    } catch { return {}; }
+  }
+
+  function persistTombstonesMap() {
+    try { localStorage.setItem(TOMBSTONE_KEY, JSON.stringify(tombstonesMap)); } catch {}
+  }
+
+  function getTombstones(tripId) {
+    if (!tripId || !tombstonesMap[tripId]) return {};
+    return { ...tombstonesMap[tripId] };
+  }
+
+  function recordTombstone(tripId, itemId, ts = Date.now()) {
+    if (!tripId || !itemId) return;
+    if (!tombstonesMap[tripId]) tombstonesMap[tripId] = {};
+    tombstonesMap[tripId][itemId] = ts;
+    persistTombstonesMap();
+  }
+
+  function clearTombstone(tripId, itemId) {
+    if (!tripId || !itemId || !tombstonesMap[tripId]?.[itemId]) return;
+    delete tombstonesMap[tripId][itemId];
+    if (!Object.keys(tombstonesMap[tripId]).length) delete tombstonesMap[tripId];
+    persistTombstonesMap();
+  }
+
+  function notifyMutation(tripId, kind = 'edit') {
+    for (const fn of mutationListeners) {
+      try { fn(tripId, kind); } catch {}
+    }
   }
 
   function loadQueue() {
@@ -455,48 +517,96 @@ if (!window.__PULSE_ITINERARY_BOOT__) {
     flushQueue();
   }
 
-  function saveItem(tripId, rawItem) {
+  function saveItem(tripId, rawItem, { silentMutation = false } = {}) {
     if (!tripId) return null;
     const clean = normalizeItem({ ...rawItem, updatedAt: Date.now() });
     if (!clean.title) return null;
     if (!storeMap[tripId] || typeof storeMap[tripId] !== 'object') storeMap[tripId] = {};
     storeMap[tripId][clean.id] = clean;
+    clearTombstone(tripId, clean.id);
     persistLocalMap();
     markEcho(tripId, clean.id);
     notifyListeners(tripId);
     enqueueAndSend({ kind: 'item', tripId, id: clean.id, data: clean });
+    if (!silentMutation) notifyMutation(tripId, 'save');
     return clean;
   }
 
-  function deleteItem(tripId, itemId) {
+  function deleteItem(tripId, itemId, { silentMutation = false } = {}) {
     if (!tripId || !itemId || !storeMap[tripId]?.[itemId]) return null;
     const backup = { ...storeMap[tripId][itemId] };
     delete storeMap[tripId][itemId];
+    recordTombstone(tripId, itemId, Date.now());
     persistLocalMap();
     markEcho(tripId, itemId);
     notifyListeners(tripId);
     enqueueAndSend({ kind: 'item', tripId, id: itemId, data: null });
+    if (!silentMutation) notifyMutation(tripId, 'delete');
     return backup;
   }
 
-  function importItems(tripId, rawList = [], { replace = false } = {}) {
+  function importItems(tripId, rawList = [], { replace = false, silentMutation = false, preserveUpdatedAt = false } = {}) {
     if (!tripId || !Array.isArray(rawList)) return 0;
-    const nextBag = replace ? {} : { ...(storeMap[tripId] || {}) };
+    const prevBag = storeMap[tripId] || {};
+    const nextBag = replace ? {} : { ...prevBag };
     let count = 0;
+    const nowMs = Date.now();
     for (const r of rawList) {
       if (!r || !String(r.title || '').trim()) continue;
-      const clean = normalizeItem({ ...r, updatedAt: Date.now() });
+      const ts = preserveUpdatedAt && Number(r.updatedAt) > 0 ? Number(r.updatedAt) : nowMs;
+      const clean = normalizeItem({ ...r, updatedAt: ts });
       nextBag[clean.id] = clean;
+      clearTombstone(tripId, clean.id);
       markEcho(tripId, clean.id);
       count++;
     }
-    if (count === 0) return 0;
+    if (count === 0 && !replace) return 0;
+    if (replace) {
+      for (const oldId of Object.keys(prevBag)) {
+        if (!nextBag[oldId]) recordTombstone(tripId, oldId, nowMs);
+      }
+    }
     markEcho(tripId, '*');
     storeMap[tripId] = nextBag;
     persistLocalMap();
     notifyListeners(tripId);
     enqueueAndSend({ kind: 'replace', tripId, id: '*', data: nextBag });
+    if (!silentMutation) notifyMutation(tripId, 'import');
     return count;
+  }
+
+  // Upgrade #2: Apply server-merged Google Sheets items WITHOUT triggering Auto-Push echo loop
+  function applyMergedItems(tripId, mergedList = []) {
+    if (!tripId || !Array.isArray(mergedList)) return 0;
+    const nextBag = {};
+    for (const r of mergedList) {
+      if (!r || !String(r.title || '').trim()) continue;
+      const clean = normalizeItem(r);
+      nextBag[clean.id] = clean;
+      clearTombstone(tripId, clean.id);
+      markEcho(tripId, clean.id);
+    }
+    markEcho(tripId, '*');
+    storeMap[tripId] = nextBag;
+    persistLocalMap();
+    notifyListeners(tripId);
+    enqueueAndSend({ kind: 'replace', tripId, id: '*', data: nextBag });
+    return Object.keys(nextBag).length;
+  }
+
+  // Upgrade #3: Complete cleanup when a day-trip or abroad trip is deleted
+  function deleteTripItinerary(tripId) {
+    if (!tripId) return;
+    delete storeMap[tripId];
+    delete tombstonesMap[tripId];
+    syncedTrips.delete(tripId);
+    offlineQueue = offlineQueue.filter((q) => q.tripId !== tripId);
+    persistLocalMap();
+    persistTombstonesMap();
+    persistQueue();
+    markEcho(tripId, '*');
+    rtdbRequest(`trip_itinerary/${encodeURIComponent(tripId)}`, 'DELETE', undefined, 5000).catch(() => {});
+    notifyListeners(tripId);
   }
 
   async function syncFromCloud(tripId, force = false) {
@@ -795,6 +905,32 @@ if (!window.__PULSE_ITINERARY_BOOT__) {
         white-space: nowrap;
       }
       html.dark .pd-daytrip-cap-nav { color: #7dd3fc; background: rgba(56, 189, 248, 0.2); }
+      .pd-daytrip-cap-gear {
+        border: 1px solid rgba(148, 163, 184, 0.36);
+        background: rgba(148, 163, 184, 0.14);
+        color: var(--text-1, #0f172a);
+        border-radius: 10px;
+        width: 34px;
+        min-width: 34px;
+        height: 36px;
+        padding: 0;
+        font-size: 14px;
+        font-weight: 900;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        touch-action: manipulation;
+      }
+      html.dark .pd-daytrip-cap-gear { color: #e2e8f0; background: rgba(148, 163, 184, 0.22); }
+      @media (max-width: 390px) {
+        .pd-daytrip-capsule { padding: 8px 9px; gap: 6px; }
+        .pd-daytrip-cap-acts { gap: 4px; }
+        .pd-daytrip-cap-btn { padding: 6px 8px; font-size: 11px; }
+        .pd-daytrip-cap-nav { padding: 6px 7px; font-size: 11px; }
+        .pd-daytrip-cap-gear { width: 32px; min-width: 32px; font-size: 13.5px; }
+      }
     `;
     document.head.appendChild(s);
   }
@@ -850,6 +986,7 @@ if (!window.__PULSE_ITINERARY_BOOT__) {
       <div class="pd-daytrip-cap-acts">
         ${nextStop ? `<button type="button" data-it-cap-act="nav" data-tid="${escHtml(dayTrip.id)}" data-item-id="${escHtml(nextStop.id)}" class="pd-daytrip-cap-nav">🚗 Waze</button>` : ''}
         <button type="button" data-it-cap-act="open" data-tid="${escHtml(dayTrip.id)}" class="pd-daytrip-cap-btn">ללו״ז ←</button>
+        <button type="button" data-it-cap-act="manage" data-tid="${escHtml(dayTrip.id)}" class="pd-daytrip-cap-gear" title="ניהול / ביטול טיול יום" aria-label="ניהול וביטול טיול יום">⚙️</button>
       </div>
     `;
 
@@ -1012,7 +1149,7 @@ if (!window.__PULSE_ITINERARY_BOOT__) {
 
   async function loadItineraryModule() {
     if (!itineraryModPromise) {
-      itineraryModPromise = import('./trip-itinerary.js?v=8.7.0').catch((err) => {
+      itineraryModPromise = import('./trip-itinerary.js?v=8.8.0').catch((err) => {
         itineraryModPromise = null;
         throw err;
       });
@@ -1170,7 +1307,56 @@ if (!window.__PULSE_ITINERARY_BOOT__) {
     flushQueue();
   }
 
+  function triggerTripQuickManage(tripId) {
+    const app = window.app;
+    if (!app || !tripId) return;
+    if (typeof app.openTripQuickActions === 'function') {
+      app.openTripQuickActions(tripId);
+      return;
+    }
+    if (typeof app.ensureTravelUILoaded === 'function') {
+      app.ensureTravelUILoaded().then(() => {
+        if (typeof app.openTripQuickActions === 'function') app.openTripQuickActions(tripId);
+      }).catch(() => {});
+      return;
+    }
+    import('../v82-travel-ui.js?v=8.8.0').then((mod) => {
+      if (mod?.applyV82TravelUI) mod.applyV82TravelUI(app);
+      app.openTripQuickActions?.(tripId);
+    }).catch(() => {});
+  }
+
   function bindGlobalEvents() {
+    // Upgrade #3: Long-press (420ms) on #pd-daytrip-capsule opens Quick Actions sheet
+    let capHoldTimer = null;
+    let capHoldX = 0, capHoldY = 0;
+    document.addEventListener('touchstart', (e) => {
+      if (capHoldTimer) { clearTimeout(capHoldTimer); capHoldTimer = null; }
+      if (e.touches.length !== 1) return;
+      const cap = e.target?.closest?.('#pd-daytrip-capsule');
+      if (!cap || e.target?.closest?.('button')) return;
+      capHoldX = e.touches[0].clientX;
+      capHoldY = e.touches[0].clientY;
+      const tid = cap.dataset.daytripId || '';
+      if (!tid) return;
+      capHoldTimer = setTimeout(() => {
+        capHoldTimer = null;
+        cap._suppressTapUntil = Date.now() + 650;
+        if (navigator.vibrate) { try { navigator.vibrate(14); } catch {} }
+        triggerTripQuickManage(tid);
+      }, 420);
+    }, { passive: true });
+    document.addEventListener('touchmove', (e) => {
+      if (!capHoldTimer || e.touches.length !== 1) return;
+      if (Math.hypot(e.touches[0].clientX - capHoldX, e.touches[0].clientY - capHoldY) > 10) {
+        clearTimeout(capHoldTimer);
+        capHoldTimer = null;
+      }
+    }, { passive: true });
+    const cancelCapHold = () => { if (capHoldTimer) { clearTimeout(capHoldTimer); capHoldTimer = null; } };
+    document.addEventListener('touchend', cancelCapHold, { passive: true });
+    document.addEventListener('touchcancel', cancelCapHold, { passive: true });
+
     document.addEventListener('click', (e) => {
       const capActBtn = e.target?.closest?.('[data-it-cap-act]');
       if (capActBtn) {
@@ -1182,6 +1368,8 @@ if (!window.__PULSE_ITINERARY_BOOT__) {
         if (act === 'nav') {
           const it = storeMap[tid]?.[capActBtn.dataset.itemId];
           if (it) openMapsLink(it, trip, 'auto');
+        } else if (act === 'manage') {
+          if (trip) triggerTripQuickManage(trip.id);
         } else if (trip) {
           openItineraryFull({ trip });
         }
@@ -1190,6 +1378,11 @@ if (!window.__PULSE_ITINERARY_BOOT__) {
 
       const capWrap = e.target?.closest?.('#pd-daytrip-capsule');
       if (capWrap) {
+        if (capWrap._suppressTapUntil && Date.now() < capWrap._suppressTapUntil) {
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
         e.preventDefault();
         e.stopPropagation();
         const tid = capWrap.dataset.daytripId || '';
@@ -1260,11 +1453,17 @@ if (!window.__PULSE_ITINERARY_BOOT__) {
       const tid = resolveCurrentTrip(window.app)?.id;
       if (tid) syncFromCloud(tid, true);
     });
+    let lastHiddenAt = 0;
     document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        lastHiddenAt = Date.now();
+        return;
+      }
       if (document.visibilityState === 'visible') {
         flushQueue();
         const tid = resolveCurrentTrip(window.app)?.id;
-        if (tid && window.app?.tab === 'travel') syncFromCloud(tid, true);
+        const awayMs = lastHiddenAt ? (Date.now() - lastHiddenAt) : 0;
+        if (tid && window.app?.tab === 'travel' && awayMs >= 30000) syncFromCloud(tid, true);
       }
     });
 
@@ -1316,40 +1515,53 @@ if (!window.__PULSE_ITINERARY_BOOT__) {
     let cache = {};
     try { cache = JSON.parse(localStorage.getItem(WEATHER_LS_KEY) || '{}') || {}; } catch {}
     if (cache[key] && (now - (cache[key].ts || 0)) < 3 * 3600 * 1000) return cache[key].data;
+    const wCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const wTmr = wCtrl ? setTimeout(() => wCtrl.abort(), 6000) : null;
     try {
       const u = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lng)}&hourly=precipitation_probability,weather_code&daily=weather_code,temperature_2m_max,precipitation_probability_max&timezone=auto&forecast_days=14`;
-      const res = await fetch(u);
+      const res = await fetch(u, wCtrl ? { signal: wCtrl.signal } : {});
       if (!res.ok) return null;
       const data = await res.json();
-      cache[key] = { ts: now, data };
-      try { localStorage.setItem(WEATHER_LS_KEY, JSON.stringify(cache)); } catch {}
+      const pruned = {};
+      for (const [ck, cv] of Object.entries(cache)) {
+        if (cv && (now - (cv.ts || 0)) < 6 * 3600 * 1000) pruned[ck] = cv;
+      }
+      const pKeys = Object.keys(pruned);
+      if (pKeys.length >= 8) delete pruned[pKeys[0]];
+      pruned[key] = { ts: now, data };
+      try { localStorage.setItem(WEATHER_LS_KEY, JSON.stringify(pruned)); } catch {}
       return data;
-    } catch { return null; }
+    } catch { return null; } finally { if (wTmr) clearTimeout(wTmr); }
   }
   async function saveItineraryHistorySnapshot(tripId, items, label = 'סנכרון') {
     if (!tripId || !Array.isArray(items)) return false;
     const { base, auth } = getCloudConfig(); if (!base) return false;
     const qs = auth ? `?auth=${encodeURIComponent(auth)}` : '';
     const histUrl = `${base}_snapshots/itinerary_history/${encodeURIComponent(tripId)}.json${qs}`;
+    const hCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const hTmr = hCtrl ? setTimeout(() => hCtrl.abort(), 6500) : null;
     try {
-      const prevRes = await fetch(histUrl).catch(() => null);
+      const sigOpt = hCtrl ? { signal: hCtrl.signal } : {};
+      const prevRes = await fetch(histUrl, sigOpt).catch(() => null);
       const list = (prevRes && prevRes.ok) ? (await prevRes.json().catch(() => [])) : [];
       const arr = Array.isArray(list) ? list : [];
       arr.unshift({ ts: Date.now(), label: String(label || 'גרסה').slice(0, 60), count: items.length, items: items.map((x) => ({ ...x })) });
-      const putRes = await fetch(histUrl, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(arr.slice(0, 5)) });
+      const putRes = await fetch(histUrl, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(arr.slice(0, 5)), ...sigOpt });
       return Boolean(putRes && putRes.ok);
-    } catch { return false; }
+    } catch { return false; } finally { if (hTmr) clearTimeout(hTmr); }
   }
   async function loadItineraryHistorySnapshots(tripId) {
     if (!tripId) return [];
     const { base, auth } = getCloudConfig(); if (!base) return [];
     const qs = auth ? `?auth=${encodeURIComponent(auth)}` : '';
+    const lCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const lTmr = lCtrl ? setTimeout(() => lCtrl.abort(), 6000) : null;
     try {
-      const res = await fetch(`${base}_snapshots/itinerary_history/${encodeURIComponent(tripId)}.json${qs}`);
+      const res = await fetch(`${base}_snapshots/itinerary_history/${encodeURIComponent(tripId)}.json${qs}`, lCtrl ? { signal: lCtrl.signal } : {});
       if (!res.ok) return [];
       const arr = await res.json();
       return Array.isArray(arr) ? arr : [];
-    } catch { return []; }
+    } catch { return []; } finally { if (lTmr) clearTimeout(lTmr); }
   }
   window.__PULSE_ITINERARY_STORE__ = {
     COLORS,
@@ -1375,18 +1587,41 @@ if (!window.__PULSE_ITINERARY_BOOT__) {
     getActiveDayTrip,
     getTripItems,
     getTripDays,
+    isValidCoordPair,
     saveItem,
     deleteItem,
     importItems,
+    applyMergedItems,
+    deleteTripItinerary,
+    getTombstones,
+    triggerTripQuickManage,
     haversineKm, getEdgeConfig, edgeFetch, fetchOpenMeteoForecast, saveItineraryHistorySnapshot, loadItineraryHistorySnapshots,
     syncFromCloud,
-    subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }
+    subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    onMutation(fn) { mutationListeners.add(fn); return () => mutationListeners.delete(fn); },
+    registerSheetLinkedHandler(fn) { activeSheetLinkedHandler = typeof fn === 'function' ? fn : null; },
+    registerTripUpdatedHandler(fn) { activeTripUpdatedHandler = typeof fn === 'function' ? fn : null; }
   };
 
   window.PulseItinerary = {
     version: ITINERARY_VER,
     open: openItineraryFull,
-    refreshTile: refreshTravelTileInDom
+    refreshTile: refreshTravelTileInDom,
+    close() {
+      const ov = document.getElementById('pd-it-overlay');
+      if (ov) ov.querySelector('#it-close-btn')?.click();
+    },
+    onTripSheetLinked(tripId, sheetId, sheetUrl) {
+      if (typeof activeSheetLinkedHandler === 'function') {
+        try { activeSheetLinkedHandler(tripId, sheetId, sheetUrl); } catch {}
+      }
+    },
+    syncTripMeta(updatedTrip) {
+      if (updatedTrip && typeof activeTripUpdatedHandler === 'function') {
+        try { activeTripUpdatedHandler(updatedTrip); } catch {}
+      }
+      refreshTravelTileInDom();
+    }
   };
 
   bindGlobalEvents();

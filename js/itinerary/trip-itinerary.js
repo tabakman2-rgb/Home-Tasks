@@ -1,9 +1,9 @@
-// Pulse Duo v8.7.0 — Full-Screen Interactive Trip Itinerary (Places/Routes/Weather/AI Assistant/Closest Backlog/Day Map/Text Bridge/Sheets Time Machine) (Universal iOS Flex Stage, Waze/Maps Deep-Links, Stop Expense Sync & Smart Paste)
+// Pulse Duo v8.8.0 — Full-Screen Interactive Trip Itinerary (Auto-Drive Bidirectional Merge, Direct ⚙️/📊 Actions, Smart Auto-Search 1250ms + Backspace/Selection Guard + Live Drag Route Refresh)
 // Self-contained lazy CSS (0% 404 risk in Turbo-Boot), 60fps GPU drag, zero iOS black-flash.
 
 const getStore = () => window.__PULSE_ITINERARY_STORE__;
 
-const IT_VER = '8.7.0';
+const IT_VER = '8.8.0';
 const START_MIN = 300;   // 05:00 (supports early flights; auto-scroll opens at 08:30 or first stop)
 const END_MIN = 1440;    // 24:00
 const TOTAL_MIN = END_MIN - START_MIN; // 1140
@@ -204,6 +204,35 @@ html.dark .it-ico-btn.undo {
   background: rgba(245, 158, 11, 0.22);
   border-color: rgba(251, 191, 36, 0.38);
   color: #fde68a;
+}
+.it-ico-btn.drive-linked {
+  position: relative;
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(5, 150, 105, 0.36);
+  color: #047857;
+}
+html.dark .it-ico-btn.drive-linked {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: rgba(52, 211, 153, 0.40);
+  color: #6ee7b7;
+}
+.it-drive-dot {
+  position: absolute;
+  top: 3px;
+  inset-inline-end: 3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #10b981;
+  pointer-events: none;
+}
+.it-drive-dot.is-syncing {
+  background: #f59e0b;
+  animation: itDrivePulse 0.9s ease-in-out infinite;
+}
+@keyframes itDrivePulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.45); opacity: 0.45; }
 }
 .it-undo-badge {
   position: absolute;
@@ -964,6 +993,10 @@ html.dark .it-paste-btn { color: #c7d2fe; background: rgba(99, 102, 241, 0.22); 
 
 const MAX_UNDO_STEPS = 25;
 
+const SESSION_PLACE_CACHE = new Map();
+const GENERIC_HINT_CLIENT_RE = /^(?:ה?(?:מרכז|צפון|דרום|שפלה|שרון|גליל|גולן|נגב|ארץ)|בארץ|ישראל|טיול(?:\s+יום)?|יום\s*כיף|סופ["״׳]?ש|שבת|יקבים|בדיקה|בדיקת\s*מפות|ניסיון|חופשה|דייט|יום\s*הולדת|מסלול|test|trip|day\s*trip)$/i;
+const EXPLICIT_CITY_CLIENT_RE = /(?:תל[\s-]?אביב|יפו|חיפה|ירושלים|קרי?ית\s*(?:ים|מוצקין|ביאליק|אתא|טבעון|שמונה|גת|אונו)|זכרון\s*יעקב|זכרון|כרמיאל|נהריה|עכו|נתניה|הרצליה|רעננה|כפר\s*סבא|רמת\s*גן|גבעתיים|חולון|בת\s*ים|ראשון\s*לציון|רחובות|פתח\s*תקווה|אשדוד|אשקלון|באר\s*שבע|אילת|טבריה|צפת|נצרת|קיסריה|מודיעין|חדרה|עפולה|יקנעם|ראש\s*פינה|מטולה|לרנקה|פאפוס|לימסול|ניקוסיה|ניו\s*יורק|מנהטן|סורנטו|נאפולי|larnaca|paphos|limassol|nicosia|new\s*york|manhattan|sorrento|naples|tel\s*aviv|haifa|jerusalem)/i;
+
 const ui = {
   open: false,
   trip: null,
@@ -971,6 +1004,7 @@ const ui = {
   selectedDay: '', // 'YYYY-MM-DD' | 'backlog'
   weekOffset: 0,
   unsub: null,
+  unsubMutation: null,
   vvHandler: null,
   keyHandler: null,
   nowTimer: null,
@@ -979,8 +1013,65 @@ const ui = {
   pendingRender: false,
   undoTripId: '', undoStack: [], undoSeq: 0,
   legFilter: 'all', weatherData: null, weatherTripId: '', dayRoutesCache: {}, backlogEtaMap: {},
-  sheetsSyncTimer: null, lastSheetHash: '', appSyncRev: 0
+  sheetsSyncTimer: null, autoPushTimer: null, routesRefreshTimer: null,
+  lastSheetHash: '', appSyncRev: 0, prevSyncedIds: [], lastSyncTs: 0,
+  applyingRemoteSheetSync: false, syncInFlight: false, pendingSyncAfterFlight: false,
+  driveSyncState: 'idle'
 };
+
+function hasValidCoords(lat, lng) {
+  const S = getStore();
+  if (S && typeof S.isValidCoordPair === 'function') return S.isValidCoordPair(lat, lng);
+  if (lat === null || lat === undefined || lat === '' || lng === null || lng === undefined || lng === '') return false;
+  const la = Number(lat), ln = Number(lng);
+  return Number.isFinite(la) && Number.isFinite(ln) && Math.abs(la) <= 90 && Math.abs(ln) <= 180 && (Math.abs(la) >= 0.0001 || Math.abs(ln) >= 0.0001);
+}
+
+function getTripGeoCentroid(tripId) {
+  const S = getStore();
+  if (!S || !tripId) return null;
+  const geo = S.getTripItems(tripId).filter((x) => x && hasValidCoords(x.lat, x.lng));
+  if (!geo.length) return null;
+  return {
+    lat: geo.reduce((s, x) => s + Number(x.lat), 0) / geo.length,
+    lng: geo.reduce((s, x) => s + Number(x.lng), 0) / geo.length
+  };
+}
+
+function getSmartCityHint(query, trip) {
+  const q = String(query || '').trim();
+  const rawHint = String(trip?.baseCity || trip?.name || '').trim();
+  if (!rawHint || GENERIC_HINT_CLIENT_RE.test(rawHint)) return '';
+  if (q.includes(',') || /\d/.test(q) || EXPLICIT_CITY_CLIENT_RE.test(q)) return '';
+  if (q.toLowerCase().includes(rawHint.toLowerCase())) return '';
+  return rawHint;
+}
+
+function updateDriveSyncIndicator(state = 'idle') {
+  ui.driveSyncState = state;
+  const dot = document.querySelector('#it-drive-btn .it-drive-dot');
+  if (dot) dot.classList.toggle('is-syncing', state === 'syncing');
+}
+
+function scheduleRoutesRefresh(delayMs = 4500) {
+  if (ui.routesRefreshTimer) clearTimeout(ui.routesRefreshTimer);
+  ui.routesRefreshTimer = setTimeout(() => {
+    ui.routesRefreshTimer = null;
+    if (ui.open && !ui.isGestureActive) refreshWeatherAndRoutesAsync();
+  }, Math.max(400, delayMs));
+}
+
+function scheduleAutoDriveSync(delayMs = 7000) {
+  if (!ui.trip || !ui.trip.sheetId || ui.applyingRemoteSheetSync) return;
+  if (ui.autoPushTimer) clearTimeout(ui.autoPushTimer);
+  ui.autoPushTimer = setTimeout(() => {
+    ui.autoPushTimer = null;
+    if (ui.trip?.sheetId) {
+      syncFromGoogleSheetIfLinked({ manual: false, mode: 'merge', isBackgroundPush: true });
+    }
+  }, Math.max(1200, delayMs));
+}
+
 function wmoToIcon(code) { const c = Number(code) || 0; if (c === 0) return '☀️'; if (c <= 3) return '⛅'; if (c <= 48) return '🌫️'; if (c <= 67 || (c >= 80 && c <= 82)) return '🌧️'; if (c <= 77) return '❄️'; return '⛈️'; }
 function getWeatherForDay(dayIso) { const d = ui.weatherData?.daily; if (!d || !Array.isArray(d.time)) return null; const idx = d.time.indexOf(dayIso); if (idx < 0) return null; return { icon: wmoToIcon(d.weather_code?.[idx]), maxTemp: Math.round(Number(d.temperature_2m_max?.[idx]) || 0), rainPct: Math.round(Number(d.precipitation_probability_max?.[idx]) || 0) }; }
 function getHourlyRainProb(dayIso, startMin) { const h = ui.weatherData?.hourly; if (!h || !Array.isArray(h.time)) return 0; const key = `${dayIso}T${String(Math.floor((Number(startMin) || 600) / 60)).padStart(2, '0')}:00`; const idx = h.time.indexOf(key); return idx >= 0 ? (Number(h.precipitation_probability?.[idx]) || 0) : 0; }
@@ -988,17 +1079,19 @@ function isOutdoorStop(it) { const txt = `${it?.title || ''} ${it?.placeType || 
 async function refreshWeatherAndRoutesAsync() {
   const S = getStore(); if (!ui.open || !ui.trip || !S) return;
   const allItems = S.getTripItems(ui.trip.id);
-  const withCoords = allItems.filter((x) => Number.isFinite(Number(x.lat)) && Number.isFinite(Number(x.lng)));
+  const withCoords = allItems.filter((x) => hasValidCoords(x.lat, x.lng));
   if (withCoords.length && ui.weatherTripId !== ui.trip.id) {
     const reqTripId = ui.trip.id;
     ui.weatherTripId = reqTripId;
     S.fetchOpenMeteoForecast?.(withCoords[0].lat, withCoords[0].lng).then((data) => { if (data && ui.open && ui.trip && ui.trip.id === reqTripId) { ui.weatherData = data; if (!ui.isGestureActive) renderOverlay({ preserveScroll: true }); } }).catch(() => {});
   }
   if (ui.view === 'day' && ui.selectedDay && ui.selectedDay !== 'backlog') {
-    const dayStops = allItems.filter((x) => x.day === ui.selectedDay && Number.isFinite(Number(x.lat)) && Number.isFinite(Number(x.lng))).sort((a, b) => (a.startMin || 0) - (b.startMin || 0));
+    const dayStops = allItems.filter((x) => x.day === ui.selectedDay && hasValidCoords(x.lat, x.lng)).sort((a, b) => (a.startMin || 0) - (b.startMin || 0));
     if (dayStops.length >= 2) {
       const sig = `${ui.selectedDay}|${dayStops.map((s) => `${s.id}:${Number(s.lat).toFixed(4)},${Number(s.lng).toFixed(4)}`).join(';')}`;
       if (!ui.dayRoutesCache[sig]) {
+        const cKeys = Object.keys(ui.dayRoutesCache);
+        if (cKeys.length >= 30) delete ui.dayRoutesCache[cKeys[0]];
         ui.dayRoutesCache[sig] = { loading: true, legs: [] };
         S.edgeFetch?.('/utils/routes-day', { method: 'POST', body: { day: ui.selectedDay, stops: dayStops.map((s) => ({ id: s.id, lat: s.lat, lng: s.lng })) } }, 6500).then((res) => {
           if (res?.ok && Array.isArray(res.legs)) { ui.dayRoutesCache[sig] = { loading: false, legs: res.legs }; }
@@ -1016,36 +1109,166 @@ async function refreshWeatherAndRoutesAsync() {
     }
   }
 }
-async function syncFromGoogleSheetIfLinked({ manual = false, mode = 'pull' } = {}) {
-  const S = getStore(); const trip = ui.trip; if (!trip || !trip.sheetId || !S) return;
-  const curItems = S.getTripItems(trip.id);
-  if (mode === 'push') {
-    const res = await S.edgeFetch?.('/sheets/sync', { method: 'POST', body: { mode: 'push', sheetId: trip.sheetId, tripName: trip.name, prefs: trip.prefs || '', appSyncRev: ui.appSyncRev, items: curItems } }, 10000);
-    if (res?.ok) { ui.lastSheetHash = res.sheetHash || ui.lastSheetHash; ui.appSyncRev = Number(res.syncRev) || (ui.appSyncRev + 1); if (manual) toast(`📊 הלו״ז סונכרן ל-Google Sheets (${res.count || curItems.length} תחנות)`, 'emerald'); }
-    else if (manual) toast('לא ניתן לסנכרן ל-Sheets — בדוק הגדרת GAS_BRIDGE', 'amber');
+
+// Upgrade #2 (v8.8.0): True Bidirectional Row-Level Merge Sync with Auto-Push, Tombstones & Server-Side Maps Enrich
+async function syncFromGoogleSheetIfLinked({ manual = false, mode = 'merge', isBackgroundPush = false } = {}) {
+  const S = getStore();
+  const trip = (ui.trip && window.app?.tripsMap?.[ui.trip.id]) || ui.trip;
+  if (!trip || !trip.sheetId || !S) return;
+  if (ui.syncInFlight) {
+    ui.pendingSyncAfterFlight = true;
     return;
   }
-  const res = await S.edgeFetch?.('/sheets/sync', { method: 'POST', body: { mode: 'pull', sheetId: trip.sheetId, tripName: trip.name, prefs: trip.prefs || '', lastSyncedSheetHash: manual ? '' : ui.lastSheetHash, appSyncRev: ui.appSyncRev } }, 10000);
-  if (!res?.ok) { if (manual) toast('שגיאה במשיכה מ-Google Sheets', 'amber'); return; }
-  if (!res.changed || !Array.isArray(res.items)) { if (manual) toast('✨ הלו״ז כבר מסונכרן עם Drive', 'indigo'); return; }
-  if (!manual && Number(res.syncRev) > 0 && ui.appSyncRev > Number(res.syncRev)) return;
-  const prevCount = curItems.length, nextCount = res.items.length;
-  const prevDays = new Set(curItems.map((x) => x.day).filter(Boolean));
-  const nextDays = new Set(res.items.map((x) => x.day).filter(Boolean));
-  let wipedFullDay = false; for (const d of prevDays) { if (!nextDays.has(d)) { wipedFullDay = true; break; } }
-  if (prevCount >= 3 && ((prevCount - nextCount) / prevCount > 0.40 || wipedFullDay) && !window.confirm(`⚠️ הסנכרון מ-Google Sheets מוחק חלק משמעותי מהלו״ז (${prevCount} ← ${nextCount} תחנות). להמשיך?`)) return;
-  const prevById = new Map(curItems.map((x) => [x.id, x]));
-  const merged = res.items.map((it) => { const old = prevById.get(it.id); return { ...(old || {}), ...it, lat: old?.lat ?? it.lat, lng: old?.lng ?? it.lng, placeId: old?.placeId || it.placeId || '', placeType: old?.placeType || it.placeType || '' }; });
-  await S.saveItineraryHistorySnapshot?.(trip.id, curItems, 'לפני עדכון מ-Drive');
-  const undoUid = pushUndo({ kind: 'bulk', tripId: trip.id, prevItems: curItems.map((x) => ({ ...x })), label: 'עדכון מ-Drive' }, { bumpRev: false });
-  S.importItems(trip.id, merged, { replace: true });
-  ui.lastSheetHash = res.sheetHash || ''; ui.appSyncRev = Number(res.syncRev) || 0;
-  if (ui.open) renderOverlay({ preserveScroll: true });
-  toast('📊 עודכן מ-Drive', 'emerald', undoAction(undoUid));
+  ui.syncInFlight = true;
+  updateDriveSyncIndicator('syncing');
+  const curItems = S.getTripItems(trip.id);
+  const centroid = getTripGeoCentroid(trip.id);
+  const tombstones = typeof S.getTombstones === 'function' ? S.getTombstones(trip.id) : {};
+
+  try {
+    if (mode === 'push') {
+      const res = await S.edgeFetch?.('/sheets/sync', {
+        method: 'POST',
+        body: {
+          mode: 'push',
+          sheetId: trip.sheetId,
+          tripId: trip.id,
+          tripName: trip.name,
+          baseCity: trip.baseCity || '',
+          prefs: trip.prefs || '',
+          appSyncRev: ui.appSyncRev,
+          items: curItems
+        }
+      }, 13500);
+      if (res?.ok) {
+        ui.lastSheetHash = res.sheetHash || ui.lastSheetHash;
+        ui.appSyncRev = Number(res.syncRev) || (ui.appSyncRev + 1);
+        ui.prevSyncedIds = curItems.map((x) => x.id);
+        ui.lastSyncTs = Date.now();
+        updateDriveSyncIndicator('ok');
+        if (manual) toast(`📊 הלו״ז נדחף ל-Google Sheets (${res.count || curItems.length} תחנות)`, 'emerald');
+      } else {
+        updateDriveSyncIndicator('err');
+        if (manual) toast(`לא ניתן לסנכרן ל-Sheets (${res?.error || 'בדוק GAS_BRIDGE'})`, 'amber');
+      }
+      return;
+    }
+
+    const reqMode = mode === 'pull' ? 'pull' : 'merge';
+    const res = await S.edgeFetch?.('/sheets/sync', {
+      method: 'POST',
+      body: {
+        mode: reqMode,
+        sheetId: trip.sheetId,
+        tripId: trip.id,
+        tripName: trip.name,
+        baseCity: trip.baseCity || '',
+        prefs: trip.prefs || '',
+        lastSyncedSheetHash: manual ? '' : ui.lastSheetHash,
+        appSyncRev: ui.appSyncRev,
+        items: curItems,
+        tombstones,
+        prevSyncedIds: ui.prevSyncedIds,
+        lastSyncTs: ui.lastSyncTs,
+        ...(centroid ? { biasLat: centroid.lat, biasLng: centroid.lng } : {}),
+        enrichMaps: true
+      }
+    }, 24000);
+
+    if (!res?.ok) {
+      updateDriveSyncIndicator('err');
+      if (manual) toast(`שגיאה בסנכרון מול Drive (${res?.error || 'בדוק חיבור'})`, 'amber');
+      return;
+    }
+
+    if (res.sheetUrl && !trip.sheetUrl && window.app?.tripsMap?.[trip.id]) {
+      window.app.saveTrip({ ...window.app.tripsMap[trip.id], sheetUrl: res.sheetUrl }, '');
+      if (ui.trip && ui.trip.id === trip.id) ui.trip = window.app.tripsMap[trip.id] || ui.trip;
+    }
+
+    const incomingItems = Array.isArray(res.items) ? res.items : null;
+    const hasAppChanges = Boolean(incomingItems && (res.appChanged || (reqMode === 'pull' && res.changed)));
+
+    if (!hasAppChanges) {
+      ui.lastSheetHash = res.sheetHash || ui.lastSheetHash;
+      if (Number(res.syncRev) > 0) ui.appSyncRev = Math.max(ui.appSyncRev, Number(res.syncRev));
+      ui.prevSyncedIds = curItems.map((x) => x.id);
+      ui.lastSyncTs = Date.now();
+      updateDriveSyncIndicator('ok');
+      if (manual) {
+        toast(res.sheetUpdated ? '📊 סונכרן ודחף שינויים ל-Drive ✓' : '✨ הלו״ז כבר מסונכרן עם Drive', 'emerald');
+      }
+      return;
+    }
+
+    const prevCount = curItems.length, nextCount = incomingItems.length;
+    const prevDays = new Set(curItems.map((x) => x.day).filter(Boolean));
+    const nextDays = new Set(incomingItems.map((x) => x.day).filter(Boolean));
+    let wipedFullDay = false;
+    for (const d of prevDays) { if (!nextDays.has(d)) { wipedFullDay = true; break; } }
+    if (prevCount >= 3 && ((prevCount - nextCount) / prevCount > 0.40 || wipedFullDay)) {
+      if (!manual || isBackgroundPush || !ui.open) {
+        updateDriveSyncIndicator('err');
+        if (ui.open) toast(`⚠️ סנכרון אוטומטי מ-Drive הושהה (${prevCount} ← ${nextCount}) — לחץ ↻ לאישור ידני`, 'amber');
+        return;
+      }
+      if (!window.confirm(`⚠️ הסנכרון מ-Google Sheets מוחק חלק משמעותי מהלו״ז (${prevCount} ← ${nextCount} תחנות). להמשיך?`)) {
+        updateDriveSyncIndicator('ok');
+        return;
+      }
+    }
+
+    const prevById = new Map(curItems.map((x) => [x.id, x]));
+    const merged = incomingItems.map((it) => {
+      const old = prevById.get(it.id);
+      const lat = hasValidCoords(it.lat, it.lng) ? Number(it.lat) : (old && hasValidCoords(old.lat, old.lng) ? Number(old.lat) : undefined);
+      const lng = hasValidCoords(it.lat, it.lng) ? Number(it.lng) : (old && hasValidCoords(old.lat, old.lng) ? Number(old.lng) : undefined);
+      return {
+        ...(old || {}),
+        ...it,
+        ...(lat !== undefined && lng !== undefined ? { lat, lng } : {}),
+        placeId: it.placeId || old?.placeId || '',
+        placeType: it.placeType || old?.placeType || ''
+      };
+    });
+
+    await S.saveItineraryHistorySnapshot?.(trip.id, curItems, 'לפני עדכון מ-Drive');
+    const undoUid = pushUndo({ kind: 'bulk', tripId: trip.id, prevItems: curItems.map((x) => ({ ...x })), label: 'עדכון מ-Drive' }, { bumpRev: false });
+
+    ui.applyingRemoteSheetSync = true;
+    try {
+      if (typeof S.applyMergedItems === 'function') S.applyMergedItems(trip.id, merged);
+      else S.importItems(trip.id, merged, { replace: true, silentMutation: true, preserveUpdatedAt: true });
+    } finally {
+      ui.applyingRemoteSheetSync = false;
+    }
+
+    ui.lastSheetHash = res.sheetHash || '';
+    ui.appSyncRev = Number(res.syncRev) || ui.appSyncRev;
+    ui.prevSyncedIds = merged.map((x) => x.id);
+    ui.lastSyncTs = Date.now();
+    updateDriveSyncIndicator('ok');
+
+    if (ui.open) {
+      renderOverlay({ preserveScroll: true });
+      scheduleRoutesRefresh(800);
+    }
+    const enrichNote = Number(res.enrichedCount) > 0 ? ` (+${res.enrichedCount} 📍 מגוגל)` : '';
+    if (!isBackgroundPush || Number(res.enrichedCount) > 0 || res.stats?.fromSheetNew > 0 || res.stats?.fromSheetEdited > 0) {
+      toast(`📊 עודכן מ-Drive${enrichNote}`, 'emerald', undoAction(undoUid));
+    }
+  } finally {
+    ui.syncInFlight = false;
+    if (ui.pendingSyncAfterFlight) {
+      ui.pendingSyncAfterFlight = false;
+      scheduleAutoDriveSync(1500);
+    }
+  }
 }
+
 function buildDayGoogleMapsUrl(stops = [], tripName = '') {
   if (!stops.length) return '';
-  const fmt = (s) => (Number.isFinite(Number(s.lat)) && Number.isFinite(Number(s.lng))) ? `${s.lat},${s.lng}` : [s.title, tripName].filter(Boolean).join(' ');
+  const fmt = (s) => hasValidCoords(s.lat, s.lng) ? `${s.lat},${s.lng}` : [s.title, tripName].filter(Boolean).join(' ');
   if (stops.length === 1) return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fmt(stops[0]))}`;
   const wp = stops.slice(1, -1).map((s) => encodeURIComponent(fmt(s))).join('|');
   return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(fmt(stops[0]))}&destination=${encodeURIComponent(fmt(stops[stops.length - 1]))}${wp ? `&waypoints=${wp}` : ''}&travelmode=driving`;
@@ -1325,9 +1548,20 @@ export function closeTripItinerary() {
   }
   document.querySelectorAll('.it-drag-pill').forEach((el) => el.remove());
   document.body.classList.remove('pd-it-open', 'pd-it-dragging');
+  if (ui.autoPushTimer) {
+    clearTimeout(ui.autoPushTimer);
+    ui.autoPushTimer = null;
+    if (ui.trip?.sheetId) {
+      syncFromGoogleSheetIfLinked({ manual: false, mode: 'merge', isBackgroundPush: true }).catch(() => {});
+    }
+  }
+  if (ui.routesRefreshTimer) { clearTimeout(ui.routesRefreshTimer); ui.routesRefreshTimer = null; }
   if (ui.unsub) { ui.unsub(); ui.unsub = null; }
+  if (ui.unsubMutation) { ui.unsubMutation(); ui.unsubMutation = null; }
   if (ui.nowTimer) { clearInterval(ui.nowTimer); ui.nowTimer = null; }
   if (ui.sheetsSyncTimer) { clearInterval(ui.sheetsSyncTimer); ui.sheetsSyncTimer = null; }
+  getStore()?.registerSheetLinkedHandler?.(null);
+  getStore()?.registerTripUpdatedHandler?.(null);
   if (ui.vvHandler && window.visualViewport) {
     window.visualViewport.removeEventListener('resize', ui.vvHandler);
     ui.vvHandler = null;
@@ -1376,9 +1610,11 @@ function renderOverlay({ preserveScroll = true } = {}) {
       </div>
       <div class="it-hdr-end">
         ${ui.undoStack.length > 0 ? `<button type="button" class="it-ico-btn undo" id="it-undo-btn" title="בטל פעולה אחרונה" aria-label="בטל פעולה אחרונה">↩️${ui.undoStack.length > 1 ? `<span class="it-undo-badge">${ui.undoStack.length}</span>` : ''}</button>` : ''}
+        <button type="button" class="it-ico-btn ${trip.sheetId ? 'drive-linked' : ''}" id="it-drive-btn" title="${trip.sheetId ? 'פתח / סנכרן גיליון בדרייב' : 'צור וחבר גיליון בדרייב בלחיצה'}">📊${trip.sheetId ? `<span class="it-drive-dot ${ui.driveSyncState === 'syncing' ? 'is-syncing' : ''}"></span>` : ''}</button>
         <button type="button" class="it-ico-btn" id="it-ai-btn" title="עוזר AI פנימי ללו״ז">✨</button>
         <button type="button" class="it-ico-btn" id="it-txt-btn" title="גשר טקסט / AI (.txt)">📝</button>
-        <button type="button" class="it-ico-btn" id="it-import-btn" title="ייבוא, גיבוי, Sheets ו-Time Machine">📥</button>
+        <button type="button" class="it-ico-btn" id="it-import-btn" title="ייבוא, גיבוי ו-Time Machine">📥</button>
+        <button type="button" class="it-ico-btn" id="it-manage-btn" title="הגדרות, תאריכים וביטול טיול" aria-label="ניהול טיול">⚙️</button>
         <button type="button" class="it-ico-btn primary" id="it-add-btn" title="הוסף תחנה">+</button>
       </div>
     </header>
@@ -1478,7 +1714,7 @@ function renderOverlay({ preserveScroll = true } = {}) {
         `;
       }).join('');
 
-      const coordStops = dayItems.filter((x) => Number.isFinite(Number(x.lat)) && Number.isFinite(Number(x.lng))).sort((a, b) => (a.startMin || 0) - (b.startMin || 0));
+      const coordStops = dayItems.filter((x) => hasValidCoords(x.lat, x.lng)).sort((a, b) => (a.startMin || 0) - (b.startMin || 0));
       const routeSig = coordStops.length >= 2 ? `${ui.selectedDay}|${coordStops.map((s) => `${s.id}:${Number(s.lat).toFixed(4)},${Number(s.lng).toFixed(4)}`).join(';')}` : '';
       const routeLegs = (routeSig && ui.dayRoutesCache[routeSig]?.legs) || [];
       const transitChipsHtml = routeLegs.map((leg, i) => {
@@ -1945,13 +2181,17 @@ function bindOverlayInteractions(ov) {
   if (undoBtn) undoBtn.onclick = () => performUndo();
   ov.querySelector('#it-import-btn').onclick = openImportExportModal;
   const aiBtn = ov.querySelector('#it-ai-btn'); if (aiBtn) aiBtn.onclick = openItineraryAiModal;
+  const manageBtn = ov.querySelector('#it-manage-btn');
+  if (manageBtn) manageBtn.onclick = () => S.triggerTripQuickManage?.(ui.trip.id);
+  const driveBtn = ov.querySelector('#it-drive-btn');
+  if (driveBtn) driveBtn.onclick = () => openDriveQuickModal();
   const txtBtn = ov.querySelector('#it-txt-btn');
-  if (txtBtn) txtBtn.onclick = async () => { try { const mod = await import('../pulse-text-bridge.js?v=8.7.0'); mod.openTextBridgeModal(ui.trip, { selectedDay: ui.selectedDay, onApplied: ({ prevSnapshot, count }) => { if (prevSnapshot) pushUndo({ kind: 'bulk', tripId: ui.trip.id, prevItems: prevSnapshot, label: `קליטת ${count} תחנות מטקסט` }); if (ui.open) renderOverlay({ preserveScroll: true }); } }); } catch (err) { toast(`שגיאה בטעינת גשר הטקסט: ${err?.message || err}`, 'rose'); } };
+  if (txtBtn) txtBtn.onclick = async () => { try { const mod = await import('../pulse-text-bridge.js?v=8.8.0'); mod.openTextBridgeModal(ui.trip, { selectedDay: ui.selectedDay, onApplied: ({ prevSnapshot, count }) => { if (prevSnapshot) pushUndo({ kind: 'bulk', tripId: ui.trip.id, prevItems: prevSnapshot, label: `קליטת ${count} תחנות מטקסט` }); if (ui.open) renderOverlay({ preserveScroll: true }); } }); } catch (err) { toast(`שגיאה בטעינת גשר הטקסט: ${err?.message || err}`, 'rose'); } };
   ov.querySelectorAll('[data-it-leg]').forEach((b) => { b.onclick = () => { ui.legFilter = b.dataset.itLeg || 'all'; renderOverlay({ preserveScroll: false }); }; });
   const dayMapBtn = ov.querySelector('#it-day-map-btn');
   if (dayMapBtn) dayMapBtn.onclick = () => { const stops = S.getTripItems(ui.trip.id).filter((x) => x.day === ui.selectedDay).sort((a, b) => (a.startMin || 0) - (b.startMin || 0)); if (stops.length <= 9) window.open(buildDayGoogleMapsUrl(stops, ui.trip.name), '_blank', 'noopener,noreferrer'); else { const mid = Math.ceil(stops.length / 2); const pickMorn = window.confirm(`ביום זה ${stops.length} תחנות. אישור=בוקר (${mid}), ביטול=אחה״צ (${stops.length - mid + 1})`); window.open(buildDayGoogleMapsUrl(pickMorn ? stops.slice(0, mid) : stops.slice(mid - 1), ui.trip.name), '_blank', 'noopener,noreferrer'); } };
   const closestBtn = ov.querySelector('#it-closest-now-btn');
-  if (closestBtn) closestBtn.onclick = () => { if (!navigator.geolocation) { toast('GPS לא נתמך', 'amber'); return; } closestBtn.disabled = true; closestBtn.textContent = '📍 מאתר...'; navigator.geolocation.getCurrentPosition(async (pos) => { const oLat = pos.coords.latitude, oLng = pos.coords.longitude; const cands = S.getTripItems(ui.trip.id).filter((x) => !x.day && Number.isFinite(Number(x.lat)) && Number.isFinite(Number(x.lng))).map((x) => ({ ...x, _km: S.haversineKm(oLat, oLng, x.lat, x.lng) })).sort((a, b) => a._km - b._km).slice(0, 6); if (!cands.length) { toast('אין בבלת״ם תחנות עם GPS', 'amber'); closestBtn.disabled = false; closestBtn.textContent = '📍 הכי קרוב אליי עכשיו (GPS)'; return; } const res = await S.edgeFetch?.('/utils/routes-matrix', { method: 'POST', body: { origin: { lat: oLat, lng: oLng }, destinations: cands.map((c) => ({ id: c.id, lat: c.lat, lng: c.lng })) } }, 6500); const rows = (res?.ok && Array.isArray(res.results)) ? res.results : cands.map((c) => ({ id: c.id, distanceMeters: Math.round(c._km * 1000), durationSec: Math.round((c._km < 1.1 ? c._km / 4.5 : c._km / 35) * 3600), mode: c._km < 1.1 ? 'walk' : 'drive' })); for (const r of rows) if (r.id) ui.backlogEtaMap[r.id] = r; renderOverlay({ preserveScroll: true }); toast('📍 הבלת״ם מוין לפי זמן הגעה חי!', 'emerald'); }, () => { toast('לא אושרה גישת GPS', 'amber'); closestBtn.disabled = false; closestBtn.textContent = '📍 הכי קרוב אליי עכשיו (GPS)'; }, { timeout: 6000 }); };
+  if (closestBtn) closestBtn.onclick = () => { if (!navigator.geolocation) { toast('GPS לא נתמך', 'amber'); return; } closestBtn.disabled = true; closestBtn.textContent = '📍 מאתר...'; navigator.geolocation.getCurrentPosition(async (pos) => { const oLat = pos.coords.latitude, oLng = pos.coords.longitude; const cands = S.getTripItems(ui.trip.id).filter((x) => !x.day && hasValidCoords(x.lat, x.lng)).map((x) => ({ ...x, _km: S.haversineKm(oLat, oLng, x.lat, x.lng) })).sort((a, b) => a._km - b._km).slice(0, 6); if (!cands.length) { toast('אין בבלת״ם תחנות עם GPS', 'amber'); closestBtn.disabled = false; closestBtn.textContent = '📍 הכי קרוב אליי עכשיו (GPS)'; return; } const res = await S.edgeFetch?.('/utils/routes-matrix', { method: 'POST', body: { origin: { lat: oLat, lng: oLng }, destinations: cands.map((c) => ({ id: c.id, lat: c.lat, lng: c.lng })) } }, 6500); const rows = (res?.ok && Array.isArray(res.results)) ? res.results : cands.map((c) => ({ id: c.id, distanceMeters: Math.round(c._km * 1000), durationSec: Math.round((c._km < 1.1 ? c._km / 4.5 : c._km / 35) * 3600), mode: c._km < 1.1 ? 'walk' : 'drive' })); for (const r of rows) if (r.id) ui.backlogEtaMap[r.id] = r; renderOverlay({ preserveScroll: true }); toast('📍 הבלת״ם מוין לפי זמן הגעה חי!', 'emerald'); }, () => { toast('לא אושרה גישת GPS', 'amber'); closestBtn.disabled = false; closestBtn.textContent = '📍 הכי קרוב אליי עכשיו (GPS)'; }, { timeout: 6000 }); };
   ov.querySelectorAll('[data-it-sched-now]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const it = S.getTripItems(ui.trip.id).find((x) => x.id === b.dataset.itSchedNow); if (!it) return; const now = new Date(); const sMin = Math.max(START_MIN, Math.min(END_MIN - 60, snap15(now.getHours() * 60 + now.getMinutes()))); const undoUid = pushUndo({ kind: 'item', tripId: ui.trip.id, id: it.id, prev: { ...it }, label: `שיבוץ "${it.title}"` }); S.saveItem(ui.trip.id, { ...it, day: S.todayISO(0), startMin: sMin, endMin: Math.min(END_MIN, sMin + 60) }); ui.selectedDay = S.todayISO(0); renderOverlay({ preserveScroll: false }); toast(`✅ "${it.title}" שובץ להיום ב-${S.minToHHMM(sMin)}`, 'emerald', undoAction(undoUid)); }; });
 
   ov.querySelectorAll('[data-it-view]').forEach((b) => {
@@ -2223,7 +2463,7 @@ function openEditModal(draft = {}) {
             <button type="button" class="it-paste-btn" id="it-f-paste" title="הדבק מ-Google Maps">📋</button>
           </div>
           <div id="it-f-search-hits" class="it-search-results"></div>
-          <div id="it-f-maps-hint" style="font-size:11px;color:#059669;font-weight:800;margin-top:3px;display:${draft.mapUrl || Number.isFinite(Number(draft.lat)) ? 'block' : 'none'}">📍 מיקום / קישור Google Maps מחובר</div>
+          <div id="it-f-maps-hint" style="font-size:11px;color:#059669;font-weight:800;margin-top:3px;display:${draft.mapUrl || hasValidCoords(draft.lat, draft.lng) ? 'block' : 'none'}">📍 מיקום / קישור Google Maps מחובר</div>
         </div>
 
         <div>
@@ -2304,20 +2544,150 @@ function openEditModal(draft = {}) {
 
   const noteInp = bd.querySelector('#it-f-note');
   const hitsBox = bd.querySelector('#it-f-search-hits');
-  let selLat = Number.isFinite(Number(draft.lat)) ? Number(draft.lat) : null;
-  let selLng = Number.isFinite(Number(draft.lng)) ? Number(draft.lng) : null;
+  const validDraftCoords = hasValidCoords(draft.lat, draft.lng);
+  let selLat = validDraftCoords ? Number(draft.lat) : null;
+  let selLng = validDraftCoords ? Number(draft.lng) : null;
   let selPlaceId = String(draft.placeId || ''), selPlaceType = String(draft.placeType || ''), searchDebounce = null;
-  const runPlaceSearch = async (manualTrigger = false) => {
-    const q = titleInp.value.trim(); if (q.length < 3) { if (manualTrigger) toast('הקלד לפחות 3 תווים 🔍', 'amber'); return; }
-    const sBtn = bd.querySelector('#it-f-search'); if (sBtn) sBtn.textContent = '⏳';
-    const res = await S.edgeFetch?.('/utils/search-place', { method: 'POST', body: { query: q, cityHint: trip?.baseCity || trip?.name || '', limit: 4 } }, 5500);
-    if (sBtn) sBtn.textContent = '🔍';
-    if (!res?.ok || !Array.isArray(res.places) || !res.places.length) { if (manualTrigger) hitsBox.innerHTML = '<div style="font-size:11.5px;color:var(--it-muted)">לא נמצאו תוצאות (בדוק GOOGLE_MAPS_API_KEY ב-Edge).</div>'; return; }
-    hitsBox.innerHTML = res.places.map((p, idx) => `<button type="button" class="it-search-hit" data-hit-idx="${idx}"><strong>📍 ${S.escHtml(p.name)}</strong><span>${S.escHtml(p.address || p.primaryType || '')}</span></button>`).join('');
-    hitsBox.querySelectorAll('[data-hit-idx]').forEach((hb) => { hb.onclick = () => { const p = res.places[Number(hb.dataset.hitIdx)]; if (!p) return; titleInp.value = p.name; if (p.googleMapsUri) mapInp.value = p.googleMapsUri; if (Number.isFinite(p.lat) && Number.isFinite(p.lng)) { selLat = p.lat; selLng = p.lng; } selPlaceId = p.placeId || ''; selPlaceType = p.primaryType || ''; if (/(restaurant|food|cafe|bar|bakery)/i.test(selPlaceType)) color = 'amber'; else if (/(shop|store|mall)/i.test(selPlaceType)) color = 'rose'; else if (/(winery|museum|park|beach|attraction)/i.test(selPlaceType)) color = 'emerald'; else if (/(hotel|lodging|airport|parking)/i.test(selPlaceType)) color = 'slate'; bd.querySelectorAll('#it-f-colors [data-col]').forEach((x) => x.classList.toggle('active', x.dataset.col === color)); mapHint.style.display = 'block'; hitsBox.innerHTML = ''; toast(`📍 נבחר: ${p.name}`, 'emerald'); }; });
+  let lockedPlaceTitle = selPlaceId ? String(draft.title || '').trim() : '';
+  let lastInputLen = String(draft.title || '').length;
+  let searchSeq = 0;
+
+  const renderPlaceHits = (places) => {
+    hitsBox.innerHTML = places.map((p, idx) => `<button type="button" class="it-search-hit" data-hit-idx="${idx}"><strong>📍 ${S.escHtml(p.name)}</strong><span>${S.escHtml(p.address || p.primaryType || '')}</span></button>`).join('');
+    hitsBox.querySelectorAll('[data-hit-idx]').forEach((hb) => {
+      hb.onclick = () => {
+        const p = places[Number(hb.dataset.hitIdx)];
+        if (!p) return;
+        titleInp.value = p.name;
+        lastInputLen = p.name.length;
+        lockedPlaceTitle = p.name;
+        if (p.googleMapsUri) mapInp.value = p.googleMapsUri;
+        if (hasValidCoords(p.lat, p.lng)) { selLat = Number(p.lat); selLng = Number(p.lng); }
+        selPlaceId = p.placeId || '';
+        selPlaceType = p.primaryType || '';
+        if (/(restaurant|food|cafe|bar|bakery)/i.test(selPlaceType)) color = 'amber';
+        else if (/(shop|store|mall)/i.test(selPlaceType)) color = 'rose';
+        else if (/(winery|museum|park|beach|attraction)/i.test(selPlaceType)) color = 'emerald';
+        else if (/(hotel|lodging|airport|parking)/i.test(selPlaceType)) color = 'slate';
+        bd.querySelectorAll('#it-f-colors [data-col]').forEach((x) => x.classList.toggle('active', x.dataset.col === color));
+        mapHint.style.display = 'block';
+        hitsBox.innerHTML = '';
+        toast(`📍 נבחר: ${p.name}`, 'emerald');
+      };
+    });
   };
-  bd.querySelector('#it-f-search').onclick = () => runPlaceSearch(true);
-  titleInp.addEventListener('input', () => { if (searchDebounce) clearTimeout(searchDebounce); if (titleInp.value.trim().length < 3) { hitsBox.innerHTML = ''; return; } searchDebounce = setTimeout(() => runPlaceSearch(false), 700); });
+
+  const formatPlacesErrMsg = (res, q) => {
+    const r = String(res?.reason || res?.error || '');
+    if (r === 'burst_limit_10m_exceeded') {
+      const waitSec = Number(res?.retryAfterSec) || 60;
+      const waitTxt = waitSec >= 60 ? `${Math.ceil(waitSec / 60)} דק׳` : `${waitSec} שנ׳`;
+      return `⏳ הגעת זמנית לבלם הבטיחות של החיפוש — נסה שוב בעוד כ-${waitTxt} (או הדבק קישור מ-Maps ב-📋).`;
+    }
+    if (r === 'monthly_sku_cap_reached' || r === 'google_daily_quota_429') {
+      return '🛡️ מכסת החינם (₪0) ל-Places הושגה זמנית — אפשר להדביק קישור ישירות מ-Maps ב-📋.';
+    }
+    if (r === 'api_key_not_configured' || r === 'kill_switch_enabled' || r === 'edge_not_configured') {
+      return '⚙️ מפתח Google Maps או שער Edge אינם זמינים כרגע.';
+    }
+    if (r === 'network_error') return '📡 אין קליטה לחיפוש Google Places כרגע.';
+    return `לא נמצאו תוצאות עבור "${S.escHtml(q)}" — נסה רחוב+עיר (למשל "הגלבוע 6, קרית ים") או הדבק מ-Maps ב-📋.`;
+  };
+
+  const runPlaceSearch = async (manualTrigger = false) => {
+    const q = titleInp.value.trim();
+    const compactLen = q.replace(/\s+/g, '').length;
+    if (manualTrigger ? compactLen < 2 : compactLen < 4) {
+      if (manualTrigger) toast('הקלד לפחות 2 תווים 🔍', 'amber');
+      return;
+    }
+    const cityHint = getSmartCityHint(q, trip);
+    const centroid = getTripGeoCentroid(trip?.id);
+    const cacheKey = `${q.toLowerCase()}|${cityHint.toLowerCase()}|${centroid ? `${centroid.lat.toFixed(2)},${centroid.lng.toFixed(2)}` : ''}`;
+
+    if (SESSION_PLACE_CACHE.has(cacheKey)) {
+      const cachedPlaces = SESSION_PLACE_CACHE.get(cacheKey);
+      if (cachedPlaces.length) renderPlaceHits(cachedPlaces);
+      else if (manualTrigger) hitsBox.innerHTML = `<div style="font-size:11.5px;color:var(--it-muted)">${formatPlacesErrMsg({ ok: true }, q)}</div>`;
+      return;
+    }
+
+    const mySeq = ++searchSeq;
+    const sBtn = bd.querySelector('#it-f-search');
+    if (sBtn) sBtn.textContent = '⏳';
+    const res = await S.edgeFetch?.('/utils/search-place', {
+      method: 'POST',
+      body: {
+        query: q,
+        cityHint,
+        ...(centroid ? { lat: centroid.lat, lng: centroid.lng } : {}),
+        limit: 4
+      }
+    }, 5500);
+    if (mySeq !== searchSeq) return;
+    if (sBtn) sBtn.textContent = '🔍';
+
+    if (!res?.ok) {
+      if (manualTrigger || res?.reason === 'burst_limit_10m_exceeded') {
+        hitsBox.innerHTML = `<div style="font-size:11.5px;color:var(--it-muted)">${formatPlacesErrMsg(res, q)}</div>`;
+      }
+      return;
+    }
+    const places = Array.isArray(res.places) ? res.places : [];
+    if (SESSION_PLACE_CACHE.size >= 80) {
+      SESSION_PLACE_CACHE.delete(SESSION_PLACE_CACHE.keys().next().value);
+    }
+    SESSION_PLACE_CACHE.set(cacheKey, places);
+    if (!places.length) {
+      if (manualTrigger) hitsBox.innerHTML = `<div style="font-size:11.5px;color:var(--it-muted)">${formatPlacesErrMsg(res, q)}</div>`;
+      else hitsBox.innerHTML = '';
+      return;
+    }
+    renderPlaceHits(places);
+  };
+
+  bd.querySelector('#it-f-search').onclick = () => {
+    if (searchDebounce) { clearTimeout(searchDebounce); searchDebounce = null; }
+    runPlaceSearch(true);
+  };
+  titleInp.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' && !selPlaceId && titleInp.value.trim().length >= 2) {
+      ev.preventDefault();
+      if (searchDebounce) { clearTimeout(searchDebounce); searchDebounce = null; }
+      runPlaceSearch(true);
+    }
+  });
+  titleInp.addEventListener('input', () => {
+    if (searchDebounce) { clearTimeout(searchDebounce); searchDebounce = null; }
+    const val = titleInp.value;
+    const trimmed = val.trim();
+    const isDeleting = val.length < lastInputLen;
+    lastInputLen = val.length;
+
+    // Post-selection lock: editing notes/suffix after picking a place never fires extra Places calls
+    if (selPlaceId && lockedPlaceTitle) {
+      const stillMatches = trimmed.toLowerCase().startsWith(lockedPlaceTitle.toLowerCase().slice(0, Math.min(4, lockedPlaceTitle.length)));
+      if (stillMatches && trimmed.length >= Math.max(3, Math.floor(lockedPlaceTitle.length * 0.5))) {
+        hitsBox.innerHTML = '';
+        return;
+      }
+      // User substantially replaced the name -> unlock auto-search
+      lockedPlaceTitle = '';
+      selPlaceId = '';
+    }
+
+    const compactLen = trimmed.replace(/\s+/g, '').length;
+    if (compactLen < 4) {
+      hitsBox.innerHTML = '';
+      return;
+    }
+    // Backspace suppression: wait 2200ms while deleting vs 1250ms while typing forward
+    const waitMs = isDeleting ? 2200 : 1250;
+    searchDebounce = setTimeout(() => {
+      searchDebounce = null;
+      runPlaceSearch(false);
+    }, waitMs);
+  });
 
   function applyMapsParse(rawText) {
     const parsed = S.parseMapsClipboardText(rawText);
@@ -2455,7 +2825,7 @@ function openItineraryAiModal() {
     runBtn.disabled = true; runBtn.textContent = '✨ חושב...'; prevBox.style.display = 'none'; applyBtn.style.display = 'none'; pendingOps = null;
     const res = await S.edgeFetch?.('/ai/itinerary-command', { method: 'POST', body: { instruction, day: ui.selectedDay === 'backlog' ? S.todayISO(0) : ui.selectedDay, trip: { id: trip.id, name: trip.name, baseCity: trip.baseCity || '' }, items: S.getTripItems(trip.id) } }, 9500);
     runBtn.disabled = false; runBtn.textContent = '✨ הצע שינוי (Diff)';
-    if (!res?.ok || !Array.isArray(res.ops) || !res.ops.length) { toast('לא התקבלו שינויים מ-AI (ודא Edge v7.9.21)', 'amber'); return; }
+    if (!res?.ok || !Array.isArray(res.ops) || !res.ops.length) { toast('לא התקבלו שינויים מ-AI (ודא Edge v7.9.22)', 'amber'); return; }
     pendingOps = res.ops;
     prevBox.innerHTML = `<div style="font-weight:900;color:var(--it-accent)">${S.escHtml(res.summaryHe || 'תצוגה מקדימה:')}</div>${res.ops.map((o) => `<div>${o.op === 'add' ? '➕' : (o.op === 'delete' ? '🗑️' : '✏️')} <strong>${S.escHtml(o.title || o.id)}</strong></div>`).join('')}`;
     prevBox.style.display = 'flex'; applyBtn.style.display = 'inline-flex';
@@ -2471,6 +2841,51 @@ function openItineraryAiModal() {
   };
   document.body.appendChild(bd); syncVisualViewport(); window.app?._v82SyncViewport?.();
 }
+function openDriveQuickModal() {
+  const S = getStore();
+  closeModal();
+  const trip = (ui.trip && window.app?.tripsMap?.[ui.trip.id]) || ui.trip;
+  if (!trip || !S) return;
+  if (!trip.sheetId) {
+    if (typeof window.app?.autoCreateTripDriveSheet === 'function') {
+      window.app.autoCreateTripDriveSheet(trip);
+    } else if (typeof window.app?.ensureTravelUILoaded === 'function') {
+      window.app.ensureTravelUILoaded().then(() => window.app?.autoCreateTripDriveSheet?.(trip)).catch(() => {});
+    }
+    return;
+  }
+  const sheetUrl = trip.sheetUrl || `https://docs.google.com/spreadsheets/d/${trip.sheetId}/edit`;
+  const lastStr = ui.lastSyncTs ? new Date(ui.lastSyncTs).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }) : 'עכשיו';
+  const bd = document.createElement('div');
+  bd.id = 'pd-it-modal';
+  bd.className = 'it-modal-bd';
+  bd.setAttribute('data-v82-flex-stage', '1');
+  bd.innerHTML = `
+    <div class="it-modal-card">
+      <div class="it-modal-hdr">
+        <h3>📊 סנכרון Google Drive פעיל</h3>
+        <button type="button" class="it-btn ghost sm" id="it-drv-close">✕</button>
+      </div>
+      <div class="it-modal-body">
+        <div style="font-size:12.5px;line-height:1.45;color:var(--it-muted)">
+          הטיול <strong>${S.escHtml(trip.name)}</strong> מחובר אוטומטית לגיליון בדרייב (מיזוג דו-כיווני ברמת שורה + העשרת Google Maps).<br/>
+          סנכרון אחרון: <strong dir="ltr">${S.escHtml(lastStr)}</strong>
+        </div>
+        <button type="button" class="it-btn ok" id="it-drv-open" style="width:100%">📊 פתח גיליון בדרייב ↗</button>
+        <button type="button" class="it-btn primary" id="it-drv-merge" style="width:100%">🔄 סנכרן עכשיו (מיזוג דו-כיווני)</button>
+      </div>
+    </div>
+  `;
+  const openedAt = Date.now();
+  bd.onclick = (e) => { if (e.target === bd && (Date.now() - openedAt) > 260) closeModal(); };
+  bd.querySelector('#it-drv-close').onclick = closeModal;
+  bd.querySelector('#it-drv-open').onclick = () => { closeModal(); window.open(sheetUrl, '_blank', 'noopener,noreferrer'); };
+  bd.querySelector('#it-drv-merge').onclick = () => { closeModal(); syncFromGoogleSheetIfLinked({ manual: true, mode: 'merge' }); };
+  document.body.appendChild(bd);
+  syncVisualViewport();
+  window.app?._v82SyncViewport?.();
+}
+
 function openImportExportModal() {
   const S = getStore();
   closeModal();
@@ -2500,7 +2915,7 @@ function openImportExportModal() {
           <span style="font-size:12px;color:var(--it-muted)">כרגע בטיול: <strong>${current.length} תחנות</strong></span>
           <button type="button" class="it-btn ghost sm" id="it-exp-copy">📋 העתק גיבוי JSON</button>
         </div>
-        ${trip.sheetId ? `<div style="border-top:1px solid var(--it-border);padding-top:10px;display:flex;flex-direction:column;gap:6px"><span class="it-lbl">📊 סנכרון Google Sheets (Pulse_Sync)</span><div style="display:flex;gap:6px"><button type="button" class="it-btn primary sm" id="it-sh-pull" style="flex:1">⬇️ משוך מ-Drive</button><button type="button" class="it-btn ghost sm" id="it-sh-push" style="flex:1">⬆️ דחוף ל-Drive</button></div></div>` : ''}
+        ${trip.sheetId ? `<div style="border-top:1px solid var(--it-border);padding-top:10px;display:flex;flex-direction:column;gap:6px"><span class="it-lbl">📊 סנכרון Google Sheets (Pulse_Sync v8.8.0)</span><div style="display:flex;gap:6px"><button type="button" class="it-btn ok sm" id="it-sh-merge" style="flex:1">🔄 מזג דו-כיוונית</button><button type="button" class="it-btn ghost sm" id="it-sh-pull" style="flex:1">⬇️ משוך</button><button type="button" class="it-btn ghost sm" id="it-sh-push" style="flex:1">⬆️ דחוף</button></div></div>` : ''}
         <div style="border-top:1px solid var(--it-border);padding-top:10px;display:flex;flex-direction:column;gap:6px"><button type="button" class="it-btn ghost sm" id="it-tm-load" style="width:100%">🕒 שחזר גרסה קודמת (Time Machine)</button><div id="it-tm-list" style="display:none;flex-direction:column;gap:5px"></div></div>
       </div>
     </div>
@@ -2537,6 +2952,7 @@ function openImportExportModal() {
     parseAndImport(true);
   };
   bd.querySelector('#it-exp-copy').onclick = () => { const json = JSON.stringify({ trip: trip.name, items: current }, null, 2); if (window.app?.copyText) window.app.copyText(json); else navigator.clipboard?.writeText?.(json).then(() => toast('הועתק ללוח 📋', 'emerald')); };
+  const shMerge = bd.querySelector('#it-sh-merge'); if (shMerge) shMerge.onclick = () => { closeModal(); syncFromGoogleSheetIfLinked({ manual: true, mode: 'merge' }); };
   const shPull = bd.querySelector('#it-sh-pull'); if (shPull) shPull.onclick = () => { closeModal(); syncFromGoogleSheetIfLinked({ manual: true, mode: 'pull' }); };
   const shPush = bd.querySelector('#it-sh-push'); if (shPush) shPush.onclick = () => { closeModal(); syncFromGoogleSheetIfLinked({ manual: true, mode: 'push' }); };
   const tmBtn = bd.querySelector('#it-tm-load'), tmBox = bd.querySelector('#it-tm-list');
@@ -2555,7 +2971,7 @@ export function openTripItinerary(trip, opts = {}) {
   if (!trip || !S) return;
   ensureCss();
 
-  if (ui.undoTripId && ui.undoTripId !== trip.id) {
+  if (ui.undoTripId !== trip.id) {
     ui.undoStack = [];
     ui.undoTripId = trip.id;
     ui.legFilter = 'all';
@@ -2563,8 +2979,11 @@ export function openTripItinerary(trip, opts = {}) {
     ui.backlogEtaMap = {};
     ui.lastSheetHash = '';
     ui.appSyncRev = 0;
+    ui.prevSyncedIds = [];
+    ui.lastSyncTs = 0;
     ui.weatherData = null;
     ui.weatherTripId = '';
+    ui.driveSyncState = 'idle';
   }
   ui.trip = trip;
   const days = S.getTripDays(trip);
@@ -2621,6 +3040,35 @@ export function openTripItinerary(trip, opts = {}) {
       renderOverlay({ preserveScroll: true });
     });
   }
+  if (!ui.unsubMutation && typeof S.onMutation === 'function') {
+    ui.unsubMutation = S.onMutation((tid) => {
+      if (!ui.open || !ui.trip || tid !== ui.trip.id) return;
+      if (ui.applyingRemoteSheetSync) return;
+      // Upgrade #4: Auto-refresh live route times (4.5s debounce) after drag/resize/add/delete
+      scheduleRoutesRefresh(4500);
+      // Upgrade #2: Auto-push row-level merge to Drive (7s debounce)
+      if (ui.trip.sheetId) scheduleAutoDriveSync(7000);
+    });
+  }
+  S.registerSheetLinkedHandler?.((linkedTid, sheetId, sheetUrl) => {
+    if (!ui.open || !ui.trip || ui.trip.id !== linkedTid) return;
+    ui.trip = { ...ui.trip, sheetId, sheetUrl: sheetUrl || `https://docs.google.com/spreadsheets/d/${sheetId}/edit`, autoSyncDrive: true };
+    renderOverlay({ preserveScroll: true });
+    if (ui.sheetsSyncTimer) clearInterval(ui.sheetsSyncTimer);
+    ui.sheetsSyncTimer = setInterval(() => {
+      if (ui.open && ui.trip?.sheetId) syncFromGoogleSheetIfLinked({ manual: false, mode: 'merge' });
+    }, 5 * 60 * 1000);
+    scheduleAutoDriveSync(1800);
+  });
+  S.registerTripUpdatedHandler?.((updatedTrip) => {
+    if (!ui.open || !ui.trip || !updatedTrip || updatedTrip.id !== ui.trip.id) return;
+    ui.trip = { ...ui.trip, ...updatedTrip };
+    const nextDays = S.getTripDays(ui.trip);
+    if (ui.selectedDay !== 'backlog' && !nextDays.includes(ui.selectedDay)) {
+      ui.selectedDay = nextDays[0] || ui.selectedDay;
+    }
+    if (!ui.isGestureActive) renderOverlay({ preserveScroll: false });
+  });
   if (!ui.nowTimer) {
     ui.nowTimer = setInterval(updateLiveNowLine, 60_000);
   }
@@ -2630,8 +3078,11 @@ export function openTripItinerary(trip, opts = {}) {
   refreshWeatherAndRoutesAsync();
   if (ui.sheetsSyncTimer) { clearInterval(ui.sheetsSyncTimer); ui.sheetsSyncTimer = null; }
   if (trip.sheetId) {
-    syncFromGoogleSheetIfLinked({ manual: false, mode: 'pull' });
-    ui.sheetsSyncTimer = setInterval(() => { if (ui.open && ui.trip?.sheetId) syncFromGoogleSheetIfLinked({ manual: false, mode: 'pull' }); }, 5 * 60 * 1000);
+    syncFromGoogleSheetIfLinked({ manual: false, mode: 'merge' });
+    ui.sheetsSyncTimer = setInterval(() => { if (ui.open && ui.trip?.sheetId) syncFromGoogleSheetIfLinked({ manual: false, mode: 'merge' }); }, 5 * 60 * 1000);
+  } else if (trip.autoSyncDrive) {
+    // Offline resilience: complete pending 1-click Drive sheet creation automatically once back online
+    window.app?.autoCreateTripDriveSheet?.(trip, { silent: true })?.catch?.(() => {});
   }
 
   if (opts.openAdd) {

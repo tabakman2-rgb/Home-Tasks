@@ -1,4 +1,4 @@
-// Pulse Duo v8.7.0 — Core Engines (FX, TravelFinance v2.2 Per-Wallet Cash + itineraryOnly Guard, Feedback, Finance, Alerts, CloudSync)
+// Pulse Duo v8.8.0 — Core Engines (FX, TravelFinance v2.2 Per-Wallet Cash + itineraryOnly Guard, Feedback, Finance, Alerts, CloudSync)
 import {
   KEYS, USERS, DEFAULT_SETTINGS, TRIP_CURRENCIES,
   uid, todayISO, parseLocalDate, formatShortHebDate, formatILS,
@@ -101,7 +101,7 @@ export class FxEngine {
 }
 
 // -------------------------------------------------------------------------
-// מנוע התחשבנות חו״ל וארנקי מזומן v8.7.0 (Per-Wallet Cash Accounting + itineraryOnly Guard)
+// מנוע התחשבנות חו״ל וארנקי מזומן v8.8.0 (Per-Wallet Cash Accounting + itineraryOnly Guard)
 // - כל צד (רונן / עדי / משותף) מחזיק ארנק מזומן נפרד עם שער יום הטעינה הנעול שלו.
 // - טעינת מזומן (pool_deposit) אינה יוצרת חוב לפני השימוש בפועל (0 ש״ח חוב).
 // - הוצאה במזומן (shared_pool) מורידה אך ורק מארנק המשלם שנבחר (paidBy),
@@ -1119,22 +1119,53 @@ export class AlertEngine {
   static async sendNtfyPush(topic, text) {
     const clean = String(topic || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
     if (!clean) return false;
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const tmr = ctrl ? setTimeout(() => ctrl.abort(), 5000) : null;
     try {
-      const res = await fetch(`https://ntfy.sh/${encodeURIComponent(clean)}`, { method: 'POST', body: text });
+      const res = await fetch(`https://ntfy.sh/${encodeURIComponent(clean)}`, { method: 'POST', body: text, ...(ctrl ? { signal: ctrl.signal } : {}) });
       return res.ok;
-    } catch { return false; }
+    } catch { return false; } finally { if (tmr) clearTimeout(tmr); }
   }
 }
 
 export class CloudSyncEngine {
   constructor(app) {
     this.app = app; this.es = null; this.reconnectTimer = null; this.recentWrites = new Map();
-    this.queue = JSON.parse(localStorage.getItem(KEYS.QUEUE) || '[]');
-    window.addEventListener('online', () => { if (this.app.cloudStatus !== 'auth_error') this.flushQueue(); });
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && this.base && this.app.cloudStatus !== 'auth_error') this.connect(); });
+    this.flushingQueue = false; this.connecting = false; this.lastHiddenAt = 0; this.reconnectDelayMs = 6000;
+    try {
+      const raw = JSON.parse(localStorage.getItem(KEYS.QUEUE) || '[]');
+      this.queue = Array.isArray(raw) ? raw : [];
+    } catch { this.queue = []; }
+    window.addEventListener('online', () => {
+      if (this.app.cloudStatus === 'auth_error') return;
+      this.flushQueue();
+      if (!this.es || this.es.readyState === 2) this.connect();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        this.lastHiddenAt = Date.now();
+        return;
+      }
+      if (document.visibilityState === 'visible' && this.base && this.app.cloudStatus !== 'auth_error') {
+        const hiddenMs = this.lastHiddenAt ? (Date.now() - this.lastHiddenAt) : 0;
+        const streamDead = !this.es || this.es.readyState === 2;
+        if (streamDead || hiddenMs >= 45000) {
+          this.connect();
+        } else if (this.queue.length) {
+          this.flushQueue();
+        }
+      }
+    });
   }
   get base() { return this.app.cloudUrl ? `${this.app.cloudUrl}/ronen_adi_v4` : ''; }
   isAuthStatus(status) { return status === 401 || status === 403; }
+  async fetchTimed(url, opts = {}, ms = 9000) {
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const tmr = ctrl ? setTimeout(() => ctrl.abort(), ms) : null;
+    try {
+      return await fetch(url, ctrl ? { ...opts, signal: ctrl.signal } : opts);
+    } finally { if (tmr) clearTimeout(tmr); }
+  }
   markLocalWrite(col, id, stamp) {
     this.recentWrites.set(`${col}/${id}`, stamp || 'DEL');
     if (this.recentWrites.size > 100) this.recentWrites.delete(this.recentWrites.keys().next().value);
@@ -1146,7 +1177,7 @@ export class CloudSyncEngine {
     if (exp === inc) { this.recentWrites.delete(key); return true; }
     return false;
   }
-  saveQueue() { localStorage.setItem(KEYS.QUEUE, JSON.stringify(this.queue)); }
+  saveQueue() { try { localStorage.setItem(KEYS.QUEUE, JSON.stringify(this.queue)); } catch {} }
   enqueueWrite(col, id, data) {
     const idx = this.queue.findIndex(it => it.col === col && it.id === id);
     if (idx !== -1) this.queue[idx] = { col, id, data }; else this.queue.push({ col, id, data });
@@ -1154,43 +1185,55 @@ export class CloudSyncEngine {
     this.saveQueue();
   }
   handleAuthFailure() { this.disconnect(); this.app.setCloudStatus('auth_error'); this.app.notifyCloudAuthError(); }
-  async atomicWrite(col, id, data) {
-    if (!this.base) return;
+  async atomicWrite(col, id, data, { fromQueue = false } = {}) {
+    if (!this.base) return false;
     this.markLocalWrite(col, id, data === null ? 'DEL' : (data.updatedAt || data.ts || ''));
     try {
-      const res = await fetch(`${this.base}/${col}/${encodeURIComponent(id)}.json`, {
+      const res = await this.fetchTimed(`${this.base}/${col}/${encodeURIComponent(id)}.json`, {
         method: data === null ? 'DELETE' : 'PUT',
         headers: data === null ? {} : { 'Content-Type': 'application/json' },
         body: data === null ? undefined : JSON.stringify(data)
-      });
-      if (this.isAuthStatus(res.status)) { this.enqueueWrite(col, id, data); this.handleAuthFailure(); return; }
+      }, 8500);
+      if (this.isAuthStatus(res.status)) { if (!fromQueue) this.enqueueWrite(col, id, data); this.handleAuthFailure(); return false; }
       if (!res.ok) throw new Error(res.status);
       this.app.setCloudStatus('online');
-    } catch { this.enqueueWrite(col, id, data); this.app.setCloudStatus('error'); }
-  }
-  async flushQueue() {
-    if (!this.base || !this.queue.length || this.app.cloudStatus === 'auth_error') return;
-    const list = [...this.queue]; this.queue = []; this.saveQueue();
-    for (let i = 0; i < list.length; i++) {
-      const it = list[i]; await this.atomicWrite(it.col, it.id, it.data);
-      if (this.app.cloudStatus === 'auth_error') { for (let j = i + 1; j < list.length; j++) this.enqueueWrite(list[j].col, list[j].id, list[j].data); return; }
+      return true;
+    } catch {
+      if (!fromQueue) this.enqueueWrite(col, id, data);
+      this.app.setCloudStatus('error');
+      return false;
     }
   }
+  async flushQueue() {
+    if (this.flushingQueue || !this.base || !this.queue.length || this.app.cloudStatus === 'auth_error' || navigator.onLine === false) return;
+    this.flushingQueue = true;
+    try {
+      while (this.queue.length) {
+        const it = this.queue[0];
+        const ok = await this.atomicWrite(it.col, it.id, it.data, { fromQueue: true });
+        if (!ok) break;
+        this.queue.shift();
+        this.saveQueue();
+      }
+    } finally { this.flushingQueue = false; }
+  }
   async connect() {
+    if (this.connecting) return;
+    this.connecting = true;
     this.disconnect();
-    if (!this.base) { this.app.setCloudStatus('offline'); return; }
+    if (!this.base) { this.connecting = false; this.app.setCloudStatus('offline'); return; }
     this.app.setCloudStatus('connecting');
     try {
-      const res = await fetch(`${this.base}.json`);
+      const res = await this.fetchTimed(`${this.base}.json`, {}, 10000);
       if (this.isAuthStatus(res.status)) { this.handleAuthFailure(); return; }
       if (!res.ok) throw new Error(res.status);
       let data = await res.json();
-      if (!data || (!data.tasks && !data.expenses && !data.shopping && !data.trips && !data.events)) {
+      if (!data || (!data.tasks && !data.expenses && !data.shopping && !data.trips && !data.events && !data.vouchers)) {
         const mig = await this.tryMigrateFromV3();
         if (mig) data = mig;
         else if (Object.keys(this.app.tasksMap).length || Object.keys(this.app.expensesMap).length || Object.keys(this.app.shoppingMap).length || Object.keys(this.app.tripsMap).length || Object.keys(this.app.eventsMap).length) {
-          const seed = { tasks: this.app.tasksMap, expenses: this.app.expensesMap, shopping: this.app.shoppingMap, shop_stats: this.app.shopStatsMap, trips: this.app.tripsMap, trip_expenses: this.app.tripExpensesMap, events: this.app.eventsMap, work_schedule: this.app.workSchedules, audit: this.app.auditMap };
-          const putRes = await fetch(`${this.base}.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(seed) });
+          const seed = { tasks: this.app.tasksMap, expenses: this.app.expensesMap, shopping: this.app.shoppingMap, shop_stats: this.app.shopStatsMap, trips: this.app.tripsMap, trip_expenses: this.app.tripExpensesMap, events: this.app.eventsMap, work_schedule: this.app.workSchedules, audit: this.app.auditMap, ...(this.app.vouchersMap && Object.keys(this.app.vouchersMap).length ? { vouchers: this.app.vouchersMap } : {}) };
+          const putRes = await this.fetchTimed(`${this.base}.json`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(seed) }, 10000);
           if (this.isAuthStatus(putRes.status)) { this.handleAuthFailure(); return; }
           data = seed;
         }
@@ -1198,18 +1241,19 @@ export class CloudSyncEngine {
       if (data) this.app.hydrateFromCloudRoot(data);
       await this.flushQueue();
       if (this.app.cloudStatus === 'auth_error') return;
+      this.reconnectDelayMs = 6000;
       this.app.cloudAuthAlerted = false; this.app.setCloudStatus('online'); this.openEventStream();
-    } catch { this.app.setCloudStatus('error'); this.scheduleReconnect(); }
+    } catch { this.app.setCloudStatus('error'); this.scheduleReconnect(); } finally { this.connecting = false; }
   }
   async tryMigrateFromV3() {
     try {
-      const res = await fetch(`${this.app.cloudUrl}/ronen_adi_board.json`); if (!res.ok) return null;
+      const res = await this.fetchTimed(`${this.app.cloudUrl}/ronen_adi_board.json`, {}, 5000); if (!res.ok) return null;
       const legacy = await res.json(); if (!legacy || !Array.isArray(legacy.tasks) || !legacy.tasks.length) return null;
       const tasks = {}, audit = {};
       for (const rt of legacy.tasks) { const t = normTask(rt, this.app.user); tasks[t.id] = t; }
       if (Array.isArray(legacy.audit)) legacy.audit.slice(0, 60).forEach((a, i) => { const id = a.id || uid('m' + i); audit[id] = { ...a, id }; });
       const payload = { tasks, expenses: this.app.expensesMap || {}, audit };
-      await fetch(`${this.base}.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      await this.fetchTimed(`${this.base}.json`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }, 8000);
       this.app.toast(`יובאו ${Object.keys(tasks).length} משימות מגרסה קודמת! 🚀`, 'emerald');
       return payload;
     } catch { return null; }
@@ -1224,11 +1268,17 @@ export class CloudSyncEngine {
       this.es.onerror = () => { this.disconnect(); if (this.app.cloudStatus === 'auth_error') return; this.app.setCloudStatus('error'); this.scheduleReconnect(); };
     } catch { this.scheduleReconnect(); }
   }
-  scheduleReconnect() { if (this.app.cloudStatus === 'auth_error') return; if (this.reconnectTimer) clearTimeout(this.reconnectTimer); this.reconnectTimer = setTimeout(() => this.connect(), 8000); }
+  scheduleReconnect() {
+    if (this.app.cloudStatus === 'auth_error') return;
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    const delay = this.reconnectDelayMs;
+    this.reconnectDelayMs = Math.min(30000, Math.round(this.reconnectDelayMs * 1.5));
+    this.reconnectTimer = setTimeout(() => this.connect(), delay);
+  }
   disconnect() { if (this.es) { this.es.close(); this.es = null; } if (this.reconnectTimer) { clearTimeout(this.reconnectTimer); this.reconnectTimer = null; } }
 }
 
-// Auto-bootstrap Turbo-Boot v8.7.0 Unified Release (v8.7.0 Unified Release) UI, Per-Wallet Cash, Donut, itineraryOnly & iOS Hardening Drop-In (Zero index.html edits!)
+// Auto-bootstrap Turbo-Boot v8.8.0 Unified Release (Hotel Date Picker, Auto-Drive Sync, Quick Day-Trip Ops, Smart Maps Auto-Search) Drop-In (Zero index.html edits!)
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-  import('./v82-ios-guard.js?v=8.7.0').catch(() => {});
+  import('./v82-ios-guard.js?v=8.8.0').catch(() => {});
 }

@@ -1,9 +1,9 @@
-// Pulse Duo v8.7.0 — Lightweight iOS Boot Guard, Universal Flex Stage ([data-v82-flex-stage="1"]),
+// Pulse Duo v8.8.0 — Lightweight iOS Boot Guard, Universal Flex Stage ([data-v82-flex-stage="1"]),
 // Select/Time Keyboard-Lock Exclusion, itineraryOnly 0ms Snapshot Guard & Lazy Module Loader.
 import { USERS, formatForeign, formatRateDisplay } from './constants.js';
 import { TravelFinanceEngine } from './engines.js';
 
-const V83_VERSION = '8.7.0';
+const V83_VERSION = '8.8.0';
 const BOOT_SNAP_KEY = 'ra_v83_boot_snap_v1';
 const TRIP_META_LS_KEY = 'ra_v86_trip_meta_v1';
 
@@ -50,7 +50,7 @@ function saveTripMetaGuardMap(m) {
   try { localStorage.setItem(TRIP_META_LS_KEY, JSON.stringify(m || {})); } catch {}
 }
 
-const EXT_TRIP_FIELDS = ['itineraryOnly', 'timezone', 'morningBriefing', 'sheetId', 'salesTaxPct', 'baseCity', 'prefs', 'legs', 'vault'];
+const EXT_TRIP_FIELDS = ['itineraryOnly', 'timezone', 'morningBriefing', 'sheetId', 'sheetUrl', 'autoSyncDrive', 'salesTaxPct', 'baseCity', 'prefs', 'legs', 'vault'];
 
 function extractExtTripMeta(raw) {
   if (!raw || typeof raw !== 'object') return null;
@@ -395,7 +395,7 @@ function installIOSPopupHardening(app) {
       const panel = cur?.closest?.('.sheet-panel, .it-modal-card');
       while (cur && cur !== document.body) {
         if (
-          cur.matches?.('textarea, .v82-sheet-body, .it-modal-body, .cl-scroll-list, .vch-ai-diag-pre, .vch-text-paste-area, .code-box') ||
+          cur.matches?.('textarea, .v82-sheet-body, .it-modal-body, .v88-cal-card, .v88-qa-body, .cl-scroll-list, .vch-ai-diag-pre, .vch-text-paste-area, .code-box') ||
           (cur === panel && !cur.classList.contains('v82-flex-sheet') && !cur.classList.contains('it-modal-card'))
         ) {
           if (cur.scrollHeight > cur.clientHeight + 2) return cur;
@@ -530,7 +530,7 @@ let travelUiPromise = null;
 export function ensureTravelUILoaded(app) {
   if (app && app._v82TravelVersion === V83_VERSION) return Promise.resolve(true);
   if (!travelUiPromise) {
-    travelUiPromise = import('./v82-travel-ui.js?v=8.7.0')
+    travelUiPromise = import('./v82-travel-ui.js?v=8.8.0')
       .then((mod) => {
         if (app && mod && typeof mod.applyV82TravelUI === 'function') {
           mod.applyV82TravelUI(app);
@@ -549,7 +549,7 @@ let photoTasksPromise = null;
 export function ensurePhotoTasksLoaded(app) {
   if (app && app._v84PhotoTasksApplied) return Promise.resolve(true);
   if (!photoTasksPromise) {
-    photoTasksPromise = import('./v84-photo-tasks.js?v=8.7.0')
+    photoTasksPromise = import('./v84-photo-tasks.js?v=8.8.0')
       .then((mod) => {
         if (app && mod && typeof mod.applyV84PhotoTasks === 'function') {
           mod.applyV84PhotoTasks(app);
@@ -595,6 +595,366 @@ function getTaskImageId(taskId) {
   if (!taskId) return '';
   return loadTaskImgsMap()[taskId] || '';
 }
+
+// =========================================================================
+// v8.8.0 Task Push Reminders ("תזכיר לי" + All Hebrew ז-כ-ר Roots -> 30m Before via APNs)
+// =========================================================================
+const TASK_REM_LS_KEY = 'ra_v88_task_rem_v1';
+let taskRemCache = null;
+
+function loadTaskRemMap() {
+  if (taskRemCache) return taskRemCache;
+  try {
+    const raw = JSON.parse(localStorage.getItem(TASK_REM_LS_KEY) || '{}');
+    taskRemCache = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+  } catch {
+    taskRemCache = {};
+  }
+  return taskRemCache;
+}
+
+function saveTaskRemMap() {
+  try { localStorage.setItem(TASK_REM_LS_KEY, JSON.stringify(loadTaskRemMap())); } catch {}
+}
+
+function setTaskRemMeta(taskId, meta = null) {
+  if (!taskId) return;
+  const m = loadTaskRemMap();
+  if (meta && meta.pushRemind) {
+    const lead = Number.isFinite(Number(meta.pushLeadMin)) ? Math.max(0, Math.min(1440, Math.round(Number(meta.pushLeadMin)))) : 30;
+    m[taskId] = { pushRemind: true, pushLeadMin: lead };
+  } else {
+    delete m[taskId];
+  }
+  saveTaskRemMap();
+}
+
+function getTaskRemMeta(taskId) {
+  if (!taskId) return null;
+  return loadTaskRemMap()[taskId] || null;
+}
+
+const TASK_REM_BOUND_L = '(?:^|[\\s,.:;!?()\\-–—"״׳])';
+const TASK_REM_BOUND_R = '(?=$|[\\s,.:;!?()\\-–—"״׳])';
+// Matches all Hebrew reminder conjugations (ז-כ-ר + אל תשכח + התראה/פוש + remind me)
+// while strictly excluding false positives like זכרון יעקב / זיכרון / מזכרות / מזכירה [אישית]
+const TASK_REM_ROOT_RE = new RegExp(
+  `${TASK_REM_BOUND_L}(?:` +
+    `(?:ו|ש)?(?:תזכיר(?:י|ו)?|הזכי?ר(?:י|ו)?|להזכיר|אזכיר|נזכיר)` +
+    `|(?:ו|ש)?(?:תזכור|תזכרי|תזכרו|נזכור|אזכור|לזכור)` +
+    `|(?:ו|ש|ל|ב|ה)?(?:תזכורת|תזכורות)` +
+    `|מזכיר(?:ה|ים)?(?=\\s+(?:לי|לנו|לך|לרונן|לעדי|ש|ל))` +
+    `|אל\\s+תשכח(?:י|ו)?|לא\\s+לשכוח|שלא\\s+(?:אשכח|תשכח(?:י|ו)?|נשכח)` +
+    `|(?:תקפיץ|הקפץ|תשלח|שלח)\\s+(?:לי\\s+|לנו\\s+)?(?:התראה|פוש)|(?:תתריע|להתריע)` +
+    `|remind(?:er)?(?:\\s+(?:me|us))?` +
+  `)${TASK_REM_BOUND_R}`,
+  'i'
+);
+
+function localDateIsoOffset(deltaDays = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() + deltaDays);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function subtractMinutesHHMM(hhmm = '09:00', leadMin = 30) {
+  const m = String(hhmm || '').match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return '';
+  const rawTot = Number(m[1]) * 60 + Number(m[2]) - (Number(leadMin) || 0);
+  const prevDay = rawTot < 0;
+  const tot = prevDay ? (((rawTot % 1440) + 1440) % 1440) : rawTot;
+  const str = `${String(Math.floor(tot / 60)).padStart(2, '0')}:${String(tot % 60).padStart(2, '0')}`;
+  return prevDay ? `${str} (ערב קודם)` : str;
+}
+
+function isTimePassedToday(hhmm = '') {
+  const m = String(hhmm || '').match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return false;
+  const now = new Date();
+  return (Number(m[1]) * 60 + Number(m[2])) <= (now.getHours() * 60 + now.getMinutes() - 2);
+}
+
+export function parseTaskReminderIntent(rawText = '', { existingDueDate = '', existingDueTime = '' } = {}) {
+  const s = String(rawText || '').trim();
+  if (!s) return { triggered: false, leadMin: 30, explicitLead: false, extractedTime: '', resolvedDate: existingDueDate || '', resolvedTime: existingDueTime || '', cleanTitle: '' };
+
+  const hasVoiceBell = /🔔\s*תזכורת/.test(s);
+  const triggered = hasVoiceBell || TASK_REM_ROOT_RE.test(s);
+
+  let leadMin = 30;
+  let explicitLead = false;
+  if (/(?:בזמן|בדיוק|בול|בשעה\s*עצמה|0\s*דק)/i.test(s)) { leadMin = 0; explicitLead = true; }
+  else if (/(?:רבע\s*שעה\s*לפני|15\s*דק(?:ות|׳|')?\s*לפני)/i.test(s)) { leadMin = 15; explicitLead = true; }
+  else if (/(?:חצי\s*שעה\s*לפני|30\s*דק(?:ות|׳|')?\s*לפני)/i.test(s)) { leadMin = 30; explicitLead = true; }
+  else if (/(?:שעתיים\s*לפני|120\s*דק(?:ות|׳|')?\s*לפני)/i.test(s)) { leadMin = 120; explicitLead = true; }
+  else if (/(?:שעה\s*לפני|60\s*דק(?:ות|׳|')?\s*לפני)/i.test(s)) { leadMin = 60; explicitLead = true; }
+  else {
+    const mMin = s.match(/(\d{1,3})\s*(?:דקות|דק׳|דק'|דק)\s*לפני/i);
+    const mHr = s.match(/(\d{1,2})\s*שעות\s*לפני/i);
+    if (mMin) { leadMin = Math.max(0, Math.min(1440, Number(mMin[1]))); explicitLead = true; }
+    else if (mHr) { leadMin = Math.max(0, Math.min(1440, Number(mHr[1]) * 60)); explicitLead = true; }
+  }
+
+  let extractedTime = '';
+  let matchedTimeTok = '';
+  const hmMatch = s.match(/(?:^|\s)((?:ב[-\s]?|בשעה\s+|עד\s+)?(\d{1,2}):(\d{2}))(?=$|\s|[,.;!?])/);
+  if (hmMatch) {
+    const h = Number(hmMatch[2]), mi = Number(hmMatch[3]);
+    if (h >= 0 && h <= 23 && mi >= 0 && mi <= 59) {
+      extractedTime = `${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}`;
+      matchedTimeTok = hmMatch[1];
+    }
+  } else {
+    const hrMatch = s.match(/(?:^|\s)((?:בשעה\s+|ב-)(\d{1,2})(?:\s+(וחצי|ורבע))?)(?=$|\s|[,.;!?])/);
+    if (hrMatch) {
+      let h = Number(hrMatch[2]);
+      const mi = hrMatch[3] === 'וחצי' ? 30 : (hrMatch[3] === 'ורבע' ? 15 : 0);
+      if (h >= 1 && h <= 7 && !/(?:בבוקר|לפנות\s*בוקר|בלילה)/i.test(s)) h += 12;
+      if (h >= 0 && h <= 23) {
+        extractedTime = `${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}`;
+        matchedTimeTok = hrMatch[1];
+      }
+    }
+  }
+
+  const resolvedTime = /^\d{1,2}:\d{2}$/.test(String(existingDueTime || ''))
+    ? String(existingDueTime).padStart(5, '0')
+    : extractedTime;
+  let resolvedDate = /^\d{4}-\d{2}-\d{2}$/.test(String(existingDueDate || '')) ? String(existingDueDate) : '';
+  if (resolvedTime && !resolvedDate) {
+    if (/(?:מחרתיים)/.test(s)) resolvedDate = localDateIsoOffset(2);
+    else if (/(?:מחר)/.test(s)) resolvedDate = localDateIsoOffset(1);
+    else resolvedDate = isTimePassedToday(resolvedTime) ? localDateIsoOffset(1) : localDateIsoOffset(0);
+  }
+
+  let clean = s
+    .replace(/🔔\s*תזכורת(?:\s*\([^)]*\))?\s*:?\s*/gi, ' ')
+    .replace(/(?:^|\s)(?:ו|ש)?(?:תזכיר(?:י|ו)?|הזכי?ר(?:י|ו)?|להזכיר|אזכיר|נזכיר|מזכיר(?:ה)?)(?:\s+(?:לי|לנו|לך|לרונן|לעדי))?(?:\s+בבקשה)?\s*(?:ש|ל(?=[\u0590-\u05FF])|[:\-–—])?/gi, (m) => (/ל(?=[\u0590-\u05FF])$/.test(m) ? ' ל' : ' '))
+    .replace(/(?:^|\s)(?:ו|ש|ל|ב|ה)?תזכורת\s*[:\-–—]?\s*/gi, ' ')
+    .replace(/(?:^|\s)(?:אל\s+תשכח(?:י|ו)?|לא\s+לשכוח|שלא\s+(?:אשכח|תשכח(?:י|ו)?|נשכח))\s*/gi, ' ')
+    .replace(/(?:^|\s)(?:תקפיץ|הקפץ|תשלח|שלח)\s+(?:לי\s+|לנו\s+)?(?:התראה|פוש)\s*/gi, ' ')
+    .replace(/\bremind(?:er)?(?:\s+(?:me|us))?(?:\s+to)?\b\s*[:\-–—]?\s*/gi, ' ')
+    .replace(/(?:חצי\s*שעה|רבע\s*שעה|שעה|שעתיים|\d{1,3}\s*(?:דקות|דק׳|דק'|דק|שעות))\s*לפני/gi, ' ');
+
+  if (triggered && matchedTimeTok && !existingDueTime) {
+    const withoutTime = clean.replace(matchedTimeTok, ' ').replace(/\s+/g, ' ').replace(/^[:\-–—,.\s]+|[:\-–—,.\s]+$/g, '').trim();
+    if (withoutTime.length >= 2) clean = withoutTime;
+  }
+
+  clean = clean.replace(/\s+/g, ' ').replace(/^[:\-–—,.\s]+|[:\-–—,.\s]+$/g, '').trim();
+  if (!clean || clean.length < 2) clean = s.replace(/🔔\s*תזכורת(?:\s*\([^)]*\))?\s*:?\s*/gi, '').trim() || s;
+
+  return { triggered, leadMin, explicitLead, extractedTime, resolvedDate, resolvedTime, cleanTitle: clean };
+}
+
+function formatTaskRemLeadShort(leadMin = 30) {
+  const m = Number(leadMin) || 0;
+  if (m <= 0) return 'בשעה בדיוק';
+  if (m === 15) return '15 דק׳ לפני';
+  if (m === 30) return '30 דק׳ לפני';
+  if (m === 60) return 'שעה לפני';
+  if (m === 120) return 'שעתיים לפני';
+  return `${m} דק׳ לפני`;
+}
+
+async function syncTaskPushReminder(appRef, task, { forceDisable = false, notifyUser = false } = {}) {
+  if (!task || !task.id) return { ok: false };
+  const edgeUrl = String(localStorage.getItem('ra_v72_edge_url') || appRef?.settings?.edgeUrl || '').trim().replace(/\/+$/, '');
+  const edgeTok = String(localStorage.getItem('ra_v72_edge_token') || appRef?.settings?.edgeToken || '').trim();
+  if (!edgeUrl || !edgeTok) return { ok: false, skipped: 'edge_not_configured' };
+
+  const enabled = Boolean(!forceDisable && task.pushRemind && !task.done && task.dueDate && task.dueTime);
+  const leadMin = Number.isFinite(Number(task.pushLeadMin)) ? Math.max(0, Math.min(1440, Math.round(Number(task.pushLeadMin)))) : 30;
+  const payload = enabled ? {
+    id: `task_${task.id}`,
+    kind: 'task',
+    taskId: task.id,
+    enabled: true,
+    title: String(task.title || 'משימה').trim().slice(0, 100),
+    date: task.dueDate,
+    allDay: false,
+    startTime: task.dueTime,
+    leadMin,
+    who: ['ronen', 'adi', 'both'].includes(task.assignee) ? task.assignee : 'both'
+  } : {
+    id: `task_${task.id}`,
+    kind: 'task',
+    taskId: task.id,
+    enabled: false
+  };
+
+  const RETRY_Q_KEY = 'ra_v88_task_rem_retry_v1';
+  const queueRemRetry = (pl) => {
+    try {
+      const q = JSON.parse(localStorage.getItem(RETRY_Q_KEY) || '{}') || {};
+      q[pl.id] = { payload: pl, ts: Date.now() };
+      const keys = Object.keys(q);
+      if (keys.length > 30) delete q[keys[0]];
+      localStorage.setItem(RETRY_Q_KEY, JSON.stringify(q));
+    } catch {}
+  };
+  const clearRemRetry = (rid) => {
+    try {
+      const q = JSON.parse(localStorage.getItem(RETRY_Q_KEY) || '{}') || {};
+      if (q[rid]) { delete q[rid]; localStorage.setItem(RETRY_Q_KEY, JSON.stringify(q)); }
+    } catch {}
+  };
+  if (typeof window !== 'undefined' && !window.__v88RemRetryOnlineBound) {
+    window.__v88RemRetryOnlineBound = true;
+    window.addEventListener('online', () => {
+      setTimeout(async () => {
+        try {
+          const q = JSON.parse(localStorage.getItem(RETRY_Q_KEY) || '{}') || {};
+          const eUrl = String(localStorage.getItem('ra_v72_edge_url') || window.app?.settings?.edgeUrl || '').trim().replace(/\/+$/, '');
+          const eTok = String(localStorage.getItem('ra_v72_edge_token') || window.app?.settings?.edgeToken || '').trim();
+          if (!eUrl || !eTok) return;
+          for (const [rid, entry] of Object.entries(q)) {
+            if (!entry?.payload || (Date.now() - (entry.ts || 0)) > 24 * 3600 * 1000) { delete q[rid]; continue; }
+            const rCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            const rTmr = rCtrl ? setTimeout(() => rCtrl.abort(), 6000) : null;
+            const r = await fetch(`${eUrl}/push/reminders/sync`, {
+              method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${eTok}` },
+              body: JSON.stringify(entry.payload), ...(rCtrl ? { signal: rCtrl.signal } : {})
+            }).catch(() => null).finally(() => { if (rTmr) clearTimeout(rTmr); });
+            if (r && r.ok) delete q[rid];
+          }
+          localStorage.setItem(RETRY_Q_KEY, JSON.stringify(q));
+        } catch {}
+      }, 1500);
+    });
+  }
+
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const tmr = ctrl ? setTimeout(() => ctrl.abort(), 6500) : null;
+  try {
+    const res = await fetch(`${edgeUrl}/push/reminders/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${edgeTok}` },
+      body: JSON.stringify(payload),
+      ...(ctrl ? { signal: ctrl.signal } : {})
+    });
+    const data = res.ok ? await res.json().catch(() => ({ ok: true })) : { ok: false, status: res.status };
+    if (data?.ok) clearRemRetry(payload.id);
+    else queueRemRetry(payload);
+    if (notifyUser && enabled && data?.ok && !data?.skippedPast) {
+      const clamped = Boolean(data?.reminder?.clampedToEventTime);
+      const fireTime = clamped ? task.dueTime : subtractMinutesHHMM(task.dueTime, leadMin);
+      const msg = clamped
+        ? `🔔 תזכורת פוש הוגדרה לשעה ${task.dueTime} (פחות מ-${leadMin} דק׳ נותרו)`
+        : `🔔 תזכורת פוש הוגדרה ל-${fireTime} (${formatTaskRemLeadShort(leadMin)})`;
+      appRef?.toast?.(msg, 'indigo');
+    }
+    return data;
+  } catch (err) {
+    queueRemRetry(payload);
+    return { ok: false, error: String(err?.message || err) };
+  } finally {
+    if (tmr) clearTimeout(tmr);
+  }
+}
+
+function mountTaskReminderPillInSheet(appRef) {
+  if (typeof document === 'undefined' || !appRef || (appRef.sheet !== 'quick-add' && appRef.sheet !== 'edit-task')) return;
+  const panel = document.querySelector('#sheet-root .sheet-panel');
+  const form = panel?.querySelector('form');
+  if (!form) return;
+
+  const titleInp = form.querySelector('#qa-title, #et-title, input[name="title"], input[type="text"]');
+  const timeInp = form.querySelector('#qa-time, #et-time, input[type="time"]');
+  const dateInp = form.querySelector('#qa-date, #et-date, input[type="date"]');
+  if (!titleInp) return;
+
+  const isEdit = appRef.sheet === 'edit-task';
+  const editObj = isEdit ? (appRef.editingTask || null) : null;
+  const editSavedMeta = editObj?.id ? (getTaskRemMeta(editObj.id) || (editObj.pushRemind ? { pushRemind: true, pushLeadMin: editObj.pushLeadMin ?? 30 } : null)) : null;
+
+  appRef._v88TaskRemDraft = {
+    mode: isEdit && editSavedMeta?.pushRemind ? 'on' : 'auto',
+    leadMin: isEdit && editSavedMeta?.pushRemind ? (editSavedMeta.pushLeadMin ?? 30) : 30,
+    taskId: editObj?.id || ''
+  };
+
+  let bar = form.querySelector('#v88-task-rem-bar');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'v88-task-rem-bar';
+    bar.style.cssText = 'display:none;margin:2px 0;';
+    const anchor = timeInp?.closest?.('.grid-2, .grid-3, .exp-more-drawer, label') || form.querySelector('button[type="submit"]');
+    if (anchor && anchor.parentNode) {
+      if (anchor.tagName === 'BUTTON') anchor.parentNode.insertBefore(bar, anchor);
+      else anchor.insertAdjacentElement('afterend', bar);
+    } else {
+      form.appendChild(bar);
+    }
+  }
+
+  const refreshPill = () => {
+    const d = appRef._v88TaskRemDraft;
+    if (!d) return;
+    const rawTitle = titleInp.value || '';
+    const curTime = timeInp?.value || '';
+    const curDate = dateInp?.value || '';
+    const parsed = parseTaskReminderIntent(rawTitle, { existingDueDate: curDate, existingDueTime: curTime });
+    const effTime = parsed.resolvedTime || '';
+
+    const isAutoOn = d.mode === 'auto' && parsed.triggered;
+    const isOn = d.mode === 'on' || isAutoOn;
+    const leadMin = d.mode === 'on' ? d.leadMin : (parsed.explicitLead ? parsed.leadMin : d.leadMin);
+
+    if (!isOn && !effTime) {
+      bar.style.display = 'none';
+      return;
+    }
+
+    bar.style.display = 'flex';
+    const baseStyle = 'width:100%;min-height:38px;padding:7px 11px;border-radius:11px;font-size:12px;font-weight:900;font-family:inherit;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;touch-action:manipulation;text-align:right;';
+    if (isOn && effTime) {
+      const fireAt = subtractMinutesHHMM(effTime, leadMin);
+      bar.innerHTML = `<button type="button" id="v88-task-rem-btn" style="${baseStyle}border:1.5px solid rgba(79,70,229,0.38);background:rgba(79,70,229,0.12);color:var(--indigo,#4338ca)"><span>🔔 פוש ב-<bdi dir="ltr">${fireAt}</bdi> (${formatTaskRemLeadShort(leadMin)})</span><span style="font-size:11px;opacity:.8">שנה ▾</span></button>`;
+    } else if (isOn && !effTime) {
+      bar.innerHTML = `<button type="button" id="v88-task-rem-btn" data-need-time="1" style="${baseStyle}border:1.5px dashed rgba(217,119,6,0.5);background:rgba(245,158,11,0.12);color:#b45309"><span>🔔 זיהיתי "תזכיר לי" — הוסף שעה לפוש 30 דק׳ לפני</span><span style="font-size:11px">⏰ קבע שעה</span></button>`;
+    } else {
+      bar.innerHTML = `<button type="button" id="v88-task-rem-btn" style="${baseStyle}border:1px solid var(--border,rgba(15,23,42,0.12));background:var(--bg-elev,rgba(148,163,184,0.1));color:var(--text-2,#64748b)"><span>🔕 התראת פוש למשימה זו (כבוי)</span><span style="font-size:11px">+ הפעל (30 דק׳ לפני)</span></button>`;
+    }
+
+    const btn = bar.querySelector('#v88-task-rem-btn');
+    if (btn) {
+      btn.onclick = (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (btn.dataset.needTime === '1' && timeInp) {
+          timeInp.focus();
+          return;
+        }
+        const cycle = [30, 15, 60, 0, -1];
+        if (!isOn) {
+          d.mode = 'on';
+          d.leadMin = 30;
+        } else {
+          const curIdx = cycle.indexOf(leadMin);
+          const nextVal = cycle[(curIdx >= 0 ? curIdx + 1 : 0) % cycle.length];
+          if (nextVal === -1) {
+            d.mode = 'off';
+          } else {
+            d.mode = 'on';
+            d.leadMin = nextVal;
+          }
+        }
+        refreshPill();
+      };
+    }
+  };
+
+  if (!form._v88RemBound) {
+    form._v88RemBound = true;
+    titleInp.addEventListener('input', refreshPill);
+    timeInp?.addEventListener('input', refreshPill);
+    timeInp?.addEventListener('change', refreshPill);
+    dateInp?.addEventListener('change', refreshPill);
+  }
+  refreshPill();
+}
+
 
 function injectHubTasksCameraBtn(html) {
   if (typeof html !== 'string' || html.includes('v84-quick-photo-task')) return html;
@@ -753,7 +1113,7 @@ export function applyV83BootGuard(app) {
     if (prevSeen !== V83_VERSION) {
       localStorage.setItem('ra_v82_seen_ver', V83_VERSION);
       setTimeout(() => {
-        app.toast?.(`✨ עודכן לגרסה v${V83_VERSION} (חו״ל, עוגה ולו״ז ⚡)`, 'emerald');
+        app.toast?.(`✨ עודכן לגרסה v${V83_VERSION} (תאריכי מלון, סנכרון Drive אוטומטי ומפות חכמות ⚡)`, 'emerald');
       }, 950);
     }
   } catch {}
@@ -856,7 +1216,12 @@ export function applyV83BootGuard(app) {
       if ((this.sheet === 'quick-add' || this.sheet === 'edit-task') && !this._v84PhotoTasksApplied) {
         ensurePhotoTasksLoaded(this).catch(() => {});
       }
-      if (this._v82TravelVersion === V83_VERSION) return origRenderSheet.apply(this, args);
+      if (this._v82TravelVersion === V83_VERSION) {
+        const resT = origRenderSheet.apply(this, args);
+        if (this.sheet === 'quick-add' || this.sheet === 'edit-task') setTimeout(() => mountTaskReminderPillInSheet(this), 0);
+        else this._v88TaskRemDraft = null;
+        return resT;
+      }
       if (this.sheet && TRAVEL_SHEETS.has(this.sheet)) {
         ensureTravelUILoaded(this).then(() => {
           if (this.sheet && TRAVEL_SHEETS.has(this.sheet)) this.renderSheet();
@@ -868,7 +1233,7 @@ export function applyV83BootGuard(app) {
         this._v82SyncViewport?.();
         setTimeout(() => this._v82SyncViewport?.(), 140);
         if (this.sheet === 'tools' || this.sheet === 'settings') syncSettingsVersionText();
-        if (this.sheet === 'quick-add' || this.sheet === 'edit-task') ensurePhotoTasksLoaded(this).catch(() => {});
+        if (this.sheet === 'quick-add' || this.sheet === 'edit-task') { ensurePhotoTasksLoaded(this).catch(() => {}); setTimeout(() => mountTaskReminderPillInSheet(this), 0); }
       } else {
         this._v82KbdHoldUntil = 0;
         this._v82InputSwapUntil = 0;
@@ -916,7 +1281,9 @@ export function applyV83BootGuard(app) {
   }
 
   app.runV82TravelAudit = () => ensureTravelUILoaded(app).then(() => app.runV82TravelAudit());
+  app.ensureTravelUILoaded = () => ensureTravelUILoaded(app);
   app._v84GetTaskImageId = getTaskImageId;
+  window.__PULSE_TASK_REMINDER_PARSER__ = parseTaskReminderIntent;
   app._v84ClearTaskImageId = (tid) => setTaskImageId(tid, '');
   app._v84TriggerFilePicker = (ctx = 'quick') => {
     const inp = ensureHiddenPhotoInput(app);
@@ -943,6 +1310,7 @@ export function applyV83BootGuard(app) {
 
   const reattachAllTaskImages = (targetApp) => {
     const m = loadTaskImgsMap();
+    const rm = loadTaskRemMap();
     if (!targetApp.tasksMap) return;
     for (const [tid, t] of Object.entries(targetApp.tasksMap)) {
       if (!t) continue;
@@ -950,6 +1318,13 @@ export function applyV83BootGuard(app) {
         if (m[tid] !== t.imageId) setTaskImageId(tid, t.imageId);
       } else if (m[tid]) {
         t.imageId = m[tid];
+      }
+      if (t.pushRemind) {
+        const lead = Number.isFinite(Number(t.pushLeadMin)) ? Math.round(Number(t.pushLeadMin)) : 30;
+        if (!rm[tid] || rm[tid].pushLeadMin !== lead) setTaskRemMeta(tid, { pushRemind: true, pushLeadMin: lead });
+      } else if (rm[tid]?.pushRemind) {
+        t.pushRemind = true;
+        t.pushLeadMin = rm[tid].pushLeadMin ?? 30;
       }
     }
   };
@@ -978,6 +1353,20 @@ export function applyV83BootGuard(app) {
           }
         }
         if (changed) saveTaskImgsMap();
+        const rm = loadTaskRemMap();
+        let rmChanged = false;
+        for (const oldTid of Object.keys(rm)) {
+          if (!liveIds.has(oldTid)) { delete rm[oldTid]; rmChanged = true; }
+        }
+        for (const [tid, raw] of Object.entries(data.tasks)) {
+          if (raw && raw.pushRemind) {
+            const lead = Number.isFinite(Number(raw.pushLeadMin)) ? Math.round(Number(raw.pushLeadMin)) : 30;
+            if (!rm[tid] || rm[tid].pushLeadMin !== lead) { rm[tid] = { pushRemind: true, pushLeadMin: lead }; rmChanged = true; }
+          } else if (rm[tid]) {
+            delete rm[tid]; rmChanged = true;
+          }
+        }
+        if (rmChanged) saveTaskRemMap();
       }
       if (data && data.trips && typeof data.trips === 'object') {
         const tm = loadTripMetaGuardMap();
@@ -1063,6 +1452,43 @@ export function applyV83BootGuard(app) {
           }
         }
         if (changed) saveTaskImgsMap();
+        const rm = loadTaskRemMap();
+        let rmChanged = false;
+        const syncRemObj = (obj, fullReplace) => {
+          if (!obj || typeof obj !== 'object') return;
+          if (fullReplace) {
+            const live = new Set(Object.keys(obj));
+            for (const k of Object.keys(rm)) { if (!live.has(k)) { delete rm[k]; rmChanged = true; } }
+          }
+          for (const [tid, raw] of Object.entries(obj)) {
+            if (raw && raw.pushRemind) {
+              const lead = Number.isFinite(Number(raw.pushLeadMin)) ? Math.round(Number(raw.pushLeadMin)) : 30;
+              if (!rm[tid] || rm[tid].pushLeadMin !== lead) { rm[tid] = { pushRemind: true, pushLeadMin: lead }; rmChanged = true; }
+            } else if (raw === null || (raw && Object.prototype.hasOwnProperty.call(raw, 'pushRemind') && !raw.pushRemind) || fullReplace) {
+              if (rm[tid]) { delete rm[tid]; rmChanged = true; }
+            }
+          }
+        };
+        if (p === '/' && data && data.tasks) syncRemObj(data.tasks, !isPatch);
+        else if (p === '/tasks') {
+          if (data === null) { for (const k of Object.keys(rm)) { delete rm[k]; rmChanged = true; } }
+          else syncRemObj(data, !isPatch);
+        } else if (p.startsWith('/tasks/')) {
+          const parts = p.split('/').filter(Boolean);
+          const tid = parts[1];
+          if (tid && parts.length === 2) {
+            if (data === null) { if (rm[tid]) { delete rm[tid]; rmChanged = true; } }
+            else if (data && typeof data === 'object') {
+              if (data.pushRemind) {
+                const lead = Number.isFinite(Number(data.pushLeadMin)) ? Math.round(Number(data.pushLeadMin)) : 30;
+                if (!rm[tid] || rm[tid].pushLeadMin !== lead) { rm[tid] = { pushRemind: true, pushLeadMin: lead }; rmChanged = true; }
+              } else if (Object.prototype.hasOwnProperty.call(data, 'pushRemind') && !data.pushRemind && rm[tid]) {
+                delete rm[tid]; rmChanged = true;
+              }
+            }
+          }
+        }
+        if (rmChanged) saveTaskRemMap();
       }
       if (typeof p === 'string' && (p === '/' || p.startsWith('/trips'))) {
         const tm = loadTripMetaGuardMap();
@@ -1131,7 +1557,10 @@ export function applyV83BootGuard(app) {
   if (typeof origSaveTaskV84 === 'function' && !origSaveTaskV84._v84ImgWrapped) {
     const wrappedSaveTask = function (task, ...rest) {
       const tid = task?.id;
-      const prevImgId = tid ? (this.tasksMap?.[tid]?.imageId || getTaskImageId(tid) || '') : '';
+      const prevTask = tid ? this.tasksMap?.[tid] : null;
+      const prevImgId = tid ? (prevTask?.imageId || getTaskImageId(tid) || '') : '';
+      const prevRem = tid ? (getTaskRemMeta(tid) || (prevTask?.pushRemind ? { pushRemind: true, pushLeadMin: prevTask.pushLeadMin ?? 30 } : null)) : null;
+
       let imgId = task?.imageId || '';
       let explicitImgOp = false;
       if (this._v84PendingEditImageOp && this._v84PendingEditImageOp.taskId === tid) {
@@ -1148,14 +1577,76 @@ export function applyV83BootGuard(app) {
       if (tid && (imgId || prevImgId)) {
         setTaskImageId(tid, imgId);
       }
-      const out = origSaveTaskV84.call(this, task, ...rest);
+
+      // v8.8.0 Task Push Reminder NLP ("תזכיר לי" + all ז-כ-ר roots -> 30m before)
+      const draftRem = this._v88TaskRemDraft;
+      this._v88TaskRemDraft = null;
+      const parsedRem = parseTaskReminderIntent(task?.title || '', {
+        existingDueDate: task?.dueDate || '',
+        existingDueTime: task?.dueTime || ''
+      });
+
+      let wantRemind = false;
+      let leadMin = 30;
+      if (draftRem && draftRem.mode === 'off') {
+        wantRemind = false;
+      } else if (draftRem && draftRem.mode === 'on') {
+        wantRemind = true;
+        leadMin = Number.isFinite(Number(draftRem.leadMin)) ? Number(draftRem.leadMin) : 30;
+      } else if (parsedRem.triggered || task?.pushRemind) {
+        wantRemind = true;
+        leadMin = parsedRem.explicitLead
+          ? parsedRem.leadMin
+          : (Number.isFinite(Number(task?.pushLeadMin)) ? Number(task.pushLeadMin) : 30);
+      } else if (prevRem?.pushRemind) {
+        wantRemind = true;
+        leadMin = prevRem.pushLeadMin ?? 30;
+      }
+
+      let taskToSave = task;
+      if (task && typeof task === 'object' && (parsedRem.triggered || wantRemind)) {
+        const nextTitle = parsedRem.triggered ? parsedRem.cleanTitle : task.title;
+        const nextTime = task.dueTime || (parsedRem.triggered ? parsedRem.resolvedTime : '');
+        const nextDate = task.dueDate || (nextTime ? parsedRem.resolvedDate : '');
+        if (nextTitle !== task.title || nextTime !== task.dueTime || nextDate !== task.dueDate) {
+          taskToSave = { ...task, title: nextTitle, dueDate: nextDate, dueTime: nextTime };
+        }
+      }
+
+      const out = origSaveTaskV84.call(this, taskToSave, ...rest);
       const saved = tid ? this.tasksMap?.[tid] : null;
-      if (saved && (imgId || prevImgId || explicitImgOp)) {
-        saved.imageId = imgId || '';
-        setTaskImageId(saved.id, saved.imageId);
-        saved.updatedAt = new Date().toISOString();
-        this.cloud?.atomicWrite?.('tasks', saved.id, saved);
-        this.saveLocalImmediate?.(true);
+      if (saved) {
+        let needsCloudRewrite = false;
+        if (imgId || prevImgId || explicitImgOp) {
+          saved.imageId = imgId || '';
+          setTaskImageId(saved.id, saved.imageId);
+          needsCloudRewrite = true;
+        }
+        const finalArm = Boolean(wantRemind && !saved.done && saved.dueDate && saved.dueTime);
+        const remChanged = finalArm !== Boolean(prevRem?.pushRemind)
+          || (finalArm && (leadMin !== (prevRem?.pushLeadMin ?? 30) || saved.dueDate !== prevTask?.dueDate || saved.dueTime !== prevTask?.dueTime || saved.assignee !== prevTask?.assignee || saved.title !== prevTask?.title));
+
+        if (finalArm) {
+          saved.pushRemind = true;
+          saved.pushLeadMin = leadMin;
+          setTaskRemMeta(saved.id, { pushRemind: true, pushLeadMin: leadMin });
+          needsCloudRewrite = true;
+        } else if (prevRem?.pushRemind || saved.pushRemind) {
+          delete saved.pushRemind;
+          delete saved.pushLeadMin;
+          setTaskRemMeta(saved.id, null);
+          needsCloudRewrite = true;
+        }
+
+        if (needsCloudRewrite) {
+          saved.updatedAt = new Date().toISOString();
+          this.cloud?.atomicWrite?.('tasks', saved.id, saved);
+          this.saveLocalImmediate?.(true);
+        }
+
+        if (remChanged) {
+          syncTaskPushReminder(this, saved, { forceDisable: !finalArm, notifyUser: finalArm });
+        }
       }
       return out;
     };
@@ -1168,10 +1659,21 @@ export function applyV83BootGuard(app) {
     if (typeof origM === 'function' && !origM._v84ImgWrapped) {
       const wrappedM = function (id, ...rest) {
         const prevImg = this.tasksMap?.[id]?.imageId || getTaskImageId(id) || '';
+        const prevRem = getTaskRemMeta(id) || (this.tasksMap?.[id]?.pushRemind ? { pushRemind: true, pushLeadMin: this.tasksMap[id].pushLeadMin ?? 30 } : null);
         const out = origM.call(this, id, ...rest);
-        if (prevImg && this.tasksMap?.[id] && !this.tasksMap[id].imageId) {
-          this.tasksMap[id].imageId = prevImg;
-          this.cloud?.atomicWrite?.('tasks', id, this.tasksMap[id]);
+        const cur = this.tasksMap?.[id];
+        if (cur) {
+          let dirty = false;
+          if (prevImg && !cur.imageId) { cur.imageId = prevImg; dirty = true; }
+          if (prevRem?.pushRemind && !cur.pushRemind) {
+            cur.pushRemind = true;
+            cur.pushLeadMin = prevRem.pushLeadMin ?? 30;
+            dirty = true;
+          }
+          if (dirty) this.cloud?.atomicWrite?.('tasks', id, cur);
+          if (prevRem?.pushRemind && (mName === 'toggleTask' || mName === 'snoozeTask')) {
+            syncTaskPushReminder(this, cur, { forceDisable: Boolean(cur.done) });
+          }
         }
         return out;
       };
@@ -1184,7 +1686,12 @@ export function applyV83BootGuard(app) {
   if (typeof origDeleteTaskV84 === 'function' && !origDeleteTaskV84._v84ImgWrapped) {
     const wrappedDelTask = function (id, ...rest) {
       const imgId = this.tasksMap?.[id]?.imageId || getTaskImageId(id) || '';
+      const hadRem = Boolean(this.tasksMap?.[id]?.pushRemind || getTaskRemMeta(id)?.pushRemind);
       const out = origDeleteTaskV84.call(this, id, ...rest);
+      if (hadRem) {
+        syncTaskPushReminder(this, { id }, { forceDisable: true });
+        setTimeout(() => { if (!this.tasksMap?.[id]) setTaskRemMeta(id, null); }, 7600);
+      }
       if (imgId) {
         ensurePhotoTasksLoaded(this).then(() => {
           this._v84ScheduleTaskMediaDelete?.(id, imgId);
@@ -1233,7 +1740,9 @@ export function applyV83BootGuard(app) {
       return;
     }
     try {
-      const res = await fetch(`${edgeUrl}/health/system${live ? '?live=1' : ''}`, { headers: { Authorization: `Bearer ${edgeTok}` } });
+      const hCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const hTmr = hCtrl ? setTimeout(() => hCtrl.abort(), 9000) : null;
+      const res = await fetch(`${edgeUrl}/health/system${live ? '?live=1' : ''}`, { headers: { Authorization: `Bearer ${edgeTok}` }, ...(hCtrl ? { signal: hCtrl.signal } : {}) }).finally(() => { if (hTmr) clearTimeout(hTmr); });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       const labels = {
@@ -1244,16 +1753,17 @@ export function applyV83BootGuard(app) {
       };
       const rows = Object.entries(data.checks || {}).map(([k, v]) => {
         const ico = v.skipped ? '⚪' : (v.ok ? '🟢' : '🔴');
-        const detail = v.placesPro ? `Places ${v.placesPro} • Routes ${v.routesPro}`
+        const detail = v.placesPro ? `P:${v.placesPro} • R:${v.routesPro}${v.matrixPro ? ` • M:${v.matrixPro}` : ''}${v.burst10m ? ` • 10m:${v.burst10m}` : ''}`
+          : (v.gasVersion ? `v${v.gasVersion} ✓`
           : (v.totalMB !== undefined ? `${v.totalMB}MB / 1GB`
           : (v.ageHours !== undefined ? `לפני ${v.ageHours}ש׳`
           : (v.subscriptions !== undefined ? `${v.subscriptions} מכשירים`
-          : (v.detail || (v.ok ? 'תקין' : `HTTP ${v.status || 'שגיאה'}`)))));
+          : (v.detail || (v.ok ? 'תקין' : `HTTP ${v.status || 'שגיאה'}`))))));
         return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:11px;background:var(--bg-elev,rgba(148,163,184,0.1));font-size:12.5px;font-weight:800"><span>${ico} ${escGuardHtml(labels[k] || k)}</span><span class="mono" style="font-size:11px;color:var(--text-2)">${escGuardHtml(detail)}</span></div>`;
       }).join('');
       bodyEl.innerHTML = `<div style="font-size:11px;color:var(--text-3);font-weight:700">Edge v${escGuardHtml(data.version || '?')} • ${data.cached ? 'מטמון אחרון' : 'בדיקה חיה'} • ${escGuardHtml(String(data.checkedAtIso || '').slice(11, 16))} UTC</div>${rows}`;
     } catch (err) {
-      bodyEl.innerHTML = `<div style="padding:12px;border-radius:12px;background:rgba(225,29,72,0.12);color:#e11d48;font-size:12.5px;font-weight:800">🔴 לא ניתן להתחבר ל-/health/system (${escGuardHtml(err?.message || err)}) — ודא ש-Edge v7.9.21 פרוס.</div>`;
+      bodyEl.innerHTML = `<div style="padding:12px;border-radius:12px;background:rgba(225,29,72,0.12);color:#e11d48;font-size:12.5px;font-weight:800">🔴 לא ניתן להתחבר ל-/health/system (${escGuardHtml(err?.message || err)}) — ודא ש-Edge v7.9.22 פרוס.</div>`;
     }
   };
   if (!window.__v87SysHealthBound) {
