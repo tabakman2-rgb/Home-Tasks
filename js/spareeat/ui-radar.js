@@ -5,7 +5,8 @@ import {
   HOME_COORDS, getRadarConfig, saveRadarSettings, buildLogoUrl,
   fetchWatches, armWatch, cancelWatch, rearmWatch, triggerPollNow, triggerCatalogRefresh,
   getCachedCatalogSync, fetchCatalog, fetchJournal, getStorePhotoUrl,
-  haversineKm, geocodeAddressIsrael, formatNextPickupHe, formatWakeTimeHe, formatShortDateHe
+  haversineKm, searchPlacesIsrael, loadRecentPlaces, saveRecentPlace, formatDistanceHe, openStoreNav,
+  formatNextPickupHe, formatWakeTimeHe, formatShortDateHe
 } from './api.js';
 import { openScheduleModal, openJournalModal, openPhotoLightbox, closeSpareEatModal, closePhotoLightbox } from './ui-modals.js';
 
@@ -20,6 +21,8 @@ const state = {
   query: '',
   minStars: 0,
   geoCenter: null,
+  placeCandidates: [],
+  recentPlaces: loadRecentPlaces(),
   radiusKm: 5,
   geoLoading: false,
   cfgOpen: false,
@@ -29,6 +32,7 @@ const state = {
 
 let cssInjected = false;
 let refreshSeq = 0;
+let geoSearchSeq = 0;
 let searchDebounceTimer = null;
 let catalogPollRunId = 0;
 
@@ -54,7 +58,7 @@ function ensureStylesheet() {
   const link = document.createElement('link');
   link.id = 'se-radar-css-link';
   link.rel = 'stylesheet';
-  link.href = './css/spareeat.css?v=1.1.2';
+  link.href = './css/spareeat.css?v=1.1.3';
   document.head.appendChild(link);
 }
 
@@ -119,6 +123,10 @@ function computeSearchResults() {
 
     if (useGeo) {
       if (dist > state.radiusKm) continue;
+      if (q) {
+        const hay = `${s.n || ''} ${s.en || ''} ${s.t || ''}`.toLowerCase();
+        if (!hay.includes(q)) continue;
+      }
     } else if (q) {
       const hay = `${s.n || ''} ${s.en || ''} ${s.t || ''}`.toLowerCase();
       if (!hay.includes(q)) continue;
@@ -127,7 +135,7 @@ function computeSearchResults() {
     }
 
     let score = 0;
-    if (!useGeo && q) {
+    if (q) {
       const nLow = (s.n || '').toLowerCase();
       if (nLow.startsWith(q)) score += 3;
       else if (nLow.includes(q)) score += 2;
@@ -179,6 +187,7 @@ function renderTriggeredSection() {
             <div class="se-alert-actions">
               <button type="button" class="se-btn warn" style="flex:1.2" data-se-act="rearm" data-wid="${escapeHtml(w.watchId)}">🔄 פספסתי — המשך</button>
               <button type="button" class="se-btn ok" style="flex:1" data-se-act="bought-watch" data-wid="${escapeHtml(w.watchId)}">🛍️ קניתי / דרג</button>
+              <button type="button" class="se-btn ghost" data-se-act="nav-store" data-skey="${escapeHtml(getWatchKey(w))}" data-sname="${escapeHtml(w.storeName)}" title="נווט ב-Waze">🧭</button>
             </div>
           </div>
         `;
@@ -276,6 +285,7 @@ function renderJournalSection() {
                 <button type="button" class="se-btn ${isArmed ? 'ok' : 'primary'} sm" style="flex:1" data-se-act="${isArmed ? 'already-armed' : 'arm-journal'}" data-skey="${escapeHtml(j.storeKey)}">
                   ${isArmed ? '✓ במעקב פעיל' : '🔔 עקוב עכשיו'}
                 </button>
+                <button type="button" class="se-btn ghost sm" data-se-act="nav-store" data-skey="${escapeHtml(j.storeKey)}" data-sname="${escapeHtml(j.storeName)}" title="נווט ב-Waze">🧭</button>
                 <button type="button" class="se-btn ghost sm" data-se-act="schedule-journal" data-skey="${escapeHtml(j.storeKey)}" title="תזמן לתאריך">📅</button>
                 <button type="button" class="se-btn ghost sm" data-se-act="edit-journal" data-skey="${escapeHtml(j.storeKey)}">🛍️ דרג</button>
               </div>
@@ -287,24 +297,64 @@ function renderJournalSection() {
   `;
 }
 
+function findNextRadiusExpansion() {
+  if (!state.geoCenter) return null;
+  const radii = [2, 5, 15, 30].filter((r) => r > state.radiusKm);
+  for (const r of radii) {
+    let cnt = 0;
+    for (const s of state.catalog) {
+      if (state.minStars > 0 && (Number(s.r) || 0) < state.minStars) continue;
+      if (!s.lat || !s.lng) continue;
+      if (haversineKm(state.geoCenter.lat, state.geoCenter.lng, s.lat, s.lng) <= r) cnt++;
+    }
+    if (cnt > 0) return { radius: r, count: cnt };
+  }
+  return null;
+}
+
 function renderSearchFocusArea() {
   const armedKeys = new Set(getArmedWatches().map(getWatchKey));
   const results = computeSearchResults();
   const q = state.query.trim();
 
+  const recentChips = (!state.geoCenter && !q && state.recentPlaces.length)
+    ? state.recentPlaces.slice(0, 3).map((p, idx) =>
+        `<button type="button" class="se-fchip" data-se-act="pick-recent" data-idx="${idx}">🕒 ${escapeHtml(p.label)}</button>`
+      ).join('')
+    : '';
+
   const geoControls = state.geoCenter
     ? `
       <div class="se-geo-bar">
-        <span class="se-geo-tag">📍 ${escapeHtml(state.geoCenter.label)} <button type="button" data-se-act="clear-geo">✕</button></span>
+        <span class="se-geo-tag">📍 ${escapeHtml(state.geoCenter.label)} <button type="button" data-se-act="clear-geo" aria-label="נקה אזור">✕</button></span>
         <div class="se-rad-pills">
-          ${[1, 5, 15].map((r) => `<button type="button" class="se-fchip ${state.radiusKm === r ? 'active' : ''}" data-se-act="set-radius" data-val="${r}">${r} ק״מ</button>`).join('')}
+          ${[1, 2, 5, 15].map((r) => `<button type="button" class="se-fchip ${state.radiusKm === r ? 'active' : ''}" data-se-act="set-radius" data-val="${r}">${r} ק״מ</button>`).join('')}
         </div>
-      </div>`
+      </div>
+      ${q.length >= 2 ? `<div class="se-filter-row"><button type="button" class="se-fchip accent" data-se-act="geocode-query" ${state.geoLoading ? 'disabled' : ''}>${state.geoLoading ? '⏳ מחפש מקום...' : `🗺️ העבר אזור אל "${escapeHtml(q)}"`}</button></div>` : ''}`
     : `
       <div class="se-filter-row">
         <button type="button" class="se-fchip" data-se-act="use-gps" ${state.geoLoading ? 'disabled' : ''}>${state.geoLoading ? '⏳ מאתר...' : '📍 קרוב אליי'}</button>
-        ${q.length >= 2 ? `<button type="button" class="se-fchip accent" data-se-act="geocode-query" ${state.geoLoading ? 'disabled' : ''}>🗺️ חפש באזור "${escapeHtml(q)}"</button>` : ''}
+        ${q.length >= 2
+          ? `<button type="button" class="se-fchip accent" data-se-act="geocode-query" ${state.geoLoading ? 'disabled' : ''}>${state.geoLoading ? '⏳ מחפש מקום...' : `🗺️ חפש סביב "${escapeHtml(q)}"`}</button>`
+          : `<button type="button" class="se-fchip" data-se-act="use-home">🏠 אזור הבית</button>${recentChips}`}
       </div>`;
+
+  const candidatePicker = state.placeCandidates.length
+    ? `
+      <div class="se-place-picker">
+        <div class="se-place-pick-hdr">
+          <span>📍 בחר מיקום מדויק (Google Maps)</span>
+          <button type="button" class="se-place-pick-x" data-se-act="clear-candidates" aria-label="סגור">✕</button>
+        </div>
+        ${state.placeCandidates.map((p, idx) => `
+          <button type="button" class="se-place-hit" data-se-act="pick-candidate" data-idx="${idx}">
+            <strong>📍 ${escapeHtml(p.label)}</strong>
+            ${p.address ? `<span>${escapeHtml(p.address)}</span>` : ''}
+          </button>
+        `).join('')}
+      </div>`
+    : '';
 
   const starRow = `
     <div class="se-filter-row">
@@ -316,23 +366,27 @@ function renderSearchFocusArea() {
   `;
 
   if (!state.catalog.length) {
-    return `${geoControls}${starRow}<div class="se-empty">טוען קטלוג חנויות...</div>`;
+    return `${geoControls}${candidatePicker}${starRow}<div class="se-empty">טוען קטלוג חנויות...</div>`;
   }
 
   if (!results.length) {
+    const expandHint = state.geoCenter && !q ? findNextRadiusExpansion() : null;
     return `
       ${geoControls}
+      ${candidatePicker}
       ${starRow}
       <div class="se-empty">
         <div style="font-size:28px;margin-bottom:4px">🔎</div>
-        <strong>לא נמצאו חנויות תואמות</strong>
-        ${q.length >= 2 && !state.geoCenter ? `<div style="margin-top:8px"><button type="button" class="se-btn primary sm" data-se-act="geocode-query">🗺️ חפש את "${escapeHtml(q)}" ככתובת / עיר</button></div>` : ''}
+        <strong>${state.geoCenter && !q ? `אין חנויות בטווח ${state.radiusKm} ק״מ מכאן` : 'לא נמצאו חנויות תואמות'}</strong>
+        ${expandHint ? `<div style="margin-top:9px"><button type="button" class="se-btn primary sm" data-se-act="set-radius" data-val="${expandHint.radius}">🔍 הרחב ל-${expandHint.radius} ק״מ (${expandHint.count} חנויות)</button></div>` : ''}
+        ${q.length >= 2 ? `<div style="margin-top:8px"><button type="button" class="se-btn primary sm" data-se-act="geocode-query">🗺️ חפש את "${escapeHtml(q)}" כמקום / כתובת</button></div>` : ''}
       </div>
     `;
   }
 
   return `
     ${geoControls}
+    ${candidatePicker}
     ${starRow}
     <div class="se-list">
       ${results.map(({ store: s, dist }) => {
@@ -340,7 +394,7 @@ function renderSearchFocusArea() {
         const jEntry = findJournalEntry(s.k);
         const nextHe = formatNextPickupHe(s.nh);
         const isClosed = !s.id;
-        const distTxt = Number.isFinite(dist) && dist < 500 ? `${dist < 1 ? dist.toFixed(1) : Math.round(dist)} ק״מ` : '';
+        const distTxt = formatDistanceHe(dist);
         return `
           <div class="se-card">
             <div class="se-row-top">
@@ -360,6 +414,7 @@ function renderSearchFocusArea() {
               <button type="button" class="se-btn ${isArmed ? 'ok' : 'primary'} sm" style="flex:1" data-se-act="${isArmed ? 'already-armed' : 'arm-cat'}" data-skey="${escapeHtml(s.k)}">
                 ${isArmed ? '✓ במעקב פעיל' : '🔔 עקוב למלאי הבא'}
               </button>
+              <button type="button" class="se-btn ghost sm" data-se-act="nav-store" data-skey="${escapeHtml(s.k)}" data-sname="${escapeHtml(s.n)}" title="נווט ב-Waze">🧭</button>
               <button type="button" class="se-btn ghost sm" data-se-act="schedule-cat" data-skey="${escapeHtml(s.k)}" title="תזמן לתאריך ספציפי">📅</button>
               <button type="button" class="se-btn ghost sm" data-se-act="journal-cat" data-skey="${escapeHtml(s.k)}" title="קניתי / דרג">⭐</button>
             </div>
@@ -515,13 +570,17 @@ async function pollCatalogUntilUpdated(root, baselineMs, startedAtMs) {
 }
 
 function exitFocusMode(root) {
+  geoSearchSeq++;
+  state.geoLoading = false;
   state.focusMode = false;
   state.query = '';
   state.geoCenter = null;
+  state.placeCandidates = [];
   const searchInp = root.querySelector('#se-search-input');
   const clearBtn = root.querySelector('#se-search-clear');
   if (searchInp) { searchInp.value = ''; searchInp.blur(); }
   if (clearBtn) clearBtn.style.display = 'none';
+  window.app?._v82RecoverViewport?.();
 }
 
 function ensureShell(main) {
@@ -555,7 +614,7 @@ function ensureShell(main) {
       <div class="se-search-row">
         <div class="se-search-shell">
           <span class="se-search-ico">🔍</span>
-          <input type="search" class="se-search-input" id="se-search-input" placeholder="חפש חנות או כתובת..." autocomplete="off" enterkeyhint="search" />
+          <input type="search" class="se-search-input" id="se-search-input" placeholder="חפש חנות, קניון, רחוב או אזור..." autocomplete="off" enterkeyhint="search" />
           <button type="button" class="se-search-clear" id="se-search-clear" style="display:none" aria-label="נקה">✕</button>
         </div>
         <button type="button" class="se-cancel-btn" id="se-search-cancel" style="display:none">ביטול</button>
@@ -568,9 +627,7 @@ function ensureShell(main) {
   root = document.getElementById('se-radar-root');
 
   root.querySelector('#se-back-hub').onclick = () => {
-    state.focusMode = false;
-    state.query = '';
-    state.geoCenter = null;
+    exitFocusMode(root);
     navigateBackToHubLocal();
   };
 
@@ -620,11 +677,57 @@ function ensureShell(main) {
       state.focusMode = true;
       updateDynamicBody(root);
     }
+    if (window.scrollY > 24) {
+      try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch { try { window.scrollTo(0, 0); } catch {} }
+    }
+    window.app?._v82SyncViewport?.();
   });
+
+  const selectGeoPlace = (place, { saveRecent = true } = {}) => {
+    if (!place) return;
+    geoSearchSeq++;
+    state.geoLoading = false;
+    state.geoCenter = { lat: Number(place.lat), lng: Number(place.lng), label: place.label };
+    state.placeCandidates = [];
+    if (saveRecent) state.recentPlaces = saveRecentPlace(state.geoCenter);
+    state.query = '';
+    searchInp.value = '';
+    clearBtn.style.display = 'none';
+    searchInp.blur();
+    updateDynamicBody(root);
+  };
+
+  const runGeoPlaceSearch = async () => {
+    const q = state.query.trim();
+    if (q.length < 2 || state.geoLoading) return;
+    const myGeoSeq = ++geoSearchSeq;
+    state.geoLoading = true;
+    state.placeCandidates = [];
+    updateDynamicBody(root);
+    try {
+      const res = await searchPlacesIsrael(q, { limit: 4 });
+      if (myGeoSeq !== geoSearchSeq || !root.isConnected || !state.focusMode) return;
+      const places = Array.isArray(res?.places) ? res.places : [];
+      if (!places.length) {
+        showToast('לא נמצא מקום תואם בישראל', 'info');
+      } else if (places.length === 1) {
+        selectGeoPlace(places[0], { saveRecent: true });
+      } else {
+        state.placeCandidates = places;
+        searchInp.blur();
+      }
+    } finally {
+      if (myGeoSeq === geoSearchSeq) {
+        state.geoLoading = false;
+        if (root.isConnected) updateDynamicBody(root);
+      }
+    }
+  };
 
   searchInp.addEventListener('input', () => {
     state.query = searchInp.value;
     state.focusMode = true;
+    if (state.placeCandidates.length) state.placeCandidates = [];
     clearBtn.style.display = state.query ? 'inline-flex' : 'none';
     if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
     searchDebounceTimer = setTimeout(() => {
@@ -637,6 +740,11 @@ function ensureShell(main) {
     if (e.key === 'Enter') {
       e.preventDefault();
       if (searchDebounceTimer) { clearTimeout(searchDebounceTimer); searchDebounceTimer = null; }
+      const matches = computeSearchResults();
+      if (state.query.trim().length >= 2 && matches.length === 0) {
+        runGeoPlaceSearch().catch((err) => showToast(`❌ ${err?.message || 'שגיאה בחיפוש מקום'}`, 'error'));
+        return;
+      }
       updateDynamicBody(root);
       searchInp.blur();
     }
@@ -645,6 +753,7 @@ function ensureShell(main) {
   clearBtn.onclick = () => {
     if (searchDebounceTimer) { clearTimeout(searchDebounceTimer); searchDebounceTimer = null; }
     state.query = '';
+    state.placeCandidates = [];
     searchInp.value = '';
     clearBtn.style.display = 'none';
     updateDynamicBody(root);
@@ -677,48 +786,61 @@ function ensureShell(main) {
         return;
       }
       if (act === 'clear-geo') {
+        geoSearchSeq++;
+        state.geoLoading = false;
         state.geoCenter = null;
+        state.placeCandidates = [];
         updateDynamicBody(root);
         return;
       }
-      if (act === 'geocode-query') {
-        if (!state.query.trim()) return;
-        state.geoLoading = true;
+      if (act === 'clear-candidates') {
+        state.placeCandidates = [];
         updateDynamicBody(root);
-        try {
-          const geo = await geocodeAddressIsrael(state.query);
-          if (!geo) showToast('לא נמצאה כתובת תואמת בישראל', 'info');
-          else {
-            state.geoCenter = geo;
-            state.query = '';
-            searchInp.value = '';
-            clearBtn.style.display = 'none';
-            searchInp.blur();
-          }
-        } finally {
-          state.geoLoading = false;
-          updateDynamicBody(root);
-        }
+        return;
+      }
+      if (act === 'pick-candidate') {
+        const p = state.placeCandidates[Number(btn.dataset.idx)];
+        if (p) { triggerHaptic('tap'); selectGeoPlace(p, { saveRecent: true }); }
+        return;
+      }
+      if (act === 'pick-recent') {
+        const p = state.recentPlaces[Number(btn.dataset.idx)];
+        if (p) { triggerHaptic('tap'); selectGeoPlace(p, { saveRecent: true }); }
+        return;
+      }
+      if (act === 'use-home') {
+        triggerHaptic('tap');
+        selectGeoPlace({ lat: HOME_COORDS.lat, lng: HOME_COORDS.lng, label: 'אזור הבית' }, { saveRecent: false });
+        return;
+      }
+      if (act === 'geocode-query') {
+        await runGeoPlaceSearch();
+        return;
+      }
+      if (act === 'nav-store') {
+        triggerHaptic('tap');
+        const cat = findCatalogStore(skey);
+        const sname = btn.dataset.sname || cat?.n || '';
+        openStoreNav({ lat: cat?.lat, lng: cat?.lng, name: sname });
         return;
       }
       if (act === 'use-gps') {
         if (!('geolocation' in navigator)) { showToast('אין תמיכה במיקום בדפדפן', 'error'); return; }
+        const myGpsSeq = ++geoSearchSeq;
         state.geoLoading = true;
+        state.placeCandidates = [];
         updateDynamicBody(root);
         navigator.geolocation.getCurrentPosition(
           (pos) => {
+            if (myGpsSeq !== geoSearchSeq || !root.isConnected || !state.focusMode) return;
             state.geoLoading = false;
-            state.geoCenter = { lat: pos.coords.latitude, lng: pos.coords.longitude, label: 'המיקום שלי' };
-            state.query = '';
-            searchInp.value = '';
-            clearBtn.style.display = 'none';
-            searchInp.blur();
-            updateDynamicBody(root);
+            selectGeoPlace({ lat: pos.coords.latitude, lng: pos.coords.longitude, label: 'המיקום שלי' }, { saveRecent: false });
           },
           () => {
+            if (myGpsSeq !== geoSearchSeq) return;
             state.geoLoading = false;
             showToast('לא ניתן לקבל מיקום נוכחי', 'error');
-            updateDynamicBody(root);
+            if (root.isConnected) updateDynamicBody(root);
           },
           { enableHighAccuracy: false, timeout: 8000 }
         );

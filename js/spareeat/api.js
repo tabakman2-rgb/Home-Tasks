@@ -7,19 +7,24 @@ export const HOME_COORDS = { lat: 32.8748, lng: 35.0939 };
 
 const RADAR_URL_KEY = 'ra_v85_spareeat_url';
 const CATALOG_CACHE_KEY = 'ra_v85_se_catalog_v2';
+const RECENT_PLACES_KEY = 'ra_v88_se_recent_places_v1';
 const CATALOG_TTL_MS = 12 * 3600 * 1000;
 const MAX_UPLOAD_PHOTO_BYTES = 140 * 1024;
 const MAX_RAM_PHOTOS = 20;
+const MAX_RECENT_PLACES = 4;
 const DEFAULT_FETCH_TIMEOUT_MS = 15_000;
 
 const photoUrlCache = new Map();
-const geocodeCache = new Map();
+const placeSearchCache = new Map();
 
 export function getRadarConfig() {
-  const { activeUser, edgeToken } = getPulseConfig();
+  const cfg = getPulseConfig() || {};
+  const activeUser = cfg.activeUser || 'ronen';
+  const edgeToken = String(cfg.edgeToken || localStorage.getItem('ra_v72_edge_token') || window.app?.settings?.edgeToken || '').trim();
+  const edgeUrl = String(cfg.edgeUrl || localStorage.getItem('ra_v72_edge_url') || window.app?.settings?.edgeUrl || '').trim().replace(/\/+$/, '');
   const ov = (localStorage.getItem(RADAR_URL_KEY) || '').trim();
   const radarUrl = (ov || DEFAULT_RADAR_URL).replace(/\/+$/, '');
-  return { radarUrl, edgeToken, activeUser };
+  return { radarUrl, edgeUrl, edgeToken, activeUser };
 }
 
 export function saveRadarSettings({ radarUrl, edgeToken } = {}) {
@@ -334,25 +339,161 @@ export function haversineKm(lat1, lng1, lat2, lng2) {
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-export async function geocodeAddressIsrael(query) {
-  const q = String(query || '').trim();
-  if (q.length < 2) return null;
-  const norm = q.toLowerCase();
-  if (geocodeCache.has(norm)) return geocodeCache.get(norm);
+function isInIsraelBounds(lat, lng) {
+  const la = Number(lat), ln = Number(lng);
+  return Number.isFinite(la) && Number.isFinite(ln) && la >= 29.3 && la <= 33.45 && ln >= 34.1 && ln <= 35.95;
+}
 
-  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=il&accept-language=he&limit=1&q=${encodeURIComponent(q)}`;
+export function loadRecentPlaces() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(RECENT_PLACES_KEY) || '[]');
+    if (!Array.isArray(arr)) return [];
+    return arr.filter((p) => p && p.label && isInIsraelBounds(p.lat, p.lng)).slice(0, MAX_RECENT_PLACES);
+  } catch {
+    return [];
+  }
+}
+
+export function saveRecentPlace(place) {
+  if (!place || !place.label || !isInIsraelBounds(place.lat, place.lng)) return loadRecentPlaces();
+  const label = String(place.label).trim().slice(0, 48);
+  if (!label || label === 'המיקום שלי' || label === 'אזור הבית') return loadRecentPlaces();
+  const prev = loadRecentPlaces().filter((p) => p.label.toLowerCase() !== label.toLowerCase());
+  const next = [{ lat: Number(place.lat), lng: Number(place.lng), label }, ...prev].slice(0, MAX_RECENT_PLACES);
+  try { localStorage.setItem(RECENT_PLACES_KEY, JSON.stringify(next)); } catch {}
+  return next;
+}
+
+export async function searchPlacesIsrael(query, { limit = 4 } = {}) {
+  const q = String(query || '').trim();
+  if (q.length < 2) return { places: [], source: 'none' };
+  const lim = Math.max(1, Math.min(5, Math.round(Number(limit) || 4)));
+  const cacheKey = `${q.toLowerCase()}|${lim}`;
+  if (placeSearchCache.has(cacheKey)) return placeSearchCache.get(cacheKey);
+
+  const { edgeUrl, edgeToken } = getRadarConfig();
+  let fallbackReason = '';
+
+  // Primary: Pulse Edge Google Places Pro (/utils/search-place — 30-day KV cache + 0-billing guard)
+  if (edgeUrl && edgeToken) {
+    try {
+      const res = await fetchWithTimeout(`${edgeUrl}/utils/search-place`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${edgeToken}` },
+        body: JSON.stringify({ query: q, cityHint: '', limit: lim })
+      }, 6_000);
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        if (data?.ok && Array.isArray(data.places)) {
+          const valid = data.places
+            .filter((p) => p && p.name && isInIsraelBounds(p.lat, p.lng))
+            .map((p) => ({
+              lat: Number(p.lat),
+              lng: Number(p.lng),
+              label: String(p.name).trim().slice(0, 56),
+              address: String(p.address || '').replace(/,?\s*ישראל\s*$/, '').trim().slice(0, 80),
+              source: 'google'
+            }));
+          if (valid.length > 0) {
+            const out = { places: valid, source: 'google', cached: Boolean(data.cached) };
+            if (placeSearchCache.size >= 40) placeSearchCache.delete(placeSearchCache.keys().next().value);
+            placeSearchCache.set(cacheKey, out);
+            return out;
+          }
+        } else if (data?.reason) {
+          fallbackReason = String(data.reason);
+        }
+      }
+    } catch {
+      fallbackReason = 'edge_network_error';
+    }
+  }
+
+  // Automatic ₪0 Fallback: OpenStreetMap Nominatim (restricted to Israel)
+  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=il&accept-language=he&limit=${lim}&q=${encodeURIComponent(q)}`;
   const res = await fetchWithTimeout(url, { headers: { Accept: 'application/json' } }, 8_000);
   if (!res.ok) throw new Error('שירות הכתובות לא זמין כרגע');
   const rows = await res.json();
-  if (!Array.isArray(rows) || !rows.length) return null;
+  const places = (Array.isArray(rows) ? rows : [])
+    .filter((r) => isInIsraelBounds(r?.lat, r?.lon))
+    .map((r) => {
+      const parts = String(r.display_name || '').split(',').map((x) => x.trim()).filter(Boolean);
+      const label = String(r.name || parts[0] || q).trim().slice(0, 56);
+      const address = parts.slice(r.name ? 1 : 0, 3).join(', ').replace(/,?\s*ישראל\s*$/, '').trim().slice(0, 80);
+      return { lat: Number(r.lat), lng: Number(r.lon), label, address, source: 'nominatim' };
+    });
 
-  const lat = Number(rows[0].lat);
-  const lng = Number(rows[0].lon);
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-  const label = String(rows[0].name || rows[0].display_name || q).split(',').slice(0, 2).join(', ').trim();
-  const out = { lat, lng, label };
-  geocodeCache.set(norm, out);
+  const out = { places, source: 'nominatim', fallbackReason };
+  if (places.length > 0) {
+    if (placeSearchCache.size >= 40) placeSearchCache.delete(placeSearchCache.keys().next().value);
+    placeSearchCache.set(cacheKey, out);
+  }
   return out;
+}
+
+export async function geocodeAddressIsrael(query) {
+  const res = await searchPlacesIsrael(query, { limit: 1 });
+  return res.places[0] || null;
+}
+
+export function formatDistanceHe(km) {
+  const n = Number(km);
+  if (!Number.isFinite(n) || n < 0 || n >= 500) return '';
+  if (n < 1) {
+    const meters = Math.max(50, Math.round((n * 1000) / 50) * 50);
+    return meters >= 1000 ? '1.0 ק״מ' : `${meters} מ׳`;
+  }
+  if (n < 10) return `${n.toFixed(1)} ק״מ`;
+  return `${Math.round(n)} ק״מ`;
+}
+
+export function openStoreNav({ lat = null, lng = null, name = '' } = {}) {
+  const hasCoords = isInIsraelBounds(lat, lng);
+  const q = String(name || '').trim();
+  if (!hasCoords && !q) return;
+
+  const webUrl = hasCoords
+    ? `https://waze.com/ul?ll=${encodeURIComponent(`${Number(lat).toFixed(5)},${Number(lng).toFixed(5)}`)}&navigate=yes`
+    : `https://waze.com/ul?q=${encodeURIComponent(q)}&navigate=yes`;
+
+  const ua = String(navigator?.userAgent || '');
+  const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator?.platform === 'MacIntel' && (navigator?.maxTouchPoints || 0) > 1);
+  if (!isIOS) {
+    window.open(webUrl, '_blank', 'noopener,noreferrer');
+    return;
+  }
+
+  const schemeUrl = hasCoords
+    ? `waze://?ll=${encodeURIComponent(`${Number(lat).toFixed(5)},${Number(lng).toFixed(5)}`)}&navigate=yes`
+    : `waze://?q=${encodeURIComponent(q)}&navigate=yes`;
+
+  let settled = false;
+  let timer = null;
+  const cleanup = () => {
+    settled = true;
+    if (timer) { clearTimeout(timer); timer = null; }
+    document.removeEventListener('visibilitychange', onVis);
+    window.removeEventListener('pagehide', onHide);
+    window.removeEventListener('blur', onHide);
+  };
+  const onVis = () => { if (document.visibilityState === 'hidden') cleanup(); };
+  const onHide = () => cleanup();
+  document.addEventListener('visibilitychange', onVis, { passive: true });
+  window.addEventListener('pagehide', onHide, { passive: true });
+  window.addEventListener('blur', onHide, { passive: true });
+  timer = setTimeout(() => {
+    if (settled) return;
+    cleanup();
+    if (document.visibilityState !== 'hidden') {
+      window.open(webUrl, '_blank', 'noopener,noreferrer');
+    }
+  }, 1150);
+  try {
+    window.location.href = schemeUrl;
+  } catch {
+    cleanup();
+    window.open(webUrl, '_blank', 'noopener,noreferrer');
+  }
 }
 
 export function addDaysISO(iso = '', deltaDays = 0) {

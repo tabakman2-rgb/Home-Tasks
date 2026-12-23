@@ -25,14 +25,20 @@ if (typeof document !== 'undefined') {
 }
 
 const BOTTOM_NAV_PIN_CSS = [
-  "html,body{overflow-x:clip}",
+  "html,body{overflow-x:clip !important}",
   "#nav-root{transform:none !important;filter:none !important;perspective:none !important;contain:none !important}",
   "@media (max-width:767px),(hover:none) and (pointer:coarse){",
-  "#nav-root>.bottom-nav,.bottom-nav{position:fixed !important;top:auto !important;bottom:0 !important;left:0 !important;right:0 !important;z-index:40 !important;transform:translate3d(0,0,0) !important;-webkit-transform:translate3d(0,0,0) !important;backface-visibility:hidden !important;-webkit-backface-visibility:hidden !important;will-change:transform}",
-  ".bottom-nav::after{content:'';position:absolute;left:0;right:0;top:100%;height:64px;background:inherit;pointer-events:none;z-index:-1}",
+  "#nav-root>.bottom-nav,.bottom-nav{position:fixed !important;top:auto !important;bottom:0 !important;left:0 !important;right:0 !important;z-index:40 !important;opacity:1;visibility:visible;transform:translate3d(0,0,0) !important;-webkit-transform:translate3d(0,0,0) !important;transition:opacity 0.2s ease,transform 0.24s cubic-bezier(0.22,1,0.36,1),visibility 0s linear 0s;backface-visibility:hidden !important;-webkit-backface-visibility:hidden !important;will-change:transform,opacity}",
+  ".bottom-nav::after{content:'';position:absolute;left:0;right:0;top:100%;height:80px;background:inherit;pointer-events:none;z-index:-1}",
   ".sm-bottom-bar{transform:translate3d(0,0,0) !important;-webkit-transform:translate3d(0,0,0) !important;backface-visibility:hidden !important;-webkit-backface-visibility:hidden !important;will-change:transform}",
-  "html[data-bg]:not([data-bg='classic']) .bottom-nav{backdrop-filter:none !important;-webkit-backdrop-filter:none !important;background:rgba(255,255,255,0.95) !important}",
-  "html.dark[data-bg]:not([data-bg='classic']) .bottom-nav{backdrop-filter:none !important;-webkit-backdrop-filter:none !important;background:rgba(15,23,42,0.95) !important}",
+  "html[data-bg]:not([data-bg='classic']) .bottom-nav{backdrop-filter:none !important;-webkit-backdrop-filter:none !important;background:rgba(255,255,255,0.96) !important}",
+  "html.dark[data-bg]:not([data-bg='classic']) .bottom-nav{backdrop-filter:none !important;-webkit-backdrop-filter:none !important;background:rgba(15,23,42,0.96) !important}",
+  "html.v88-page-kbd-open #nav-root>.bottom-nav,html.v88-page-kbd-open .bottom-nav,html.v82-kbd-active #nav-root>.bottom-nav,html.v82-kbd-active .bottom-nav{opacity:0 !important;visibility:hidden !important;pointer-events:none !important;transform:translate3d(0,calc(100% + 28px),0) !important;-webkit-transform:translate3d(0,calc(100% + 28px),0) !important;transition:opacity 0.14s ease,transform 0.16s ease,visibility 0s linear 0.16s !important}",
+  "html.v88-page-kbd-open .top-header{position:fixed !important;top:0 !important;left:0 !important;right:0 !important;z-index:85 !important;transform:translate3d(0,var(--v88-vv-top,0px),0) !important;-webkit-transform:translate3d(0,var(--v88-vv-top,0px),0) !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important}",
+  "html.v88-page-kbd-open[data-bg='classic']:not(.dark) .top-header{background:rgba(248,250,252,0.97) !important}",
+  "html.v88-page-kbd-open[data-bg]:not([data-bg='classic']) .top-header{background:var(--amb-base,rgba(15,23,42,0.96)) !important}",
+  "html.dark.v88-page-kbd-open .top-header{background:var(--amb-base,rgba(15,23,42,0.97)) !important}",
+  "html.v88-page-kbd-open .top-header::before{content:'';position:absolute;left:0;right:0;bottom:100%;height:60px;background:inherit;pointer-events:none}",
   "}"
 ].join("");
 
@@ -166,6 +172,8 @@ function installIOSPopupHardening(app) {
 
   let lastKbdVvH = 0;
   let swapVerifyTimer = null;
+  let pageKbdLatched = false;
+  let pageKbdRevealTimer = null;
 
   const getActiveFlexStage = () => {
     const stages = document.querySelectorAll('[data-v82-flex-stage="1"]');
@@ -183,13 +191,15 @@ function installIOSPopupHardening(app) {
 
   // Strictly true ONLY for text-keyboard inputs; excludes <select> and <input type="time|date|datetime-local">
   // so native iOS wheel pickers never trigger text-keyboard compression or card jumps.
-  const isTextLikeModalInput = (el) => {
-    if (!el || !getModalContainer(el)) return false;
+  const isTextLikeInput = (el) => {
+    if (!el) return false;
     if (el.tagName === 'TEXTAREA') return !el.disabled && !el.readOnly;
     if (el.tagName !== 'INPUT' || el.disabled || el.readOnly) return false;
     const t = String(el.type || 'text').toLowerCase();
     return t === 'text' || t === 'number' || t === 'search' || t === 'tel' || t === 'email' || t === 'url' || t === 'password';
   };
+  const isTextLikeModalInput = (el) => Boolean(el && getModalContainer(el) && isTextLikeInput(el));
+  const isTextLikePageInput = (el) => Boolean(el && !getModalContainer(el) && isTextLikeInput(el));
 
   const snapWindowTopIfLocked = () => {
     const hasFlexStage = Boolean(getActiveFlexStage());
@@ -275,6 +285,41 @@ function installIOSPopupHardening(app) {
     root.classList.toggle('v82-kbd-active', sheetKbdOpen);
     if (bd) bd.classList.toggle('v82-kbd-active', sheetKbdOpen);
     root.classList.remove('is-kbd-open');
+
+    const pageTextFocused = !hasModal && isTextLikePageInput(activeEl);
+    const physicalKbdVisible = heightDrop > 55;
+    const shouldHideNavForPageKbd = Boolean(
+      isMobileViewport &&
+      !hasModal &&
+      (pageTextFocused || (pageKbdLatched && physicalKbdVisible))
+    );
+    if (shouldHideNavForPageKbd) {
+      pageKbdLatched = true;
+      if (pageKbdRevealTimer) { clearTimeout(pageKbdRevealTimer); pageKbdRevealTimer = null; }
+      const vvTopPx = Math.max(0, Math.round(vv.offsetTop || 0));
+      root.style.setProperty('--v88-vv-top', `${vvTopPx}px`);
+      root.classList.add('v88-page-kbd-open');
+    } else if (hasModal) {
+      pageKbdLatched = false;
+      if (pageKbdRevealTimer) { clearTimeout(pageKbdRevealTimer); pageKbdRevealTimer = null; }
+      root.style.setProperty('--v88-vv-top', '0px');
+      root.classList.remove('v88-page-kbd-open');
+    } else {
+      root.style.setProperty('--v88-vv-top', '0px');
+      if (pageKbdLatched && !pageKbdRevealTimer) {
+        pageKbdRevealTimer = setTimeout(() => {
+          pageKbdRevealTimer = null;
+          const aeNow = document.activeElement;
+          const curDrop = Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0) - Math.round(window.visualViewport?.height || window.innerHeight || 0);
+          if (!isTextLikePageInput(aeNow) && curDrop <= 55) {
+            pageKbdLatched = false;
+            root.classList.remove('v88-page-kbd-open');
+          }
+        }, 120);
+      } else if (!pageKbdLatched) {
+        root.classList.remove('v88-page-kbd-open');
+      }
+    }
 
     if (flexStage) {
       flexStage.style.setProperty('--v82-vv-h', `${effVvH}px`);
@@ -370,6 +415,9 @@ function installIOSPopupHardening(app) {
         app._v82InputSwapUntil = 0;
         syncViewport();
       }
+    } else if (isTextLikePageInput(e.target)) {
+      syncViewport();
+      scheduleSyncBurst([0, 60, 180, 360]);
     }
   }, true);
 
@@ -377,9 +425,69 @@ function installIOSPopupHardening(app) {
     if (getModalContainer(e.target)) {
       scheduleSyncBurst([80, 240, 420, 620]);
     } else {
-      setTimeout(() => { releaseStaleScrollLocks(); }, 220);
+      scheduleSyncBurst([0, 80, 220, 420]);
+      setTimeout(() => { releaseStaleScrollLocks(); }, 240);
     }
   }, true);
+
+  // Gentle Native iOS Dismiss-on-Drag: never stutters mid-swipe; waits for deliberate vertical scroll (>46px) and blurs cleanly on finger lift
+  let pageDragStartX = 0;
+  let pageDragStartY = 0;
+  let pageDragArmed = false;
+  let pageDragShouldDismissOnEnd = false;
+
+  const dismissPageKeyboardGently = () => {
+    const ae = document.activeElement;
+    if (isTextLikePageInput(ae) && ae.tagName !== 'TEXTAREA') {
+      try { ae.blur(); } catch {}
+      scheduleSyncBurst([40, 140, 280, 460]);
+    }
+  };
+
+  document.addEventListener('touchstart', (e) => {
+    pageDragArmed = false;
+    pageDragShouldDismissOnEnd = false;
+    if (e.touches.length !== 1) return;
+    if (app.sheet || getActiveFlexStage()) return;
+    const ae = document.activeElement;
+    if (!isTextLikePageInput(ae) || ae.tagName === 'TEXTAREA') return;
+    const t = e.target;
+    if (!t || !t.closest) return;
+    if (t === ae || t.closest('.se-search-row, .se-filter-row, .se-geo-bar, .se-place-picker, .se-cfg-drawer, .shop-ac-list, #shop-ac-list, [data-shop-ac], .vch-search-row, .vch-filter-row, .vch-controls-stack, .chip-strip')) return;
+    pageDragStartX = e.touches[0].clientX;
+    pageDragStartY = e.touches[0].clientY;
+    pageDragArmed = true;
+  }, { capture: true, passive: true });
+
+  document.addEventListener('touchmove', (e) => {
+    if (!pageDragArmed || e.touches.length !== 1) return;
+    const dy = Math.abs(e.touches[0].clientY - pageDragStartY);
+    const dx = Math.abs(e.touches[0].clientX - pageDragStartX);
+    if (dx > 24 && dx > dy) {
+      pageDragArmed = false;
+      pageDragShouldDismissOnEnd = false;
+      return;
+    }
+    if (dy > 46 && dy > dx * 1.6) {
+      pageDragShouldDismissOnEnd = true;
+      if (dy > 130) {
+        pageDragArmed = false;
+        pageDragShouldDismissOnEnd = false;
+        dismissPageKeyboardGently();
+      }
+    }
+  }, { capture: true, passive: true });
+
+  document.addEventListener('touchend', () => {
+    const doDismiss = pageDragShouldDismissOnEnd;
+    pageDragArmed = false;
+    pageDragShouldDismissOnEnd = false;
+    if (doDismiss) dismissPageKeyboardGently();
+  }, { capture: true, passive: true });
+  document.addEventListener('touchcancel', () => {
+    pageDragArmed = false;
+    pageDragShouldDismissOnEnd = false;
+  }, { capture: true, passive: true });
 
   let lockTouchY = 0;
   let lockTouchX = 0;
@@ -453,6 +561,13 @@ function installIOSPopupHardening(app) {
       document.body.classList.contains('pd-it-open') ||
       document.querySelector('#sheet-root .sheet-backdrop, #peek-root .peek-backdrop, .v84-lightbox-backdrop, .vch-lightbox-backdrop, #se-active-modal, #se-photo-lightbox')
     );
+    const curDrop = Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0) - Math.round(window.visualViewport?.height || window.innerHeight || 0);
+    if (!isTextLikePageInput(document.activeElement) && curDrop <= 55) {
+      pageKbdLatched = false;
+      if (pageKbdRevealTimer) { clearTimeout(pageKbdRevealTimer); pageKbdRevealTimer = null; }
+      document.documentElement.classList.remove('v88-page-kbd-open');
+      document.documentElement.style.setProperty('--v88-vv-top', '0px');
+    }
     if (!hasAnyOverlay) {
       document.documentElement.classList.remove('v82-kbd-active', 'is-kbd-open');
       if (document.body.dataset.seScrollLocked === '1') {
