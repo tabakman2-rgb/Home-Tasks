@@ -1,4 +1,4 @@
-// Pulse Duo — SpareEat Radar v1.1.1 API, 0ms Catalog Cache, Geo Search & LRU Photo Pipeline
+// Pulse Duo — SpareEat Radar v1.1.2 API, 0ms Catalog Cache, Geo Search & LRU Photo Pipeline
 import { getPulseConfig, saveEdgeOverrides, IMAGE_CACHE_NAME } from '../vouchers/config.js';
 
 export const DEFAULT_RADAR_URL = 'https://spareeat-radar.tabakman2.workers.dev';
@@ -55,7 +55,7 @@ async function fetchWithTimeout(url, opts = {}, timeoutMs = DEFAULT_FETCH_TIMEOU
   }
 }
 
-async function radarFetch(path, { method = 'GET', body = null, rawBody = null, contentType = '', timeoutMs = DEFAULT_FETCH_TIMEOUT_MS } = {}) {
+async function radarFetch(path, { method = 'GET', body = null, rawBody = null, contentType = '', timeoutMs = DEFAULT_FETCH_TIMEOUT_MS, cache = '' } = {}) {
   const { radarUrl, edgeToken, activeUser } = getRadarConfig();
   if (!edgeToken) throw new Error('חסר PULSE_EDGE_TOKEN — לחץ על ⚙️ להזנה');
 
@@ -72,7 +72,9 @@ async function radarFetch(path, { method = 'GET', body = null, rawBody = null, c
     payload = JSON.stringify(body);
   }
 
-  const res = await fetchWithTimeout(`${radarUrl}${path}`, { method, headers, body: payload }, timeoutMs);
+  const fetchOpts = { method, headers, body: payload };
+  if (cache) fetchOpts.cache = cache;
+  const res = await fetchWithTimeout(`${radarUrl}${path}`, fetchOpts, timeoutMs);
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const msg = data?.error === 'max_active_watches_reached'
@@ -83,8 +85,9 @@ async function radarFetch(path, { method = 'GET', body = null, rawBody = null, c
   return data;
 }
 
+// --- Watches ---
 export async function fetchWatches() {
-  const data = await radarFetch('/watches');
+  const data = await radarFetch('/watches', { cache: 'no-store' });
   window.PulseSpareEat?.setActiveBadgeCount?.(data.activeCount || 0);
   return data;
 }
@@ -117,6 +120,7 @@ export async function triggerCatalogRefresh() {
   return radarFetch('/catalog/refresh', { method: 'POST' });
 }
 
+// --- Catalog (0ms localStorage cache + force no-store bypass) ---
 export function getCachedCatalogSync() {
   try {
     const raw = JSON.parse(localStorage.getItem(CATALOG_CACHE_KEY) || 'null');
@@ -130,7 +134,8 @@ export async function fetchCatalog({ force = false } = {}) {
   const isFresh = cached && (Date.now() - (Number(cached.fetchedAtMs) || 0)) < CATALOG_TTL_MS;
   if (!force && isFresh) return cached;
 
-  const data = await radarFetch('/catalog');
+  const qs = force ? `?_=${Date.now()}` : '';
+  const data = await radarFetch(`/catalog${qs}`, { cache: 'no-store' });
   if (Array.isArray(data?.items) && data.items.length > 0) {
     const doc = {
       updatedAtMs: Number(data.updatedAtMs) || Date.now(),
@@ -144,8 +149,9 @@ export async function fetchCatalog({ force = false } = {}) {
   return cached || { updatedAtMs: 0, fetchedAtMs: 0, count: 0, items: [] };
 }
 
+// --- Shared Journal ---
 export async function fetchJournal() {
-  return radarFetch('/journal');
+  return radarFetch('/journal', { cache: 'no-store' });
 }
 
 export async function saveJournalEntry(storeKey, payload) {
@@ -162,6 +168,7 @@ export async function deleteJournalEntry(storeKey) {
   return res;
 }
 
+// --- Basket Photos (iOS-Safe Canvas Compression + Consistent LRU Cache <= 20 RAM URLs) ---
 function evictStorePhotoRam(storeKey) {
   const prefix = `${storeKey}_`;
   for (const [k, u] of Array.from(photoUrlCache.entries())) {
@@ -315,6 +322,7 @@ export async function deleteStorePhoto(storeKey) {
   return res;
 }
 
+// --- Geo & DST-Safe Time Helpers ---
 export function haversineKm(lat1, lng1, lat2, lng2) {
   const R = 6371;
   const toRad = (d) => (Number(d) || 0) * (Math.PI / 180);

@@ -1,4 +1,4 @@
-// Pulse Duo — SpareEat Radar v1.1.1 Lightweight Boot Pill & Lazy Router (+ v8.5.2 Trip Itinerary Lazy Bootstrap)
+// Pulse Duo — SpareEat Radar v1.1.2 Lightweight Boot Pill & Lazy Router
 import { getPulseConfig } from '../vouchers/config.js';
 
 const DEFAULT_RADAR_URL = 'https://spareeat-radar.tabakman2.workers.dev';
@@ -20,13 +20,21 @@ if (!window.__PULSE_SPAREEAT_BOOT__) {
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
+      .replace(/"/g, '&quot;');
   }
 
   function getRadarUrl() {
     const ov = (localStorage.getItem(RADAR_URL_KEY) || '').trim();
     return (ov || DEFAULT_RADAR_URL).replace(/\/+$/, '');
+  }
+
+  function cleanupSpareEatOverlays() {
+    document.getElementById('se-active-modal')?.remove();
+    document.getElementById('se-photo-lightbox')?.remove();
+    if (document.body.dataset.seScrollLocked === '1') {
+      document.body.style.overflow = '';
+      delete document.body.dataset.seScrollLocked;
+    }
   }
 
   function injectPillStyle() {
@@ -221,6 +229,7 @@ if (!window.__PULSE_SPAREEAT_BOOT__) {
       try {
         const res = await fetch(`${getRadarUrl()}/watches`, {
           headers: { Authorization: `Bearer ${edgeToken}`, 'X-Pulse-User': activeUser },
+          cache: 'no-store',
           signal: ctrl?.signal
         });
         if (!res.ok) return;
@@ -264,6 +273,7 @@ if (!window.__PULSE_SPAREEAT_BOOT__) {
           renderSpareEatRoute();
           return;
         }
+        cleanupSpareEatOverlays();
         const out = origMain.apply(this, args);
         injectGreetingPill();
         return out;
@@ -321,14 +331,14 @@ if (!window.__PULSE_SPAREEAT_BOOT__) {
   window.PulseSpareEat = {
     open: navigateToSpareEatTab,
     setActiveBadgeCount,
-    refreshBadgeSilently
+    refreshBadgeSilently,
+    cleanupOverlays: cleanupSpareEatOverlays
   };
 
   function boot() {
     bindLifecycle();
     tryHookApp(0);
     setTimeout(() => refreshBadgeSilently(true), 2400);
-    import('../itinerary/boot-tile.js').catch(() => {});
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });

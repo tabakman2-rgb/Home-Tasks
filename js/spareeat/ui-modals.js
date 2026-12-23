@@ -1,4 +1,4 @@
-// Pulse Duo — SpareEat Radar v1.1.1 Modals (Date Scheduler, Shared Journal Rating + Photo + Delete, Lightbox)
+// Pulse Duo — SpareEat Radar v1.1.2 Modals (Date Scheduler, Shared Journal Rating + Photo + Delete, Lightbox)
 import { escapeHtml, triggerHaptic } from '../vouchers/config.js';
 import { injectModalStyles, showToast, bindAsyncButton } from '../vouchers/ui-modals.js';
 import {
@@ -51,6 +51,7 @@ export function closePhotoLightbox() {
   if (!document.getElementById('se-active-modal')) {
     document.removeEventListener('keydown', onSeKeyDown);
     lockBodyScroll(false);
+    window.app?._v82RecoverViewport?.();
   }
 }
 
@@ -61,6 +62,7 @@ export function closeSpareEatModal() {
   if (!document.getElementById('se-photo-lightbox')) {
     document.removeEventListener('keydown', onSeKeyDown);
     lockBodyScroll(false);
+    window.app?._v82RecoverViewport?.();
   }
 }
 
@@ -87,6 +89,7 @@ function nextWeekdayISO(targetDow) {
   return todayIsraelISO(diff);
 }
 
+// --- 1. Specific Date Scheduler Modal ---
 export function openScheduleModal(store, { onArmed } = {}) {
   const { activeUser } = getRadarConfig();
   const minDate = todayIsraelISO(0);
@@ -178,6 +181,7 @@ export function openScheduleModal(store, { onArmed } = {}) {
   });
 }
 
+// --- 2. Shared Journal / Purchase / Rating / Photo / Delete Modal ---
 export function openJournalModal(store, existing = null, { defaultIncrement = true, onSaved } = {}) {
   let rating = Number(existing?.rating) || 0;
   let favorite = existing ? Boolean(existing.favorite) : true;
@@ -320,6 +324,7 @@ export function openJournalModal(store, existing = null, { defaultIncrement = tr
   });
 }
 
+// --- 3. Fullscreen Basket Photo Lightbox ---
 export function openPhotoLightbox(imgUrl, title = '') {
   if (!imgUrl) return;
   closePhotoLightbox();

@@ -24,6 +24,28 @@ if (typeof document !== 'undefined') {
   }
 }
 
+const BOTTOM_NAV_PIN_CSS = [
+  "html,body{overflow-x:clip}",
+  "#nav-root{transform:none !important;filter:none !important;perspective:none !important;contain:none !important}",
+  "@media (max-width:767px),(hover:none) and (pointer:coarse){",
+  "#nav-root>.bottom-nav,.bottom-nav{position:fixed !important;top:auto !important;bottom:0 !important;left:0 !important;right:0 !important;z-index:40 !important;transform:translate3d(0,0,0) !important;-webkit-transform:translate3d(0,0,0) !important;backface-visibility:hidden !important;-webkit-backface-visibility:hidden !important;will-change:transform}",
+  ".bottom-nav::after{content:'';position:absolute;left:0;right:0;top:100%;height:64px;background:inherit;pointer-events:none;z-index:-1}",
+  ".sm-bottom-bar{transform:translate3d(0,0,0) !important;-webkit-transform:translate3d(0,0,0) !important;backface-visibility:hidden !important;-webkit-backface-visibility:hidden !important;will-change:transform}",
+  "html[data-bg]:not([data-bg='classic']) .bottom-nav{backdrop-filter:none !important;-webkit-backdrop-filter:none !important;background:rgba(255,255,255,0.95) !important}",
+  "html.dark[data-bg]:not([data-bg='classic']) .bottom-nav{backdrop-filter:none !important;-webkit-backdrop-filter:none !important;background:rgba(15,23,42,0.95) !important}",
+  "}"
+].join("");
+
+function injectBottomNavPinCss() {
+  if (typeof document === 'undefined') return;
+  if (document.getElementById('v881-nav-pin-css')) return;
+  const st = document.createElement('style');
+  st.id = 'v881-nav-pin-css';
+  st.textContent = BOTTOM_NAV_PIN_CSS;
+  (document.head || document.documentElement).appendChild(st);
+}
+injectBottomNavPinCss();
+
 function injectCriticalIOSCss() {
   if (typeof document === 'undefined') return;
   if (window.__PD_TURBO_BUNDLE__) return;
@@ -354,6 +376,8 @@ function installIOSPopupHardening(app) {
   document.addEventListener('focusout', (e) => {
     if (getModalContainer(e.target)) {
       scheduleSyncBurst([80, 240, 420, 620]);
+    } else {
+      setTimeout(() => { releaseStaleScrollLocks(); }, 220);
     }
   }, true);
 
@@ -421,11 +445,39 @@ function installIOSPopupHardening(app) {
   }, { passive: false });
 
   app._v82SyncViewport = syncViewport;
+  const releaseStaleScrollLocks = () => {
+    const hasAnyOverlay = Boolean(
+      app.sheet ||
+      app.peekActive ||
+      getActiveFlexStage() ||
+      document.body.classList.contains('pd-it-open') ||
+      document.querySelector('#sheet-root .sheet-backdrop, #peek-root .peek-backdrop, .v84-lightbox-backdrop, .vch-lightbox-backdrop, #se-active-modal, #se-photo-lightbox')
+    );
+    if (!hasAnyOverlay) {
+      document.documentElement.classList.remove('v82-kbd-active', 'is-kbd-open');
+      if (document.body.dataset.seScrollLocked === '1') {
+        document.body.style.overflow = '';
+        delete document.body.dataset.seScrollLocked;
+      }
+      if (document.body.classList.contains('modal-open')) {
+        if (typeof app.syncBodyScrollLock === 'function') {
+          try { app.syncBodyScrollLock(); } catch {}
+        }
+        if (!app.sheet && !app.peekActive && document.body.classList.contains('modal-open')) {
+          document.body.classList.remove('modal-open');
+          document.body.style.top = '';
+          app._isBodyLocked = false;
+        }
+      }
+    }
+  };
+  app._v881ReleaseStaleLocks = releaseStaleScrollLocks;
+
   app._v82RecoverViewport = () => {
     const pulse = () => {
       syncViewport();
+      releaseStaleScrollLocks();
       if (!app.sheet && !app.peekActive && !getActiveFlexStage()) {
-        document.documentElement.classList.remove('v82-kbd-active', 'is-kbd-open');
         if (!app._isBodyLocked && window.scrollY < 0) window.scrollTo(0, 0);
       }
     };
@@ -1104,6 +1156,7 @@ function patchHomeTravelTileInPlace(app) {
 export function applyV83BootGuard(app) {
   if (!app || app._v83BootGuardApplied) return;
   app._v83BootGuardApplied = true;
+  injectBottomNavPinCss();
   injectCriticalIOSCss();
   installIOSPopupHardening(app);
   syncVisibleVersion();
@@ -1198,8 +1251,11 @@ export function applyV83BootGuard(app) {
       }
       const out = origRenderMain.apply(this, args);
       this._v83RenderedOnce = true;
-      if ((tabChanged || travelSubChanged) && !document.body.classList.contains('modal-open') && window.scrollY > 0) {
-        try { window.scrollTo(0, 0); } catch {}
+      if (tabChanged || travelSubChanged) {
+        app._v881ReleaseStaleLocks?.();
+        if (!document.body.classList.contains('modal-open') && window.scrollY > 0) {
+          try { window.scrollTo(0, 0); } catch {}
+        }
       }
       if (snapTimer) clearTimeout(snapTimer);
       snapTimer = setTimeout(() => saveBootSnapshot(this), 380);
@@ -1729,8 +1785,9 @@ export function applyV83BootGuard(app) {
         </div>
       </div>
     `;
-    bd.onclick = (ev) => { if (ev.target === bd) bd.remove(); };
-    bd.querySelector('#pd-sh-close').onclick = () => bd.remove();
+    const closeSh = () => { bd.remove(); window.app?._v82RecoverViewport?.(); };
+    bd.onclick = (ev) => { if (ev.target === bd) closeSh(); };
+    bd.querySelector('#pd-sh-close').onclick = closeSh;
     bd.querySelector('#pd-sh-live').onclick = () => openSystemHealthModal(true);
     document.body.appendChild(bd);
     window.app?._v82SyncViewport?.();

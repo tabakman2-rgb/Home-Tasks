@@ -1,4 +1,4 @@
-// Pulse Duo — SpareEat Radar v1.1.1 Main View (Self-Contained Lazy CSS, Focus Mode Search, Active Watches, Shared Journal)
+// Pulse Duo — SpareEat Radar v1.1.2 Main View (Focus Mode Search, Active Watches, Shared Journal, Live Catalog Sync)
 import { escapeHtml, triggerHaptic } from '../vouchers/config.js';
 import { showToast } from '../vouchers/ui-modals.js';
 import {
@@ -7,454 +7,7 @@ import {
   getCachedCatalogSync, fetchCatalog, fetchJournal, getStorePhotoUrl,
   haversineKm, geocodeAddressIsrael, formatNextPickupHe, formatWakeTimeHe, formatShortDateHe
 } from './api.js';
-import { openScheduleModal, openJournalModal, openPhotoLightbox } from './ui-modals.js';
-
-const SPAREEAT_INLINE_CSS = `/* Pulse Duo — SpareEat Radar v1.1.1 Styles */
-#se-radar-root {
-  direction: rtl;
-  width: 100%;
-  max-width: 100%;
-  box-sizing: border-box;
-  overflow-x: clip;
-  padding: 6px 0 calc(104px + env(safe-area-inset-bottom));
-  font-family: 'Heebo', -apple-system, BlinkMacSystemFont, sans-serif;
-}
-
-.se-hdr {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 10px 12px;
-  border-radius: 18px;
-  background: linear-gradient(135deg, rgba(217, 119, 6, 0.94), rgba(234, 88, 12, 0.92));
-  color: #ffffff;
-  box-shadow: 0 8px 22px rgba(180, 83, 9, 0.25);
-  margin-bottom: 10px;
-}
-.se-hdr-title { font-size: 16px; font-weight: 900; }
-.se-hdr-tools { display: flex; gap: 5px; }
-.se-hdr-btn {
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  background: rgba(255, 255, 255, 0.18);
-  color: #ffffff;
-  border-radius: 999px;
-  padding: 6px 11px;
-  font-size: 12.5px;
-  font-weight: 800;
-  font-family: inherit;
-  cursor: pointer;
-}
-.se-hdr-btn:active { transform: scale(0.95); }
-
-.se-cfg-drawer {
-  background: rgba(255, 255, 255, 0.94);
-  color: #0f172a;
-  border-radius: 18px;
-  padding: 12px;
-  margin-bottom: 10px;
-  border: 1px solid rgba(148, 163, 184, 0.25);
-}
-html.dark .se-cfg-drawer {
-  background: rgba(15, 23, 42, 0.92);
-  color: #f8fafc;
-}
-
-.se-search-row {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin-bottom: 10px;
-}
-.se-search-shell {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  background: rgba(255, 255, 255, 0.95);
-  color: #0f172a;
-  border: 1.5px solid rgba(255, 255, 255, 0.85);
-  border-radius: 15px;
-  padding: 4px 11px 4px 6px;
-  min-height: 44px;
-  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
-}
-html.dark .se-search-shell {
-  background: rgba(15, 23, 42, 0.92);
-  color: #f8fafc;
-  border-color: rgba(148, 163, 184, 0.28);
-}
-.se-search-shell:focus-within {
-  border-color: #ea580c;
-  box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.18);
-}
-.se-search-input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font-size: 16px;
-  font-weight: 600;
-  font-family: inherit;
-  padding: 6px 2px;
-}
-.se-search-input:focus { outline: none; }
-.se-search-ico { font-size: 15px; opacity: 0.65; flex-shrink: 0; }
-.se-search-clear {
-  width: 28px;
-  height: 28px;
-  border: 0;
-  border-radius: 99px;
-  background: rgba(148, 163, 184, 0.24);
-  color: inherit;
-  font-size: 12px;
-  font-weight: 900;
-  cursor: pointer;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-}
-.se-cancel-btn {
-  border: 0;
-  background: rgba(255, 255, 255, 0.9);
-  color: #ea580c;
-  border-radius: 13px;
-  padding: 0 12px;
-  height: 44px;
-  font-size: 13.5px;
-  font-weight: 900;
-  font-family: inherit;
-  cursor: pointer;
-  flex-shrink: 0;
-  align-items: center;
-}
-html.dark .se-cancel-btn { background: rgba(30, 41, 59, 0.92); color: #fb923c; }
-
-.se-filter-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  overflow-x: auto;
-  padding-bottom: 8px;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-}
-.se-filter-row::-webkit-scrollbar { display: none; }
-.se-fchip {
-  flex-shrink: 0;
-  border: 1px solid rgba(255, 255, 255, 0.72);
-  background: rgba(255, 255, 255, 0.92);
-  color: #1e293b;
-  border-radius: 999px;
-  padding: 6px 11px;
-  font-size: 12px;
-  font-weight: 800;
-  font-family: inherit;
-  cursor: pointer;
-  white-space: nowrap;
-}
-html.dark .se-fchip {
-  background: rgba(15, 23, 42, 0.88);
-  color: #e2e8f0;
-  border-color: rgba(148, 163, 184, 0.25);
-}
-.se-fchip.active { background: #ea580c; color: #ffffff; border-color: #ea580c; }
-.se-fchip.accent { background: rgba(79, 70, 229, 0.14); color: #4338ca; border-color: rgba(79, 70, 229, 0.35); }
-html.dark .se-fchip.accent { background: rgba(99, 102, 241, 0.25); color: #c7d2fe; }
-
-.se-res-cnt {
-  margin-inline-start: auto;
-  flex-shrink: 0;
-  font-size: 11.5px;
-  font-weight: 800;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: rgba(15, 23, 42, 0.42);
-  color: #ffffff;
-  backdrop-filter: blur(8px);
-  white-space: nowrap;
-}
-html[data-bg="classic"]:not(.dark) .se-res-cnt {
-  background: rgba(15, 23, 42, 0.08);
-  color: #334155;
-}
-
-.se-geo-bar {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  background: rgba(255, 255, 255, 0.92);
-  color: #0f172a;
-  padding: 9px 11px;
-  border-radius: 15px;
-  margin-bottom: 8px;
-}
-html.dark .se-geo-bar { background: rgba(15, 23, 42, 0.88); color: #f8fafc; }
-.se-geo-tag {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12.5px;
-  font-weight: 900;
-}
-.se-geo-tag button {
-  border: 0;
-  background: rgba(148, 163, 184, 0.22);
-  color: inherit;
-  border-radius: 99px;
-  width: 24px;
-  height: 24px;
-  font-weight: 900;
-  cursor: pointer;
-}
-.se-rad-pills { display: flex; gap: 6px; }
-
-.se-section { margin-bottom: 14px; }
-.se-sec-hdr {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 7px;
-}
-.se-sec-title {
-  display: inline-block;
-  font-size: 12.5px;
-  font-weight: 900;
-  padding: 3px 10px;
-  border-radius: 999px;
-  margin-bottom: 7px;
-  background: rgba(15, 23, 42, 0.42);
-  color: #ffffff;
-  backdrop-filter: blur(8px);
-}
-.se-sec-hdr .se-sec-title { margin-bottom: 0; }
-html[data-bg="classic"]:not(.dark) .se-sec-title {
-  background: rgba(15, 23, 42, 0.08);
-  color: #334155;
-}
-.se-mini-link {
-  border: 0;
-  border-radius: 999px;
-  padding: 4px 10px;
-  font-size: 11.5px;
-  font-weight: 900;
-  background: rgba(255, 255, 255, 0.92);
-  color: #c2410c;
-  cursor: pointer;
-  font-family: inherit;
-}
-
-.se-list { display: flex; flex-direction: column; gap: 9px; }
-
-.se-card, .se-alert-card {
-  background: rgba(255, 255, 255, 0.95);
-  color: #0f172a;
-  border-radius: 18px;
-  padding: 12px;
-  border: 1.5px solid rgba(255, 255, 255, 0.85);
-  box-shadow: 0 5px 18px rgba(15, 23, 42, 0.09);
-}
-html.dark .se-card, html.dark .se-alert-card {
-  background: rgba(17, 26, 46, 0.93);
-  color: #f8fafc;
-  border-color: rgba(148, 163, 184, 0.2);
-}
-.se-alert-card {
-  border-color: #f59e0b;
-  background: linear-gradient(135deg, rgba(254, 243, 199, 0.96), rgba(255, 255, 255, 0.96));
-}
-html.dark .se-alert-card {
-  background: linear-gradient(135deg, rgba(120, 53, 15, 0.55), rgba(17, 26, 46, 0.95));
-  border-color: #fbbf24;
-}
-.se-alert-card.highlight { box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.45); }
-.se-alert-actions { display: flex; gap: 7px; margin-top: 10px; }
-
-.se-row-top { display: flex; align-items: center; gap: 10px; }
-.se-avatar, .se-photo-thumb {
-  width: 48px;
-  height: 48px;
-  border-radius: 13px;
-  flex-shrink: 0;
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(234, 88, 12, 0.12);
-  border: 1px solid rgba(148, 163, 184, 0.24);
-  font-size: 20px;
-  padding: 0;
-}
-.se-photo-thumb { cursor: zoom-in; }
-.se-avatar img, .se-photo-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-
-.se-row-info { flex: 1; min-width: 0; }
-.se-row-name {
-  font-size: 15px;
-  font-weight: 900;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.se-row-sub { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
-.se-row-meta { font-size: 11.5px; opacity: 0.78; margin-top: 4px; font-weight: 600; }
-.se-note {
-  font-size: 12px;
-  margin-top: 5px;
-  color: #334155;
-  font-weight: 600;
-  line-height: 1.35;
-}
-html.dark .se-note { color: #cbd5e1; }
-
-.se-chip {
-  font-size: 11px;
-  font-weight: 800;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: rgba(234, 88, 12, 0.13);
-  color: #c2410c;
-  white-space: nowrap;
-}
-html.dark .se-chip { background: rgba(234, 88, 12, 0.26); color: #fdba74; }
-.se-chip.soft { background: rgba(148, 163, 184, 0.18); color: inherit; }
-.se-chip.gold { background: rgba(245, 158, 11, 0.18); color: #b45309; }
-html.dark .se-chip.gold { background: rgba(245, 158, 11, 0.28); color: #fde68a; }
-.se-chip.accent { background: rgba(79, 70, 229, 0.14); color: #4338ca; }
-html.dark .se-chip.accent { background: rgba(99, 102, 241, 0.25); color: #c7d2fe; }
-
-.se-card-actions {
-  display: flex;
-  gap: 6px;
-  margin-top: 9px;
-  padding-top: 8px;
-  border-top: 1px dashed rgba(148, 163, 184, 0.26);
-}
-
-.se-btn {
-  border: 0;
-  border-radius: 12px;
-  padding: 9px 12px;
-  font-size: 13px;
-  font-weight: 800;
-  font-family: inherit;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-.se-btn.sm { padding: 7px 10px; font-size: 12px; border-radius: 10px; min-height: 34px; }
-.se-btn.primary { background: linear-gradient(135deg, #ea580c, #f97316); color: #ffffff; }
-.se-btn.ok { background: linear-gradient(135deg, #059669, #10b981); color: #ffffff; }
-.se-btn.warn { background: linear-gradient(135deg, #d97706, #f59e0b); color: #ffffff; }
-.se-btn.ghost {
-  background: rgba(148, 163, 184, 0.14);
-  color: inherit;
-  border: 1px solid rgba(148, 163, 184, 0.26);
-}
-.se-btn:disabled { opacity: 0.55; cursor: not-allowed; }
-
-.se-ico-btn {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  border: 1px solid rgba(148, 163, 184, 0.28);
-  background: rgba(148, 163, 184, 0.12);
-  color: inherit;
-  font-weight: 900;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-.se-ico-btn.danger { color: #e11d48; border-color: rgba(225, 29, 72, 0.3); background: rgba(225, 29, 72, 0.1); }
-
-.se-empty {
-  background: rgba(255, 255, 255, 0.92);
-  color: #334155;
-  border-radius: 20px;
-  padding: 28px 18px;
-  text-align: center;
-}
-html.dark .se-empty { background: rgba(17, 26, 46, 0.9); color: #cbd5e1; }
-
-.se-date-input {
-  display: block;
-  width: 100%;
-  min-width: 0;
-  max-width: 100%;
-  min-height: 44px;
-  -webkit-appearance: none;
-  appearance: none;
-  box-sizing: border-box;
-}
-
-@media (max-width: 768px) {
-  .se-backdrop {
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-    background: rgba(6, 10, 22, 0.72);
-  }
-}
-
-.se-star-picker { display: flex; gap: 6px; margin-bottom: 6px; }
-.se-star-btn {
-  flex: 1;
-  height: 42px;
-  border-radius: 12px;
-  border: 1.5px solid rgba(148, 163, 184, 0.32);
-  background: rgba(148, 163, 184, 0.1);
-  color: #94a3b8;
-  font-size: 22px;
-  cursor: pointer;
-}
-.se-star-btn.on {
-  background: rgba(245, 158, 11, 0.18);
-  border-color: #f59e0b;
-  color: #f59e0b;
-}
-
-.se-lightbox {
-  position: fixed;
-  inset: 0;
-  z-index: 99999;
-  background: rgba(6, 10, 22, 0.94);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-}
-.se-lb-top {
-  position: fixed;
-  top: max(14px, env(safe-area-inset-top));
-  left: 16px;
-  right: 16px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  color: #ffffff;
-  font-weight: 900;
-  direction: rtl;
-}
-.se-lb-close {
-  border: 0;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.18);
-  color: #ffffff;
-  padding: 8px 14px;
-  font-weight: 800;
-  cursor: pointer;
-}
-.se-lightbox img {
-  max-width: 96vw;
-  max-height: 80dvh;
-  border-radius: 16px;
-  object-fit: contain;
-}`;
+import { openScheduleModal, openJournalModal, openPhotoLightbox, closeSpareEatModal, closePhotoLightbox } from './ui-modals.js';
 
 const state = {
   watches: [],
@@ -474,10 +27,15 @@ const state = {
   highlightWatchId: ''
 };
 
+let cssInjected = false;
 let refreshSeq = 0;
 let searchDebounceTimer = null;
+let catalogPollRunId = 0;
 
 function navigateBackToHubLocal() {
+  catalogPollRunId++;
+  closePhotoLightbox();
+  closeSpareEatModal();
   const app = window.app;
   if (app && typeof app.renderMain === 'function') {
     app.tab = 'hub';
@@ -491,11 +49,13 @@ function navigateBackToHubLocal() {
 }
 
 function ensureStylesheet() {
-  if (document.getElementById('se-radar-style')) return;
-  const style = document.createElement('style');
-  style.id = 'se-radar-style';
-  style.textContent = SPAREEAT_INLINE_CSS;
-  document.head.appendChild(style);
+  if (cssInjected || document.getElementById('se-radar-css-link')) return;
+  cssInjected = true;
+  const link = document.createElement('link');
+  link.id = 'se-radar-css-link';
+  link.rel = 'stylesheet';
+  link.href = './css/spareeat.css?v=1.1.2';
+  document.head.appendChild(link);
 }
 
 function getWatchKey(w) {
@@ -840,9 +400,11 @@ function updateDynamicBody(root) {
       const metaEl = cfgEl.querySelector('#se-cfg-meta');
       if (metaEl) {
         const synced = state.catalogUpdatedAtMs
-          ? new Date(state.catalogUpdatedAtMs).toLocaleDateString('he-IL')
+          ? new Date(state.catalogUpdatedAtMs).toLocaleString('he-IL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
           : 'לא סונכרן';
-        metaEl.textContent = `קטלוג: ${state.catalog.length} חנויות (${synced}) • שגיאות רצופות: ${state.meta.consecutiveErrors || 0}`;
+        const errPart = state.meta.lastCatalogError ? ` • ⚠️ ${state.meta.lastCatalogError}` : '';
+        metaEl.textContent = `קטלוג: ${state.catalog.length} חנויות (${synced}) • שגיאות: ${state.meta.consecutiveErrors || 0}${errPart}`;
+        metaEl.style.color = state.meta.lastCatalogError ? '#e11d48' : '';
       }
     }
   }
@@ -901,8 +463,55 @@ async function refreshAllData(root, { forceCatalog = false } = {}) {
     state.catalogUpdatedAtMs = cRes.value.updatedAtMs || 0;
   }
 
+  // v1.1.2: Automatically pull fresh catalog if server synced newer version than local 12h cache
+  const serverSyncMs = Number(state.meta?.lastCatalogSyncAtMs) || 0;
+  const serverCount = Number(state.meta?.catalogCount) || 0;
+  if (!forceCatalog && ((serverSyncMs > Number(state.catalogUpdatedAtMs || 0)) || (state.catalog.length === 0 && serverCount > 0))) {
+    try {
+      const freshCat = await fetchCatalog({ force: true });
+      if (mySeq === refreshSeq && freshCat?.items) {
+        state.catalog = freshCat.items;
+        state.catalogUpdatedAtMs = freshCat.updatedAtMs || serverSyncMs;
+      }
+    } catch {}
+  }
+
   state.loading = false;
   updateDynamicBody(root);
+}
+
+async function pollCatalogUntilUpdated(root, baselineMs, startedAtMs) {
+  const myRun = ++catalogPollRunId;
+  const delays = [20000, 15000, 15000, 20000, 25000];
+  for (const ms of delays) {
+    await new Promise((r) => setTimeout(r, ms));
+    if (myRun !== catalogPollRunId || !root.isConnected) return;
+    try {
+      const w = await fetchWatches();
+      if (myRun !== catalogPollRunId || !root.isConnected) return;
+      const meta = w?.meta || {};
+      state.meta = meta;
+      const nextSyncMs = Number(meta.lastCatalogSyncAtMs) || 0;
+      const errMs = Number(meta.lastCatalogErrorAtMs) || 0;
+      if (nextSyncMs > baselineMs) {
+        const freshCat = await fetchCatalog({ force: true });
+        if (myRun !== catalogPollRunId || !root.isConnected) return;
+        if (freshCat?.items?.length) {
+          state.catalog = freshCat.items;
+          state.catalogUpdatedAtMs = freshCat.updatedAtMs || nextSyncMs;
+        }
+        updateDynamicBody(root);
+        showToast(`✅ הקטלוג עודכן (${state.catalog.length} חנויות)`, 'ok');
+        return;
+      }
+      if (errMs >= startedAtMs && meta.lastCatalogError) {
+        updateDynamicBody(root);
+        showToast(`❌ סנכרון הקטלוג נכשל: ${meta.lastCatalogError}`, 'error');
+        return;
+      }
+    } catch {}
+  }
+  showToast('⏳ הסנכרון עדיין רץ — לחץ ↻ בעוד דקה', 'info');
 }
 
 function exitFocusMode(root) {
@@ -967,8 +576,8 @@ function ensureShell(main) {
 
   root.querySelector('#se-refresh-btn').onclick = async () => {
     triggerHaptic('tap');
-    await refreshAllData(root);
-    showToast('☁️ הרדאר מעודכן', 'ok');
+    await refreshAllData(root, { forceCatalog: true });
+    showToast('☁️ הרדאר והקטלוג עודכנו', 'ok');
   };
 
   root.querySelector('#se-cfg-btn').onclick = () => {
@@ -986,12 +595,19 @@ function ensureShell(main) {
     await refreshAllData(root, { forceCatalog: true });
   };
 
-  root.querySelector('#se-cfg-sync-cat').onclick = async () => {
+  const syncBtn = root.querySelector('#se-cfg-sync-cat');
+  syncBtn.onclick = async () => {
+    syncBtn.disabled = true;
+    const startedAtMs = Date.now();
     try {
-      await triggerCatalogRefresh();
-      showToast('🔄 סנכרון קטלוג הופעל ב-GitHub Actions (יתעדכן תוך ~30 שניות)', 'info');
+      const res = await triggerCatalogRefresh();
+      const baselineMs = Number(res?.previousSyncAtMs || state.catalogUpdatedAtMs || 0);
+      showToast(res?.alreadyRunning ? '⏳ סנכרון קטלוג כבר רץ — ממתין לעדכון...' : '🔄 סנכרון הופעל ב-GitHub Actions — יתרענן אוטומטית...', 'info');
+      pollCatalogUntilUpdated(root, baselineMs, startedAtMs);
     } catch (err) {
       showToast(`❌ ${err.message}`, 'error');
+    } finally {
+      syncBtn.disabled = false;
     }
   };
 
