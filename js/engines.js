@@ -1188,6 +1188,7 @@ export class CloudSyncEngine {
   async atomicWrite(col, id, data, { fromQueue = false } = {}) {
     if (!this.base) return false;
     this.markLocalWrite(col, id, data === null ? 'DEL' : (data.updatedAt || data.ts || ''));
+    const stale = fromQueue ? null : this.queue.find(it => it.col === col && it.id === id);
     try {
       const res = await this.fetchTimed(`${this.base}/${col}/${encodeURIComponent(id)}.json`, {
         method: data === null ? 'DELETE' : 'PUT',
@@ -1196,6 +1197,10 @@ export class CloudSyncEngine {
       }, 8500);
       if (this.isAuthStatus(res.status)) { if (!fromQueue) this.enqueueWrite(col, id, data); this.handleAuthFailure(); return false; }
       if (!res.ok) throw new Error(res.status);
+      if (stale && this.queue.includes(stale)) {
+        this.queue = this.queue.filter(it => it !== stale);
+        this.saveQueue();
+      }
       this.app.setCloudStatus('online');
       return true;
     } catch {
@@ -1212,7 +1217,7 @@ export class CloudSyncEngine {
         const it = this.queue[0];
         const ok = await this.atomicWrite(it.col, it.id, it.data, { fromQueue: true });
         if (!ok) break;
-        this.queue.shift();
+        if (this.queue[0] === it) this.queue.shift();
         this.saveQueue();
       }
     } finally { this.flushingQueue = false; }

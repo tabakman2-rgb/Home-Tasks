@@ -498,7 +498,7 @@ if (!window.__PULSE_ITINERARY_BOOT__) {
         const method = op.kind === 'replace' ? 'PUT' : (op.data === null ? 'DELETE' : 'PUT');
         const res = await rtdbRequest(path, method, op.data === null ? undefined : op.data, 8000);
         if (!res.ok) break;
-        offlineQueue.shift();
+        if (offlineQueue[0] === op) offlineQueue.shift();
         persistQueue();
       }
     } finally {

@@ -1,4 +1,4 @@
-/* Pulse Duo — SpareEat Radar v1.1.2 Styles */
+/* Pulse Duo — SpareEat Radar v1.3.2 Styles */
 #se-radar-root {
   direction: rtl;
   width: 100%;
@@ -161,9 +161,8 @@ html.dark .se-fchip.accent { background: rgba(99, 102, 241, 0.25); color: #c7d2f
   font-weight: 800;
   padding: 3px 9px;
   border-radius: 999px;
-  background: rgba(15, 23, 42, 0.42);
+  background: rgba(15, 23, 42, 0.62);
   color: #ffffff;
-  backdrop-filter: blur(8px);
   white-space: nowrap;
 }
 html[data-bg="classic"]:not(.dark) .se-res-cnt {
@@ -215,9 +214,8 @@ html.dark .se-geo-bar { background: rgba(15, 23, 42, 0.88); color: #f8fafc; }
   padding: 3px 10px;
   border-radius: 999px;
   margin-bottom: 7px;
-  background: rgba(15, 23, 42, 0.42);
+  background: rgba(15, 23, 42, 0.62);
   color: #ffffff;
-  backdrop-filter: blur(8px);
 }
 .se-sec-hdr .se-sec-title { margin-bottom: 0; }
 html[data-bg="classic"]:not(.dark) .se-sec-title {
@@ -317,7 +315,7 @@ html.dark .se-chip.accent { background: rgba(99, 102, 241, 0.25); color: #c7d2fe
 
 .se-card-actions {
   display: flex;
-  gap: 6px;
+  gap: 5px;
   margin-top: 9px;
   padding-top: 8px;
   border-top: 1px dashed rgba(148, 163, 184, 0.26);
@@ -413,6 +411,7 @@ html.dark .se-empty { background: rgba(17, 26, 46, 0.9); color: #cbd5e1; }
   position: fixed;
   inset: 0;
   z-index: 99999;
+  overscroll-behavior: contain;
   background: rgba(6, 10, 22, 0.94);
   display: flex;
   flex-direction: column;
@@ -513,4 +512,333 @@ html.dark .se-place-pick-hdr {
 .se-place-hit span {
   font-size: 11.5px;
   opacity: 0.72;
+}
+
+/* Calibration Drawer & v1.3.2 Timing Oracle */
+.se-cal-box {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(148, 163, 184, 0.32);
+}
+.se-cal-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 900;
+  margin-bottom: 5px;
+}
+
+/* === SpareEat Radar v1.3.0 Timing Oracle & Smart UX === */
+.se-chip.ok { background: rgba(16, 185, 129, 0.16); color: #047857; }
+html.dark .se-chip.ok { background: rgba(16, 185, 129, 0.25); color: #6ee7b7; }
+
+.se-backoff-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border-radius: 16px;
+  background: rgba(254, 243, 199, 0.96);
+  color: #78350f;
+  border: 1.5px solid #f59e0b;
+}
+html.dark .se-backoff-banner {
+  background: rgba(120, 53, 15, 0.42);
+  color: #fde68a;
+  border-color: rgba(251, 191, 36, 0.55);
+}
+.se-backoff-txt {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11.5px;
+  line-height: 1.35;
+  min-width: 0;
+}
+.se-backoff-txt strong { font-size: 12.5px; font-weight: 900; }
+
+.se-today-quickbar { margin-bottom: 4px; }
+
+/* Card Decision Strip (replaces raw % stat box) */
+.se-oracle-strip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  text-align: right;
+  margin-top: 6px;
+  padding: 7px 9px;
+  border-radius: 11px;
+  border: 1px solid rgba(148, 163, 184, 0.26);
+  background: rgba(148, 163, 184, 0.1);
+  color: #1e293b;
+  font-family: inherit;
+  cursor: pointer;
+}
+html.dark .se-oracle-strip {
+  background: rgba(148, 163, 184, 0.14);
+  color: #f1f5f9;
+}
+.se-oracle-strip:active { transform: scale(0.985); }
+.se-oracle-strip.tone-live,
+.se-oracle-strip.tone-now {
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(16, 185, 129, 0.34);
+  color: #065f46;
+}
+html.dark .se-oracle-strip.tone-live,
+html.dark .se-oracle-strip.tone-now {
+  background: rgba(16, 185, 129, 0.2);
+  color: #6ee7b7;
+}
+.se-oracle-strip.tone-soon {
+  background: rgba(234, 88, 12, 0.1);
+  border-color: rgba(234, 88, 12, 0.26);
+  color: #9a3412;
+}
+html.dark .se-oracle-strip.tone-soon {
+  background: rgba(234, 88, 12, 0.2);
+  color: #fdba74;
+}
+.se-oracle-strip.tone-evening {
+  background: rgba(79, 70, 229, 0.11);
+  border-color: rgba(79, 70, 229, 0.28);
+  color: #3730a3;
+}
+html.dark .se-oracle-strip.tone-evening {
+  background: rgba(99, 102, 241, 0.22);
+  color: #c7d2fe;
+}
+.se-oracle-strip.tone-passed,
+.se-oracle-strip.tone-off {
+  opacity: 0.85;
+}
+.se-oracle-main {
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1.3;
+}
+.se-oracle-sub {
+  font-size: 11px;
+  font-weight: 700;
+  opacity: 0.84;
+  line-height: 1.3;
+}
+
+/* Timing Oracle Bottom Sheet */
+.se-live-box {
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(148, 163, 184, 0.26);
+  background: rgba(148, 163, 184, 0.1);
+}
+.se-live-box.open {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: #10b981;
+}
+.se-live-box.soldout {
+  background: rgba(100, 116, 139, 0.14);
+  border-color: rgba(100, 116, 139, 0.42);
+}
+.se-live-box.pending {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.4);
+}
+.se-live-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.se-live-kicker {
+  font-size: 11px;
+  font-weight: 800;
+  opacity: 0.78;
+}
+.se-mini-check {
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(255, 255, 255, 0.78);
+  color: #0f172a;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 11.5px;
+  font-weight: 900;
+  font-family: inherit;
+  cursor: pointer;
+}
+html.dark .se-mini-check {
+  background: rgba(30, 41, 59, 0.9);
+  color: #f8fafc;
+}
+.se-live-main {
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1.35;
+}
+.se-live-sub {
+  font-size: 12px;
+  font-weight: 700;
+  opacity: 0.82;
+  margin-top: 2px;
+}
+
+/* 7-Day Selector Grid (fits iPhone 375px cleanly) */
+.se-dow-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+  margin-bottom: 10px;
+}
+.se-dow-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 46px;
+  padding: 5px 2px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(148, 163, 184, 0.28);
+  background: rgba(148, 163, 184, 0.1);
+  color: inherit;
+  font-family: inherit;
+  cursor: pointer;
+}
+.se-dow-pill.today {
+  border-color: rgba(234, 88, 12, 0.5);
+}
+.se-dow-pill.active {
+  background: #ea580c;
+  color: #ffffff;
+  border-color: #ea580c;
+}
+.se-dow-lbl { font-size: 12.5px; font-weight: 900; }
+.se-dow-dot { font-size: 11px; line-height: 1; }
+.se-dow-pill.tier-always:not(.active) .se-dow-dot,
+.se-dow-pill.tier-likely:not(.active) .se-dow-dot { color: #10b981; }
+.se-dow-pill.tier-sometimes:not(.active) .se-dow-dot { color: #f59e0b; }
+.se-dow-pill.tier-rare:not(.active) .se-dow-dot,
+.se-dow-pill.tier-none:not(.active) .se-dow-dot { color: #94a3b8; }
+
+.se-plan-verdict {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: 12px;
+  margin-bottom: 8px;
+  font-weight: 900;
+  background: rgba(148, 163, 184, 0.14);
+}
+.se-plan-verdict.tier-always,
+.se-plan-verdict.tier-likely {
+  background: rgba(16, 185, 129, 0.14);
+  color: #065f46;
+}
+html.dark .se-plan-verdict.tier-always,
+html.dark .se-plan-verdict.tier-likely { color: #6ee7b7; }
+.se-plan-verdict.tier-sometimes {
+  background: rgba(245, 158, 11, 0.16);
+  color: #92400e;
+}
+html.dark .se-plan-verdict.tier-sometimes { color: #fde68a; }
+.se-plan-v-day { font-size: 13px; }
+.se-plan-v-lbl { font-size: 12.5px; }
+
+.se-plan-card {
+  padding: 9px 11px;
+  border-radius: 13px;
+  margin-bottom: 7px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(148, 163, 184, 0.08);
+}
+.se-plan-card.adv {
+  background: rgba(79, 70, 229, 0.08);
+  border-color: rgba(79, 70, 229, 0.24);
+}
+.se-plan-card.same {
+  background: rgba(234, 88, 12, 0.07);
+  border-color: rgba(234, 88, 12, 0.22);
+}
+.se-plan-card-title {
+  font-size: 12px;
+  font-weight: 900;
+  margin-bottom: 3px;
+}
+.se-plan-card-val {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.se-plan-note {
+  padding: 8px 10px;
+  border-radius: 11px;
+  margin-bottom: 6px;
+  background: rgba(245, 158, 11, 0.13);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.se-smart-cta {
+  width: 100%;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  line-height: 1.25;
+}
+.se-smart-cta-main { font-size: 14px; font-weight: 900; }
+.se-smart-cta-sub { font-size: 11.5px; font-weight: 700; opacity: 0.92; }
+
+.v80-box code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(148, 163, 184, 0.2);
+}
+
+/* Store Pickup Window Chips ("מתי אוספים את הסל") */
+.se-chip.pickup {
+  background: rgba(13, 148, 136, 0.14);
+  color: #0f766e;
+  border: 1px solid rgba(13, 148, 136, 0.24);
+}
+html.dark .se-chip.pickup {
+  background: rgba(20, 184, 166, 0.22);
+  color: #5eead4;
+  border-color: rgba(45, 212, 191, 0.34);
+}
+.se-chip.pickup.live {
+  background: rgba(16, 185, 129, 0.18);
+  color: #047857;
+  border-color: rgba(16, 185, 129, 0.36);
+}
+html.dark .se-chip.pickup.live {
+  background: rgba(16, 185, 129, 0.28);
+  color: #6ee7b7;
+  border-color: rgba(52, 211, 153, 0.44);
+}
+.se-chip.pickup-fri {
+  background: rgba(245, 158, 11, 0.14);
+  color: #b45309;
+  border: 1px solid rgba(245, 158, 11, 0.24);
+}
+html.dark .se-chip.pickup-fri {
+  background: rgba(245, 158, 11, 0.22);
+  color: #fde68a;
+  border-color: rgba(251, 191, 36, 0.32);
 }

@@ -1,0 +1,9 @@
+Pulse Duo v8.8.0 (FINAL Unified — Claude 25 Fixes + iOS UI v12 + Stay/Hotel Align + SpareEat Pickup Hours)
+===============================================================================================================
+כל הקבצים בחבילה זו מאוחדים, מאומתים ונקיים (שמות מקוריים בלי FIXED):
+
+1. כל 25 תיקוני Claude (כולל P0-01..P0-06: תור אופליין, מיזוג Sheets, וטעינת לו״ז ב-boot-pill.js).
+2. כל 12 תיקוני ה-iOS UI של v12 (ביטול רווח כפול בראש המסך, Toast z-index 100050, אנטי-זום 16px, הסרת blur במובייל).
+3. יישור קטגוריות מלון (hotel -> stay) ב-v82-travel-ui.js וב-Edge Worker (תואם constants.js).
+4. SpareEat Radar v1.3.2: הצגת שעות האיסוף ("🛍️ איסוף HH:MM–HH:MM" + "ו׳ ..." בשישי) ישירות על כל כרטיסיית חנות, מועדפים ומעקב פעיל.
+5. index.html מעודכן ל-boot-pill.js?v=1.3.2 ו-sw.js מעודכן עם boot-tile.js ו-oracle.js.

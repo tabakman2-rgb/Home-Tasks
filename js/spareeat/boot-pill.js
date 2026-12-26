@@ -1,4 +1,4 @@
-// Pulse Duo — SpareEat Radar v1.1.2 Lightweight Boot Pill & Lazy Router
+// Pulse Duo — SpareEat Radar v1.3.2 Lightweight Boot Pill & Lazy Router
 import { getPulseConfig } from '../vouchers/config.js';
 
 const DEFAULT_RADAR_URL = 'https://spareeat-radar.tabakman2.workers.dev';
@@ -58,15 +58,13 @@ if (!window.__PULSE_SPAREEAT_BOOT__) {
         padding: 0 10px;
         border-radius: 999px;
         border: 1px solid rgba(255, 255, 255, 0.24);
-        background: rgba(255, 255, 255, 0.14);
+        background: rgba(15, 23, 42, 0.36);
         color: inherit;
         font-family: inherit;
         font-size: 13px;
         font-weight: 800;
         line-height: 1;
         cursor: pointer;
-        backdrop-filter: blur(10px);
-        -webkit-backdrop-filter: blur(10px);
         opacity: 0.88;
         transition: transform 0.12s ease, opacity 0.15s ease, background 0.15s ease;
       }
@@ -174,7 +172,7 @@ if (!window.__PULSE_SPAREEAT_BOOT__) {
 
   async function loadRadarModule() {
     if (!radarModulePromise) {
-      radarModulePromise = import('./ui-radar.js').catch((err) => {
+      radarModulePromise = import('./ui-radar.js?v=1.3.2').catch((err) => {
         radarModulePromise = null;
         throw err;
       });
@@ -339,6 +337,7 @@ if (!window.__PULSE_SPAREEAT_BOOT__) {
     bindLifecycle();
     tryHookApp(0);
     setTimeout(() => refreshBadgeSilently(true), 2400);
+    import('../itinerary/boot-tile.js').catch(() => {});
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });

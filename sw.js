@@ -42,7 +42,9 @@ const CORE_ASSETS = [
   './js/vouchers/ui-modals.js',
   './js/vouchers/wallet-view.js',
   './js/vouchers/index.js',
+  './js/itinerary/boot-tile.js',
   './js/spareeat/boot-pill.js',
+  './js/spareeat/oracle.js',
   './js/spareeat/api.js',
   './js/spareeat/ui-modals.js',
   './js/spareeat/ui-radar.js'

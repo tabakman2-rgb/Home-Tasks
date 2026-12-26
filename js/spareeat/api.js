@@ -1,5 +1,11 @@
-// Pulse Duo — SpareEat Radar v1.1.2 API, 0ms Catalog Cache, Geo Search & LRU Photo Pipeline
+// Pulse Duo — SpareEat Radar v1.3.2 API, 0ms Cache, Anonymous Live Box, Hybrid AI Audit & LRU Photos
 import { getPulseConfig, saveEdgeOverrides, IMAGE_CACHE_NAME } from '../vouchers/config.js';
+import {
+  addDaysISO, todayIsraelISO, formatMinHHMM, israelLocalToUtcMs, nowIsraelMinutes,
+  buildScheduleOracleTip, computeTodayStatus
+} from './oracle.js?v=1.3.2';
+
+export { addDaysISO, todayIsraelISO, formatMinHHMM, israelLocalToUtcMs, nowIsraelMinutes };
 
 export const DEFAULT_RADAR_URL = 'https://spareeat-radar.tabakman2.workers.dev';
 export const LOGO_PREFIX = 'https://api.spareeat.com/dyncontent/Restaurant/';
@@ -7,15 +13,27 @@ export const HOME_COORDS = { lat: 32.8748, lng: 35.0939 };
 
 const RADAR_URL_KEY = 'ra_v85_spareeat_url';
 const CATALOG_CACHE_KEY = 'ra_v85_se_catalog_v2';
+const STATS_CACHE_KEY = 'ra_v89_se_stats_v2';
 const RECENT_PLACES_KEY = 'ra_v88_se_recent_places_v1';
 const CATALOG_TTL_MS = 12 * 3600 * 1000;
+const STATS_TTL_MS = 12 * 3600 * 1000;
+const LIVE_BOX_MEM_TTL_MS = 60 * 1000;
 const MAX_UPLOAD_PHOTO_BYTES = 140 * 1024;
-const MAX_RAM_PHOTOS = 20;
+const MAX_RAM_PHOTOS = 60;
 const MAX_RECENT_PLACES = 4;
 const DEFAULT_FETCH_TIMEOUT_MS = 15_000;
 
 const photoUrlCache = new Map();
 const placeSearchCache = new Map();
+const liveBoxMemCache = new Map();
+
+let API_IL_DATE_FMT = null;
+let API_IL_TIME_FMT = null;
+try {
+  API_IL_DATE_FMT = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit' });
+  API_IL_TIME_FMT = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit', hour12: false });
+} catch {}
+
 
 export function getRadarConfig() {
   const cfg = getPulseConfig() || {};
@@ -42,6 +60,7 @@ export function buildLogoUrl(rel = '') {
   const s = String(rel || '').trim();
   if (!s) return '';
   if (/^https?:\/\//i.test(s)) return s.replace(/^http:\/\//i, 'https://');
+  if (/^[a-z][a-z0-9+.-]*:/i.test(s)) return '';
   return `${LOGO_PREFIX}${s}`;
 }
 
@@ -82,15 +101,30 @@ async function radarFetch(path, { method = 'GET', body = null, rawBody = null, c
   const res = await fetchWithTimeout(`${radarUrl}${path}`, fetchOpts, timeoutMs);
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const msg = data?.error === 'max_active_watches_reached'
-      ? `הגעת למקסימום ${data.limit || 10} מעקבים פעילים במקביל`
-      : (data?.error === 'unauthorized' ? 'מפתח הגישה (PULSE_EDGE_TOKEN) שגוי' : (data?.error || `HTTP ${res.status}`));
+    let msg = data?.error || `HTTP ${res.status}`;
+    if (data?.error === 'max_active_watches_reached') {
+      msg = `הגעת למקסימום ${data.limit || 10} מעקבים פעילים במקביל`;
+    } else if (data?.error === 'unauthorized') {
+      msg = 'מפתח הגישה (PULSE_EDGE_TOKEN) שגוי';
+    } else if (data?.error === 'global_waf_backoff_active') {
+      msg = 'המערכת בהשהיית הגנה זמנית (6 שעות) — אפשר לשחרר דרך ⚙️';
+    } else if (data?.error === 'target_date_in_past') {
+      msg = 'תאריך היעד שנבחר כבר עבר';
+    } else if (data?.error === 'invalid_store_key') {
+      msg = 'מזהה חנות לא תקין';
+    } else if (data?.error === 'watch_not_found') {
+      msg = 'המעקב לא נמצא (ייתכן שכבר הוסר)';
+    } else if (data?.error === 'photo_too_large') {
+      msg = 'התמונה גדולה מדי (מעל 150KB)';
+    } else if (data?.error === 'invalid_overrides_payload') {
+      msg = 'פורמט ה-JSON של התיקונים לא תקין';
+    }
     throw new Error(msg);
   }
   return data;
 }
 
-// --- Watches ---
+// --- Watches (with Smart-Start v1.3.0) ---
 export async function fetchWatches() {
   const data = await radarFetch('/watches', { cache: 'no-store' });
   window.PulseSpareEat?.setActiveBadgeCount?.(data.activeCount || 0);
@@ -117,12 +151,107 @@ export async function rearmWatch(watchId, opts = {}) {
   });
 }
 
-export async function triggerPollNow() {
-  return radarFetch('/poll-now', { method: 'POST' });
+export async function triggerPollNow({ force = false } = {}) {
+  return radarFetch('/poll-now', { method: 'POST', body: { force: Boolean(force) } });
 }
 
-export async function triggerCatalogRefresh() {
-  return radarFetch('/catalog/refresh', { method: 'POST' });
+export async function triggerCatalogRefresh({ force = false } = {}) {
+  return radarFetch('/catalog/refresh', { method: 'POST', body: { force: Boolean(force) } });
+}
+
+// --- Anonymous Tap-to-Check Live Box (/live-box/:pid — ZERO TOKEN) ---
+export async function fetchLiveBoxStatus(pid, { fresh = false } = {}) {
+  const numPid = Math.floor(Number(pid) || 0);
+  if (numPid <= 0) {
+    return { ok: false, fallbackToPassive: true, reason: 'no_product_id' };
+  }
+  const hit = liveBoxMemCache.get(numPid);
+  if (!fresh && hit && (Date.now() - hit.storedAtMs) < LIVE_BOX_MEM_TTL_MS) {
+    return { ...hit.data, memCached: true };
+  }
+  const qs = fresh ? '?fresh=1' : '';
+  const data = await radarFetch(`/live-box/${numPid}${qs}`, { cache: 'no-store', timeoutMs: 12_000 });
+  if (data?.ok) {
+    if (liveBoxMemCache.size >= 40) liveBoxMemCache.delete(liveBoxMemCache.keys().next().value);
+    liveBoxMemCache.set(numPid, { storedAtMs: Date.now(), data });
+  }
+  return data;
+}
+
+// --- Calibration Sprint Control & Timing Oracle Stats (v1.3.0) ---
+export async function manageCalibration(action, mode = '21d', extra = {}) {
+  return radarFetch('/calibration', {
+    method: 'POST',
+    body: { action, mode, ...extra }
+  });
+}
+
+export function getCachedStatsSync() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STATS_CACHE_KEY) || 'null');
+    if (raw && raw.stores && typeof raw.stores === 'object') return raw;
+  } catch {}
+  return null;
+}
+
+export async function fetchStats({ force = false } = {}) {
+  const cached = getCachedStatsSync();
+  const isFresh = cached && (Date.now() - (Number(cached.fetchedAtMs) || 0)) < STATS_TTL_MS;
+  if (!force && isFresh) return cached;
+
+  const qs = force ? `?_=${Date.now()}` : '';
+  const data = await radarFetch(`/stats${qs}`, { cache: 'no-store' });
+  const doc = {
+    v: Number(data?.v) || 2,
+    updatedAtMs: Number(data?.updatedAtMs) || 0,
+    fetchedAtMs: Date.now(),
+    days: data?.days || { dow: [0, 0, 0, 0, 0, 0, 0], wd: 0, wdAdv: 0, fri: 0, friAdv: 0, sat: 0 },
+    storeCount: Number(data?.storeCount) || Object.keys(data?.stores || {}).length,
+    fridayAnomalyCount: Number(data?.fridayAnomalyCount) || 0,
+    multiWaveCount: Number(data?.multiWaveCount) || 0,
+    overrideCount: Number(data?.overrideCount) || 0,
+    stores: (data?.stores && typeof data.stores === 'object') ? data.stores : {}
+  };
+  try { localStorage.setItem(STATS_CACHE_KEY, JSON.stringify(doc)); localStorage.removeItem('ra_v88_se_stats_v1'); } catch {}
+  return doc;
+}
+
+// --- Hybrid AI Audit Pipeline (Export Raw Logs + Apply AI Overrides) ---
+export async function exportCalibrationLogs({ keys = [], favorites = true, days = 30 } = {}) {
+  const params = new URLSearchParams();
+  if (Array.isArray(keys) && keys.length > 0) params.set('keys', keys.slice(0, 40).join(','));
+  if (favorites) params.set('favorites', '1');
+  params.set('days', String(Math.min(30, Math.max(1, Number(days) || 30))));
+  return radarFetch(`/cal/export?${params.toString()}`, { cache: 'no-store', timeoutMs: 25_000 });
+}
+
+export async function saveCalibrationOverrides(overrides, mode = 'merge') {
+  const res = await radarFetch('/cal/overrides', {
+    method: 'POST',
+    body: { mode, overrides }
+  });
+  try { localStorage.removeItem(STATS_CACHE_KEY); } catch {}
+  return res;
+}
+
+export async function clearCalibrationOverrides(storeKey = '') {
+  const qs = storeKey ? `?storeKey=${encodeURIComponent(storeKey)}` : '';
+  const res = await radarFetch(`/cal/overrides${qs}`, { method: 'DELETE' });
+  try { localStorage.removeItem(STATS_CACHE_KEY); } catch {}
+  return res;
+}
+
+// Backward-compatible helpers delegating to v1.3.0 Oracle
+export function buildScheduleStatTip(stat, targetDateIso = '', daysMeta = {}) {
+  return buildScheduleOracleTip(stat, daysMeta, targetDateIso);
+}
+
+export function buildStoreStatsLines(stat, daysMeta = {}, activeWatch = null) {
+  const st = computeTodayStatus(stat, daysMeta, activeWatch);
+  if (!st.headline) return [];
+  const lines = [{ kind: st.tone, text: st.headline }];
+  if (st.subline) lines.push({ kind: 'sub', text: st.subline });
+  return lines;
 }
 
 // --- Catalog (0ms localStorage cache + force no-store bypass) ---
@@ -327,7 +456,7 @@ export async function deleteStorePhoto(storeKey) {
   return res;
 }
 
-// --- Geo & DST-Safe Time Helpers ---
+// --- Geo & Time Helpers ---
 export function haversineKm(lat1, lng1, lat2, lng2) {
   const R = 6371;
   const toRad = (d) => (Number(d) || 0) * (Math.PI / 180);
@@ -374,7 +503,6 @@ export async function searchPlacesIsrael(query, { limit = 4 } = {}) {
   const { edgeUrl, edgeToken } = getRadarConfig();
   let fallbackReason = '';
 
-  // Primary: Pulse Edge Google Places Pro (/utils/search-place — 30-day KV cache + 0-billing guard)
   if (edgeUrl && edgeToken) {
     try {
       const res = await fetchWithTimeout(`${edgeUrl}/utils/search-place`, {
@@ -409,7 +537,6 @@ export async function searchPlacesIsrael(query, { limit = 4 } = {}) {
     }
   }
 
-  // Automatic ₪0 Fallback: OpenStreetMap Nominatim (restricted to Israel)
   const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=il&accept-language=he&limit=${lim}&q=${encodeURIComponent(q)}`;
   const res = await fetchWithTimeout(url, { headers: { Accept: 'application/json' } }, 8_000);
   if (!res.ok) throw new Error('שירות הכתובות לא זמין כרגע');
@@ -496,25 +623,6 @@ export function openStoreNav({ lat = null, lng = null, name = '' } = {}) {
   }
 }
 
-export function addDaysISO(iso = '', deltaDays = 0) {
-  const p = String(iso || '').split('-').map(Number);
-  if (p.length !== 3 || !p[0]) return iso;
-  const d = new Date(Date.UTC(p[0], p[1] - 1, p[2] + deltaDays));
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
-}
-
-export function todayIsraelISO(offsetDays = 0, nowMs = Date.now()) {
-  let baseIso = '';
-  try {
-    baseIso = new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit'
-    }).format(new Date(nowMs));
-  } catch {
-    baseIso = new Date(nowMs).toISOString().slice(0, 10);
-  }
-  return offsetDays ? addDaysISO(baseIso, offsetDays) : baseIso;
-}
-
 export function formatNextPickupHe(isoStr = '') {
   const m = String(isoStr || '').match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/);
   if (!m) return '';
@@ -531,8 +639,8 @@ export function formatWakeTimeHe(utcMs = 0) {
   if (!n || n <= Date.now()) return '';
   try {
     const d = new Date(n);
-    const dIso = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
-    const rawHm = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
+    const dIso = API_IL_DATE_FMT ? API_IL_DATE_FMT.format(d) : d.toISOString().slice(0, 10);
+    const rawHm = API_IL_TIME_FMT ? API_IL_TIME_FMT.format(d) : d.toISOString().slice(11, 16);
     const hhmm = rawHm.startsWith('24:') ? `00:${rawHm.slice(3)}` : rawHm;
     const today = todayIsraelISO(0);
     const tomorrow = todayIsraelISO(1);

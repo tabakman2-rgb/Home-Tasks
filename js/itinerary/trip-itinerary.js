@@ -3,6 +3,18 @@
 
 const getStore = () => window.__PULSE_ITINERARY_STORE__;
 
+const SHEET_META_KEY = 'ra_v88_sheet_sync_meta_v1';
+function loadSheetMeta(tripId) {
+  try { return (JSON.parse(localStorage.getItem(SHEET_META_KEY) || '{}') || {})[tripId] || {}; } catch { return {}; }
+}
+function saveSheetMeta(tripId, prevSyncedIds, lastSyncTs) {
+  try {
+    const all = JSON.parse(localStorage.getItem(SHEET_META_KEY) || '{}') || {};
+    all[tripId] = { prevSyncedIds, lastSyncTs };
+    localStorage.setItem(SHEET_META_KEY, JSON.stringify(all));
+  } catch {}
+}
+
 const IT_VER = '8.8.0';
 const START_MIN = 300;   // 05:00 (supports early flights; auto-scroll opens at 08:30 or first stop)
 const END_MIN = 1440;    // 24:00
@@ -27,7 +39,9 @@ body.pd-it-open {
   overflow: hidden !important;
   overscroll-behavior: none !important;
 }
-body.pd-it-open .bottom-nav {
+body.pd-it-open .bottom-nav,
+body.pd-it-open #header-root,
+body.pd-it-open .sm-bottom-bar {
   pointer-events: none !important;
 }
 body.pd-it-open *, body.pd-it-dragging * {
@@ -1194,6 +1208,7 @@ async function syncFromGoogleSheetIfLinked({ manual = false, mode = 'merge', isB
       if (Number(res.syncRev) > 0) ui.appSyncRev = Math.max(ui.appSyncRev, Number(res.syncRev));
       ui.prevSyncedIds = curItems.map((x) => x.id);
       ui.lastSyncTs = Date.now();
+      saveSheetMeta(trip.id, ui.prevSyncedIds, ui.lastSyncTs);
       updateDriveSyncIndicator('ok');
       if (manual) {
         toast(res.sheetUpdated ? '📊 סונכרן ודחף שינויים ל-Drive ✓' : '✨ הלו״ז כבר מסונכרן עם Drive', 'emerald');
@@ -1235,10 +1250,24 @@ async function syncFromGoogleSheetIfLinked({ manual = false, mode = 'merge', isB
     await S.saveItineraryHistorySnapshot?.(trip.id, curItems, 'לפני עדכון מ-Drive');
     const undoUid = pushUndo({ kind: 'bulk', tripId: trip.id, prevItems: curItems.map((x) => ({ ...x })), label: 'עדכון מ-Drive' }, { bumpRev: false });
 
+    // Re-base on edits made locally while the request was in flight
+    const liveById = new Map(S.getTripItems(trip.id).map((x) => [x.id, x]));
+    const changedLocally = (id) => {
+      const live = liveById.get(id), sent = prevById.get(id);
+      return Boolean(live && (!sent || live.updatedAt !== sent.updatedAt));
+    };
+    const mergedIds = new Set(merged.map((x) => x.id));
+    const rebased = merged
+      .filter((x) => !(prevById.has(x.id) && !liveById.has(x.id)))
+      .map((x) => (changedLocally(x.id) ? liveById.get(x.id) : x));
+    for (const [id, live] of liveById) {
+      if (!mergedIds.has(id) && changedLocally(id)) rebased.push(live);
+    }
+
     ui.applyingRemoteSheetSync = true;
     try {
-      if (typeof S.applyMergedItems === 'function') S.applyMergedItems(trip.id, merged);
-      else S.importItems(trip.id, merged, { replace: true, silentMutation: true, preserveUpdatedAt: true });
+      if (typeof S.applyMergedItems === 'function') S.applyMergedItems(trip.id, rebased);
+      else S.importItems(trip.id, rebased, { replace: true, silentMutation: true, preserveUpdatedAt: true });
     } finally {
       ui.applyingRemoteSheetSync = false;
     }
@@ -1247,6 +1276,7 @@ async function syncFromGoogleSheetIfLinked({ manual = false, mode = 'merge', isB
     ui.appSyncRev = Number(res.syncRev) || ui.appSyncRev;
     ui.prevSyncedIds = merged.map((x) => x.id);
     ui.lastSyncTs = Date.now();
+    saveSheetMeta(trip.id, ui.prevSyncedIds, ui.lastSyncTs);
     updateDriveSyncIndicator('ok');
 
     if (ui.open) {
@@ -1571,6 +1601,7 @@ export function closeTripItinerary() {
     ui.keyHandler = null;
   }
   window.scrollTo(0, ui.prevScrollY || 0);
+  window.app?._v82RecoverViewport?.();
   window.PulseItinerary?.refreshTile?.();
 }
 
@@ -2979,8 +3010,9 @@ export function openTripItinerary(trip, opts = {}) {
     ui.backlogEtaMap = {};
     ui.lastSheetHash = '';
     ui.appSyncRev = 0;
-    ui.prevSyncedIds = [];
-    ui.lastSyncTs = 0;
+    const sheetMeta = loadSheetMeta(trip.id);
+    ui.prevSyncedIds = Array.isArray(sheetMeta.prevSyncedIds) ? sheetMeta.prevSyncedIds : [];
+    ui.lastSyncTs = Number(sheetMeta.lastSyncTs) || 0;
     ui.weatherData = null;
     ui.weatherTripId = '';
     ui.driveSyncState = 'idle';
@@ -3073,12 +3105,14 @@ export function openTripItinerary(trip, opts = {}) {
     ui.nowTimer = setInterval(updateLiveNowLine, 60_000);
   }
 
-  S.syncFromCloud(trip.id, true);
+  const cloudReady = Promise.resolve(S.syncFromCloud(trip.id, true)).catch(() => {});
   renderOverlay({ preserveScroll: false });
   refreshWeatherAndRoutesAsync();
   if (ui.sheetsSyncTimer) { clearInterval(ui.sheetsSyncTimer); ui.sheetsSyncTimer = null; }
   if (trip.sheetId) {
-    syncFromGoogleSheetIfLinked({ manual: false, mode: 'merge' });
+    cloudReady.then(() => {
+      if (ui.open && ui.trip?.id === trip.id) syncFromGoogleSheetIfLinked({ manual: false, mode: 'merge' });
+    });
     ui.sheetsSyncTimer = setInterval(() => { if (ui.open && ui.trip?.sheetId) syncFromGoogleSheetIfLinked({ manual: false, mode: 'merge' }); }, 5 * 60 * 1000);
   } else if (trip.autoSyncDrive) {
     // Offline resilience: complete pending 1-click Drive sheet creation automatically once back online
