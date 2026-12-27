@@ -1,4 +1,4 @@
-// Pulse Duo — SpareEat Radar v1.3.2 Modals (Timing Oracle Sheet, Smart Date Scheduler, Hybrid AI Audit, Shared Journal & Lightbox)
+// Pulse Duo — SpareEat Radar v1.3.5 Modals (Timing Oracle Sheet, Smart Date Scheduler, Hybrid AI Audit, Shared Journal & Lightbox)
 import { escapeHtml, triggerHaptic } from '../vouchers/config.js';
 import { injectModalStyles, showToast, bindAsyncButton } from '../vouchers/ui-modals.js';
 import {
@@ -6,11 +6,11 @@ import {
   deleteStorePhoto, getStorePhotoUrl, fetchLiveBoxStatus, exportCalibrationLogs,
   saveCalibrationOverrides, clearCalibrationOverrides,
   todayIsraelISO, formatShortDateHe, formatNextPickupHe
-} from './api.js?v=1.3.2';
+} from './api.js?v=1.3.5';
 import {
   buildWeekSelectorDays, buildDayPlan, evaluateDayLikelihood, computeTodayStatus,
   computeSmartStartForDate, buildScheduleOracleTip
-} from './oracle.js?v=1.3.2';
+} from './oracle.js?v=1.3.5';
 
 const RATING_LABELS = {
   0: 'בחר דירוג פנימי (אופציונלי)',
@@ -22,7 +22,8 @@ const RATING_LABELS = {
 };
 
 let tempPreviewUrl = '';
-let prevBodyOverflow = '';
+let lockedScrollY = 0;
+let prevBodyStyle = null;
 
 function revokeTempPreview() {
   if (tempPreviewUrl) {
@@ -33,15 +34,72 @@ function revokeTempPreview() {
 
 function lockBodyScroll(lock) {
   if (lock) {
-    if (!document.body.dataset.seScrollLocked) {
-      prevBodyOverflow = document.body.style.overflow || '';
+    if (document.body.dataset.seScrollLocked !== '1') {
+      lockedScrollY = window.scrollY || document.documentElement.scrollTop || 0;
+      prevBodyStyle = {
+        overflow: document.body.style.overflow || '',
+        position: document.body.style.position || '',
+        top: document.body.style.top || '',
+        left: document.body.style.left || '',
+        right: document.body.style.right || '',
+        width: document.body.style.width || ''
+      };
       document.body.dataset.seScrollLocked = '1';
+      document.body.dataset.seScrollY = String(lockedScrollY);
       document.body.style.overflow = 'hidden';
+      document.body.style.position = 'fixed';
+      document.body.style.top = `-${lockedScrollY}px`;
+      document.body.style.left = '0';
+      document.body.style.right = '0';
+      document.body.style.width = '100%';
     }
   } else if (document.body.dataset.seScrollLocked === '1') {
-    document.body.style.overflow = prevBodyOverflow;
+    const restoreY = Number(document.body.dataset.seScrollY || lockedScrollY) || 0;
+    const prev = prevBodyStyle || { overflow: '', position: '', top: '', left: '', right: '', width: '' };
+    document.body.style.overflow = prev.overflow;
+    document.body.style.position = prev.position;
+    document.body.style.top = prev.top;
+    document.body.style.left = prev.left;
+    document.body.style.right = prev.right;
+    document.body.style.width = prev.width;
     delete document.body.dataset.seScrollLocked;
+    delete document.body.dataset.seScrollY;
+    prevBodyStyle = null;
+    try { window.scrollTo(0, restoreY); } catch {}
   }
+}
+
+function bindModalTouchLock(overlayEl, sheetSelector = '.v80-sheet') {
+  let startY = 0;
+  let startX = 0;
+  overlayEl.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) return;
+    startY = e.touches[0].clientY;
+    startX = e.touches[0].clientX;
+  }, { passive: true });
+  overlayEl.addEventListener('touchmove', (e) => {
+    if (e.touches.length !== 1) return;
+    const sheet = sheetSelector ? overlayEl.querySelector(sheetSelector) : null;
+    if (!sheet || !sheet.contains(e.target)) {
+      if (e.cancelable) e.preventDefault();
+      return;
+    }
+    const ta = e.target.closest?.('textarea');
+    const scroller = (ta && ta.scrollHeight > ta.clientHeight + 1) ? ta : sheet;
+    const canScroll = scroller.scrollHeight > scroller.clientHeight + 1;
+    if (!canScroll) {
+      if (e.cancelable) e.preventDefault();
+      return;
+    }
+    const dy = e.touches[0].clientY - startY;
+    const dx = e.touches[0].clientX - startX;
+    if (Math.abs(dx) > Math.abs(dy)) return;
+    const atTop = scroller.scrollTop <= 0;
+    const atBottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1;
+    if ((atTop && dy > 0) || (atBottom && dy < 0)) {
+      if (e.cancelable) e.preventDefault();
+    }
+  }, { passive: false });
 }
 
 function onSeKeyDown(e) {
@@ -61,11 +119,11 @@ export function closePhotoLightbox() {
   }
 }
 
-export function closeSpareEatModal() {
+export function closeSpareEatModal({ keepScrollLock = false } = {}) {
   revokeTempPreview();
   const el = document.getElementById('se-active-modal');
   if (el) el.remove();
-  if (!document.getElementById('se-photo-lightbox')) {
+  if (!keepScrollLock && !document.getElementById('se-photo-lightbox')) {
     document.removeEventListener('keydown', onSeKeyDown);
     lockBodyScroll(false);
     window.app?._v82RecoverViewport?.();
@@ -74,13 +132,15 @@ export function closeSpareEatModal() {
 
 function openSeSheet(innerHtml, onMount) {
   injectModalStyles();
-  closeSpareEatModal();
+  const replacingSheet = Boolean(document.getElementById('se-active-modal'));
+  closeSpareEatModal({ keepScrollLock: replacingSheet });
   const wrap = document.createElement('div');
   wrap.id = 'se-active-modal';
   wrap.className = 'v80-backdrop se-backdrop';
   wrap.setAttribute('data-v82-flex-stage', '1');
   wrap.innerHTML = `<div class="v80-sheet"><div class="v80-grabber"></div>${innerHtml}</div>`;
   wrap.addEventListener('click', (e) => { if (e.target === wrap) closeSpareEatModal(); });
+  bindModalTouchLock(wrap, '.v80-sheet');
   document.body.appendChild(wrap);
   lockBodyScroll(true);
   document.addEventListener('keydown', onSeKeyDown);
@@ -103,7 +163,7 @@ function renderLiveBoxStateHtml(liveRes, passiveStatus, hasPid) {
       <div class="se-live-box passive">
         <div class="se-live-top">
           <span class="se-live-kicker">${hasPid ? 'מצב היום (הערכה מיידית)' : 'מצב היום (ללא מזהה סל פעיל בקטלוג)'}</span>
-          ${hasPid ? '<button type="button" class="se-mini-check" id="se-oracle-check-live">🔍 בדוק מצב חי</button>' : ''}
+          ${hasPid ? '<button type="button" class="se-mini-check" id="se-oracle-check-live">בדוק מצב חי</button>' : ''}
         </div>
         <div class="se-live-main">${escapeHtml(passiveStatus.headline || 'אין עדיין נתוני כיול לחנות זו')}</div>
         ${passiveStatus.subline ? `<div class="se-live-sub">${escapeHtml(passiveStatus.subline)}</div>` : ''}
@@ -115,7 +175,7 @@ function renderLiveBoxStateHtml(liveRes, passiveStatus, hasPid) {
     return `
       <div class="se-live-box loading">
         <div class="se-live-top">
-          <span class="se-live-kicker">🔍 מאמת מצב חי מול SpareEat (אנונימי)...</span>
+          <span class="se-live-kicker">מאמת מצב חי מול SpareEat...</span>
         </div>
         <div class="se-live-main">${escapeHtml(passiveStatus.headline || 'בודק מלאי כרגע...')}</div>
       </div>
@@ -146,28 +206,28 @@ function renderLiveBoxStateHtml(liveRes, passiveStatus, hasPid) {
   if (liveRes.liveStatus === 'open_today') {
     tone = 'open';
     const bags = liveRes.itemsLeft === 1 ? 'סל אחד' : `${liveRes.itemsLeft} סלים`;
-    mainTxt = `🟢 פתוח עכשיו! ${bags} להיום`;
+    mainTxt = `פתוח עכשיו · ${bags} להיום`;
     if (liveRes.pickupWindow) subParts.push(`איסוף ${liveRes.pickupWindow}`);
     if (liveRes.price > 0) subParts.push(`₪${Math.round(liveRes.price)}`);
   } else if (liveRes.liveStatus === 'open_tomorrow' || liveRes.liveStatus === 'open_future') {
     tone = 'open';
     const bags = liveRes.itemsLeft === 1 ? 'סל אחד' : `${liveRes.itemsLeft} סלים`;
-    mainTxt = `🌙 פתוח עכשיו למחר! ${bags}`;
+    mainTxt = `פתוח עכשיו למחר · ${bags}`;
     if (liveRes.pickupWindow) subParts.push(`איסוף ${liveRes.pickupWindow}`);
     if (liveRes.price > 0) subParts.push(`₪${Math.round(liveRes.price)}`);
   } else if (liveRes.liveStatus === 'sold_out_today') {
     tone = 'soldout';
-    mainTxt = '⚫ אומת חי: נפתח היום וכבר אזל';
+    mainTxt = 'נפתח היום וכבר אזל (אומת חי)';
     if (liveRes.pickupWindow) subParts.push(`חלון האיסוף היה ${liveRes.pickupWindow}`);
   } else if (liveRes.liveStatus === 'sold_out_tomorrow') {
     tone = 'soldout';
-    mainTxt = '⚫ אומת חי: נפתח למחר וכבר אזל';
+    mainTxt = 'נפתח למחר וכבר אזל (אומת חי)';
   } else {
     tone = 'pending';
-    mainTxt = '⏳ אומת חי: עדיין לא נפתח היום';
+    mainTxt = 'עדיין לא נפתח היום (אומת חי)';
     if (liveRes.nextPickupHour) {
       const nxtHe = formatNextPickupHe(liveRes.nextPickupHour);
-      if (nxtHe) subParts.push(`פתיחה רשמית באפליקציה: ${nxtHe}`);
+      if (nxtHe) subParts.push(`שעת איסוף הבאה באפליקציה: ${nxtHe}`);
     } else if (passiveStatus.headline) {
       subParts.push(passiveStatus.headline);
     }
@@ -185,27 +245,49 @@ function renderLiveBoxStateHtml(liveRes, passiveStatus, hasPid) {
   `;
 }
 
-// --- 1. Timing Oracle Bottom Sheet ("📊 מתי כדאי לצוד?") ---
-export function openTimingOracleModal(store, { storeStat = null, statsDays = {}, activeWatch = null, onArmed } = {}) {
+// --- 1. Unified Store & Timing Sheet ---
+export function openTimingOracleModal(store, {
+  storeStat = null,
+  statsDays = {},
+  activeWatch = null,
+  defaultWho = '',
+  initialDateIso = '',
+  journalEntry = null,
+  onOpenNav = null,
+  onOpenSchedule = null,
+  onOpenJournal = null,
+  onArmed
+} = {}) {
   const { activeUser } = getRadarConfig();
   const weekDays = buildWeekSelectorDays();
   const todayItem = weekDays.find((d) => d.isToday) || weekDays[0];
+  const matchedInitDay = initialDateIso ? weekDays.find((d) => d.dateIso === initialDateIso) : null;
 
-  let selectedDateIso = todayItem.dateIso;
-  let selectedWho = activeUser;
+  let selectedDateIso = matchedInitDay ? matchedInitDay.dateIso : todayItem.dateIso;
+  const initWho = activeWatch?.who || defaultWho;
+  let selectedWho = ['ronen', 'adi', 'both'].includes(initWho) ? initWho : activeUser;
   let liveRes = null;
   let liveReqId = 0;
 
   const hasPid = Number(store.storeId) > 0;
   const passiveToday = computeTodayStatus(storeStat, statsDays, activeWatch);
+  const journalBtnLbl = journalEntry?.rating > 0
+    ? `שלנו ★${journalEntry.rating}`
+    : (journalEntry ? 'ערוך יומן' : 'דרג / שמור');
 
   openSeSheet(`
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
       <div style="min-width:0">
-        <h3 style="margin:0;font-size:17px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">📊 ${escapeHtml(store.storeName)}</h3>
-        <div style="font-size:11.5px;opacity:0.74;margin-top:2px">מתי כדאי לצוד סל לפי ימי השבוע</div>
+        <h3 style="margin:0;font-size:17px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(store.storeName)}</h3>
+        <div style="font-size:11.5px;opacity:0.72;margin-top:2px">שעות פתיחה, בדיקה חיה ומעקב</div>
       </div>
       <button type="button" class="v80-btn ghost sm" id="se-or-close">✕</button>
+    </div>
+
+    <div class="se-sheet-tools">
+      <button type="button" class="se-tool-pill" id="se-or-nav">נווט ב-Waze</button>
+      <button type="button" class="se-tool-pill" id="se-or-sched">תאריך אחר</button>
+      <button type="button" class="se-tool-pill ${journalEntry ? 'is-rated' : ''}" id="se-or-journal">${escapeHtml(journalBtnLbl)}</button>
     </div>
 
     <div id="se-or-live-slot"></div>
@@ -225,6 +307,12 @@ export function openTimingOracleModal(store, { storeStat = null, statsDays = {},
     <div id="se-or-cta-slot" style="margin-top:8px"></div>
   `, (sheet) => {
     sheet.querySelector('#se-or-close').onclick = closeSpareEatModal;
+    const navBtn = sheet.querySelector('#se-or-nav');
+    if (navBtn) navBtn.onclick = () => { if (onOpenNav) onOpenNav(); };
+    const schedBtn = sheet.querySelector('#se-or-sched');
+    if (schedBtn) schedBtn.onclick = () => { if (onOpenSchedule) onOpenSchedule(selectedDateIso, selectedWho); };
+    const jBtn = sheet.querySelector('#se-or-journal');
+    if (jBtn) jBtn.onclick = () => { if (onOpenJournal) onOpenJournal(); };
 
     const liveSlot = sheet.querySelector('#se-or-live-slot');
     const dowStrip = sheet.querySelector('#se-or-dow-strip');
@@ -300,8 +388,8 @@ export function openTimingOracleModal(store, { storeStat = null, statsDays = {},
         const res = await armWatch(payload);
         triggerHaptic('ok');
         let msg = (!useImmediate && smartCand?.isFuture)
-          ? `🎯 מעקב חכם נדרך — יתחיל ב-${smartCand.label}`
-          : (useImmediate ? `🔔 עוקב עכשיו אחרי ${store.storeName}` : `🔔 מעקב תוזמן ל-${formatShortDateHe(targetDate)}`);
+          ? `מעקב חכם נדרך (${selectedWho === 'both' ? 'לשנינו' : 'אישי'}) — יתחיל ב-${smartCand.label}`
+          : (useImmediate ? `עוקב עכשיו ${selectedWho === 'both' ? '(לשנינו) ' : ''}אחרי ${store.storeName}` : `מעקב תוזמן ל-${formatShortDateHe(targetDate)}`);
         if (res?.backoffBlocked) {
           msg = '🛡️ המעקב נשמר (מושהה זמנית עקב עצירת הגנה — ניתן לשחרר ב-⚙️)';
         }
@@ -325,7 +413,7 @@ export function openTimingOracleModal(store, { storeStat = null, statsDays = {},
       if (plan.advWindowText) {
         cards.push(`
           <div class="se-plan-card adv">
-            <div class="se-plan-card-title">🌙 יום לפני (${escapeHtml(plan.prevEveHe)})</div>
+            <div class="se-plan-card-title">יום לפני (${escapeHtml(plan.prevEveHe)})</div>
             <div class="se-plan-card-val">פתיחה מוקדמת למחרת: <strong>${escapeHtml(plan.advWindowText)}</strong></div>
           </div>
         `);
@@ -334,22 +422,22 @@ export function openTimingOracleModal(store, { storeStat = null, statsDays = {},
         const rows = [];
         if (plan.sameWindowText) {
           const fastNote = plan.fast
-            ? (plan.selloutMin > 0 ? ` • ⚡ נחטף תוך ~${plan.selloutMin} דק׳` : ' • ⚡ נחטף מהר')
-            : (plan.selloutMin > 0 ? ` • זמין בד״כ ~${plan.selloutMin} דק׳` : '');
+            ? (plan.selloutMin > 0 ? ` · נחטף תוך ~${plan.selloutMin} דק׳` : ' · נחטף מהר')
+            : (plan.selloutMin > 0 ? ` · זמין בד״כ ~${plan.selloutMin} דק׳` : '');
           rows.push(`<div>${plan.w2WindowText ? 'גל 1: ' : 'פתיחה: '}<strong>${escapeHtml(plan.sameWindowText)}</strong>${escapeHtml(fastNote)}</div>`);
         }
         if (plan.w2WindowText) {
           rows.push(`<div>גל 2 / תגבור: <strong>${escapeHtml(plan.w2WindowText)}</strong></div>`);
         }
         if (plan.nightOpen) {
-          rows.push('<div style="opacity:0.8">🌃 נצפתה גם פתיחה מוקדמת בשעות הלילה/לפנות בוקר</div>');
+          rows.push('<div style="opacity:0.8">נצפתה גם פתיחה מוקדמת בלילה / לפנות בוקר</div>');
         }
         if (plan.pickupWindow) {
-          rows.push(`<div style="opacity:0.8">🛍️ חלון איסוף אופייני: <bdi dir="ltr">${escapeHtml(plan.pickupWindow)}</bdi></div>`);
+          rows.push(`<div style="opacity:0.8">חלון איסוף אופייני: <bdi dir="ltr">${escapeHtml(plan.pickupWindow)}</bdi></div>`);
         }
         cards.push(`
           <div class="se-plan-card same">
-            <div class="se-plan-card-title">☀️ באותו יום (${escapeHtml(plan.dayNameHe)})</div>
+            <div class="se-plan-card-title">באותו יום (${escapeHtml(plan.dayNameHe)})</div>
             <div class="se-plan-card-val">${rows.join('')}</div>
           </div>
         `);
@@ -370,7 +458,7 @@ export function openTimingOracleModal(store, { storeStat = null, statsDays = {},
 
       planSlot.innerHTML = `
         <div class="se-plan-verdict tier-${plan.likelihood.tier}">
-          <span class="se-plan-v-day">📅 ${escapeHtml(dayTitle)}</span>
+          <span class="se-plan-v-day">${escapeHtml(dayTitle)}</span>
           <span class="se-plan-v-lbl">${escapeHtml(plan.likelihood.label)}</span>
         </div>
         ${cards.join('')}
@@ -392,25 +480,25 @@ export function openTimingOracleModal(store, { storeStat = null, statsDays = {},
       if (showPrimarySmart) {
         ctaHtml += `
           <button type="button" class="v80-btn primary se-smart-cta" id="se-or-cta-primary">
-            <span class="se-smart-cta-main">🎯 הפעל מעקב חכם ל${escapeHtml(isTodaySel ? 'היום' : `יום ${plan.dayNameHe}`)}</span>
+            <span class="se-smart-cta-main">הפעל מעקב חכם ל${escapeHtml(isTodaySel ? 'היום' : `יום ${plan.dayNameHe}`)}</span>
             <span class="se-smart-cta-sub">יתחיל אוטומטית ב-${escapeHtml(primarySmart.label)} (45 דק׳ לפני הפתיחה)</span>
           </button>
         `;
       } else {
         ctaHtml += `
           <button type="button" class="v80-btn primary" style="width:100%;padding:13px;font-size:14px" id="se-or-cta-now">
-            🔔 ${isTodaySel ? 'הפעל מעקב עכשיו להיום' : `תזמן מעקב ליום ${escapeHtml(plan.dayNameHe)}`}
+            ${isTodaySel ? 'הפעל מעקב עכשיו להיום' : `תזמן מעקב ליום ${escapeHtml(plan.dayNameHe)}`}
           </button>
         `;
       }
 
       const secBtns = [];
       if (showSecondarySame) {
-        secBtns.push(`<button type="button" class="v80-btn ghost sm" style="flex:1" id="se-or-cta-same">☀️ עקוב רק מיום ${escapeHtml(plan.dayNameHe)} (${escapeHtml(sameSmart.hhmm)})</button>`);
+        secBtns.push(`<button type="button" class="v80-btn ghost sm" style="flex:1" id="se-or-cta-same">רק מיום ${escapeHtml(plan.dayNameHe)} (${escapeHtml(sameSmart.hhmm)})</button>`);
       }
       const isNearDay = isTodaySel || selectedDateIso === todayIsraelISO(1);
       if (showPrimarySmart && isNearDay) {
-        secBtns.push('<button type="button" class="v80-btn ghost sm" id="se-or-cta-immediate">⚡ עקוב כבר מעכשיו</button>');
+        secBtns.push('<button type="button" class="v80-btn ghost sm" id="se-or-cta-immediate">עקוב כבר מעכשיו</button>');
       }
       if (secBtns.length) {
         ctaHtml += `<div style="display:flex;gap:6px;margin-top:7px">${secBtns.join('')}</div>`;
@@ -444,20 +532,20 @@ export function openTimingOracleModal(store, { storeStat = null, statsDays = {},
 }
 
 // --- 2. Specific Date Scheduler Modal (Upgraded with v1.3.0 Smart-Start) ---
-export function openScheduleModal(store, { onArmed, storeStat = null, statsDays = {} } = {}) {
+export function openScheduleModal(store, { onArmed, storeStat = null, statsDays = {}, defaultWho = '', initialDateIso = '' } = {}) {
   const { activeUser } = getRadarConfig();
   const minDate = todayIsraelISO(0);
   const tomorrow = todayIsraelISO(1);
   const nextThu = nextWeekdayISO(4);
   const nextFri = nextWeekdayISO(5);
 
-  let selectedDate = tomorrow;
-  let selectedWho = activeUser;
+  let selectedDate = (/^\d{4}-\d{2}-\d{2}$/.test(initialDateIso) && initialDateIso >= minDate) ? initialDateIso : tomorrow;
+  let selectedWho = ['ronen', 'adi', 'both'].includes(defaultWho) ? defaultWho : activeUser;
   let useSmartStart = true;
 
   openSeSheet(`
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px">
-      <h3 style="margin:0;font-size:17px;font-weight:900">📅 תזמון מעקב לתאריך</h3>
+      <h3 style="margin:0;font-size:17px;font-weight:900">תזמון מעקב לתאריך</h3>
       <button type="button" class="v80-btn ghost sm" id="se-sch-close">✕</button>
     </div>
 
@@ -482,7 +570,7 @@ export function openScheduleModal(store, { onArmed, storeStat = null, statsDays 
     <div id="se-sch-smart-row" style="display:none;margin:8px 0;padding:8px 10px;border-radius:12px;background:rgba(16,185,129,0.11);border:1px solid rgba(16,185,129,0.28)">
       <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:800;cursor:pointer">
         <input type="checkbox" id="se-sch-smart-chk" checked style="width:18px;height:18px" />
-        <span id="se-sch-smart-lbl">🎯 התנעה חכמה לפני חלון הפתיחה</span>
+        <span id="se-sch-smart-lbl">התנעה חכמה לפני חלון הפתיחה</span>
       </label>
     </div>
 
@@ -494,7 +582,7 @@ export function openScheduleModal(store, { onArmed, storeStat = null, statsDays 
     </div>
 
     <button type="button" class="v80-btn primary" style="width:100%;padding:13px;font-size:14.5px;margin-top:6px" id="se-sch-submit">
-      🔔 דרוך מעקב לתאריך
+      דרוך מעקב לתאריך
     </button>
   `, (sheet) => {
     sheet.querySelector('#se-sch-close').onclick = closeSpareEatModal;
@@ -520,7 +608,7 @@ export function openScheduleModal(store, { onArmed, storeStat = null, statsDays 
       const hasSmart = Boolean(currentSmart && currentSmart.isFuture && currentSmart.startAtMs > 0);
       smartRow.style.display = hasSmart ? 'block' : 'none';
       if (hasSmart) {
-        smartLbl.textContent = `🎯 התנעה חכמה: להתעורר ב-${currentSmart.label} (חוסך סריקות סרק)`;
+        smartLbl.textContent = `התנעה חכמה: להתעורר ב-${currentSmart.label}`;
       }
       if (hasSmart && useSmartStart) {
         descEl.textContent = `הרדאר יישן עד ${currentSmart.label} (45 דק׳ לפני הפתיחה הצפויה) — פחות רעש, דיוק מלא.`;
@@ -854,6 +942,7 @@ export function openPhotoLightbox(imgUrl, title = '') {
   `;
   box.querySelector('#se-lb-close').onclick = closePhotoLightbox;
   box.onclick = (e) => { if (e.target === box) closePhotoLightbox(); };
+  bindModalTouchLock(box, null);
   document.body.appendChild(box);
   lockBodyScroll(true);
   document.addEventListener('keydown', onSeKeyDown);

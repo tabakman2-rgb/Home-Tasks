@@ -1,4 +1,4 @@
-// Pulse Duo — SpareEat Radar v1.3.2 Lightweight Boot Pill & Lazy Router
+// Pulse Duo — SpareEat Radar v1.3.5 Lightweight Boot Pill & Lazy Router
 import { getPulseConfig } from '../vouchers/config.js';
 
 const DEFAULT_RADAR_URL = 'https://spareeat-radar.tabakman2.workers.dev';
@@ -32,8 +32,18 @@ if (!window.__PULSE_SPAREEAT_BOOT__) {
     document.getElementById('se-active-modal')?.remove();
     document.getElementById('se-photo-lightbox')?.remove();
     if (document.body.dataset.seScrollLocked === '1') {
+      const restoreY = Number(document.body.dataset.seScrollY || 0) || 0;
       document.body.style.overflow = '';
+      document.body.style.position = '';
+      document.body.style.top = '';
+      document.body.style.left = '';
+      document.body.style.right = '';
+      document.body.style.width = '';
       delete document.body.dataset.seScrollLocked;
+      delete document.body.dataset.seScrollY;
+      if (restoreY > 0) {
+        try { window.scrollTo(0, restoreY); } catch {}
+      }
     }
   }
 
@@ -172,7 +182,7 @@ if (!window.__PULSE_SPAREEAT_BOOT__) {
 
   async function loadRadarModule() {
     if (!radarModulePromise) {
-      radarModulePromise = import('./ui-radar.js?v=1.3.2').catch((err) => {
+      radarModulePromise = import('./ui-radar.js?v=1.3.5').catch((err) => {
         radarModulePromise = null;
         throw err;
       });

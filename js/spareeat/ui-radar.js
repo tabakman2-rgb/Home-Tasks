@@ -1,22 +1,34 @@
-// Pulse Duo — SpareEat Radar v1.3.2 Main View (Timing Oracle Decision Cards, Smart-Start Watches, Live Filter & Calibration Control Center)
+// Pulse Duo — SpareEat Radar v1.3.5 Intent-First Calm UX Main View (Timing Oracle Decision Cards, Smart-Start Watches, Live Filter & Calibration Control Center)
 import { escapeHtml, triggerHaptic } from '../vouchers/config.js';
 import { showToast } from '../vouchers/ui-modals.js';
 import {
   HOME_COORDS, getRadarConfig, saveRadarSettings, buildLogoUrl,
-  fetchWatches, armWatch, cancelWatch, rearmWatch, triggerPollNow, triggerCatalogRefresh,
+  fetchWatches, armWatch, cancelWatch, updateWatchWho, rearmWatch, triggerPollNow, triggerCatalogRefresh,
   getCachedCatalogSync, fetchCatalog, fetchJournal, getStorePhotoUrl,
   getCachedStatsSync, fetchStats, manageCalibration,
   haversineKm, searchPlacesIsrael, loadRecentPlaces, saveRecentPlace, formatDistanceHe, openStoreNav,
   todayIsraelISO, formatNextPickupHe, formatWakeTimeHe, formatShortDateHe
-} from './api.js?v=1.3.2';
-import { buildTodayContext, computeTodayStatus, computeSmartStartForDate, getStorePickupWindowDisplay } from './oracle.js?v=1.3.2';
+} from './api.js?v=1.3.5';
+import { buildTodayContext, computeTodayStatus, computePrimaryWatchIntent, getStorePickupWindowDisplay, buildWatchForecastSummary } from './oracle.js?v=1.3.5';
 import {
   openTimingOracleModal, openScheduleModal, openAiAuditModal,
   openJournalModal, openPhotoLightbox, closeSpareEatModal, closePhotoLightbox
-} from './ui-modals.js?v=1.3.2';
+} from './ui-modals.js?v=1.3.5';
+
+const NOTIFY_SCOPE_KEY = 'ra_v85_se_notify_scope';
+
+function loadNotifyScope() {
+  try { return localStorage.getItem(NOTIFY_SCOPE_KEY) === 'both' ? 'both' : 'me'; } catch { return 'me'; }
+}
+
+function getPreferredWho() {
+  const { activeUser } = getRadarConfig();
+  return state.notifyScope === 'both' ? 'both' : activeUser;
+}
 
 const state = {
   watches: [],
+  notifyScope: loadNotifyScope(),
   maxActive: 10,
   meta: {},
   journal: [],
@@ -45,6 +57,7 @@ let refreshSeq = 0;
 let geoSearchSeq = 0;
 let searchDebounceTimer = null;
 let catalogPollRunId = 0;
+const pendingWhoIds = new Set();
 let catalogByKey = new Map();
 let journalByKey = new Map();
 let armedByKey = new Map();
@@ -89,7 +102,7 @@ function ensureStylesheet() {
   const link = document.createElement('link');
   link.id = 'se-radar-css-link';
   link.rel = 'stylesheet';
-  link.href = './css/spareeat.css?v=1.3.2';
+  link.href = './css/spareeat.css?v=1.3.5';
   document.head.appendChild(link);
 }
 
@@ -148,31 +161,14 @@ function storePayloadFromJournal(j) {
   };
 }
 
-function getSmartCardOption(storeKey, todayCtx, status = null) {
-  const st = state.statsMap?.[storeKey];
-  if (!st) return null;
-  const curStatus = status || computeTodayStatus(st, state.statsDays, findArmedWatchForStore(storeKey), todayCtx);
-  if (curStatus.code === 'upcoming_today' || curStatus.code === 'upcoming_w2') {
-    const cand = computeSmartStartForDate(st, todayCtx.todayIso, {
-      horizon: 'same',
-      nowMs: todayCtx.nowMs,
-      daysMeta: state.statsDays
-    });
-    if (cand && cand.isFuture && cand.startAtMs > 0) {
-      return { ...cand, btnText: cand.horizonUsed === 'w2' ? `🎯 גל 2 ${cand.hhmm}` : `🎯 חכם ${cand.hhmm}`, targetDate: todayCtx.todayIso };
-    }
-  }
-  if (curStatus.code === 'tonight_for_tomorrow' || curStatus.code === 'passed_today_tonight_adv') {
-    const cand = computeSmartStartForDate(st, todayCtx.tomorrowIso, {
-      horizon: 'adv',
-      nowMs: todayCtx.nowMs,
-      daysMeta: state.statsDays
-    });
-    if (cand && cand.isFuture && cand.startAtMs > 0) {
-      return { ...cand, btnText: `🎯 לערב ${cand.hhmm}`, targetDate: todayCtx.tomorrowIso };
-    }
-  }
-  return null;
+function getCardWatchIntent(storeKey, todayCtx, status = null) {
+  return computePrimaryWatchIntent(
+    state.statsMap?.[storeKey] || null,
+    state.statsDays,
+    findArmedWatchForStore(storeKey),
+    todayCtx,
+    status
+  );
 }
 
 function renderPickupChipsHtml(storeKey, todayCtx, status = null, explicitWatch = null) {
@@ -181,23 +177,54 @@ function renderPickupChipsHtml(storeKey, todayCtx, status = null, explicitWatch 
   if (!pw || !pw.primary) return '';
   const tagPart = pw.dayTag ? ` ${escapeHtml(pw.dayTag)}` : '';
   const liveCls = pw.isLive ? ' live' : '';
-  const mainChip = `<span class="se-chip pickup${liveCls}">🛍️ איסוף${tagPart} <bdi dir="ltr">${escapeHtml(pw.primary)}</bdi></span>`;
+  const mainChip = `<span class="se-chip pickup${liveCls}">איסוף${tagPart} <bdi dir="ltr">${escapeHtml(pw.primary)}</bdi></span>`;
   const friChip = pw.friAlt ? `<span class="se-chip pickup-fri">ו׳ <bdi dir="ltr">${escapeHtml(pw.friAlt)}</bdi></span>` : '';
   return mainChip + friChip;
 }
 
-function renderOracleStripHtml(storeKey, todayCtx, precomputedStatus = null) {
+function renderOracleStripHtml(storeKey, todayCtx, precomputedStatus = null, targetDateAttr = '') {
   const st = state.statsMap?.[storeKey];
   const status = precomputedStatus || computeTodayStatus(st, state.statsDays, findArmedWatchForStore(storeKey), todayCtx);
   if (!status.headline) return '';
   const showAiNote = Boolean(st?.override && st?.note && status.code !== 'override_note_only');
-  const aiNote = showAiNote ? `<div class="se-oracle-sub">💡 ${escapeHtml(st.note)}</div>` : '';
+  const aiNote = showAiNote ? `<div class="se-oracle-sub">${escapeHtml(st.note)}</div>` : '';
+  const dtAttr = targetDateAttr ? ` data-dt="${escapeHtml(targetDateAttr)}"` : '';
   return `
-    <button type="button" class="se-oracle-strip tone-${escapeHtml(status.tone)}" data-se-act="open-oracle" data-skey="${escapeHtml(storeKey)}">
+    <button type="button" class="se-oracle-strip tone-${escapeHtml(status.tone)}" data-se-act="open-oracle" data-skey="${escapeHtml(storeKey)}"${dtAttr}>
       <div class="se-oracle-main">${escapeHtml(status.headline)}</div>
       ${status.subline ? `<div class="se-oracle-sub">${escapeHtml(status.subline)}</div>` : ''}
       ${aiNote}
     </button>
+  `;
+}
+
+function renderWatchForecastHtml(w, activeCtx) {
+  const wKey = getWatchKey(w);
+  const stat = state.statsMap?.[wKey];
+  if (!stat) return '';
+  const fc = buildWatchForecastSummary(stat, state.statsDays, w, activeCtx);
+  if (!fc || !fc.headline) return '';
+  const dtAttr = w.targetDate ? ` data-dt="${escapeHtml(w.targetDate)}"` : '';
+  return `
+    <button type="button" class="se-oracle-strip tone-${escapeHtml(fc.tone)}" data-se-act="open-oracle" data-skey="${escapeHtml(wKey)}"${dtAttr}>
+      <div class="se-oracle-main">${escapeHtml(fc.headline)}</div>
+      ${fc.subline ? `<div class="se-oracle-sub">${escapeHtml(fc.subline)}</div>` : ''}
+    </button>
+  `;
+}
+
+function renderNotifyWhoBar() {
+  const { activeUser } = getRadarConfig();
+  const meLbl = activeUser === 'adi' ? 'רק לעדי' : 'רק לרונן';
+  const isBoth = state.notifyScope === 'both';
+  return `
+    <div class="se-who-bar" role="group" aria-label="למי לשלוח התראה במעקב מהיר">
+      <span class="se-who-lbl">התראה במעקב מהיר</span>
+      <div class="se-who-seg">
+        <button type="button" class="se-who-opt ${!isBoth ? 'active' : ''}" data-se-act="set-notify-scope" data-val="me">${meLbl}</button>
+        <button type="button" class="se-who-opt ${isBoth ? 'active is-both' : ''}" data-se-act="set-notify-scope" data-val="both">לשנינו</button>
+      </div>
+    </div>
   `;
 }
 
@@ -207,10 +234,10 @@ function renderBackoffBanner() {
   return `
     <div class="se-backoff-banner">
       <div class="se-backoff-txt">
-        <strong>🛡️ עצירת הגנה פעילה${untilStr ? ` עד ${escapeHtml(untilStr)}` : ''}</strong>
-        <span>התקבלה תגובת חסימה/טוקן (${escapeHtml(state.meta.globalBackoffReason || 'WAF')}). הסריקות הושהו אוטומטית למניעת עומס.</span>
+        <strong>עצירת הגנה פעילה${untilStr ? ` עד ${escapeHtml(untilStr)}` : ''}</strong>
+        <span>התקבלה תגובת חסימה/טוקן (${escapeHtml(state.meta.globalBackoffReason || 'WAF')}). הסריקות הושהו אוטומטית.</span>
       </div>
-      <button type="button" class="se-btn ghost sm" data-se-act="cal-resume">▶ שחרר</button>
+      <button type="button" class="se-btn ghost sm" data-se-act="cal-resume">שחרר</button>
     </div>
   `;
 }
@@ -220,8 +247,8 @@ function renderOracleFilterBar(isSearchContext = false) {
   return `
     <div class="se-filter-row ${isSearchContext ? '' : 'se-today-quickbar'}">
       <button type="button" class="se-fchip ${state.oracleFilter === 'all' ? 'active' : ''}" data-se-act="set-oracle-filter" data-val="all">הכל</button>
-      <button type="button" class="se-fchip ${state.oracleFilter === 'today' ? 'active' : ''}" data-se-act="set-oracle-filter" data-val="today">🎯 צפוי היום</button>
-      <button type="button" class="se-fchip ${state.oracleFilter === 'tonight' ? 'active' : ''}" data-se-act="set-oracle-filter" data-val="tonight">🌙 הערב למחר</button>
+      <button type="button" class="se-fchip ${state.oracleFilter === 'today' ? 'active' : ''}" data-se-act="set-oracle-filter" data-val="today">צפוי היום</button>
+      <button type="button" class="se-fchip ${state.oracleFilter === 'tonight' ? 'active' : ''}" data-se-act="set-oracle-filter" data-val="tonight">הערב למחר</button>
     </div>
   `;
 }
@@ -300,28 +327,28 @@ function renderTriggeredSection() {
   if (!list.length) return '';
   return `
     <div class="se-section">
-      <div class="se-sec-title">🔥 נפתח מלאי!</div>
+      <div class="se-sec-title">נפתח מלאי!</div>
       ${list.map((w) => {
         const d = w.triggerDetail || {};
         const bags = d.itemsLeft === 1 ? 'סל אחד' : `${d.itemsLeft || '?'} סלים`;
         const price = d.price > 0 ? `<bdi dir="ltr">₪${Math.round(d.price)}</bdi>` : '';
         const win = d.pickupWindow ? `איסוף <bdi dir="ltr">${escapeHtml(d.pickupWindow)}</bdi>` : '';
-        const metaHtml = [escapeHtml(bags), price, win].filter(Boolean).join(' • ');
+        const metaHtml = [escapeHtml(bags), price, win].filter(Boolean).join(' · ');
         const isHi = w.watchId === state.highlightWatchId;
         return `
           <div class="se-alert-card ${isHi ? 'highlight' : ''}">
             <div class="se-row-top">
-              ${renderStoreAvatarHtml(w.logo, '🔥')}
+              ${renderStoreAvatarHtml(w.logo, '🥐')}
               <div class="se-row-info">
                 <div class="se-row-name">${escapeHtml(w.storeName)}</div>
-                <div class="se-row-sub">${metaHtml || 'מלאי נפתח ב-SpareEat'}</div>
+                <div class="se-meta-line">${metaHtml || 'מלאי נפתח ב-SpareEat'}</div>
               </div>
               <button type="button" class="se-ico-btn" data-se-act="dismiss-watch" data-wid="${escapeHtml(w.watchId)}" title="הסתר">✕</button>
             </div>
             <div class="se-alert-actions">
-              <button type="button" class="se-btn warn" style="flex:1.2" data-se-act="rearm" data-wid="${escapeHtml(w.watchId)}">🔄 פספסתי — המשך</button>
-              <button type="button" class="se-btn ok" style="flex:1" data-se-act="bought-watch" data-wid="${escapeHtml(w.watchId)}">🛍️ קניתי / דרג</button>
-              <button type="button" class="se-btn ghost" data-se-act="nav-store" data-skey="${escapeHtml(getWatchKey(w))}" data-sname="${escapeHtml(w.storeName)}" title="נווט ב-Waze">🧭</button>
+              <button type="button" class="se-btn warn sm" style="flex:1.2" data-se-act="rearm" data-wid="${escapeHtml(w.watchId)}">פספסתי — המשך</button>
+              <button type="button" class="se-btn ok sm" style="flex:1" data-se-act="bought-watch" data-wid="${escapeHtml(w.watchId)}">קניתי / דרג</button>
+              <button type="button" class="se-btn ghost sm" data-se-act="nav-store" data-skey="${escapeHtml(getWatchKey(w))}" data-sname="${escapeHtml(w.storeName)}">Waze</button>
             </div>
           </div>
         `;
@@ -338,39 +365,47 @@ function renderActiveWatchesSection() {
   return `
     <div class="se-section">
       <div class="se-sec-hdr">
-        <span class="se-sec-title">📡 מעקבים פעילים (<bdi dir="ltr">${armed.length}/${state.maxActive}</bdi>)</span>
-        <button type="button" class="se-mini-link" data-se-act="poll-now">⚡ בדוק עכשיו</button>
+        <span class="se-sec-title">מעקבים פעילים (<bdi dir="ltr">${armed.length}/${state.maxActive}</bdi>)</span>
+        <button type="button" class="se-mini-link" data-se-act="poll-now">בדוק עכשיו</button>
       </div>
       <div class="se-list">
         ${armed.map((w) => {
+          const wKey = getWatchKey(w);
           const whoLbl = w.who === 'adi' ? 'עדי' : (w.who === 'both' ? 'שנינו' : 'רונן');
-          const modeLbl = w.targetDate ? `📅 ${formatShortDateHe(w.targetDate)}` : 'המלאי הבא (48ש׳)';
+          const isBoth = w.who === 'both';
+          const modeLbl = w.targetDate ? formatShortDateHe(w.targetDate) : '48 שעות';
+          let isLiveScan = true;
           let statusTxt = 'סורק כל 3 דק׳';
           if (w.waitForZeroOrIncrease) {
-            statusTxt = '🔄 ממתין לנגלה הבאה (הגנת כפילות)';
+            isLiveScan = false;
+            statusTxt = 'ממתין לנגלה הבאה';
           } else if (Number(w.startAtMs) > now) {
+            isLiveScan = false;
             statusTxt = w.smartStart
-              ? `🎯 מעקב חכם — יתחיל ב-${formatWakeTimeHe(w.startAtMs)}`
-              : `💤 יתעורר ב-${formatWakeTimeHe(w.startAtMs)}`;
+              ? `מעקב חכם · מתחיל ב-${formatWakeTimeHe(w.startAtMs)}`
+              : `יתעורר ב-${formatWakeTimeHe(w.startAtMs)}`;
           } else if (Number(w.wakeAtMs) > now) {
-            statusTxt = `💤 ישן עד ${formatWakeTimeHe(w.wakeAtMs)} (לפני הפתיחה)`;
+            isLiveScan = false;
+            statusTxt = `יתעורר ב-${formatWakeTimeHe(w.wakeAtMs)}`;
           } else if (w.lastCheckedAtMs) {
             const mins = Math.max(0, Math.round((now - Number(w.lastCheckedAtMs)) / 60000));
-            statusTxt = mins === 0 ? 'נבדק כרגע' : `נבדק לפני ${mins} דק׳`;
+            statusTxt = mins === 0 ? 'סורק · נבדק כרגע' : `סורק · נבדק לפני ${mins} דק׳`;
           }
+          const dtAttr = w.targetDate ? ` data-dt="${escapeHtml(w.targetDate)}"` : '';
           return `
             <div class="se-card">
               <div class="se-row-top">
-                ${renderStoreAvatarHtml(w.logo, '📡')}
+                ${renderStoreAvatarHtml(w.logo, '🥐')}
                 <div class="se-row-info">
-                  <div class="se-row-name">${escapeHtml(w.storeName)}</div>
+                  <button type="button" class="se-name-link" data-se-act="open-oracle" data-skey="${escapeHtml(wKey)}"${dtAttr}>${escapeHtml(w.storeName)}</button>
                   <div class="se-row-sub">
                     <span class="se-chip">${escapeHtml(modeLbl)}</span>
-                    ${w.smartStart ? '<span class="se-chip ok">🎯 חכם</span>' : ''}
-                    <span class="se-chip soft">${whoLbl}</span>
-                    ${renderPickupChipsHtml(getWatchKey(w), activeCtx, null, w)}
+                    ${w.smartStart ? '<span class="se-chip ok">חכם</span>' : ''}
+                    <button type="button" class="se-chip se-who-pill ${isBoth ? 'is-both' : ''}" data-se-act="toggle-watch-who" data-wid="${escapeHtml(w.watchId)}" ${pendingWhoIds.has(w.watchId) ? 'disabled' : ''} title="הקש להחלפה בין אישי לשנינו">${whoLbl} ⇄</button>
+                    ${renderPickupChipsHtml(wKey, activeCtx, null, w)}
                   </div>
-                  <div class="se-row-meta">${escapeHtml(statusTxt)}</div>
+                  <div class="se-status-line"><span class="se-dot ${isLiveScan ? 'live' : 'sleep'}"></span>${escapeHtml(statusTxt)}</div>
+                  ${renderWatchForecastHtml(w, activeCtx)}
                 </div>
                 <button type="button" class="se-ico-btn danger" data-se-act="cancel-watch" data-wid="${escapeHtml(w.watchId)}" title="בטל מעקב">✕</button>
               </div>
@@ -382,33 +417,43 @@ function renderActiveWatchesSection() {
   `;
 }
 
+function buildPrimaryWatchLabel(isArmed, watchIntent) {
+  if (isArmed) return '✓ במעקב פעיל';
+  const base = watchIntent?.baseLabel || 'עקוב לסל הבא';
+  return state.notifyScope === 'both' ? `${base} · שנינו` : base;
+}
+
 function renderCatalogStoreCardHtml(s, dist, todayCtx, preStatus = null) {
   const isArmed = armedByKey.has(s.k);
   const jEntry = findJournalEntry(s.k);
   const nextHe = formatNextPickupHe(s.nh);
-  const isClosed = !s.id;
   const distTxt = formatDistanceHe(dist);
   const status = preStatus || computeTodayStatus(state.statsMap?.[s.k], state.statsDays, findArmedWatchForStore(s.k), todayCtx);
-  const smartOpt = !isArmed ? getSmartCardOption(s.k, todayCtx, status) : null;
-  const primaryAct = isArmed ? 'already-armed' : (smartOpt ? 'smart-arm-today' : 'arm-cat');
-  const primaryLbl = isArmed
-    ? '✓ במעקב פעיל'
-    : (smartOpt ? smartOpt.btnText : '🔔 עקוב עכשיו');
+  const pickupChipsHtml = renderPickupChipsHtml(s.k, todayCtx, status);
+  const metaParts = [];
+  if (s.r > 0) metaParts.push(`<bdi dir="ltr">★ ${s.r.toFixed(1)}${s.rc ? ` (${s.rc})` : ''}</bdi>`);
+  if (s.p > 0) metaParts.push(`<bdi dir="ltr">₪${Math.round(s.p)}</bdi>`);
+  if (distTxt) metaParts.push(escapeHtml(distTxt));
+  const extraParts = [];
+  if (s.t) extraParts.push(escapeHtml(s.t));
+  if (!pickupChipsHtml && nextHe) extraParts.push(`איסוף הבא: ${escapeHtml(nextHe)}`);
+  const watchIntent = !isArmed ? getCardWatchIntent(s.k, todayCtx, status) : null;
+  const primaryAct = isArmed ? 'already-armed' : 'smart-arm-today';
+  const primaryLbl = buildPrimaryWatchLabel(isArmed, watchIntent);
 
   return `
     <div class="se-card">
       <div class="se-row-top">
         ${renderStoreAvatarHtml(s.lg, '🥐')}
         <div class="se-row-info">
-          <div class="se-row-name">${escapeHtml(s.n)}</div>
-          <div class="se-row-sub">
-            ${s.r > 0 ? `<span class="se-chip gold"><bdi dir="ltr">★ ${s.r.toFixed(1)}${s.rc ? ` (${s.rc})` : ''}</bdi></span>` : ''}
-            ${s.p > 0 ? `<span class="se-chip soft"><bdi dir="ltr">₪${Math.round(s.p)}</bdi></span>` : ''}
-            ${distTxt ? `<span class="se-chip soft">${distTxt}</span>` : ''}
-            ${jEntry?.rating > 0 ? `<span class="se-chip accent">שלנו <bdi dir="ltr">★${jEntry.rating}</bdi></span>` : ''}
-            ${renderPickupChipsHtml(s.k, todayCtx, status)}
-          </div>
-          ${isClosed && nextHe ? `<div class="se-row-meta">🕒 סגור כרגע • פתיחה הבאה: ${escapeHtml(nextHe)}</div>` : (s.t ? `<div class="se-row-meta">${escapeHtml(s.t)}</div>` : '')}
+          <button type="button" class="se-name-link" data-se-act="open-oracle" data-skey="${escapeHtml(s.k)}">${escapeHtml(s.n)}</button>
+          ${metaParts.length ? `<div class="se-meta-line">${metaParts.join(' · ')}</div>` : ''}
+          ${(pickupChipsHtml || jEntry?.rating > 0) ? `
+            <div class="se-row-sub">
+              ${pickupChipsHtml}
+              ${jEntry?.rating > 0 ? `<span class="se-chip accent">שלנו <bdi dir="ltr">★${jEntry.rating}</bdi></span>` : ''}
+            </div>` : ''}
+          ${extraParts.length ? `<div class="se-row-meta">${extraParts.join(' · ')}</div>` : ''}
           ${renderOracleStripHtml(s.k, todayCtx, status)}
         </div>
       </div>
@@ -416,10 +461,7 @@ function renderCatalogStoreCardHtml(s, dist, todayCtx, preStatus = null) {
         <button type="button" class="se-btn ${isArmed ? 'ok' : 'primary'} sm" style="flex:1" data-se-act="${primaryAct}" data-skey="${escapeHtml(s.k)}">
           ${primaryLbl}
         </button>
-        <button type="button" class="se-btn ghost sm" data-se-act="open-oracle" data-skey="${escapeHtml(s.k)}" title="מתי נפתח ובדיקה חיה">📊</button>
-        <button type="button" class="se-btn ghost sm" data-se-act="nav-store" data-skey="${escapeHtml(s.k)}" data-sname="${escapeHtml(s.n)}" title="נווט ב-Waze">🧭</button>
-        <button type="button" class="se-btn ghost sm" data-se-act="schedule-cat" data-skey="${escapeHtml(s.k)}" title="תזמן לתאריך">📅</button>
-        <button type="button" class="se-btn ghost sm" data-se-act="journal-cat" data-skey="${escapeHtml(s.k)}" title="קניתי / דרג">⭐</button>
+        <button type="button" class="se-btn ghost sm" data-se-act="open-oracle" data-skey="${escapeHtml(s.k)}">יום אחר / פרטים</button>
       </div>
     </div>
   `;
@@ -429,14 +471,13 @@ function renderOracleDiscoverySection(todayCtx) {
   if (state.oracleFilter === 'all') return '';
   const items = computeSearchResults({ forceOracleList: true, todayCtx });
   const title = state.oracleFilter === 'today'
-    ? `🎯 צפויים להיפתח היום בסביבה (${items.length})`
-    : `🌙 צפויים להיפתח הערב למחר (${items.length})`;
+    ? `צפויים להיפתח היום בסביבה (${items.length})`
+    : `צפויים להיפתח הערב למחר (${items.length})`;
   if (!items.length) {
     return `
       <div class="se-section">
         <div class="se-sec-title">${title}</div>
         <div class="se-empty" style="padding:18px 14px">
-          <div style="font-size:22px;margin-bottom:4px">${state.oracleFilter === 'today' ? '🎯' : '🌙'}</div>
           <strong>אין כרגע חנויות קרובות שצפויות להיפתח בחלון הזה</strong>
           <div style="font-size:12px;opacity:0.75;margin-top:4px">לחץ על "הכל" או חפש אזור אחר בתיבת החיפוש.</div>
         </div>
@@ -457,10 +498,10 @@ function renderJournalSection(todayCtx) {
   if (!state.journal.length) {
     return `
       <div class="se-empty">
-        <div style="font-size:32px;margin-bottom:6px">🥐</div>
+        <div style="font-size:28px;margin-bottom:6px">🥐</div>
         <div style="font-size:15px;font-weight:900;margin-bottom:4px">עדיין אין מועדפים או הזמנות מתועדות</div>
         <div style="font-size:12.5px;opacity:0.75">
-          לחץ על תיבת החיפוש למעלה כדי למצוא חנויות לפי שם, כתובת וכוכבים, לדרוך מעקב בלחיצה אחת או לתעד סל שקניתם.
+          חפש חנות למעלה כדי להפעיל מעקב בלחיצה אחת או לשמור למועדפים.
         </div>
       </div>
     `;
@@ -468,33 +509,30 @@ function renderJournalSection(todayCtx) {
 
   return `
     <div class="se-section">
-      <div class="se-sec-title">⭐ המועדפים וההזמנות שלנו (${state.journal.length})</div>
+      <div class="se-sec-title">המועדפים שלנו (${state.journal.length})</div>
       <div class="se-list">
         ${state.journal.map((j) => {
           const isArmed = armedByKey.has(j.storeKey);
           const status = computeTodayStatus(state.statsMap?.[j.storeKey], state.statsDays, findArmedWatchForStore(j.storeKey), todayCtx);
-          const smartOpt = !isArmed ? getSmartCardOption(j.storeKey, todayCtx, status) : null;
+          const watchIntent = !isArmed ? getCardWatchIntent(j.storeKey, todayCtx, status) : null;
           const ordersLbl = j.orderCount > 0 ? `${j.orderCount} ${j.orderCount === 1 ? 'הזמנה' : 'הזמנות'}` : 'מועדף';
-          const ratingHtml = j.rating > 0 ? `<span class="se-chip gold"><bdi dir="ltr">★ ${j.rating}/5</bdi></span>` : '';
-          const primaryAct = isArmed ? 'already-armed' : (smartOpt ? 'smart-arm-today' : 'arm-journal');
-          const primaryLbl = isArmed
-            ? '✓ במעקב פעיל'
-            : (smartOpt ? smartOpt.btnText : '🔔 עקוב עכשיו');
+          const metaParts = [ordersLbl];
+          if (j.rating > 0) metaParts.push(`<bdi dir="ltr">★ ${j.rating}/5</bdi>`);
+          if (j.price > 0) metaParts.push(`<bdi dir="ltr">₪${Math.round(j.price)}</bdi>`);
+          const pickupChipsHtml = renderPickupChipsHtml(j.storeKey, todayCtx, status);
+          const primaryAct = isArmed ? 'already-armed' : 'smart-arm-today';
+          const primaryLbl = buildPrimaryWatchLabel(isArmed, watchIntent);
           return `
             <div class="se-card">
               <div class="se-row-top">
                 ${j.hasPhoto
-                  ? `<button type="button" class="se-photo-thumb" data-se-act="view-photo" data-skey="${escapeHtml(j.storeKey)}" data-pts="${j.photoUpdatedAtMs || 0}" data-sname="${escapeHtml(j.storeName)}">🖼️</button>`
+                  ? `<button type="button" class="se-photo-thumb" data-se-act="view-photo" data-skey="${escapeHtml(j.storeKey)}" data-pts="${j.photoUpdatedAtMs || 0}" data-sname="${escapeHtml(j.storeName)}">תמונה</button>`
                   : renderStoreAvatarHtml(j.logo, '🥐')}
                 <div class="se-row-info">
-                  <div class="se-row-name">${escapeHtml(j.storeName)}</div>
-                  <div class="se-row-sub">
-                    <span class="se-chip accent">${ordersLbl}</span>
-                    ${ratingHtml}
-                    ${j.price > 0 ? `<span class="se-chip soft"><bdi dir="ltr">₪${Math.round(j.price)}</bdi></span>` : ''}
-                    ${renderPickupChipsHtml(j.storeKey, todayCtx, status)}
-                  </div>
-                  ${j.note ? `<div class="se-note">📝 ${escapeHtml(j.note)}</div>` : ''}
+                  <button type="button" class="se-name-link" data-se-act="open-oracle" data-skey="${escapeHtml(j.storeKey)}">${escapeHtml(j.storeName)}</button>
+                  <div class="se-meta-line">${metaParts.join(' · ')}</div>
+                  ${pickupChipsHtml ? `<div class="se-row-sub">${pickupChipsHtml}</div>` : ''}
+                  ${j.note ? `<div class="se-note">${escapeHtml(j.note)}</div>` : ''}
                   ${renderOracleStripHtml(j.storeKey, todayCtx, status)}
                 </div>
               </div>
@@ -502,10 +540,7 @@ function renderJournalSection(todayCtx) {
                 <button type="button" class="se-btn ${isArmed ? 'ok' : 'primary'} sm" style="flex:1" data-se-act="${primaryAct}" data-skey="${escapeHtml(j.storeKey)}">
                   ${primaryLbl}
                 </button>
-                <button type="button" class="se-btn ghost sm" data-se-act="open-oracle" data-skey="${escapeHtml(j.storeKey)}" title="מתי נפתח ובדיקה חיה">📊</button>
-                <button type="button" class="se-btn ghost sm" data-se-act="nav-store" data-skey="${escapeHtml(j.storeKey)}" data-sname="${escapeHtml(j.storeName)}" title="נווט ב-Waze">🧭</button>
-                <button type="button" class="se-btn ghost sm" data-se-act="schedule-journal" data-skey="${escapeHtml(j.storeKey)}" title="תזמן לתאריך">📅</button>
-                <button type="button" class="se-btn ghost sm" data-se-act="edit-journal" data-skey="${escapeHtml(j.storeKey)}" title="יומן ודירוג">🛍️</button>
+                <button type="button" class="se-btn ghost sm" data-se-act="open-oracle" data-skey="${escapeHtml(j.storeKey)}">יום אחר / פרטים</button>
               </div>
             </div>
           `;
@@ -536,37 +571,37 @@ function renderSearchFocusArea(todayCtx) {
 
   const recentChips = (!state.geoCenter && !q && state.recentPlaces.length)
     ? state.recentPlaces.slice(0, 3).map((p, idx) =>
-        `<button type="button" class="se-fchip" data-se-act="pick-recent" data-idx="${idx}">🕒 ${escapeHtml(p.label)}</button>`
+        `<button type="button" class="se-fchip" data-se-act="pick-recent" data-idx="${idx}">${escapeHtml(p.label)}</button>`
       ).join('')
     : '';
 
   const geoControls = state.geoCenter
     ? `
       <div class="se-geo-bar">
-        <span class="se-geo-tag">📍 ${escapeHtml(state.geoCenter.label)} <button type="button" data-se-act="clear-geo" aria-label="נקה אזור">✕</button></span>
+        <span class="se-geo-tag">אזור: ${escapeHtml(state.geoCenter.label)} <button type="button" data-se-act="clear-geo" aria-label="נקה אזור">✕</button></span>
         <div class="se-rad-pills">
           ${[1, 2, 5, 15].map((r) => `<button type="button" class="se-fchip ${state.radiusKm === r ? 'active' : ''}" data-se-act="set-radius" data-val="${r}">${r} ק״מ</button>`).join('')}
         </div>
       </div>
-      ${q.length >= 2 ? `<div class="se-filter-row"><button type="button" class="se-fchip accent" data-se-act="geocode-query" ${state.geoLoading ? 'disabled' : ''}>${state.geoLoading ? '⏳ מחפש מקום...' : `🗺️ העבר אזור אל "${escapeHtml(q)}"`}</button></div>` : ''}`
+      ${q.length >= 2 ? `<div class="se-filter-row"><button type="button" class="se-fchip accent" data-se-act="geocode-query" ${state.geoLoading ? 'disabled' : ''}>${state.geoLoading ? 'מחפש מקום...' : `העבר אזור אל "${escapeHtml(q)}"`}</button></div>` : ''}`
     : `
       <div class="se-filter-row">
-        <button type="button" class="se-fchip" data-se-act="use-gps" ${state.geoLoading ? 'disabled' : ''}>${state.geoLoading ? '⏳ מאתר...' : '📍 קרוב אליי'}</button>
+        <button type="button" class="se-fchip" data-se-act="use-gps" ${state.geoLoading ? 'disabled' : ''}>${state.geoLoading ? 'מאתר...' : 'קרוב אליי'}</button>
         ${q.length >= 2
-          ? `<button type="button" class="se-fchip accent" data-se-act="geocode-query" ${state.geoLoading ? 'disabled' : ''}>${state.geoLoading ? '⏳ מחפש מקום...' : `🗺️ חפש סביב "${escapeHtml(q)}"`}</button>`
-          : `<button type="button" class="se-fchip" data-se-act="use-home">🏠 אזור הבית</button>${recentChips}`}
+          ? `<button type="button" class="se-fchip accent" data-se-act="geocode-query" ${state.geoLoading ? 'disabled' : ''}>${state.geoLoading ? 'מחפש מקום...' : `חפש סביב "${escapeHtml(q)}"`}</button>`
+          : `<button type="button" class="se-fchip" data-se-act="use-home">אזור הבית</button>${recentChips}`}
       </div>`;
 
   const candidatePicker = state.placeCandidates.length
     ? `
       <div class="se-place-picker">
         <div class="se-place-pick-hdr">
-          <span>📍 בחר מיקום מדויק (Google Maps)</span>
+          <span>בחר מיקום מדויק</span>
           <button type="button" class="se-place-pick-x" data-se-act="clear-candidates" aria-label="סגור">✕</button>
         </div>
         ${state.placeCandidates.map((p, idx) => `
           <button type="button" class="se-place-hit" data-se-act="pick-candidate" data-idx="${idx}">
-            <strong>📍 ${escapeHtml(p.label)}</strong>
+            <strong>${escapeHtml(p.label)}</strong>
             ${p.address ? `<span>${escapeHtml(p.address)}</span>` : ''}
           </button>
         `).join('')}
@@ -578,8 +613,8 @@ function renderSearchFocusArea(todayCtx) {
   const starRow = `
     <div class="se-filter-row">
       <button type="button" class="se-fchip ${state.minStars === 0 ? 'active' : ''}" data-se-act="set-stars" data-val="0">כל הדירוגים</button>
-      <button type="button" class="se-fchip ${state.minStars === 4 ? 'active' : ''}" data-se-act="set-stars" data-val="4"><bdi dir="ltr">★ 4.0+</bdi></button>
-      <button type="button" class="se-fchip ${state.minStars === 4.5 ? 'active' : ''}" data-se-act="set-stars" data-val="4.5"><bdi dir="ltr">★ 4.5+</bdi></button>
+      <button type="button" class="se-fchip ${state.minStars === 4 ? 'active' : ''}" data-se-act="set-stars" data-val="4"><bdi dir="ltr">4.0+</bdi></button>
+      <button type="button" class="se-fchip ${state.minStars === 4.5 ? 'active' : ''}" data-se-act="set-stars" data-val="4.5"><bdi dir="ltr">4.5+</bdi></button>
       <span class="se-res-cnt">${results.length} תוצאות</span>
     </div>
   `;
@@ -596,10 +631,9 @@ function renderSearchFocusArea(todayCtx) {
       ${oracleRow}
       ${starRow}
       <div class="se-empty">
-        <div style="font-size:28px;margin-bottom:4px">🔎</div>
         <strong>${state.geoCenter && !q ? `אין חנויות בטווח ${state.radiusKm} ק״מ מכאן` : 'לא נמצאו חנויות תואמות'}</strong>
-        ${expandHint ? `<div style="margin-top:9px"><button type="button" class="se-btn primary sm" data-se-act="set-radius" data-val="${expandHint.radius}">🔍 הרחב ל-${expandHint.radius} ק״מ (${expandHint.count} חנויות)</button></div>` : ''}
-        ${q.length >= 2 ? `<div style="margin-top:8px"><button type="button" class="se-btn primary sm" data-se-act="geocode-query">🗺️ חפש את "${escapeHtml(q)}" כמקום / כתובת</button></div>` : ''}
+        ${expandHint ? `<div style="margin-top:9px"><button type="button" class="se-btn primary sm" data-se-act="set-radius" data-val="${expandHint.radius}">הרחב ל-${expandHint.radius} ק״מ (${expandHint.count} חנויות)</button></div>` : ''}
+        ${q.length >= 2 ? `<div style="margin-top:8px"><button type="button" class="se-btn primary sm" data-se-act="geocode-query">חפש את "${escapeHtml(q)}" כמקום / כתובת</button></div>` : ''}
       </div>
     `;
   }
@@ -715,9 +749,10 @@ function updateDynamicBody(root) {
   if (!bodySlot) return;
 
   if (state.focusMode) {
-    bodySlot.innerHTML = renderBackoffBanner() + renderSearchFocusArea(todayCtx);
+    bodySlot.innerHTML = renderNotifyWhoBar() + renderBackoffBanner() + renderSearchFocusArea(todayCtx);
   } else {
     bodySlot.innerHTML = [
+      renderNotifyWhoBar(),
       renderBackoffBanner(),
       renderTriggeredSection(),
       renderActiveWatchesSection(),
@@ -865,7 +900,7 @@ function ensureShell(main) {
     <section id="se-radar-root">
       <header class="se-hdr">
         <button type="button" class="se-hdr-btn" id="se-back-hub">← בית</button>
-        <div class="se-hdr-title">🥐 SpareEat Radar</div>
+        <div class="se-hdr-title">SpareEat Radar</div>
         <div class="se-hdr-tools">
           <button type="button" class="se-hdr-btn" id="se-refresh-btn" title="רענן">↻</button>
           <button type="button" class="se-hdr-btn" id="se-cfg-btn" title="הגדרות מתקדמות">⚙️</button>
@@ -873,7 +908,7 @@ function ensureShell(main) {
       </header>
 
       <div class="se-cfg-drawer" id="se-cfg-drawer" style="display:none">
-        <div style="font-size:13px;font-weight:900;margin-bottom:6px">⚙️ הגדרות מתקדמות — SpareEat Radar v1.3.2</div>
+        <div style="font-size:13px;font-weight:900;margin-bottom:6px">⚙️ הגדרות מתקדמות — SpareEat Radar v1.3.5</div>
         <label class="v80-label">כתובת Worker</label>
         <input class="v80-input" id="se-cfg-url" dir="ltr" placeholder="https://spareeat-radar.tabakman2.workers.dev" style="margin-bottom:8px" />
         <label class="v80-label">מפתח גישה (PULSE_EDGE_TOKEN)</label>
@@ -1220,16 +1255,79 @@ function ensureShell(main) {
         });
         return;
       }
+      if (act === 'set-notify-scope') {
+        const nextScope = btn.dataset.val === 'both' ? 'both' : 'me';
+        state.notifyScope = nextScope;
+        try { localStorage.setItem(NOTIFY_SCOPE_KEY, nextScope); } catch {}
+        triggerHaptic('tap');
+        updateDynamicBody(root);
+        return;
+      }
+      if (act === 'toggle-watch-who') {
+        if (!wid || pendingWhoIds.has(wid)) return;
+        const w = state.watches.find((x) => x.watchId === wid);
+        if (!w) return;
+        const { activeUser } = getRadarConfig();
+        const prevWho = w.who || activeUser;
+        const nextWho = prevWho === 'both' ? activeUser : 'both';
+        pendingWhoIds.add(wid);
+        w.who = nextWho;
+        triggerHaptic('tap');
+        updateDynamicBody(root);
+        try {
+          await updateWatchWho(wid, nextWho);
+          const lbl = nextWho === 'both' ? 'לשנינו' : (nextWho === 'adi' ? 'לעדי בלבד' : 'לרונן בלבד');
+          showToast(`ההתראה עודכנה ${lbl}`, 'ok');
+        } catch (err) {
+          w.who = prevWho;
+          throw err;
+        } finally {
+          pendingWhoIds.delete(wid);
+          if (root.isConnected) updateDynamicBody(root);
+        }
+        return;
+      }
       if (act === 'open-oracle') {
         const cat = findCatalogStore(skey);
         const j = findJournalEntry(skey);
-        const payload = cat ? storePayloadFromCatalog(cat) : (j ? storePayloadFromJournal(j) : null);
+        const wFallback = state.watches.find((x) => getWatchKey(x) === skey);
+        const payload = cat
+          ? storePayloadFromCatalog(cat)
+          : (j
+            ? storePayloadFromJournal(j)
+            : (wFallback ? { storeKey: skey, storeId: wFallback.storeId || 0, storeName: wFallback.storeName || 'חנות', logo: wFallback.logo || '', price: wFallback.lastPrice || 0, nextPickupHour: wFallback.nextPickupHour || '' } : null));
         if (!payload) return;
         triggerHaptic('tap');
+        const initialDateIso = btn.dataset.dt || '';
         openTimingOracleModal(payload, {
           storeStat: state.statsMap?.[payload.storeKey] || null,
           statsDays: state.statsDays,
           activeWatch: findArmedWatchForStore(payload.storeKey),
+          defaultWho: getPreferredWho(),
+          initialDateIso,
+          journalEntry: j,
+          onOpenNav: () => {
+            triggerHaptic('tap');
+            openStoreNav({ lat: cat?.lat, lng: cat?.lng, name: payload.storeName });
+          },
+          onOpenSchedule: (selDate = '', selWho = '') => {
+            openScheduleModal(payload, {
+              storeStat: state.statsMap?.[payload.storeKey] || null,
+              statsDays: state.statsDays,
+              defaultWho: selWho || getPreferredWho(),
+              initialDateIso: selDate,
+              onArmed: () => {
+                exitFocusMode(root);
+                refreshAllData(root);
+              }
+            });
+          },
+          onOpenJournal: () => {
+            openJournalModal(payload, j, {
+              defaultIncrement: !j,
+              onSaved: () => refreshAllData(root)
+            });
+          },
           onArmed: () => {
             exitFocusMode(root);
             refreshAllData(root);
@@ -1260,23 +1358,28 @@ function ensureShell(main) {
         const j = findJournalEntry(skey);
         const payload = cat ? storePayloadFromCatalog(cat) : (j ? storePayloadFromJournal(j) : null);
         const todayCtx = buildTodayContext();
-        const smart = getSmartCardOption(skey, todayCtx);
+        const intent = getCardWatchIntent(skey, todayCtx);
         if (!payload) return;
         btn.disabled = true;
-        const armPayload = { ...payload };
-        if (smart && smart.isFuture && smart.startAtMs > 0) {
-          armPayload.targetDate = smart.targetDate || todayCtx.todayIso;
-          armPayload.smartStartAtMs = smart.startAtMs;
-          armPayload.smartStartLabel = smart.label;
+        const chosenWho = getPreferredWho();
+        const whoNote = chosenWho === 'both' ? ' (לשנינו)' : '';
+        const armPayload = { ...payload, who: chosenWho };
+        if (intent.targetDate) {
+          armPayload.targetDate = intent.targetDate;
+        }
+        if (intent.isFutureSmart && intent.startAtMs > 0) {
+          armPayload.smartStartAtMs = intent.startAtMs;
+          armPayload.smartStartLabel = intent.smartStartLabel;
         }
         const res = await armWatch(armPayload);
         triggerHaptic('ok');
+        const scopeWord = intent.toastScope ? ` ${intent.toastScope}` : '';
         showToast(
           res?.backoffBlocked
-            ? '🛡️ המעקב נשמר (מושהה זמנית עקב עצירת הגנה)'
-            : (smart?.isFuture
-              ? `🎯 מעקב חכם נדרך ל-${payload.storeName} (יתחיל ב-${smart.label})`
-              : `🔔 עוקב אחרי ${payload.storeName}`),
+            ? 'המעקב נשמר (מושהה זמנית עקב עצירת הגנה)'
+            : (intent.isFutureSmart && intent.smartStartLabel
+              ? `מעקב${scopeWord}${whoNote} נדרך ל-${payload.storeName} · יתחיל ${intent.smartStartLabel}`
+              : `עוקב${scopeWord}${whoNote} אחרי ${payload.storeName}`),
           res?.backoffBlocked ? 'info' : 'ok'
         );
         exitFocusMode(root);
@@ -1289,12 +1392,14 @@ function ensureShell(main) {
         const payload = cat ? storePayloadFromCatalog(cat) : (j ? storePayloadFromJournal(j) : null);
         if (!payload) return;
         btn.disabled = true;
-        const res = await armWatch(payload);
+        const chosenWho = getPreferredWho();
+        const whoNote = chosenWho === 'both' ? ' (לשנינו)' : '';
+        const res = await armWatch({ ...payload, who: chosenWho });
         triggerHaptic('ok');
         showToast(
           res?.backoffBlocked
-            ? '🛡️ המעקב נשמר (מושהה זמנית עקב עצירת הגנה)'
-            : `🔔 עוקב אחרי ${payload.storeName} (למלאי הבא)`,
+            ? 'המעקב נשמר (מושהה זמנית עקב עצירת הגנה)'
+            : `עוקב${whoNote} אחרי ${payload.storeName}`,
           res?.backoffBlocked ? 'info' : 'ok'
         );
         exitFocusMode(root);

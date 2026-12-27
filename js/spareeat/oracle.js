@@ -1,4 +1,4 @@
-// Pulse Duo — SpareEat Radar v1.3.2 Timing Oracle Engine
+// Pulse Duo — SpareEat Radar v1.3.5 Timing Oracle Engine
 // Idempotent normalization, Singleton Intl formatters, Empirical Bayes (alpha=1.2) per-DOW likelihood,
 // human-language time windows (zero raw %), Smart-Start Watch calculation & Layer-A Instant Passive Status.
 
@@ -10,7 +10,7 @@ export const FL_ADV_DOMINANT = 16;
 export const FL_NIGHT_OPEN = 32;
 
 export const DOW_SHORT_HE = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
-export const DOW_FULL_HE = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'מוצ״ש'];
+export const DOW_FULL_HE = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
 export const DOW_PREV_EVE_HE = ['מוצ״ש', 'ראשון בערב', 'שני בערב', 'שלישי בערב', 'רביעי בערב', 'חמישי בערב', 'שישי'];
 
 const EMPIRICAL_BAYES_ALPHA = 1.2;
@@ -185,12 +185,14 @@ export function normalizeStoreStat(rawStat, daysMeta = {}) {
       adv: {
         wd: parseArrWindow(rawStat.a?.wd),
         fri: parseArrWindow(rawStat.a?.fri),
-        sat: parseArrWindow(rawStat.a?.sat)
+        sat: parseArrWindow(rawStat.a?.sat),
+        friSat: parseArrWindow(rawStat.a?.fri_sat)
       },
       w2: parseArrWindow(rawStat.w2),
       pw: {
         wd: String(pwArr[0] || '').trim(),
-        fri: String(pwArr[1] || pwArr[0] || '').trim()
+        fri: String(pwArr[1] || '').trim(),
+        sat: String(pwArr[2] || '').trim()
       },
       flags: {
         fast: Boolean(fl & FL_FAST),
@@ -224,12 +226,13 @@ export function normalizeStoreStat(rawStat, daysMeta = {}) {
     adv: {
       wd: legacyBucketToWindow(rawStat.wdAdv),
       fri: legacyBucketToWindow(rawStat.friAdv),
-      sat: null
+      sat: null,
+      friSat: null
     },
     w2: (Array.isArray(rawStat.wd?.pk) && rawStat.wd.pk.length === 2)
       ? { p25: rawStat.wd.pk[1][0], p50: Math.round((rawStat.wd.pk[1][0] + rawStat.wd.pk[1][1]) / 2), p75: rawStat.wd.pk[1][1], n: Math.max(2, Math.floor((rawStat.wd.n || 4) / 2)), so: 0 }
       : null,
-    pw: { wd: String(rawStat.pw || '').trim(), fri: String(rawStat.friPw || rawStat.pw || '').trim() },
+    pw: { wd: String(rawStat.pw || '').trim(), fri: String(rawStat.friPw || '').trim(), sat: '' },
     flags: {
       fast: Boolean(rawStat.wd?.fast || rawStat.fri?.fast),
       dualFri: Boolean(rawStat.dualFri),
@@ -357,9 +360,9 @@ export function getWindowsForPickupDow(norm, pickupDow) {
   if (pickupDow === 6) {
     return {
       same: norm.same.sat,
-      adv: null,
+      adv: norm.adv.friSat || null,
       w2: null,
-      pw: norm.pw.wd || ''
+      pw: norm.pw.sat || norm.pw.wd || ''
     };
   }
   if (pickupDow === 0) {
@@ -463,7 +466,7 @@ export function computeTodayStatus(rawStat, daysMeta = {}, activeWatch = null, n
       return {
         code: 'watch_open_today',
         tone: 'live',
-        headline: `🟢 פתוח עכשיו (${items === 1 ? 'סל אחד' : `${items} סלים`})`,
+        headline: `פתוח עכשיו · ${items === 1 ? 'סל אחד' : `${items} סלים`}`,
         subline: activeWatch.lastPickupWindow ? `איסוף ${activeWatch.lastPickupWindow}` : '',
         sortMin: -1,
         tonightSortMin: 9999,
@@ -477,7 +480,7 @@ export function computeTodayStatus(rawStat, daysMeta = {}, activeWatch = null, n
     return {
       code: 'watch_sold_out_today',
       tone: 'passed',
-      headline: '⚫ נפתח היום וכבר אזל',
+      headline: 'נפתח היום וכבר אזל',
       subline: w2Upcoming
         ? `צפוי גל שני היום ${formatOracleWindow(todayWinsW.w2, { compact: true })}`
         : 'עודכן ממעקב פעיל',
@@ -537,7 +540,7 @@ export function computeTodayStatus(rawStat, daysMeta = {}, activeWatch = null, n
       return {
         code: 'tonight_for_tomorrow',
         tone: 'evening',
-        headline: `🌙 נפתח הערב למחר ${formatOracleWindow(tonightAdv, { compact: true })}`,
+        headline: `נפתח הערב למחר ${formatOracleWindow(tonightAdv, { compact: true })}`,
         subline: norm.note || '',
         sortMin: tonightAdv.p50,
         tonightSortMin,
@@ -550,7 +553,7 @@ export function computeTodayStatus(rawStat, daysMeta = {}, activeWatch = null, n
       return {
         code: 'override_note_only',
         tone: 'soon',
-        headline: `💡 ${norm.note}`,
+        headline: `${norm.note}`,
         subline: '',
         sortMin: 9999,
         tonightSortMin: 9999,
@@ -578,7 +581,7 @@ export function computeTodayStatus(rawStat, daysMeta = {}, activeWatch = null, n
       return {
         code: 'tonight_for_tomorrow',
         tone: 'evening',
-        headline: `🌙 נפתח הערב למחר ${formatOracleWindow(tonightAdv, { compact: true })}`,
+        headline: `נפתח הערב למחר ${formatOracleWindow(tonightAdv, { compact: true })}`,
         subline: `לרוב ללא איסוף בימי ${DOW_SHORT_HE[todayDow]}`,
         sortMin: tonightAdv.p50,
         tonightSortMin,
@@ -591,7 +594,7 @@ export function computeTodayStatus(rawStat, daysMeta = {}, activeWatch = null, n
     return {
       code: 'off_today',
       tone: 'off',
-      headline: `⚪ לרוב ללא סלים בימי ${DOW_SHORT_HE[todayDow]}`,
+      headline: `לרוב ללא סלים בימי ${DOW_SHORT_HE[todayDow]}`,
       subline: nxt ? `הבא הצפוי: ${nxt}` : '',
       sortMin: 9999,
       tonightSortMin: 9999,
@@ -601,7 +604,7 @@ export function computeTodayStatus(rawStat, daysMeta = {}, activeWatch = null, n
     };
   }
 
-  const fastTag = norm.flags.fast ? ' • ⚡ נחטף מהר' : '';
+  const fastTag = norm.flags.fast ? ' · נחטף מהר' : '';
   const sameWin = todayWins.same;
   const w2Win = todayWins.w2;
   const isStrongToday = todayLk.tier === 'always' || todayLk.tier === 'likely';
@@ -609,7 +612,7 @@ export function computeTodayStatus(rawStat, daysMeta = {}, activeWatch = null, n
   if (sameWin) {
     const winTxt = formatOracleWindow(sameWin, { compact: true });
     if (nowMin < sameWin.p25) {
-      const prefix = isStrongToday ? '⏳ צפוי היום' : '⏳ אולי היום';
+      const prefix = isStrongToday ? 'צפוי היום' : 'אולי היום';
       return {
         code: 'upcoming_today',
         tone: 'soon',
@@ -628,7 +631,7 @@ export function computeTodayStatus(rawStat, daysMeta = {}, activeWatch = null, n
       return {
         code: 'in_window_now',
         tone: 'now',
-        headline: `🎯 חלון פתיחה עכשיו (${winTxt})${fastTag}`,
+        headline: `חלון פתיחה עכשיו (${winTxt})${fastTag}`,
         subline: 'שווה לבדוק מצב חי או להפעיל מעקב',
         sortMin: nowMin,
         tonightSortMin,
@@ -643,7 +646,7 @@ export function computeTodayStatus(rawStat, daysMeta = {}, activeWatch = null, n
       return {
         code: inW2 ? 'in_w2_now' : 'upcoming_w2',
         tone: inW2 ? 'now' : 'soon',
-        headline: inW2 ? `🎯 גל שני עכשיו (${w2Txt})${fastTag}` : `⏳ צפוי גל שני היום ${w2Txt}${fastTag}`,
+        headline: inW2 ? `גל שני עכשיו (${w2Txt})${fastTag}` : `צפוי גל שני היום ${w2Txt}${fastTag}`,
         subline: `גל ראשון (${winTxt}) כבר עבר`,
         sortMin: inW2 ? nowMin : w2Win.p50,
         tonightSortMin,
@@ -656,7 +659,7 @@ export function computeTodayStatus(rawStat, daysMeta = {}, activeWatch = null, n
       return {
         code: 'passed_today_tonight_adv',
         tone: 'evening',
-        headline: `🌙 נפתח הערב למחר ${formatOracleWindow(tonightAdv, { compact: true })}`,
+        headline: `נפתח הערב למחר ${formatOracleWindow(tonightAdv, { compact: true })}`,
         subline: `חלון היום (${winTxt}) כנראה עבר`,
         sortMin: tonightAdv.p50,
         tonightSortMin,
@@ -669,7 +672,7 @@ export function computeTodayStatus(rawStat, daysMeta = {}, activeWatch = null, n
     return {
       code: 'passed_today',
       tone: 'passed',
-      headline: `✓ חלון היום (${winTxt}) כנראה עבר`,
+      headline: `חלון היום (${winTxt}) כנראה עבר`,
       subline: nxt ? `הבא הצפוי: ${nxt}` : '',
       sortMin: 9999,
       tonightSortMin: 9999,
@@ -684,7 +687,7 @@ export function computeTodayStatus(rawStat, daysMeta = {}, activeWatch = null, n
     return {
       code: 'tonight_for_tomorrow',
       tone: 'evening',
-      headline: `🌙 נפתח הערב למחר ${formatOracleWindow(tonightAdv, { compact: true })}${fastTag}`,
+      headline: `נפתח הערב למחר ${formatOracleWindow(tonightAdv, { compact: true })}${fastTag}`,
       subline: 'חנות שפותחת סלים יום מראש',
       sortMin: tonightAdv.p50,
       tonightSortMin,
@@ -697,8 +700,8 @@ export function computeTodayStatus(rawStat, daysMeta = {}, activeWatch = null, n
     return {
       code: 'opened_yesterday_eve',
       tone: 'passed',
-      headline: `🌙 סל היום נפתח לרוב כבר אמש (${formatOracleWindow(todayWins.adv, { compact: true })})`,
-      subline: norm.flags.fast ? '⚡ לרוב נחטף כבר בערב שלפני' : '',
+      headline: `סל היום נפתח לרוב אמש (${formatOracleWindow(todayWins.adv, { compact: true })})`,
+      subline: norm.flags.fast ? 'לרוב נחטף כבר בערב שלפני' : '',
       sortMin: 9999,
       tonightSortMin: 9999,
       expectedToday: false,
@@ -711,7 +714,7 @@ export function computeTodayStatus(rawStat, daysMeta = {}, activeWatch = null, n
     return {
       code: 'fast_unknown_time',
       tone: 'soon',
-      headline: `⚡ נפתח לרוב בימי ${DOW_SHORT_HE[todayDow]} ונחטף מהר`,
+      headline: `נפתח לרוב בימי ${DOW_SHORT_HE[todayDow]} · נחטף מהר`,
       subline: 'מומלץ מעקב חי',
       sortMin: 12 * 60,
       tonightSortMin,
@@ -814,8 +817,8 @@ export function buildScheduleOracleTip(rawStat, daysMeta = {}, targetDateIso = '
   if (plan.sameWindowText) parts.push(`באותו היום: ${plan.sameWindowText}`);
   if (plan.w2WindowText) parts.push(`גל נוסף: ${plan.w2WindowText}`);
   const verdict = `יום ${plan.dayNameHe}: ${plan.likelihood.label}`;
-  if (!parts.length) return `📊 ${verdict}${plan.fast && plan.likelihood.tier !== 'none' ? ' • ⚡ נחטף מהר' : ''}`;
-  return `📊 ${verdict} — ${parts.join(' • ')}${plan.fast ? ' • ⚡ נחטף מהר' : ''}`;
+  if (!parts.length) return `${verdict}${plan.fast && plan.likelihood.tier !== 'none' ? ' · נחטף מהר' : ''}`;
+  return `${verdict} — ${parts.join(' · ')}${plan.fast ? ' · נחטף מהר' : ''}`;
 }
 
 /**
@@ -840,24 +843,221 @@ export function getStorePickupWindowDisplay(rawStat, activeWatch = null, nowMsOr
     }
   }
 
-  // 2. Calibrated historical pickup windows (pw: [wd, fri])
+  // 2. Calibrated historical pickup windows (pw: [wd, fri, sat])
   const norm = normalizeStoreStat(rawStat);
   if (!norm || !norm.pw) return null;
   const wd = fmtWin(norm.pw.wd);
   const fri = fmtWin(norm.pw.fri);
-  if (!wd && !fri) return null;
+  const sat = fmtWin(norm.pw.sat);
+  if (!wd && !fri && !sat) return null;
 
   if (todayDow === 5) {
     const p = fri || wd;
-    return { primary: p, dayTag: fri ? 'שישי' : '', friAlt: '', isLive: false };
+    if (p) return { primary: p, dayTag: fri ? 'שישי' : '', friAlt: '', isLive: false };
   }
   if (tomorrowDow === 5 && status?.expectedTonightForTomorrow) {
     const p = fri || wd;
-    return { primary: p, dayTag: 'מחר ו׳', friAlt: '', isLive: false };
+    if (p) return { primary: p, dayTag: 'מחר ו׳', friAlt: '', isLive: false };
+  }
+  if (todayDow === 6) {
+    const p = sat || wd;
+    if (p) return { primary: p, dayTag: sat ? 'שבת' : '', friAlt: '', isLive: false };
+  }
+  if (tomorrowDow === 6 && status?.expectedTonightForTomorrow) {
+    const p = sat || wd;
+    if (p) return { primary: p, dayTag: 'מחר ש׳', friAlt: '', isLive: false };
   }
   if (wd) {
     const friAlt = (fri && fri !== wd) ? fri : '';
     return { primary: wd, dayTag: '', friAlt, isLive: false };
   }
-  return { primary: fri, dayTag: 'שישי', friAlt: '', isLive: false };
+  if (fri) return { primary: fri, dayTag: 'שישי', friAlt: '', isLive: false };
+  return { primary: sat, dayTag: 'שבת', friAlt: '', isLive: false };
+}
+
+/**
+ * Concise 1-line expected drop forecast for an Active Watch card (respects targetDate if set, or today/tonight).
+ */
+export function buildWatchForecastSummary(rawStat, daysMeta = {}, watch = null, nowMsOrCtx = Date.now()) {
+  if (!watch || !rawStat) return null;
+  const ctx = (nowMsOrCtx && typeof nowMsOrCtx === 'object')
+    ? nowMsOrCtx
+    : buildTodayContext(Number(nowMsOrCtx) || Date.now());
+
+  if (watch.targetDate && /^\d{4}-\d{2}-\d{2}$/.test(watch.targetDate) && watch.targetDate > ctx.todayIso) {
+    const plan = buildDayPlan(rawStat, daysMeta, watch.targetDate, ctx.nowMs);
+    if (plan.likelihood.tier === 'unknown') return null;
+    const parts = [];
+    if (plan.advWindow) {
+      parts.push(`${plan.prevEveHe} ${formatOracleWindow(plan.advWindow, { compact: true })}`);
+    }
+    if (plan.sameWindow) {
+      parts.push(`באותו יום ${formatOracleWindow(plan.sameWindow, { compact: true })}`);
+    } else if (plan.w2Window) {
+      parts.push(`גל נוסף ${formatOracleWindow(plan.w2Window, { compact: true })}`);
+    }
+    if (parts.length) {
+      const fastTag = plan.fast ? ' · נחטף מהר' : '';
+      return {
+        tone: plan.advWindow && !plan.sameWindow ? 'evening' : 'soon',
+        headline: `צפי פתיחה: ${parts.join(' · ')}${fastTag}`,
+        subline: plan.likelihood.label && plan.likelihood.tier !== 'always' ? `יום ${plan.dayNameHe}: ${plan.likelihood.label}` : ''
+      };
+    }
+    if (plan.likelihood.tier === 'none' || plan.likelihood.tier === 'rare') {
+      return {
+        tone: 'off',
+        headline: `יום ${plan.dayNameHe}: ${plan.likelihood.label}`,
+        subline: ''
+      };
+    }
+    return null;
+  }
+
+  const st = computeTodayStatus(rawStat, daysMeta, watch, ctx);
+  if (!st.headline) return null;
+  return { tone: st.tone, headline: st.headline, subline: st.subline || '' };
+}
+
+function parsePickupEndMin(pwStr = '') {
+  const m = String(pwStr || '').trim().match(/(\d{1,2}):(\d{2})\s*[-–—]\s*(\d{1,2}):(\d{2})/);
+  if (!m) return -1;
+  const h1 = Number(m[1]), m1 = Number(m[2]);
+  const h2 = Number(m[3]), m2 = Number(m[4]);
+  if (h1 > 23 || m1 > 59 || h2 > 23 || m2 > 59) return -1;
+  const startMin = h1 * 60 + m1;
+  let endMin = h2 * 60 + m2;
+  if (endMin <= startMin) endMin += 1440; // overnight window (e.g. 23:30-00:30)
+  return endMin;
+}
+
+/**
+ * Computes the clear, intent-first 1-tap primary watch action for a store card:
+ * - "עקוב להיום"    -> today is still expected / in window (smartStart if future, else immediate)
+ * - "עקוב למחר"     -> tonight advance drop for tomorrow, OR today's pickup window physically ended / sold out / closed today
+ * - "עקוב ליום X"   -> today over AND tomorrow is closed (e.g. Fri afternoon for kosher store -> Sun)
+ * - "עקוב לסל הבא"  -> insufficient data OR statistical window passed while today's pickup is still open (zero missed late drops)
+ */
+export function computePrimaryWatchIntent(rawStat, daysMeta = {}, activeWatch = null, nowMsOrCtx = Date.now(), preStatus = null) {
+  const ctx = (nowMsOrCtx && typeof nowMsOrCtx === 'object')
+    ? nowMsOrCtx
+    : buildTodayContext(Number(nowMsOrCtx) || Date.now());
+  const { nowMs, todayIso, tomorrowIso, todayDow, tomorrowDow, nowMin } = ctx;
+  const fallbackNext = {
+    intent: 'next_any',
+    baseLabel: 'עקוב לסל הבא',
+    toastScope: 'לסל הבא',
+    targetDate: '',
+    startAtMs: 0,
+    smartStartLabel: '',
+    isFutureSmart: false
+  };
+
+  const norm = normalizeStoreStat(rawStat, daysMeta);
+  if (!norm) return fallbackNext;
+
+  const status = preStatus || computeTodayStatus(norm, daysMeta, activeWatch, ctx);
+  const todayWins = getWindowsForPickupDow(norm, todayDow);
+  const todayLk = evaluateDayLikelihood(norm, daysMeta, todayDow);
+  const tomorrowLk = evaluateDayLikelihood(norm, daysMeta, tomorrowDow);
+
+  // 1. Tonight opens in advance for tomorrow
+  if (status.code === 'tonight_for_tomorrow' || status.code === 'passed_today_tonight_adv') {
+    const advCand = computeSmartStartForDate(norm, tomorrowIso, { horizon: 'adv', nowMs, daysMeta });
+    const isFutureSmart = Boolean(advCand && advCand.isFuture && advCand.startAtMs > 0);
+    return {
+      intent: 'tomorrow',
+      baseLabel: 'עקוב למחר',
+      toastScope: 'למחר',
+      targetDate: tomorrowIso,
+      startAtMs: isFutureSmart ? advCand.startAtMs : 0,
+      smartStartLabel: isFutureSmart ? advCand.label : '',
+      isFutureSmart
+    };
+  }
+
+  const nearMidnightCutoff = nowMin >= (23 * 60 + 45);
+
+  // 2. Still expected / open today (upcoming, in-window, wave-2, or fast-today; skip near 23:55 expiry)
+  if (
+    !nearMidnightCutoff && (
+      status.code === 'upcoming_today' ||
+      status.code === 'upcoming_w2' ||
+      status.code === 'in_window_now' ||
+      status.code === 'in_w2_now' ||
+      status.code === 'fast_unknown_time' ||
+      status.code === 'watch_open_today'
+    )
+  ) {
+    const useSmart = status.code === 'upcoming_today' || status.code === 'upcoming_w2';
+    const sameCand = useSmart
+      ? computeSmartStartForDate(norm, todayIso, { horizon: 'same', nowMs, daysMeta })
+      : null;
+    const isFutureSmart = Boolean(sameCand && sameCand.isFuture && sameCand.startAtMs > 0);
+    return {
+      intent: 'today',
+      baseLabel: 'עקוב להיום',
+      toastScope: 'להיום',
+      targetDate: todayIso,
+      startAtMs: isFutureSmart ? sameCand.startAtMs : 0,
+      smartStartLabel: isFutureSmart ? sameCand.label : '',
+      isFutureSmart
+    };
+  }
+
+  // 3. Check if today is physically / definitively over (never lock to tomorrow while late same-day drop is still possible!)
+  const liveTodayPw = (activeWatch && activeWatch.lastPickupDate === todayIso && activeWatch.lastPickupWindow)
+    ? activeWatch.lastPickupWindow
+    : '';
+  const todayPickupEndMin = parsePickupEndMin(liveTodayPw || todayWins.pw || '');
+  const pickupEndedToday = todayPickupEndMin > 0 && nowMin >= (todayPickupEndMin - 10);
+  const w2StillPossible = Boolean(todayWins.w2 && nowMin <= (todayWins.w2.p75 + 15));
+  const todayDefinitelyOver = Boolean(
+    nearMidnightCutoff ||
+    pickupEndedToday ||
+    todayLk.tier === 'none' ||
+    (status.code === 'watch_sold_out_today' && !w2StillPossible)
+  );
+
+  if (todayDefinitelyOver) {
+    // 3a. Tomorrow is viable (not strictly closed)
+    if (tomorrowLk.tier === 'always' || tomorrowLk.tier === 'likely' || tomorrowLk.tier === 'sometimes') {
+      const smartTmrw = computeSmartStartForDate(norm, tomorrowIso, { horizon: 'auto', nowMs, daysMeta });
+      const isFutureSmart = Boolean(smartTmrw && smartTmrw.isFuture && smartTmrw.startAtMs > 0);
+      return {
+        intent: 'tomorrow',
+        baseLabel: 'עקוב למחר',
+        toastScope: 'למחר',
+        targetDate: tomorrowIso,
+        startAtMs: isFutureSmart ? smartTmrw.startAtMs : 0,
+        smartStartLabel: isFutureSmart ? smartTmrw.label : '',
+        isFutureSmart
+      };
+    }
+
+    // 3b. Tomorrow is closed (e.g. Fri afternoon for a kosher store closed on Shabbat) -> jump to next likely day
+    if (tomorrowLk.tier === 'none') {
+      for (let off = 2; off <= 6; off++) {
+        const nextIso = addDaysISO(todayIso, off);
+        const nextDow = dowOfISO(nextIso);
+        const lk = evaluateDayLikelihood(norm, daysMeta, nextDow);
+        if (lk.tier === 'always' || lk.tier === 'likely') {
+          const smartNxt = computeSmartStartForDate(norm, nextIso, { horizon: 'auto', nowMs, daysMeta });
+          const isFutureSmart = Boolean(smartNxt && smartNxt.isFuture && smartNxt.startAtMs > 0);
+          return {
+            intent: 'next_day',
+            baseLabel: `עקוב ליום ${DOW_SHORT_HE[nextDow]}`,
+            toastScope: `ליום ${DOW_FULL_HE[nextDow]}`,
+            targetDate: nextIso,
+            startAtMs: isFutureSmart ? smartNxt.startAtMs : 0,
+            smartStartLabel: isFutureSmart ? smartNxt.label : '',
+            isFutureSmart
+          };
+        }
+      }
+    }
+  }
+
+  // 4. Default safe catch-all: "עקוב לסל הבא" (48h immediate — catches late drop today AND tomorrow)
+  return fallbackNext;
 }

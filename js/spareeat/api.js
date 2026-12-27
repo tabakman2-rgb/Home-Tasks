@@ -1,9 +1,9 @@
-// Pulse Duo — SpareEat Radar v1.3.2 API, 0ms Cache, Anonymous Live Box, Hybrid AI Audit & LRU Photos
+// Pulse Duo — SpareEat Radar v1.3.5 API, 0ms Cache, Anonymous Live Box, Hybrid AI Audit & LRU Photos
 import { getPulseConfig, saveEdgeOverrides, IMAGE_CACHE_NAME } from '../vouchers/config.js';
 import {
   addDaysISO, todayIsraelISO, formatMinHHMM, israelLocalToUtcMs, nowIsraelMinutes,
   buildScheduleOracleTip, computeTodayStatus
-} from './oracle.js?v=1.3.2';
+} from './oracle.js?v=1.3.5';
 
 export { addDaysISO, todayIsraelISO, formatMinHHMM, israelLocalToUtcMs, nowIsraelMinutes };
 
@@ -141,6 +141,13 @@ export async function armWatch(payload) {
 
 export async function cancelWatch(watchId, hard = false) {
   return radarFetch(`/watches/${encodeURIComponent(watchId)}${hard ? '?hard=1' : ''}`, { method: 'DELETE' });
+}
+
+export async function updateWatchWho(watchId, who) {
+  return radarFetch(`/watches/${encodeURIComponent(watchId)}/who`, {
+    method: 'POST',
+    body: { who }
+  });
 }
 
 export async function rearmWatch(watchId, opts = {}) {
@@ -627,6 +634,8 @@ export function formatNextPickupHe(isoStr = '') {
   const m = String(isoStr || '').match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/);
   if (!m) return '';
   const [, dIso, hhmm] = m;
+  const targetUtcMs = israelLocalToUtcMs(dIso, hhmm);
+  if (targetUtcMs > 0 && targetUtcMs <= Date.now()) return '';
   const today = todayIsraelISO(0);
   const tomorrow = todayIsraelISO(1);
   if (dIso === today) return `היום ${hhmm}`;
