@@ -1,5 +1,5 @@
-// Pulse Duo v8.9.1 — Calibrated Wallet Config, Israeli Brand Identity Engine, Clean OCR & Duplicate-Tombstone Guard
-export const APP_VERSION = '8.9.1';
+// Pulse Duo v8.9.2 — Calibrated Wallet Config, Smart 3-Tier Expiry, Dynamic Card Description & Duplicate-Tombstone Guard
+export const APP_VERSION = '8.9.2';
 export const IMAGE_CACHE_NAME = 'pulse-duo-media-v1';
 export const ZOMBIE_TIMEOUT_MS = 45 * 1000;
 export const DEFAULT_EDGE_URL = 'https://pulse-duo-edge.tabakman2.workers.dev';
@@ -240,6 +240,56 @@ export function getCleanCardNotes(v = {}) {
   return txt.replace(/[•|,-]{2,}/g, ' • ').replace(/^[\s•|,-]+|[\s•|,-]+$/g, '').replace(/\s{2,}/g, ' ').trim();
 }
 
+const GENERIC_MONEY_WORDS_RE = /(?:שובר|תו|קני(?:יה|ה)|מתנה|כספי|דיגיטלי|כרטיס|נטען|גיפט|קארד|קופון|בשווי|בסכום|רשת|סניפי|אתר|מסעדת|חנות|gift|card|voucher|שח|nis|ils)/gi;
+
+export function getCardDescriptionLine(v = {}, displayName = '') {
+  if (!v || typeof v !== 'object') return '';
+  const norm = (s) => String(s || '').replace(/[׳'״"`.,\-–_₪+]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+  const dispNorm = norm(displayName || getVoucherDisplayName(v));
+  const provNorm = norm(v.provider);
+  const codeRaw = String(v.code || '').replace(/\s+/g, '');
+  const parts = [];
+
+  const rawTitle = String(v.title || '').trim();
+  if (rawTitle && !isPlaceholderMerchant(rawTitle)) {
+    let leftover = norm(rawTitle);
+    if (dispNorm) leftover = leftover.split(dispNorm).join(' ');
+    if (provNorm) leftover = leftover.split(provNorm).join(' ');
+    leftover = leftover
+      .replace(GENERIC_MONEY_WORDS_RE, ' ')
+      .replace(/\b\d+(?:\.\d+)?\b/g, ' ')
+      .replace(/(?:^|\s)[למבהו](?=\s|$)/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const isRedundant = leftover.length < 2;
+    if (!isRedundant && (!codeRaw || !rawTitle.replace(/\s+/g, '').includes(codeRaw))) {
+      parts.push(rawTitle);
+    }
+  }
+
+  const rawTerms = stripCvvMentionsClient(v.termsShort || '').trim();
+  const cleanNotes = getCleanCardNotes(v);
+  const extra = rawTerms || cleanNotes;
+  if (extra) {
+    const eNorm = norm(extra);
+    const alreadyIn = parts.some((p) => norm(p).includes(eNorm) || eNorm.includes(norm(p)));
+    const isJustNameOrProv = !eNorm || eNorm === dispNorm || eNorm === provNorm;
+    if (!alreadyIn && !isJustNameOrProv && (!codeRaw || !extra.replace(/\s+/g, '').includes(codeRaw))) {
+      parts.push(extra);
+    }
+  }
+
+  const minOrd = Number(v.minOrderAgorot) || 0;
+  if (minOrd > 0) {
+    const joined = parts.join(' ');
+    if (!/מינ|הזמנ|מעל/.test(joined)) {
+      parts.push(`מינ׳ הזמנה ${formatIlsShort(minOrd)}`);
+    }
+  }
+
+  return parts.join(' · ').slice(0, 84).trim();
+}
+
 export function formatIlsShort(agorot = 0) {
   const val = (Number(agorot) || 0) / 100;
   if (val <= 0) return '₪0';
@@ -304,15 +354,19 @@ export function getExpiryStatus(expiryDate = '') {
   }
   const today = todayLocalISO();
   const daysLeft = diffDaysISOClient(today, exp);
-  const shortDate = `${exp.slice(8, 10)}/${exp.slice(5, 7)}/${exp.slice(2, 4)}`;
-  const monthYear = `${exp.slice(5, 7)}/${exp.slice(2, 4)}`;
+  const dayMonth = `${exp.slice(8, 10)}/${exp.slice(5, 7)}`;
+  const shortDate = `${dayMonth}/${exp.slice(2, 4)}`;
   if (daysLeft === null) return { hasExpiry: false, daysLeft: null, tone: 'none', label: '', shortDate };
-  if (daysLeft < 0) return { hasExpiry: true, daysLeft, tone: 'expired', label: `פג לפני ${Math.abs(daysLeft)} ימים`, shortDate };
+  if (daysLeft < 0) {
+    const absD = Math.abs(daysLeft);
+    return { hasExpiry: true, daysLeft, tone: 'expired', label: absD <= 14 ? `פג לפני ${absD} ימים` : `פג ${shortDate}`, shortDate };
+  }
   if (daysLeft === 0) return { hasExpiry: true, daysLeft, tone: 'urgent', label: 'פג היום!', shortDate };
   if (daysLeft === 1) return { hasExpiry: true, daysLeft, tone: 'urgent', label: 'פג מחר!', shortDate };
   if (daysLeft <= 7) return { hasExpiry: true, daysLeft, tone: 'urgent', label: `עוד ${daysLeft} ימים`, shortDate };
-  if (daysLeft <= 30) return { hasExpiry: true, daysLeft, tone: 'soon', label: `עוד ${daysLeft} ימים`, shortDate };
-  return { hasExpiry: true, daysLeft, tone: 'calm', label: `עד ${monthYear}`, shortDate };
+  if (daysLeft <= 14) return { hasExpiry: true, daysLeft, tone: 'soon', label: `עוד ${daysLeft} ימים`, shortDate };
+  if (daysLeft <= 45) return { hasExpiry: true, daysLeft, tone: 'soon', label: `עד ${dayMonth}`, shortDate };
+  return { hasExpiry: true, daysLeft, tone: 'calm', label: `עד ${shortDate}`, shortDate };
 }
 
 export function computeQuickExpiryPreset(preset = '') {

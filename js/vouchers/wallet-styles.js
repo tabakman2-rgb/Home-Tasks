@@ -1,4 +1,4 @@
-// Pulse Duo v8.9.1 — Calm Wallet Monochrome SVG Icons & Design System Stylesheet (<22 KB)
+// Pulse Duo v8.9.2 — Calm Wallet Monochrome SVG Icons & Design System Stylesheet (<24 KB)
 import { injectModalStyles } from './ui-modals.js';
 
 const SVG_PATHS = {
@@ -20,7 +20,8 @@ const SVG_PATHS = {
   bag: '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/>',
   film: '<rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/>',
   spark: '<path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/>',
-  tag: '<path d="M12 2H2v10l9.29 9.29c.94.94 2.48.94 3.42 0l6.58-6.58c.94-.94.94-2.48 0-3.42L12 2Z"/><path d="M7 7h.01"/>'
+  tag: '<path d="M12 2H2v10l9.29 9.29c.94.94 2.48.94 3.42 0l6.58-6.58c.94-.94.94-2.48 0-3.42L12 2Z"/><path d="M7 7h.01"/>',
+  copy: '<rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'
 };
 
 export function svgIco(name, size = 16) {
@@ -37,10 +38,11 @@ export function getCategorySvgIcon(catId = '', size = 18) {
 
 export function injectWalletStyles() {
   injectModalStyles();
-  if (document.getElementById('v89-wallet-style')) return;
+  if (document.getElementById('v892-wallet-style')) return;
+  document.getElementById('v89-wallet-style')?.remove();
   document.getElementById('v80-wallet-style')?.remove();
   const style = document.createElement('style');
-  style.id = 'v89-wallet-style';
+  style.id = 'v892-wallet-style';
   style.textContent = `
     :root, html.dark {
       --vw-surface: rgba(17, 24, 39, 0.94);
@@ -75,7 +77,7 @@ export function injectWalletStyles() {
 
     #v80-wallet-root {
       direction: rtl; width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box;
-      padding: 4px 0 calc(112px + env(safe-area-inset-bottom)); margin: 0;
+      padding: 8px 0 calc(112px + env(safe-area-inset-bottom)); margin: 0;
       font-family: 'Heebo', -apple-system, BlinkMacSystemFont, sans-serif; position: relative;
     }
     #v80-wallet-root > * { max-width: 100%; min-width: 0; box-sizing: border-box; }
@@ -98,7 +100,7 @@ export function injectWalletStyles() {
       color: #0f172a; border-color: rgba(15, 23, 42, 0.09); box-shadow: 0 8px 22px rgba(15, 23, 42, 0.07);
     }
     .vw-hero-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .vw-hero-label { font-size: 13.5px; font-weight: 700; opacity: 0.72; letter-spacing: -0.01em; }
+    .vw-hero-label { font-size: 13.5px; font-weight: 700; opacity: 0.88; letter-spacing: -0.01em; }
     .vw-ico-btn {
       width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--vw-border);
       background: rgba(148, 163, 184, 0.12); color: inherit;
@@ -230,9 +232,12 @@ export function injectWalletStyles() {
     .vw-card {
       position: relative; overflow: hidden; width: 100%; box-sizing: border-box;
       background: var(--vw-surface); color: var(--vw-text); border: 1px solid var(--vw-border);
-      border-radius: 16px; padding: 13px 14px; display: flex; align-items: center; gap: 12px;
+      border-radius: 16px; padding: 0; display: flex; flex-direction: column;
       cursor: pointer; text-align: right; contain: layout style;
       transition: transform 0.12s ease, border-color 0.15s ease;
+    }
+    .vw-card-top {
+      display: flex; align-items: center; gap: 12px; padding: 12px 14px; width: 100%; box-sizing: border-box;
     }
     .vw-card:active { transform: scale(0.985); }
     .vw-card.is-pressing { transform: scale(0.978); border-color: var(--vw-accent); }
@@ -261,9 +266,53 @@ export function injectWalletStyles() {
       background: var(--vw-accent-soft); color: #a5b4fc; flex-shrink: 0;
     }
     html:not(.dark) .vw-stack-pill { color: #4f46e5; }
-    .vw-card-meta { font-size: 13px; font-weight: 500; color: var(--vw-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .vw-card-desc {
+      font-size: 12.5px; font-weight: 600; color: var(--vw-text); opacity: 0.78;
+      line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .vw-card-meta { font-size: 12.5px; font-weight: 500; color: var(--vw-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .vw-meta-warn { color: var(--vw-warn); font-weight: 700; }
     .vw-meta-danger { color: var(--vw-danger); font-weight: 700; }
+    .vw-meta-calm { color: var(--vw-muted); font-weight: 600; }
+
+    .vw-code-bar {
+      display: flex; align-items: center; gap: 6px; padding: 6px 10px 7px;
+      border-top: 1px solid var(--vw-border);
+      background: rgba(15, 23, 42, 0.028);
+    }
+    html.dark .vw-code-bar { background: rgba(255, 255, 255, 0.032); }
+    .vw-code-copy {
+      flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 4px 8px; border-radius: 9px; border: 1px solid transparent;
+      background: transparent; color: var(--vw-text); font-family: inherit; cursor: pointer;
+      transition: background 0.14s ease, transform 0.1s ease;
+    }
+    .vw-code-copy:active { transform: scale(0.985); background: var(--vw-accent-soft); }
+    .vw-code-left { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+    .vw-code-ico { color: var(--vw-accent); display: inline-flex; flex-shrink: 0; opacity: 0.9; }
+    html.dark .vw-code-ico { color: #a5b4fc; }
+    .vw-code-mono {
+      font-family: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace;
+      font-size: 13.5px; font-weight: 700; letter-spacing: 0.035em;
+      direction: ltr; unicode-bidi: isolate;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .vw-code-act {
+      font-size: 11.5px; font-weight: 700; padding: 2.5px 9px; border-radius: 999px;
+      background: var(--vw-accent-soft); color: var(--vw-accent);
+      flex-shrink: 0; white-space: nowrap; transition: background 0.15s ease, color 0.15s ease;
+    }
+    html.dark .vw-code-act { color: #c7d2fe; }
+    .vw-code-copy.is-copied .vw-code-act { background: rgba(16, 185, 129, 0.18); color: var(--vw-ok); }
+    .vw-cvv-copy {
+      display: inline-flex; align-items: center; gap: 4px; padding: 5px 9px; border-radius: 9px;
+      border: 1px solid var(--vw-border); background: var(--vw-surface-2); color: var(--vw-text);
+      font-size: 11.5px; font-weight: 700; font-family: inherit; cursor: pointer; flex-shrink: 0; white-space: nowrap;
+      transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+    }
+    .vw-cvv-copy:active { transform: scale(0.96); }
+    .vw-cvv-copy.is-copied { border-color: rgba(16, 185, 129, 0.45); color: var(--vw-ok); }
+    .vw-cvv-val { font-family: ui-monospace, 'SF Mono', monospace; direction: ltr; unicode-bidi: isolate; }
 
     .vw-card-right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
     .vw-card-amount { font-size: 19px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }

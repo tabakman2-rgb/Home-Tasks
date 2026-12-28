@@ -1,8 +1,9 @@
-// Pulse Duo v8.9.1 — Pure Wallet Dataset, Filter/Sort & Calm 2-Line Card Builders (<18 KB)
+// Pulse Duo v8.9.2 — Pure Wallet Dataset, Filter/Sort & Actionable Card Builders (<20 KB)
 import {
   APP_VERSION, VOUCHER_CATEGORIES, getCategoryMeta, getBrandTheme,
   getVoucherDisplayName, isVoucherZombie, isVoucherActive, isVoucherTrulyActionable,
-  isPlaceholderMerchant, formatIlsShort, formatIlsWhole, formatBytesMB, escapeHtml, getExpiryStatus, todayLocalISO
+  formatCardDisplay, getCardDescriptionLine,
+  formatIlsShort, formatIlsWhole, formatBytesMB, escapeHtml, getExpiryStatus, todayLocalISO
 } from './config.js';
 import { voucherState } from './queue-service.js';
 import { svgIco, getCategorySvgIcon } from './wallet-styles.js';
@@ -91,7 +92,7 @@ export function filterAndSortVouchers(list, { filter, search, sortBy, includeArc
       const exp = getExpiryStatus(v.expiryDate);
       return Boolean(exp.hasExpiry && exp.daysLeft !== null && exp.daysLeft <= 30);
     }
-    const hay = [v.merchant, v.provider, v.title, v.code, v.notes, v.category, v.createdBy === 'adi' ? 'עדי' : 'רונן']
+    const hay = [v.merchant, v.provider, v.title, v.code, v.notes, v.termsShort, v.category, v.createdBy === 'adi' ? 'עדי' : 'רונן']
       .filter(Boolean).join(' ').toLowerCase();
     return hay.includes(q);
   });
@@ -170,11 +171,11 @@ export function buildCalmSingleCardHtml(v, { isArchive = false, selectMode = fal
     metaHtml = `<span class="vw-meta-warn">${lbl}</span>`;
   } else {
     const parts = [escapeHtml(v.provider || getCategoryMeta(v.category).short)];
-    if (exp.hasExpiry && exp.daysLeft !== null && exp.daysLeft <= 60) {
-      const cls = (exp.tone === 'urgent' || exp.tone === 'expired') ? 'vw-meta-danger' : 'vw-meta-warn';
+    if (exp.hasExpiry && exp.label) {
+      const cls = (exp.tone === 'urgent' || exp.tone === 'expired')
+        ? 'vw-meta-danger'
+        : (exp.tone === 'soon' ? 'vw-meta-warn' : 'vw-meta-calm');
       parts.push(`<span class="${cls}">${escapeHtml(exp.label)}</span>`);
-    } else if (agorot === 0 && v.title && !isPlaceholderMerchant(v.title) && v.title.trim() !== title.trim()) {
-      parts.push(escapeHtml(v.title.trim().slice(0, 32)));
     }
     metaHtml = parts.join(' · ');
   }
@@ -198,17 +199,45 @@ export function buildCalmSingleCardHtml(v, { isArchive = false, selectMode = fal
     `;
   }
 
+  const descLine = (!isInFlight && !isFailed) ? getCardDescriptionLine(v, title) : '';
+  const formattedCode = (!isArchive && !isInFlight && !selectMode) ? formatCardDisplay(v.code) : '';
+  const cvvText = (!isArchive && !isInFlight && !selectMode) ? String(v.securityCode || '').trim() : '';
+  const showCodeBar = Boolean(formattedCode || cvvText);
+  const codeBarHtml = showCodeBar ? `
+      <div class="vw-code-bar">
+        ${formattedCode ? `
+          <button type="button" class="vw-code-copy" data-v80-act="copy-code" data-vid="${escapeHtml(v.id)}" aria-label="העתק קוד שובר">
+            <span class="vw-code-left">
+              <span class="vw-code-ico">${svgIco('copy', 14)}</span>
+              <span class="vw-code-mono">${escapeHtml(formattedCode)}</span>
+            </span>
+            <span class="vw-code-act">העתק</span>
+          </button>
+        ` : '<span style="flex:1"></span>'}
+        ${cvvText ? `
+          <button type="button" class="vw-cvv-copy" data-v80-act="copy-cvv" data-vid="${escapeHtml(v.id)}" aria-label="העתק קוד אבטחה">
+            <span>CVV</span>
+            <span class="vw-cvv-val">${escapeHtml(cvvText)}</span>
+          </button>
+        ` : ''}
+      </div>
+  ` : '';
+
   const stateCls = isArchive ? 'is-used' : (isFailed ? 'is-failed' : (isAttn ? 'is-attention' : ''));
   return `
     <article class="vw-card ${stateCls} ${isSelected ? 'is-selected' : ''}" data-vid="${escapeHtml(v.id)}" data-v80-act="${selectMode ? 'toggle-select' : 'open'}">
-      ${buildAvatarHtml(v, { isArchive, isInFlight, pinned: Boolean(v.pinned) })}
-      <div class="vw-card-info">
-        <div class="vw-card-title-row">
-          <div class="vw-card-name">${escapeHtml(title)}</div>
+      <div class="vw-card-top">
+        ${buildAvatarHtml(v, { isArchive, isInFlight, pinned: Boolean(v.pinned) })}
+        <div class="vw-card-info">
+          <div class="vw-card-title-row">
+            <div class="vw-card-name">${escapeHtml(title)}</div>
+          </div>
+          ${descLine ? `<div class="vw-card-desc">${escapeHtml(descLine)}</div>` : ''}
+          <div class="vw-card-meta">${metaHtml}</div>
         </div>
-        <div class="vw-card-meta">${metaHtml}</div>
+        <div class="vw-card-right">${rightHtml}</div>
       </div>
-      <div class="vw-card-right">${rightHtml}</div>
+      ${codeBarHtml}
       ${showFuel ? `<div class="vw-fuel-bar"><div class="vw-fuel-fill" style="width:${fuelPct}%;background:${brand.accent}"></div></div>` : ''}
     </article>
   `;
@@ -224,14 +253,16 @@ export function buildMerchantStackCardHtml(group) {
   let soonestExp = null;
   for (const v of group.items) {
     const e = getExpiryStatus(v.expiryDate);
-    if (e.hasExpiry && e.daysLeft !== null && e.daysLeft <= 60) {
+    if (e.hasExpiry && e.daysLeft !== null) {
       if (!soonestExp || e.daysLeft < soonestExp.daysLeft) soonestExp = e;
     }
   }
 
   const metaParts = [escapeHtml(provLabel), `${count} שוברים`];
-  if (soonestExp) {
-    const cls = (soonestExp.tone === 'urgent' || soonestExp.tone === 'expired') ? 'vw-meta-danger' : 'vw-meta-warn';
+  if (soonestExp && soonestExp.label) {
+    const cls = (soonestExp.tone === 'urgent' || soonestExp.tone === 'expired')
+      ? 'vw-meta-danger'
+      : (soonestExp.tone === 'soon' ? 'vw-meta-warn' : 'vw-meta-calm');
     metaParts.push(`<span class="${cls}">${escapeHtml(soonestExp.label)}</span>`);
   }
 
@@ -250,17 +281,19 @@ export function buildMerchantStackCardHtml(group) {
 
   return `
     <article class="vw-card" data-vid="${escapeHtml(lead.id)}" data-v80-act="open">
-      ${buildAvatarHtml(lead, { pinned: anyPinned })}
-      <div class="vw-card-info">
-        <div class="vw-card-title-row">
-          <div class="vw-card-name">${escapeHtml(group.name)}</div>
-          <span class="vw-stack-pill">×${count}</span>
+      <div class="vw-card-top">
+        ${buildAvatarHtml(lead, { pinned: anyPinned })}
+        <div class="vw-card-info">
+          <div class="vw-card-title-row">
+            <div class="vw-card-name">${escapeHtml(group.name)}</div>
+            <span class="vw-stack-pill">×${count}</span>
+          </div>
+          <div class="vw-card-meta">${metaParts.join(' · ')}</div>
         </div>
-        <div class="vw-card-meta">${metaParts.join(' · ')}</div>
-      </div>
-      <div class="vw-card-right">
-        <div class="vw-card-amount">${amountDisplay}</div>
-        ${subVal ? `<div class="vw-card-subval">${escapeHtml(subVal)}</div>` : ''}
+        <div class="vw-card-right">
+          <div class="vw-card-amount">${amountDisplay}</div>
+          ${subVal ? `<div class="vw-card-subval">${escapeHtml(subVal)}</div>` : ''}
+        </div>
       </div>
     </article>
   `;

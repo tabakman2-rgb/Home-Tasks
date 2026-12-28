@@ -1,4 +1,4 @@
-// Pulse Duo v8.9.1 — Calm Wallet View (P1-2 Sub-Modal Sync+Escape, P1-3 Header Guard, Smart Merchant Stacking, <48 KB)
+// Pulse Duo v8.9.2 — Calm Wallet View (1-Tap Code Bar, Smart 3-Tier Expiry, Dynamic Descriptions, Persisted Stacking, <48 KB)
 import {
   VOUCHER_CATEGORIES, getCanonicalMerchantLabel, getCanonicalMerchantKey,
   getVoucherDisplayName, isVoucherActive, isVoucherTrulyActionable,
@@ -21,9 +21,14 @@ import {
   buildCalmSingleCardHtml, buildMerchantStackCardHtml, buildInsightsDrawerHtml, buildKvMeterHtml
 } from './wallet-cards.js';
 
+const STACK_PREF_KEY = 'ra_vw_stack_v1';
+function readSavedStackPref() {
+  try { return localStorage.getItem(STACK_PREF_KEY) === '1'; } catch { return false; }
+}
+
 const uiState = {
   viewMode: 'active',
-  stackByMerchant: true,
+  stackByMerchant: readSavedStackPref(),
   filter: 'all',
   sortBy: 'expiry',
   search: '',
@@ -425,6 +430,7 @@ function ensureWalletShell(main) {
   };
   root.querySelector('#vw-toggle-stack').onclick = () => {
     uiState.stackByMerchant = !uiState.stackByMerchant;
+    try { localStorage.setItem(STACK_PREF_KEY, uiState.stackByMerchant ? '1' : '0'); } catch {}
     uiState.menuOpen = false;
     uiState.lastCardsSig = '';
     triggerHaptic('tap');
@@ -664,9 +670,15 @@ function ensureWalletShell(main) {
       closeWalletSubModal();
       openCheckoutModal(v, { openPartial: true });
     } else if (act === 'copy-code') {
-      copyTextWithFeedback(String(v.code || '').replace(/\s+/g, ''), 'קוד שובר', target);
+      const lbl = target.querySelector('.vw-code-act') || target;
+      target.classList.add('is-copied');
+      setTimeout(() => { if (target.isConnected) target.classList.remove('is-copied'); }, 1450);
+      copyTextWithFeedback(String(v.code || '').replace(/\s+/g, ''), 'קוד שובר', lbl);
     } else if (act === 'copy-cvv') {
-      copyTextWithFeedback(v.securityCode, 'CVV', target);
+      const lbl = target.querySelector('.vw-cvv-val') || target;
+      target.classList.add('is-copied');
+      setTimeout(() => { if (target.isConnected) target.classList.remove('is-copied'); }, 1450);
+      copyTextWithFeedback(v.securityCode, 'CVV', lbl);
     } else if (act === 'redeem') {
       markVoucherRedeemed(v, { purgeImage: false });
     } else if (act === 'restore') {
@@ -902,7 +914,7 @@ function updateWalletDynamicSlots(root) {
     qTrim,
     ...items.map((v) => {
       const hasCountdown = v.status === 'queued' && (Number(v.nextAttemptAtMs) || 0) > Date.now();
-      return `${v.id}|${v.status}|${v.updatedAt || ''}|${v.amountAgorot || 0}|${v.pinned ? 1 : 0}|${uiState.selectedIds.has(v.id) ? 1 : 0}|${hasCountdown ? nowSecBucket : 0}`;
+      return `${v.id}|${v.status}|${v.updatedAt || ''}|${v.amountAgorot || 0}|${v.code || ''}|${v.securityCode || ''}|${v.expiryDate || ''}|${v.title || ''}|${v.termsShort || ''}|${v.pinned ? 1 : 0}|${uiState.selectedIds.has(v.id) ? 1 : 0}|${hasCountdown ? nowSecBucket : 0}`;
     })
   ].join('~');
 
