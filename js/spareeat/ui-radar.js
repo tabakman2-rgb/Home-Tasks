@@ -1,19 +1,19 @@
-// Pulse Duo — SpareEat Radar v1.3.5 Intent-First Calm UX Main View (Timing Oracle Decision Cards, Smart-Start Watches, Live Filter & Calibration Control Center)
+// Pulse Duo — SpareEat Radar v1.3.7 Intent-First Calm UX Main View (Timing Oracle Decision Cards, Smart-Start Watches, Live Filter & Calibration Control Center)
 import { escapeHtml, triggerHaptic } from '../vouchers/config.js';
 import { showToast } from '../vouchers/ui-modals.js';
 import {
   HOME_COORDS, getRadarConfig, saveRadarSettings, buildLogoUrl,
   fetchWatches, armWatch, cancelWatch, updateWatchWho, rearmWatch, triggerPollNow, triggerCatalogRefresh,
-  getCachedCatalogSync, fetchCatalog, fetchJournal, getStorePhotoUrl,
+  getCachedCatalogSync, fetchCatalog, fetchJournal, getStorePhotoUrl, getCachedStorePhotoUrlSync,
   getCachedStatsSync, fetchStats, manageCalibration,
   haversineKm, searchPlacesIsrael, loadRecentPlaces, saveRecentPlace, formatDistanceHe, openStoreNav,
   todayIsraelISO, formatNextPickupHe, formatWakeTimeHe, formatShortDateHe
-} from './api.js?v=1.3.5';
-import { buildTodayContext, computeTodayStatus, computePrimaryWatchIntent, getStorePickupWindowDisplay, buildWatchForecastSummary } from './oracle.js?v=1.3.5';
+} from './api.js?v=1.3.7';
+import { buildTodayContext, computeTodayStatus, computePrimaryWatchIntent, getStorePickupWindowDisplay, buildWatchForecastSummary } from './oracle.js?v=1.3.7';
 import {
   openTimingOracleModal, openScheduleModal, openAiAuditModal,
   openJournalModal, openPhotoLightbox, closeSpareEatModal, closePhotoLightbox
-} from './ui-modals.js?v=1.3.5';
+} from './ui-modals.js?v=1.3.7';
 
 const NOTIFY_SCOPE_KEY = 'ra_v85_se_notify_scope';
 
@@ -102,7 +102,7 @@ function ensureStylesheet() {
   const link = document.createElement('link');
   link.id = 'se-radar-css-link';
   link.rel = 'stylesheet';
-  link.href = './css/spareeat.css?v=1.3.5';
+  link.href = './css/spareeat.css?v=1.3.7';
   document.head.appendChild(link);
 }
 
@@ -317,7 +317,7 @@ function computeSearchResults({ forceOracleList = false, todayCtx = null } = {})
 function renderStoreAvatarHtml(logoRel, fallbackEmoji = '🥐') {
   const url = buildLogoUrl(logoRel);
   if (url) {
-    return `<div class="se-avatar"><img src="${escapeHtml(url)}" alt="" loading="lazy" onerror="this.remove()" /></div>`;
+    return `<div class="se-avatar"><img src="${escapeHtml(url)}" alt="" width="48" height="48" loading="lazy" decoding="async" onerror="this.remove()" /></div>`;
   }
   return `<div class="se-avatar">${fallbackEmoji}</div>`;
 }
@@ -525,9 +525,14 @@ function renderJournalSection(todayCtx) {
           return `
             <div class="se-card">
               <div class="se-row-top">
-                ${j.hasPhoto
-                  ? `<button type="button" class="se-photo-thumb" data-se-act="view-photo" data-skey="${escapeHtml(j.storeKey)}" data-pts="${j.photoUpdatedAtMs || 0}" data-sname="${escapeHtml(j.storeName)}">תמונה</button>`
-                  : renderStoreAvatarHtml(j.logo, '🥐')}
+                ${(() => {
+                  if (!j.hasPhoto) return renderStoreAvatarHtml(j.logo, '🥐');
+                  const cachedUrl = getCachedStorePhotoUrlSync(j.storeKey, j.photoUpdatedAtMs || 0);
+                  if (cachedUrl) {
+                    return `<button type="button" class="se-photo-thumb" data-loaded="1" data-img-url="${escapeHtml(cachedUrl)}" data-se-act="view-photo" data-skey="${escapeHtml(j.storeKey)}" data-pts="${j.photoUpdatedAtMs || 0}" data-sname="${escapeHtml(j.storeName)}"><img src="${escapeHtml(cachedUrl)}" alt="תמונת סל" width="48" height="48" decoding="async" /></button>`;
+                  }
+                  return `<button type="button" class="se-photo-thumb" data-se-act="view-photo" data-skey="${escapeHtml(j.storeKey)}" data-pts="${j.photoUpdatedAtMs || 0}" data-sname="${escapeHtml(j.storeName)}">תמונה</button>`;
+                })()}
                 <div class="se-row-info">
                   <button type="button" class="se-name-link" data-se-act="open-oracle" data-skey="${escapeHtml(j.storeKey)}">${escapeHtml(j.storeName)}</button>
                   <div class="se-meta-line">${metaParts.join(' · ')}</div>
@@ -718,6 +723,7 @@ function updateDynamicBody(root) {
           calMeta.textContent = `${phTxt} • נאספו ${cal.observedDaysCount || 0} ימים (${cal.totalEvents || 0} אירועים) • חנויות ממופות: ${cal.statsStoreCount || 0} (${cal.multiWaveCount || 0} דו-גליות${ovTxt}) • ריצות החודש: ${cal.runsThisMonth || 0}/${cal.monthlyCap || 1100}${cal.lastError ? ` • ⚠️ ${cal.lastError}` : ''}`;
           calActs.innerHTML = `
             <button type="button" class="se-btn ghost sm" style="flex:1" data-se-act="cal-recompute">🧮 חשב עכשיו</button>
+            <button type="button" class="se-btn ghost sm" data-se-act="open-ai-audit">🤖 ייצוא / AI</button>
             ${cal.backoffActive ? '<button type="button" class="se-btn ok sm" data-se-act="cal-resume">▶ שחרר הגנה</button>' : ''}
             <button type="button" class="se-btn ghost sm" style="color:#e11d48" data-se-act="cal-stop">⏹ עצור עכשיו</button>
           `;
@@ -908,7 +914,7 @@ function ensureShell(main) {
       </header>
 
       <div class="se-cfg-drawer" id="se-cfg-drawer" style="display:none">
-        <div style="font-size:13px;font-weight:900;margin-bottom:6px">⚙️ הגדרות מתקדמות — SpareEat Radar v1.3.5</div>
+        <div style="font-size:13px;font-weight:900;margin-bottom:6px">⚙️ הגדרות מתקדמות — SpareEat Radar v1.3.7</div>
         <label class="v80-label">כתובת Worker</label>
         <input class="v80-input" id="se-cfg-url" dir="ltr" placeholder="https://spareeat-radar.tabakman2.workers.dev" style="margin-bottom:8px" />
         <label class="v80-label">מפתח גישה (PULSE_EDGE_TOKEN)</label>
@@ -1386,52 +1392,7 @@ function ensureShell(main) {
         await refreshAllData(root);
         return;
       }
-      if (act === 'arm-cat' || act === 'arm-journal') {
-        const cat = findCatalogStore(skey);
-        const j = findJournalEntry(skey);
-        const payload = cat ? storePayloadFromCatalog(cat) : (j ? storePayloadFromJournal(j) : null);
-        if (!payload) return;
-        btn.disabled = true;
-        const chosenWho = getPreferredWho();
-        const whoNote = chosenWho === 'both' ? ' (לשנינו)' : '';
-        const res = await armWatch({ ...payload, who: chosenWho });
-        triggerHaptic('ok');
-        showToast(
-          res?.backoffBlocked
-            ? 'המעקב נשמר (מושהה זמנית עקב עצירת הגנה)'
-            : `עוקב${whoNote} אחרי ${payload.storeName}`,
-          res?.backoffBlocked ? 'info' : 'ok'
-        );
-        exitFocusMode(root);
-        await refreshAllData(root);
-        return;
-      }
-      if (act === 'schedule-cat' || act === 'schedule-journal') {
-        const cat = findCatalogStore(skey);
-        const j = findJournalEntry(skey);
-        const payload = cat ? storePayloadFromCatalog(cat) : (j ? storePayloadFromJournal(j) : null);
-        if (!payload) return;
-        openScheduleModal(payload, {
-          storeStat: state.statsMap?.[payload.storeKey] || null,
-          statsDays: state.statsDays,
-          onArmed: () => {
-            exitFocusMode(root);
-            refreshAllData(root);
-          }
-        });
-        return;
-      }
-      if (act === 'journal-cat' || act === 'edit-journal') {
-        const cat = findCatalogStore(skey);
-        const j = findJournalEntry(skey);
-        const payload = cat ? storePayloadFromCatalog(cat) : (j ? storePayloadFromJournal(j) : null);
-        if (!payload) return;
-        openJournalModal(payload, j, {
-          defaultIncrement: act === 'journal-cat',
-          onSaved: () => refreshAllData(root)
-        });
-        return;
-      }
+
       if (act === 'bought-watch') {
         const w = state.watches.find((x) => x.watchId === wid);
         if (!w) return;

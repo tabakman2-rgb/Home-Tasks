@@ -1,12 +1,38 @@
-/* Pulse Duo — SpareEat Radar v1.3.5 Calm UX Styles */
+/* Pulse Duo — SpareEat Radar v1.3.7 Calm UX + iOS Zero-Flicker Styles */
 #se-radar-root {
   direction: rtl;
   width: 100%;
   max-width: 100%;
   box-sizing: border-box;
-  overflow-x: clip;
   padding: 6px 0 calc(104px + env(safe-area-inset-bottom));
   font-family: 'Heebo', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  body.se-tab-active .top-header {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background: rgba(255, 255, 255, 0.96) !important;
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
+    transform: translateZ(0);
+    will-change: transform;
+    isolation: isolate;
+    z-index: 45;
+  }
+  html.dark body.se-tab-active .top-header {
+    background: rgba(15, 23, 42, 0.96) !important;
+  }
+  body.se-tab-active .top-header::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -48px;
+    height: 48px;
+    background: inherit;
+    pointer-events: none;
+  }
 }
 
 .se-hdr {
@@ -243,6 +269,7 @@ html[data-bg="classic"]:not(.dark) .se-sec-title {
   padding: 12px;
   border: 1.5px solid rgba(255, 255, 255, 0.85);
   box-shadow: 0 5px 18px rgba(15, 23, 42, 0.09);
+  contain: layout style;
 }
 html.dark .se-card, html.dark .se-alert-card {
   background: rgba(17, 26, 46, 0.93);

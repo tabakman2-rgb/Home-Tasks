@@ -1,4 +1,4 @@
-// Pulse Duo — SpareEat Radar v1.3.5 Lightweight Boot Pill & Lazy Router
+// Pulse Duo — SpareEat Radar v1.3.7 Lightweight Boot Pill & Lazy Router
 import { getPulseConfig } from '../vouchers/config.js';
 
 const DEFAULT_RADAR_URL = 'https://spareeat-radar.tabakman2.workers.dev';
@@ -28,7 +28,8 @@ if (!window.__PULSE_SPAREEAT_BOOT__) {
     return (ov || DEFAULT_RADAR_URL).replace(/\/+$/, '');
   }
 
-  function cleanupSpareEatOverlays() {
+  function cleanupSpareEatOverlays({ leavingTab = true } = {}) {
+    if (leavingTab) document.body.classList.remove('se-tab-active');
     document.getElementById('se-active-modal')?.remove();
     document.getElementById('se-photo-lightbox')?.remove();
     if (document.body.dataset.seScrollLocked === '1') {
@@ -41,7 +42,7 @@ if (!window.__PULSE_SPAREEAT_BOOT__) {
       document.body.style.width = '';
       delete document.body.dataset.seScrollLocked;
       delete document.body.dataset.seScrollY;
-      if (restoreY > 0) {
+      if (!leavingTab && restoreY > 0) {
         try { window.scrollTo(0, restoreY); } catch {}
       }
     }
@@ -182,7 +183,7 @@ if (!window.__PULSE_SPAREEAT_BOOT__) {
 
   async function loadRadarModule() {
     if (!radarModulePromise) {
-      radarModulePromise = import('./ui-radar.js?v=1.3.5').catch((err) => {
+      radarModulePromise = import('./ui-radar.js?v=1.3.7').catch((err) => {
         radarModulePromise = null;
         throw err;
       });
@@ -191,8 +192,12 @@ if (!window.__PULSE_SPAREEAT_BOOT__) {
   }
 
   async function renderSpareEatRoute(opts = {}) {
+    document.body.classList.add('se-tab-active');
     const main = document.getElementById('main-root');
-    if (main && !document.getElementById('se-radar-root')) {
+    const alreadyMounted = Boolean(main && document.getElementById('se-radar-root') && main.contains(document.getElementById('se-radar-root')));
+    const hasDeepLink = Boolean(opts?.watchId || pendingDeepLink?.watchId);
+    if (alreadyMounted && !hasDeepLink && !opts?.forceReload) return;
+    if (main && !alreadyMounted) {
       main.innerHTML = `<div style="padding:36px 16px;text-align:center;font-weight:800;opacity:0.75">🥐 טוען SpareEat Radar...</div>`;
     }
     try {
@@ -293,6 +298,7 @@ if (!window.__PULSE_SPAREEAT_BOOT__) {
       const origMorph = Proto.renderMainPreservingFocus;
       Proto.renderMainPreservingFocus = function (...args) {
         if (this.tab === 'spareeat') return;
+        if (document.body.classList.contains('se-tab-active')) cleanupSpareEatOverlays();
         const out = origMorph.apply(this, args);
         injectGreetingPill();
         return out;

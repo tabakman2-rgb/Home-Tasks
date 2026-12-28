@@ -1,4 +1,4 @@
-// Pulse Duo — SpareEat Radar v1.3.5 Modals (Timing Oracle Sheet, Smart Date Scheduler, Hybrid AI Audit, Shared Journal & Lightbox)
+// Pulse Duo — SpareEat Radar v1.3.7 Modals (Timing Oracle Sheet, Smart Date Scheduler, Hybrid AI Audit, Shared Journal & Lightbox)
 import { escapeHtml, triggerHaptic } from '../vouchers/config.js';
 import { injectModalStyles, showToast, bindAsyncButton } from '../vouchers/ui-modals.js';
 import {
@@ -6,11 +6,11 @@ import {
   deleteStorePhoto, getStorePhotoUrl, fetchLiveBoxStatus, exportCalibrationLogs,
   saveCalibrationOverrides, clearCalibrationOverrides,
   todayIsraelISO, formatShortDateHe, formatNextPickupHe
-} from './api.js?v=1.3.5';
+} from './api.js?v=1.3.7';
 import {
   buildWeekSelectorDays, buildDayPlan, evaluateDayLikelihood, computeTodayStatus,
   computeSmartStartForDate, buildScheduleOracleTip
-} from './oracle.js?v=1.3.5';
+} from './oracle.js?v=1.3.7';
 
 const RATING_LABELS = {
   0: 'בחר דירוג פנימי (אופציונלי)',
@@ -380,7 +380,7 @@ export function openTimingOracleModal(store, {
         };
         payload.targetDate = targetDate;
         if (useImmediate) {
-          payload.smartStartAtMs = Date.now();
+          payload.immediate = true;
         } else if (smartCand && smartCand.isFuture && smartCand.startAtMs > 0) {
           payload.smartStartAtMs = smartCand.startAtMs;
           payload.smartStartLabel = smartCand.label;
@@ -612,6 +612,8 @@ export function openScheduleModal(store, { onArmed, storeStat = null, statsDays 
       }
       if (hasSmart && useSmartStart) {
         descEl.textContent = `הרדאר יישן עד ${currentSmart.label} (45 דק׳ לפני הפתיחה הצפויה) — פחות רעש, דיוק מלא.`;
+      } else if (selectedDate === minDate) {
+        descEl.textContent = 'הרדאר יתחיל לסרוק מיד להיום.';
       } else {
         descEl.innerHTML = 'הרדאר יישן אוטומטית ויתעורר ב-<bdi dir="ltr">07:30</bdi> בבוקר של היום שלפני.';
       }
@@ -692,7 +694,7 @@ export function openAiAuditModal({ onApplied } = {}) {
     </div>
 
     <label class="v80-label">הזרקת תובנות / תיקונים (JSON של overrides)</label>
-    <textarea class="v80-input" id="se-ai-json" rows="5" dir="ltr" placeholder='{"s_a1b2c3d4e5f6":{"note":"נפתח קבוע בראשון ורביעי ~17:30"}}' style="font-family:monospace;font-size:12px;resize:vertical"></textarea>
+    <textarea class="v80-input" id="se-ai-json" rows="5" dir="ltr" placeholder='{"s_a1b2c3d4e5f6":{"note":"נפתח קבוע בראשון ורביעי ~17:30"}}' style="font-family:monospace;font-size:16px;resize:vertical"></textarea>
 
     <div style="display:flex;gap:6px;margin-top:8px">
       <button type="button" class="v80-btn ok sm" style="flex:1" id="se-ai-apply">💾 החל תיקונים</button>

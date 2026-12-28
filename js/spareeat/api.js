@@ -1,9 +1,9 @@
-// Pulse Duo — SpareEat Radar v1.3.5 API, 0ms Cache, Anonymous Live Box, Hybrid AI Audit & LRU Photos
+// Pulse Duo — SpareEat Radar v1.3.7 API, 0ms Cache, Anonymous Live Box, Hybrid AI Audit & LRU Photos
 import { getPulseConfig, saveEdgeOverrides, IMAGE_CACHE_NAME } from '../vouchers/config.js';
 import {
   addDaysISO, todayIsraelISO, formatMinHHMM, israelLocalToUtcMs, nowIsraelMinutes,
   buildScheduleOracleTip, computeTodayStatus
-} from './oracle.js?v=1.3.5';
+} from './oracle.js?v=1.3.7';
 
 export { addDaysISO, todayIsraelISO, formatMinHHMM, israelLocalToUtcMs, nowIsraelMinutes };
 
@@ -174,7 +174,9 @@ export async function fetchLiveBoxStatus(pid, { fresh = false } = {}) {
   }
   const hit = liveBoxMemCache.get(numPid);
   if (!fresh && hit && (Date.now() - hit.storedAtMs) < LIVE_BOX_MEM_TTL_MS) {
-    return { ...hit.data, memCached: true };
+    const refMs = Number(hit.data?.checkedAtMs) || hit.storedAtMs;
+    const liveAgeSec = Math.max(0, Math.round((Date.now() - refMs) / 1000));
+    return { ...hit.data, ageSec: liveAgeSec, memCached: true };
   }
   const qs = fresh ? '?fresh=1' : '';
   const data = await radarFetch(`/live-box/${numPid}${qs}`, { cache: 'no-store', timeoutMs: 12_000 });
@@ -416,8 +418,18 @@ export async function uploadStorePhoto(storeKey, file) {
   return { ...res, objectUrl: objUrl };
 }
 
-export async function getStorePhotoUrl(storeKey, updatedAtMs = 0) {
+export function getCachedStorePhotoUrlSync(storeKey, updatedAtMs = 0) {
   const memKey = `${storeKey}_${Number(updatedAtMs) || 0}`;
+  if (!photoUrlCache.has(memKey)) return '';
+  const existing = photoUrlCache.get(memKey);
+  photoUrlCache.delete(memKey);
+  photoUrlCache.set(memKey, existing);
+  return existing || '';
+}
+
+export async function getStorePhotoUrl(storeKey, updatedAtMs = 0) {
+  const tsNum = Number(updatedAtMs) || 0;
+  const memKey = `${storeKey}_${tsNum}`;
   if (photoUrlCache.has(memKey)) {
     const existing = photoUrlCache.get(memKey);
     photoUrlCache.delete(memKey);
@@ -425,7 +437,7 @@ export async function getStorePhotoUrl(storeKey, updatedAtMs = 0) {
     return existing;
   }
 
-  const cKey = photoCacheKey(storeKey, updatedAtMs);
+  const cKey = photoCacheKey(storeKey, tsNum);
   if (typeof caches !== 'undefined') {
     try {
       const cache = await caches.open(IMAGE_CACHE_NAME);
@@ -441,8 +453,9 @@ export async function getStorePhotoUrl(storeKey, updatedAtMs = 0) {
 
   const { radarUrl, edgeToken, activeUser } = getRadarConfig();
   if (!edgeToken) return '';
-  const res = await fetchWithTimeout(`${radarUrl}/photos/${encodeURIComponent(storeKey)}`, {
-    headers: { Authorization: `Bearer ${edgeToken}`, 'X-Pulse-User': activeUser }
+  const res = await fetchWithTimeout(`${radarUrl}/photos/${encodeURIComponent(storeKey)}?v=${tsNum}`, {
+    headers: { Authorization: `Bearer ${edgeToken}`, 'X-Pulse-User': activeUser },
+    cache: 'no-store'
   }, 15_000);
   if (!res.ok) return '';
   const blob = await res.blob();

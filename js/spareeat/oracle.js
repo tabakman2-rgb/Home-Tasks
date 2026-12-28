@@ -1,4 +1,4 @@
-// Pulse Duo — SpareEat Radar v1.3.5 Timing Oracle Engine
+// Pulse Duo — SpareEat Radar v1.3.7 Timing Oracle Engine
 // Idempotent normalization, Singleton Intl formatters, Empirical Bayes (alpha=1.2) per-DOW likelihood,
 // human-language time windows (zero raw %), Smart-Start Watch calculation & Layer-A Instant Passive Status.
 
@@ -403,7 +403,8 @@ export function computeSmartStartForDate(rawStat, targetDateIso, { horizon = 'au
 
   const buildCandidate = (dateIso, win, kind) => {
     if (!win || !Number.isFinite(win.p25) || win.p25 < 0) return null;
-    const startMin = Math.max(7 * 60, roundMinTo5(win.p25 - leadMin));
+    const rawStart = roundMinTo5(win.p25 - leadMin);
+    const startMin = win.p25 >= 7 * 60 ? Math.max(7 * 60, rawStart) : Math.max(0, rawStart);
     const hhmm = formatMinHHMM(startMin, false);
     const utcMs = israelLocalToUtcMs(dateIso, hhmm);
     if (!utcMs) return null;
@@ -462,7 +463,9 @@ export function computeTodayStatus(rawStat, daysMeta = {}, activeWatch = null, n
   // 1. Live ground truth from an active watch if checked today
   if (activeWatch && activeWatch.lastPickupDate === todayIso && activeWatch.lastCheckedAtMs) {
     const items = Number(activeWatch.lastItemsLeft) || 0;
-    if (items > 0) {
+    const watchEndMin = parsePickupEndMin(activeWatch.lastPickupWindow || '');
+    const watchWindowExpired = watchEndMin > 0 && nowMin >= (watchEndMin - 10);
+    if (items > 0 && !watchWindowExpired) {
       return {
         code: 'watch_open_today',
         tone: 'live',
@@ -475,6 +478,9 @@ export function computeTodayStatus(rawStat, daysMeta = {}, activeWatch = null, n
         fast: Boolean(norm?.flags.fast)
       };
     }
+    if (items > 0 && watchWindowExpired) {
+      // Stale open count after pickup window closed — fall through to calibrated oracle status
+    } else {
     const todayWinsW = norm ? getWindowsForPickupDow(norm, todayDow) : null;
     const w2Upcoming = Boolean(todayWinsW?.w2 && nowMin <= (todayWinsW.w2.p75 + 15));
     return {
@@ -490,6 +496,7 @@ export function computeTodayStatus(rawStat, daysMeta = {}, activeWatch = null, n
       expectedTonightForTomorrow: false,
       fast: Boolean(norm?.flags.fast)
     };
+    }
   }
 
   if (!norm) {
@@ -832,8 +839,11 @@ export function getStorePickupWindowDisplay(rawStat, activeWatch = null, nowMsOr
   const { todayIso, tomorrowIso, todayDow, tomorrowDow } = ctx;
   const fmtWin = (w = '') => String(w || '').trim().replace(/\s*[-–—]\s*/g, '–');
 
-  // 1. Live active watch ground truth (if pickup date is today or upcoming)
-  if (activeWatch && activeWatch.lastPickupWindow && (!activeWatch.lastPickupDate || activeWatch.lastPickupDate >= todayIso)) {
+  // 1. Live active watch ground truth (only if matching watch targetDate, or watch has no future targetDate)
+  const watchTargetDate = String(activeWatch?.targetDate || '').trim();
+  const isFutureTargetedWatch = /^\d{4}-\d{2}-\d{2}$/.test(watchTargetDate) && watchTargetDate > todayIso;
+  const liveMatchesTarget = !isFutureTargetedWatch || (activeWatch?.lastPickupDate === watchTargetDate);
+  if (activeWatch && liveMatchesTarget && activeWatch.lastPickupWindow && (!activeWatch.lastPickupDate || activeWatch.lastPickupDate >= todayIso)) {
     const win = fmtWin(activeWatch.lastPickupWindow);
     if (win) {
       const dayTag = activeWatch.lastPickupDate === todayIso
@@ -851,6 +861,18 @@ export function getStorePickupWindowDisplay(rawStat, activeWatch = null, nowMsOr
   const sat = fmtWin(norm.pw.sat);
   if (!wd && !fri && !sat) return null;
 
+  if (isFutureTargetedWatch) {
+    const tgtDow = dowOfISO(watchTargetDate);
+    if (tgtDow === 5) {
+      const p = fri || wd;
+      if (p) return { primary: p, dayTag: 'שישי', friAlt: '', isLive: false };
+    }
+    if (tgtDow === 6) {
+      const p = sat || wd;
+      if (p) return { primary: p, dayTag: 'שבת', friAlt: '', isLive: false };
+    }
+    if (wd) return { primary: wd, dayTag: '', friAlt: '', isLive: false };
+  }
   if (todayDow === 5) {
     const p = fri || wd;
     if (p) return { primary: p, dayTag: fri ? 'שישי' : '', friAlt: '', isLive: false };

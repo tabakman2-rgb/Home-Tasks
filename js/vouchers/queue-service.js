@@ -1,9 +1,11 @@
-// Pulse Duo v8.1.14 — Pulse Wallet 3.0 State, Zero-AI SHA-256 Dedup, Batch File Dedup & Live Queue
+// Pulse Duo v8.9.1 — Same-Order Multi-Image Upload, P0-2 Safe Duplicate Signals & Zombie-Free Delete
 import {
   ZOMBIE_TIMEOUT_MS, getPulseConfig, rtdbFetch, sanitizeRtdbKey,
   todayLocalISO, parseLocaleNumber, isPlaceholderMerchant, getCanonicalMerchantKey, isVoucherZombie, isVoucherActive, isVoucherTrulyActionable, triggerHaptic, formatIlsShort
 } from './config.js';
 import { prepareVoucherUploadAssets, imageStore } from './media-pipeline.js';
+import { setVoucherOpener, openVoucherByIdSafe, handleIncomingDuplicateSignals } from './dup-signals.js';
+export { setVoucherOpener };
 
 const MAX_CONCURRENT_UPLOADS = 2;
 export const INSTANT_SLOT_LIMIT = 4;
@@ -83,6 +85,14 @@ export function setToastSink(fn) {
   toastSink = typeof fn === 'function' ? fn : () => {};
 }
 
+export function getLatestValidVoucher(excludeId = '') {
+  return voucherState.vouchers.find((v) =>
+    v && v.id !== excludeId && isVoucherActive(v) &&
+    v.status !== 'failed' && v.status !== 'queued' && v.status !== 'processing' &&
+    !isPlaceholderMerchant(v.merchant)
+  ) || null;
+}
+
 export function subscribeState(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);
@@ -136,7 +146,10 @@ export function syncFromAppVouchersMap(vouchersMap) {
   if (!entries.length && voucherState.vouchers.length > 0) return;
   const nowMs = Date.now();
   const prevById = new Map(voucherState.vouchers.map((x) => [x.id, x]));
-  const list = entries
+  const cleanEntries = handleIncomingDuplicateSignals(entries, nowMs, {
+    toastSink, pendingDeletedIds, scheduleLocalVouchersPersist
+  });
+  const list = cleanEntries
     .filter(([k, v]) => v && typeof v === 'object' && !isPendingLocalDelete(v.id || k, nowMs))
     .map(([k, v]) => {
       const id = v.id || k;
@@ -182,7 +195,47 @@ async function processQueueNext() {
 
     let serverQueued = false;
     let serverDup = null;
-    if (item.kind === 'file') {
+    if (item.kind === 'same_order_files') {
+      const filesArr = Array.isArray(item.files) ? item.files.slice(0, 4) : [];
+      const allBarcodes = new Set();
+      const fd = new FormData();
+      fd.append('jobId', item.jobId);
+      fd.append('user', activeUser);
+      fd.append('sameOrder', '1');
+      for (let i = 0; i < filesArr.length; i++) {
+        const { aiBlob, displayBlob, barcodes } = await prepareVoucherUploadAssets(filesArr[i], { sameOrder: true });
+        const localMediaId = i === 0 ? item.jobId : `${item.jobId}_img${i}`;
+        await imageStore.putLocal(localMediaId, displayBlob);
+        fd.append(`ai_image_${i}`, aiBlob, filesArr[i].name || `order_${i}.jpg`);
+        fd.append(`display_image_${i}`, displayBlob, `display_${i}.jpg`);
+        for (const b of (barcodes || [])) allBarcodes.add(b);
+      }
+      fd.append('barcodes', JSON.stringify(Array.from(allBarcodes).slice(0, 10)));
+      if (item.extraText) fd.append('text', item.extraText);
+
+      item.state = 'uploading';
+      emitState('queue');
+
+      if (uploadCtrl.signal.aborted) throw new Error('aborted_by_user');
+      const res = await fetch(`${edgeUrl}/vouchers/ingest`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${edgeToken}`, 'X-Pulse-User': activeUser },
+        body: fd,
+        signal: uploadCtrl.signal
+      });
+      if (!res.ok) {
+        const errObj = await res.json().catch(() => ({}));
+        throw new Error(errObj.error || `שגיאה ${res.status}`);
+      }
+      const resJson = await res.json().catch(() => ({}));
+      serverQueued = Boolean(resJson.queued);
+      if (resJson.duplicate) {
+        serverDup = resJson;
+        for (let i = 0; i < filesArr.length; i++) {
+          await imageStore.evict(i === 0 ? item.jobId : `${item.jobId}_img${i}`).catch(() => {});
+        }
+      }
+    } else if (item.kind === 'file') {
       const { aiBlob, displayBlob, barcodes } = await prepareVoucherUploadAssets(item.file);
       await imageStore.putLocal(item.jobId, displayBlob);
 
@@ -257,9 +310,10 @@ async function processQueueNext() {
     if (serverDup) {
       if (item.batchTotal <= 1) {
         const dupName = serverDup.existingMerchant ? ` (${serverDup.existingMerchant})` : '';
-        toastSink(`♻️ צילום זהה כבר קיים בארנק${dupName} — נחסכה סריקת AI`, 'info', serverDup.existingId ? {
-          label: '👁️ פתח קיים',
-          onClick: () => window.PulseV78Vouchers?.openUnifiedVoucher?.(serverDup.existingId)
+        const usedNote = serverDup.existingUsed ? ' (כבר מומש בעבר)' : '';
+        toastSink(`♻️ צילום זהה כבר קיים בארנק${dupName}${usedNote} — נחסכה סריקת AI`, 'info', serverDup.existingId ? {
+          label: 'פתח קיים',
+          onClick: () => openVoucherByIdSafe(serverDup.existingId)
         } : null);
       } else if (item.batchId && batchTrackers.has(item.batchId)) {
         const tr = batchTrackers.get(item.batchId);
@@ -269,9 +323,11 @@ async function processQueueNext() {
         if (tr.settled >= tr.total) finalizeClientBatch(item.batchId, tr);
       }
     } else if (item.batchTotal <= 1) {
-      toastSink((item.forceQueue || serverQueued)
-        ? '📦 השובר נשלח לבאץ׳ ברקע — אפשר לנעול מסך, תקבל התראה בסיום'
-        : '⚡ השובר בעיבוד מיידי — יתעדכן בשקט ברשימה', 'info');
+      toastSink(item.kind === 'same_order_files'
+        ? `⚡ מפענח הזמנה מאוחדת (${item.files?.length || 2} צילומים) בקריאה אחת...`
+        : ((item.forceQueue || serverQueued)
+          ? 'השובר נשלח לעיבוד ברקע — תקבל התראה בסיום'
+          : '⚡ מפענח שובר — יתעדכן אוטומטית ברשימה'), 'info');
     } else if (item.batchId && batchTrackers.has(item.batchId)) {
       const tr = batchTrackers.get(item.batchId);
       tr.succeeded++;
@@ -390,6 +446,36 @@ export function enqueueFiles(fileList, extraText = '', opts = {}) {
       emitState('queue');
       processQueueNext();
     });
+  });
+}
+
+export function enqueueSameOrderFiles(fileList, extraText = '') {
+  const rawFiles = Array.from(fileList || []).filter(Boolean);
+  if (!rawFiles.length) return Promise.resolve({ ok: false, empty: true });
+  const seenKeys = new Set();
+  const files = [];
+  for (const f of rawFiles) {
+    const sig = `${f.name || ''}|${f.size || 0}|${f.lastModified || 0}`;
+    if (seenKeys.has(sig)) continue;
+    seenKeys.add(sig);
+    files.push(f);
+  }
+  if (files.length <= 1) {
+    const arr = enqueueFiles(files, extraText, { mode: 'instant4' });
+    return arr[0] || Promise.resolve({ ok: false });
+  }
+  const capped = files.slice(0, 4);
+  if (files.length > 4) toastSink('ניתן לאחד עד 4 צילומים להזמנה אחת — 4 הראשונים אוחדו', 'info');
+  const jobId = generateId('vo');
+  toastSink(`⚡ מאחד ${capped.length} צילומים של אותה הזמנה לסריקה אחת...`, 'info');
+  return new Promise((resolve, reject) => {
+    voucherState.queue.push({
+      jobId, kind: 'same_order_files', files: capped, extraText,
+      forceQueue: false, batchId: '', batchTotal: 1, batchIndex: 0,
+      label: `הזמנה (${capped.length} צילומים)`, state: 'queued', resolve, reject
+    });
+    emitState('queue');
+    processQueueNext();
   });
 }
 
@@ -947,13 +1033,14 @@ export async function refreshVouchersFromCloud() {
     if (vMap && typeof vMap === 'object') {
       const nowMs = Date.now();
       const app = window.app;
-      if (app && app.vouchersMap) {
-        for (const pid of Array.from(pendingDeletedIds.keys())) {
-          if (app.vouchersMap[pid]) pendingDeletedIds.delete(pid);
-        }
+      for (const pid of Array.from(pendingDeletedIds.keys())) {
+        if (!vMap[pid]) pendingDeletedIds.delete(pid);
       }
 
-      const list = Object.entries(vMap)
+      const cleanEntries = handleIncomingDuplicateSignals(Object.entries(vMap), nowMs, {
+        toastSink, pendingDeletedIds, scheduleLocalVouchersPersist
+      });
+      const list = cleanEntries
         .filter(([k, v]) => v && typeof v === 'object' && !isPendingLocalDelete(v.id || k, nowMs))
         .map(([k, v]) => ({ ...v, id: v.id || k }))
         .sort((a, b) => (b.createdAtMs || Date.parse(b.createdAt || 0) || 0) - (a.createdAtMs || Date.parse(a.createdAt || 0) || 0));
@@ -1200,7 +1287,7 @@ export function findExactDuplicateVouchers() {
   if (cachedDupRef === voucherState.vouchers) return cachedDupResult;
   const byCode = new Map();
   for (const v of voucherState.vouchers) {
-    if (!v || !v.code || v.status === 'failed' || v.status === 'queued' || v.status === 'processing') continue;
+    if (!v || !v.code || v.status === 'failed' || v.status === 'queued' || v.status === 'processing' || v.status === 'duplicate_deleted') continue;
     const key = sanitizeRtdbKey(v.code);
     if (!key) continue;
     if (!byCode.has(key)) byCode.set(key, []);

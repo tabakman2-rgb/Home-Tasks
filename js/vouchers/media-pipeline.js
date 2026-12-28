@@ -1,9 +1,13 @@
-// Pulse Duo v8.1.14 — Optimized Dual-Payload Media Pipeline (1536px AI JPEG, Timed zxing-wasm 1D+2D, EXIF-Safe Baking)
+// Pulse Duo v8.9.1 — High-Clarity OCR Media Pipeline (Lossless iPhone Screenshot Passthrough, Full-Res zxing-wasm, Same-Order Budget)
 import { IMAGE_CACHE_NAME, getPulseConfig } from './config.js';
 
-const MAX_RAW_AI_BYTES = 350 * 1024;
-const AI_FALLBACK_MAX_DIM = 1536;
-const AI_FALLBACK_QUALITY = 0.85;
+const MAX_RAW_AI_BYTES = 2.4 * 1024 * 1024;
+const MAX_RAW_AI_DIM = 2600;
+const AI_FALLBACK_MAX_DIM = 2048;
+const AI_FALLBACK_QUALITY = 0.92;
+const SAME_ORDER_RAW_AI_BYTES = 1.1 * 1024 * 1024;
+const SAME_ORDER_MAX_DIM = 1920;
+const SAME_ORDER_QUALITY = 0.90;
 const DISPLAY_MAX_DIM = 1080;
 const DISPLAY_QUALITY = 0.82;
 const PDF_MAX_DIM = 1600;
@@ -202,15 +206,15 @@ async function renderScaledCanvas(decoded, maxDim, quality, mimeType = 'image/jp
   return { blob, canvas, ctx };
 }
 
-async function decodeBarcodesClientSide(decoded, canvas, ctx, displayBlob) {
+async function decodeBarcodesClientSide(decoded, canvas, ctx, barcodeSourceBlob) {
   const found = new Set();
 
-  // Tier 1: zxing-wasm (1D+2D) strictly bounded to 2500ms so weak cell reception never stalls upload
+  // Tier 1: zxing-wasm (1D+2D) on full-res OCR image (sharper 1D bars than 1080px displayBlob), bounded to 2500ms
   try {
     const zxing = await withTimeout(loadZxingWasm(), ZXING_TIMEOUT_MS, null);
-    if (zxing && displayBlob) {
+    if (zxing && barcodeSourceBlob) {
       const results = await withTimeout(
-        zxing.readBarcodes(displayBlob, { tryHarder: true, tryRotate: true, tryInvert: true, maxNumberOfSymbols: 6 }),
+        zxing.readBarcodes(barcodeSourceBlob, { tryHarder: true, tryRotate: true, tryInvert: true, maxNumberOfSymbols: 6 }),
         ZXING_TIMEOUT_MS,
         null
       );
@@ -246,34 +250,39 @@ async function decodeBarcodesClientSide(decoded, canvas, ctx, displayBlob) {
   return Array.from(found).slice(0, 10);
 }
 
-export async function prepareVoucherUploadAssets(file) {
+export async function prepareVoucherUploadAssets(file, opts = {}) {
+  const isSameOrder = Boolean(opts?.sameOrder);
   let working = file;
   const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
   if (isPdf) working = await renderPdfFirstPage(file);
 
-  // Fix #12: Detect rotated camera JPEGs so ai_image & display_image share exact coordinate orientation for Smart Crop
   const exifOrientation = isPdf ? 1 : await readJpegExifOrientation(working);
   const decoded = await decodeImageSource(working);
   let dispCanvas = null;
   try {
-    const disp = await renderScaledCanvas(decoded, DISPLAY_MAX_DIM, DISPLAY_QUALITY, 'image/jpeg');
-    dispCanvas = disp.canvas;
-    const barcodes = await decodeBarcodesClientSide(decoded, disp.canvas, disp.ctx, disp.blob);
-    releaseCanvas(dispCanvas);
-    dispCanvas = null;
-
     let aiBlob;
     const needsRotationBake = exifOrientation > 1;
     const maxSourceDim = Math.max(decoded.width || 0, decoded.height || 0);
-    // v8.1.11: Pass-through ONLY compact images (<=350KB & <=1600px); otherwise crisp 1536px JPEG@0.85 (~120-250KB) saves ~40-60% bandwidth & Workers AI Neurons!
-    if (!needsRotationBake && STANDARD_MIMES.has(working.type) && working.size <= MAX_RAW_AI_BYTES && maxSourceDim <= 1600) {
+    const maxBytesCap = isSameOrder ? SAME_ORDER_RAW_AI_BYTES : MAX_RAW_AI_BYTES;
+    const maxDimCap = isSameOrder ? SAME_ORDER_MAX_DIM : MAX_RAW_AI_DIM;
+    const fbDim = isSameOrder ? SAME_ORDER_MAX_DIM : AI_FALLBACK_MAX_DIM;
+    const fbQual = isSameOrder ? SAME_ORDER_QUALITY : AI_FALLBACK_QUALITY;
+
+    if (!needsRotationBake && STANDARD_MIMES.has(working.type) && working.size <= maxBytesCap && maxSourceDim <= maxDimCap) {
       aiBlob = working;
     } else {
-      const targetMaxDim = Math.min(AI_FALLBACK_MAX_DIM, Math.max(1, maxSourceDim));
-      const aiRes = await renderScaledCanvas(decoded, targetMaxDim, AI_FALLBACK_QUALITY, 'image/jpeg');
+      const targetMaxDim = Math.min(fbDim, Math.max(1, maxSourceDim));
+      const aiRes = await renderScaledCanvas(decoded, targetMaxDim, fbQual, 'image/jpeg');
       releaseCanvas(aiRes.canvas);
       aiBlob = aiRes.blob;
     }
+
+    const disp = await renderScaledCanvas(decoded, DISPLAY_MAX_DIM, DISPLAY_QUALITY, 'image/jpeg');
+    dispCanvas = disp.canvas;
+    const barcodes = await decodeBarcodesClientSide(decoded, disp.canvas, disp.ctx, aiBlob || disp.blob);
+    releaseCanvas(dispCanvas);
+    dispCanvas = null;
+
     return { aiBlob, displayBlob: disp.blob, barcodes };
   } finally {
     if (dispCanvas) releaseCanvas(dispCanvas);
@@ -497,7 +506,7 @@ export const imageStore = {
   // v8.1.11 Fix #3: Prefetch warms ONLY persistent Cache API disk storage — ZERO RAM Blob / ObjectURL bloat!
   async prefetchActive(vouchers = []) {
     if (navigator.onLine === false || typeof caches === 'undefined') return;
-    const targets = vouchers.filter((v) => v && !v.used && !v.archived && (v.storage?.hasDisplayImage || v.imageId));
+    const targets = vouchers.filter((v) => v && !v.used && !v.archived && v.status !== 'failed' && v.status !== 'duplicate_deleted' && (v.storage?.hasDisplayImage || v.imageId));
     const sig = targets.map((v) => v.imageId || v.id).sort().join(',');
     const now = Date.now();
     if (sig === this.lastPrefetchSig && (now - this.lastPrefetchTs) < PREFETCH_MIN_INTERVAL_MS) return;

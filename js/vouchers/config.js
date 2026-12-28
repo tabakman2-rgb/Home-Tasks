@@ -1,5 +1,5 @@
-// Pulse Duo v8.1.14 — Pulse Wallet Pro Config, Israeli Brand Identity Engine & Multi-Voucher Split Planner
-export const APP_VERSION = '8.1.14';
+// Pulse Duo v8.9.1 — Calibrated Wallet Config, Israeli Brand Identity Engine, Clean OCR & Duplicate-Tombstone Guard
+export const APP_VERSION = '8.9.1';
 export const IMAGE_CACHE_NAME = 'pulse-duo-media-v1';
 export const ZOMBIE_TIMEOUT_MS = 45 * 1000;
 export const DEFAULT_EDGE_URL = 'https://pulse-duo-edge.tabakman2.workers.dev';
@@ -16,7 +16,7 @@ export const VOUCHER_CATEGORIES = [
   { id: 'אחר', label: 'כללי ואחר', short: 'אחר', icon: '🎟️', accent: '#64748b', grad: 'linear-gradient(135deg, #475569, #64748b)' }
 ];
 
-export const QUICK_CLUBS = ['ביחד בשבילך', 'מועדון טוב', 'הייטקזון', 'HOT', 'BuyMe', 'תו הזהב', 'DreamCard', 'MAX'];
+export const QUICK_CLUBS = ['טוב+', 'ביחד בשבילך', 'הייטקזון', 'HOT', 'BuyMe', 'תו הזהב', 'DreamCard', 'MAX'];
 export const QUICK_MERCHANTS_DEFAULT = ['שופרסל', 'רמי לוי', 'מקדונלדס', 'פלאנט', 'ארומה', 'וולט', 'BuyMe', 'ויקטורי', 'סופר-פארם', 'DreamCard'];
 
 // Israeli Brand Visual Identity Engine (Zero external assets — crisp gradients & monograms)
@@ -30,6 +30,12 @@ const BRAND_DIRECTORY = [
   { re: /buyme|ביימי/i, mono: 'BM', icon: '🎁', accent: '#eab308', grad: 'linear-gradient(135deg, #ca8a04, #f59e0b)', cat: 'אחר' },
   { re: /dream\s*card|דרים\s*קארד/i, mono: 'DC', icon: '💎', accent: '#b45309', grad: 'linear-gradient(135deg, #1e293b, #b45309)', cat: 'קניות' },
   { re: /wolt|וולט/i, mono: 'W', icon: '🛵', accent: '#009de0', grad: 'linear-gradient(135deg, #0284c7, #009de0)', cat: 'אוכל' },
+  { re: /(?:^|[\s"'׳״()\-–])(?:bbb|בי\.?בי\.?בי|בורגוס)(?:$|[\s"'׳״()\-–])/i, mono: 'BBB', icon: '🍔', accent: '#b91c1c', grad: 'linear-gradient(135deg, #7f1d1d, #dc2626)', cat: 'אוכל' },
+  { re: /בורגר\s*אנץ['׳]?|בורגראנץ['׳]?|burger\s*ranch/i, mono: 'BR', icon: '🍔', accent: '#ea580c', grad: 'linear-gradient(135deg, #9a3412, #f97316)', cat: 'אוכל' },
+  { re: /בלאק\s*בר\s*בורגר|black\s*burger|רשת\s*בלאק|מוזס|moses/i, mono: 'BG', icon: '🍔', accent: '#334155', grad: 'linear-gradient(135deg, #0f172a, #475569)', cat: 'אוכל' },
+  { re: /10bis|תן\s*ביס/i, mono: '10', icon: '🛵', accent: '#ea580c', grad: 'linear-gradient(135deg, #c2410c, #fb923c)', cat: 'אוכל' },
+  { re: /גולדה|golda/i, mono: 'GD', icon: '🍦', accent: '#0f172a', grad: 'linear-gradient(135deg, #1e293b, #64748b)', cat: 'אוכל' },
+  { re: /פיצה\s*האט|pizza\s*hut|דומינו['׳]?ס|domino'?s/i, mono: 'PZ', icon: '🍕', accent: '#dc2626', grad: 'linear-gradient(135deg, #991b1b, #ef4444)', cat: 'אוכל' },
   { re: /מקדונלד|mcdonald/i, mono: 'M', icon: '🍔', accent: '#dc2626', grad: 'linear-gradient(135deg, #b91c1c, #f59e0b)', cat: 'אוכל' },
   { re: /ארומה|aroma/i, mono: 'AR', icon: '☕', accent: '#991b1b', grad: 'linear-gradient(135deg, #450a0a, #b91c1c)', cat: 'אוכל' },
   { re: /קפה\s*גרג|greg|לנדוור|landwer|קפה\s*קפה|רולדין|roladin/i, mono: 'CF', icon: '☕', accent: '#92400e', grad: 'linear-gradient(135deg, #78350f, #d97706)', cat: 'אוכל' },
@@ -97,8 +103,17 @@ export function getCanonicalMerchantLabel(v = {}) {
   return '';
 }
 
+const MERCHANT_PREFIX_STRIP_RE = /^(?:תו\s*קני(?:יה|ה)|שובר\s*(?:מתנה|כספי|דיגיטלי)?|כרטיס\s*(?:מתנה|נטען)|קופון)\s*(?:בשווי\s*₪?\s*\d+(?:[.,]\d+)?\s*₪?\s*)?(?:ל(?:רשת|אתר|מסעדת|סניפי|חנות)?\s*)?|^(?:רשת|מסעדת|סניפי|אתר)\s+/i;
+
 export function getCanonicalMerchantKey(v = {}) {
-  return getCanonicalMerchantLabel(v).toLowerCase();
+  const raw = getCanonicalMerchantLabel(v);
+  if (!raw) return '';
+  return raw
+    .replace(MERCHANT_PREFIX_STRIP_RE, '')
+    .replace(/[׳'״"`.,\-–_]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
 }
 
 export function getVoucherDisplayName(v = {}, isZombie = false) {
@@ -142,7 +157,7 @@ export function isVoucherTrulyActionable(v = {}, now = Date.now()) {
 
 export function isVoucherActive(v = {}) {
   if (!v || typeof v !== 'object') return false;
-  if (v.used || v.archived || v.status === 'used') return false;
+  if (v.used || v.archived || v.status === 'used' || v.status === 'duplicate_deleted') return false;
   return true;
 }
 
@@ -212,15 +227,17 @@ export function formatMaskedTail(code = '') {
   return formatCardDisplay(code);
 }
 
+const CLIENT_OCR_JUNK_RE = /(?:שובר\s*פתוח|סטטוס\s*:\s*פתוח|זמינה?\s*למימוש(?:\s*לפי\s*תוקף)?|מצב\s*עסקה|לחץ\s*לביטול|לצפי(?:יה|ה)\s*בקודים(?:\s*למימוש)?|תודה\s*שרכשת(?:ם)?\s*אצלנו[,]?|להלן\s*הקודים\s*למימוש:?)/gi;
+
 export function getCleanCardNotes(v = {}) {
-  let txt = stripCvvMentionsClient(v?.notes || '');
+  let txt = stripCvvMentionsClient(v?.notes || '').replace(CLIENT_OCR_JUNK_RE, ' ');
   if (!txt) return '';
   const prov = String(v?.provider || '').trim();
   if (prov) {
     const esc = prov.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     txt = txt.replace(new RegExp(`(?:^|[•|,]\\s*)${esc}(?:\\s*[•|,]|$)`, 'gi'), ' ');
   }
-  return txt.replace(/^[\s•|,-]+|[\s•|,-]+$/g, '').replace(/\s{2,}/g, ' ').trim();
+  return txt.replace(/[•|,-]{2,}/g, ' • ').replace(/^[\s•|,-]+|[\s•|,-]+$/g, '').replace(/\s{2,}/g, ' ').trim();
 }
 
 export function formatIlsShort(agorot = 0) {
@@ -229,6 +246,11 @@ export function formatIlsShort(agorot = 0) {
   const rounded = Math.round(val * 100) / 100;
   const isInt = Math.abs(rounded - Math.round(rounded)) < 0.005;
   return `₪${(isInt ? Math.round(rounded) : rounded).toLocaleString('he-IL')}`;
+}
+
+export function formatIlsWhole(agorot = 0) {
+  const val = Math.round((Number(agorot) || 0) / 100);
+  return `₪${Math.max(0, val).toLocaleString('he-IL')}`;
 }
 
 export function formatBytesMB(bytes = 0) {
