@@ -56,6 +56,7 @@ const BOTTOM_NAV_PIN_CSS = [
   ".v80-backdrop.v82-kbd-active .v80-sheet,.v78-modal-backdrop.v82-kbd-active .v78-sheet,.v84-modal-backdrop.v82-kbd-active .v84-sheet{max-height:var(--v82-kbd-maxh,370px) !important;border-radius:22px !important;padding-bottom:14px !important}",
   "html.v88-page-kbd-open #nav-root>.bottom-nav,html.v88-page-kbd-open .bottom-nav,html.v82-kbd-active #nav-root>.bottom-nav,html.v82-kbd-active .bottom-nav,html.v88-page-kbd-open .sm-bottom-bar,html.v82-kbd-active .sm-bottom-bar,html.v88-page-kbd-open #v78-fab-bar,html.v88-page-kbd-open #v80-fab-bar,html.v82-kbd-active #v78-fab-bar,html.v82-kbd-active #v80-fab-bar{opacity:0 !important;visibility:hidden !important;pointer-events:none !important;transform:translate3d(0,calc(100% + 28px),0) !important;-webkit-transform:translate3d(0,calc(100% + 28px),0) !important;transition:opacity 0.14s ease,transform 0.16s ease,visibility 0s linear 0.16s !important}",
   "html.v88-page-kbd-open .shop-finish-bar{bottom:10px !important}",
+  "main.container:has(.se-search-row,.se-sec-title,.se-res-cnt){padding-bottom:calc(108px + env(safe-area-inset-bottom,0px)) !important}",
   "}"
 ].join("");
 
@@ -429,6 +430,9 @@ function installIOSPopupHardening(app) {
 
   document.addEventListener('touchcancel', () => { swapTapTarget = null; }, { capture: true, passive: true });
 
+  let pageFocusAtMs = 0;
+  let pageFocusScrollY = 0;
+
   document.addEventListener('focusin', (e) => {
     if (getModalContainer(e.target)) {
       if (isTextLikeModalInput(e.target)) {
@@ -442,6 +446,13 @@ function installIOSPopupHardening(app) {
         syncViewport();
       }
     } else if (isTextLikePageInput(e.target)) {
+      pageFocusAtMs = Date.now();
+      pageFocusScrollY = window.scrollY || document.documentElement.scrollTop || 0;
+      setTimeout(() => {
+        if (document.activeElement === e.target) {
+          pageFocusScrollY = window.scrollY || document.documentElement.scrollTop || 0;
+        }
+      }, 360);
       syncViewport();
       scheduleSyncBurst([0, 60, 180, 360]);
     }
@@ -456,11 +467,13 @@ function installIOSPopupHardening(app) {
     }
   }, true);
 
-  // Smooth Native iOS Dismiss-on-Drag: excludes autocomplete dropdowns (.shop-suggest-list) and blurs cleanly on vertical scroll
+  // Smooth Native iOS Dismiss-on-Drag & Scroll: keeps horizontal chip strips & vertical autocomplete dropdowns intact,
+  // but dismisses page search keyboards immediately on any vertical drag/flick or page scroll (including SpareEat/Vouchers)
   let pageDragStartX = 0;
   let pageDragStartY = 0;
   let pageDragArmed = false;
   let pageDragShouldDismissOnEnd = false;
+  const VERTICAL_POPUP_KEEP_KBD_SEL = '.se-place-picker, .se-cfg-drawer, .shop-suggest-list, .shop-icon-picker, .shop-edit-inline, .shop-ac-list, #shop-ac-list, [data-shop-ac]';
 
   const dismissPageKeyboardGently = () => {
     const ae = document.activeElement;
@@ -479,7 +492,9 @@ function installIOSPopupHardening(app) {
     if (!isTextLikePageInput(ae) || ae.tagName === 'TEXTAREA') return;
     const t = e.target;
     if (!t || !t.closest) return;
-    if (t === ae || t.closest('.se-search-row, .se-filter-row, .se-geo-bar, .se-place-picker, .se-cfg-drawer, .shop-suggest-list, .shop-add-wrap, .shop-icon-picker, .shop-edit-inline, .shop-ac-list, #shop-ac-list, [data-shop-ac], .vch-search-wrap, .vch-search-row, .vch-filter-row, .vch-controls-stack, .compact-filter, .chip-strip')) return;
+    // Protect cursor dragging/selection inside the focused input itself (window.scroll still catches actual page scrolls)
+    // and genuine vertical-scroll popups; horizontal chip strips (.se-geo-bar/.se-filter-row/.chip-strip) allow vertical dismissal.
+    if (t === ae || t.closest(VERTICAL_POPUP_KEEP_KBD_SEL)) return;
     pageDragStartX = e.touches[0].clientX;
     pageDragStartY = e.touches[0].clientY;
     pageDragArmed = true;
@@ -489,14 +504,14 @@ function installIOSPopupHardening(app) {
     if (!pageDragArmed || e.touches.length !== 1) return;
     const dy = Math.abs(e.touches[0].clientY - pageDragStartY);
     const dx = Math.abs(e.touches[0].clientX - pageDragStartX);
-    if (dx > 24 && dx > dy) {
+    if (dx > 16 && dx > dy) {
       pageDragArmed = false;
       pageDragShouldDismissOnEnd = false;
       return;
     }
-    if (dy > 34 && dy > dx * 1.6) {
+    if (dy > 18 && dy > dx * 1.4) {
       pageDragShouldDismissOnEnd = true;
-      if (dy > 72) {
+      if (dy > 44) {
         pageDragArmed = false;
         pageDragShouldDismissOnEnd = false;
         dismissPageKeyboardGently();
@@ -514,6 +529,19 @@ function installIOSPopupHardening(app) {
     pageDragArmed = false;
     pageDragShouldDismissOnEnd = false;
   }, { capture: true, passive: true });
+
+  // Scroll safety net: catches fast iOS momentum flicks or scrolling that began on any search/filter bar
+  window.addEventListener('scroll', () => {
+    if (app.sheet || getActiveFlexStage()) return;
+    const ae = document.activeElement;
+    if (!isTextLikePageInput(ae) || ae.tagName === 'TEXTAREA') return;
+    if (ae.closest && ae.closest(VERTICAL_POPUP_KEEP_KBD_SEL)) return;
+    if ((Date.now() - pageFocusAtMs) < 420) return;
+    const curY = window.scrollY || document.documentElement.scrollTop || 0;
+    if (Math.abs(curY - pageFocusScrollY) > 24) {
+      dismissPageKeyboardGently();
+    }
+  }, { passive: true });
 
   let lockTouchY = 0;
   let lockTouchX = 0;
