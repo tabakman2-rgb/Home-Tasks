@@ -1,9 +1,9 @@
-// Pulse Duo — SpareEat Radar v1.3.7 Intent-First Calm UX Main View (Timing Oracle Decision Cards, Smart-Start Watches, Live Filter & Calibration Control Center)
+// Pulse Duo — SpareEat Radar v1.4.2-Lite Main View (Anonymous On-Demand, Multi-PID, Monthly Tracking-Days Quota)
 import { escapeHtml, triggerHaptic } from '../vouchers/config.js';
 import { showToast } from '../vouchers/ui-modals.js';
 import {
   HOME_COORDS, getRadarConfig, saveRadarSettings, buildLogoUrl,
-  fetchWatches, armWatch, cancelWatch, updateWatchWho, rearmWatch, triggerPollNow, triggerCatalogRefresh,
+  fetchWatches, armWatch, cancelWatch, updateWatchWho, rearmWatch, triggerPollNow, triggerCatalogRefresh, syncQuota,
   getCachedCatalogSync, fetchCatalog, fetchJournal, getStorePhotoUrl, getCachedStorePhotoUrlSync,
   getCachedStatsSync, fetchStats, manageCalibration,
   haversineKm, searchPlacesIsrael, loadRecentPlaces, saveRecentPlace, formatDistanceHe, openStoreNav,
@@ -29,7 +29,7 @@ function getPreferredWho() {
 const state = {
   watches: [],
   notifyScope: loadNotifyScope(),
-  maxActive: 10,
+  maxActive: 5,
   meta: {},
   journal: [],
   catalog: [],
@@ -139,9 +139,11 @@ function hasAnyStatsData() {
 }
 
 function storePayloadFromCatalog(c) {
+  const pids = Array.isArray(c.pids) && c.pids.length ? c.pids : (c.id > 0 ? [c.id] : []);
   return {
     storeKey: c.k,
-    storeId: c.id || 0,
+    storeId: c.id || pids[0] || 0,
+    pids,
     storeName: c.n || c.en || 'חנות',
     logo: c.lg || '',
     price: c.p || 0,
@@ -151,9 +153,13 @@ function storePayloadFromCatalog(c) {
 
 function storePayloadFromJournal(j) {
   const cat = findCatalogStore(j.storeKey);
+  const pids = Array.isArray(cat?.pids) && cat.pids.length
+    ? cat.pids
+    : ((j.storeId || cat?.id) > 0 ? [j.storeId || cat.id] : []);
   return {
     storeKey: j.storeKey,
-    storeId: j.storeId || cat?.id || 0,
+    storeId: j.storeId || cat?.id || pids[0] || 0,
+    pids,
     storeName: j.storeName || cat?.n || 'חנות',
     logo: j.logo || cat?.lg || '',
     price: j.price || cat?.p || 0,
@@ -405,6 +411,7 @@ function renderActiveWatchesSection() {
                     ${renderPickupChipsHtml(wKey, activeCtx, null, w)}
                   </div>
                   <div class="se-status-line"><span class="se-dot ${isLiveScan ? 'live' : 'sleep'}"></span>${escapeHtml(statusTxt)}</div>
+                  ${w.stalePidWarning ? '<div class="se-status-line" style="color:#d97706">⚠️ ייתכן שהמזהה התחלף — לחץ "סנכרן קטלוג" ב-⚙️ כשהחנות פתוחה</div>' : ''}
                   ${renderWatchForecastHtml(w, activeCtx)}
                 </div>
                 <button type="button" class="se-ico-btn danger" data-se-act="cancel-watch" data-wid="${escapeHtml(w.watchId)}" title="בטל מעקב">✕</button>
@@ -712,7 +719,22 @@ function updateDynamicBody(root) {
         const hasStats = (cal.statsStoreCount || 0) > 0 || hasAnyStatsData();
         const ovTxt = state.statsOverrideCount > 0 ? ` • ${state.statsOverrideCount} תובנות AI` : '';
 
-        if (cal.active) {
+        if (cal.disabledInLite) {
+          const q = state.meta?.quota || null;
+          const qCls = q?.level === 'danger' ? 'accent' : (q?.level === 'warn' ? 'gold' : 'ok');
+          calBadge.textContent = q
+            ? `Lite · נותרו ${q.fullDaysRemaining} ימי עקיבה`
+            : 'Lite · 0 כיול רקע';
+          calBadge.className = `se-chip ${q ? qCls : 'ok'}`;
+          calMeta.textContent = q
+            ? `יתרה חודשית: ${q.fullDaysRemaining} ימי מרתון מלאים (~${q.typicalDaysRemaining} ימי מעקב רגילים) · נוצלו ${q.usedMinutes}/${q.monthlyLimitMinutes} דק׳ (${q.usedPct}%) · מתאפס בעוד ${q.daysUntilReset} ימים.`
+            : 'מצב אנונימי לפי דרישה: 0 כיול רקע ו-0 שימוש בטוקן במעקבים. עדכון קטלוג שבועי אוטומטי + ידני.';
+          calActs.innerHTML = `
+            <button type="button" class="se-btn ghost sm" style="flex:1" data-se-act="sync-quota">🔄 רענן יתרת ימים</button>
+            ${(state.meta?.globalBackoffActive || state.meta?.tokenBackoffActive) ? '<button type="button" class="se-btn ok sm" style="flex:1" data-se-act="cal-resume">▶ שחרר עצירת הגנה</button>' : ''}
+            ${hasDays || hasStats ? '<button type="button" class="se-btn ghost sm" style="color:#e11d48" data-se-act="cal-clear">🗑️ נקה כיול ישן</button>' : ''}
+          `;
+        } else if (cal.active) {
           const dayIdx = cal.dayIndex || 1;
           const totalD = cal.totalDays || (cal.mode === '7d' ? 7 : 21);
           const phTxt = phaseLabels[cal.statusPhase] || 'פעיל';
@@ -798,7 +820,7 @@ async function refreshAllData(root, { forceCatalog = false } = {}) {
 
   if (wRes.status === 'fulfilled' && wRes.value?.ok) {
     state.watches = wRes.value.watches || [];
-    state.maxActive = wRes.value.maxActiveWatches || 10;
+    state.maxActive = wRes.value.maxActiveWatches || 5;
     state.meta = wRes.value.meta || {};
   } else if (wRes.status === 'rejected') {
     showToast(`⚠️ ${wRes.reason?.message || 'שגיאה בטעינת מעקבים'}`, 'error');
@@ -914,7 +936,7 @@ function ensureShell(main) {
       </header>
 
       <div class="se-cfg-drawer" id="se-cfg-drawer" style="display:none">
-        <div style="font-size:13px;font-weight:900;margin-bottom:6px">⚙️ הגדרות מתקדמות — SpareEat Radar v1.3.7</div>
+        <div style="font-size:13px;font-weight:900;margin-bottom:6px">⚙️ הגדרות מתקדמות — SpareEat Radar v1.4.2-Lite</div>
         <label class="v80-label">כתובת Worker</label>
         <input class="v80-input" id="se-cfg-url" dir="ltr" placeholder="https://spareeat-radar.tabakman2.workers.dev" style="margin-bottom:8px" />
         <label class="v80-label">מפתח גישה (PULSE_EDGE_TOKEN)</label>
@@ -926,7 +948,7 @@ function ensureShell(main) {
         <div id="se-cfg-meta" style="font-size:11.5px;opacity:0.75"></div>
         <div class="se-cal-box" id="se-cal-box">
           <div class="se-cal-hdr">
-            <span>📊 כיול שעות פתיחה (יזום)</span>
+            <span>📊 מצב Lite ויתרת ימי עקיבה</span>
             <span class="se-chip soft" id="se-cal-badge">כבוי</span>
           </div>
           <div id="se-cal-meta" style="font-size:11.5px;opacity:0.84;margin-bottom:8px;line-height:1.45"></div>
@@ -1209,6 +1231,24 @@ function ensureShell(main) {
         }
         return;
       }
+      if (act === 'sync-quota') {
+        btn.disabled = true;
+        try {
+          const res = await syncQuota();
+          if (res?.quota) state.meta.quota = res.quota;
+          triggerHaptic('tap');
+          showToast(
+            res?.quota
+              ? `📊 יתרה מעודכנת: ${res.quota.fullDaysRemaining} ימי מרתון מלאים`
+              : '📊 יתרת הימים עודכנה',
+            'ok'
+          );
+          updateDynamicBody(root);
+        } finally {
+          btn.disabled = false;
+        }
+        return;
+      }
       if (act === 'cal-resume') {
         btn.disabled = true;
         try {
@@ -1301,7 +1341,7 @@ function ensureShell(main) {
           ? storePayloadFromCatalog(cat)
           : (j
             ? storePayloadFromJournal(j)
-            : (wFallback ? { storeKey: skey, storeId: wFallback.storeId || 0, storeName: wFallback.storeName || 'חנות', logo: wFallback.logo || '', price: wFallback.lastPrice || 0, nextPickupHour: wFallback.nextPickupHour || '' } : null));
+            : (wFallback ? { storeKey: skey, storeId: wFallback.storeId || 0, pids: Array.isArray(wFallback.pids) && wFallback.pids.length ? wFallback.pids : (wFallback.storeId > 0 ? [wFallback.storeId] : []), storeName: wFallback.storeName || 'חנות', logo: wFallback.logo || '', price: wFallback.lastPrice || 0, nextPickupHour: wFallback.nextPickupHour || '' } : null));
         if (!payload) return;
         triggerHaptic('tap');
         const initialDateIso = btn.dataset.dt || '';

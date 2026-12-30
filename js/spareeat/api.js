@@ -3,7 +3,7 @@ import { getPulseConfig, saveEdgeOverrides, IMAGE_CACHE_NAME } from '../vouchers
 import {
   addDaysISO, todayIsraelISO, formatMinHHMM, israelLocalToUtcMs, nowIsraelMinutes,
   buildScheduleOracleTip, computeTodayStatus
-} from './oracle.js?v=1.3.5';
+} from './oracle.js?v=1.3.7';
 
 export { addDaysISO, todayIsraelISO, formatMinHHMM, israelLocalToUtcMs, nowIsraelMinutes };
 
@@ -421,6 +421,16 @@ export async function uploadStorePhoto(storeKey, file) {
   const objUrl = URL.createObjectURL(blob);
   storePhotoRamLru(`${storeKey}_${ts}`, objUrl);
   return { ...res, objectUrl: objUrl };
+}
+
+export function getCachedStorePhotoUrlSync(storeKey, updatedAtMs = 0) {
+  if (!storeKey) return '';
+  const memKey = `${storeKey}_${Number(updatedAtMs) || 0}`;
+  if (!photoUrlCache.has(memKey)) return '';
+  const existing = photoUrlCache.get(memKey);
+  photoUrlCache.delete(memKey);
+  photoUrlCache.set(memKey, existing);
+  return existing || '';
 }
 
 export async function getStorePhotoUrl(storeKey, updatedAtMs = 0) {
