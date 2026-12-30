@@ -1,15 +1,15 @@
-// Pulse Duo — SpareEat Radar v1.3.7 API, 0ms Cache, Anonymous Live Box, Hybrid AI Audit & LRU Photos
+// Pulse Duo — SpareEat Radar v1.4.2-lite API, 0ms Cache, Anonymous On-Demand, Privacy-Hardened & LRU Photos
 import { getPulseConfig, saveEdgeOverrides, IMAGE_CACHE_NAME } from '../vouchers/config.js';
 import {
   addDaysISO, todayIsraelISO, formatMinHHMM, israelLocalToUtcMs, nowIsraelMinutes,
   buildScheduleOracleTip, computeTodayStatus
-} from './oracle.js?v=1.3.7';
+} from './oracle.js?v=1.3.5';
 
 export { addDaysISO, todayIsraelISO, formatMinHHMM, israelLocalToUtcMs, nowIsraelMinutes };
 
 export const DEFAULT_RADAR_URL = 'https://spareeat-radar.tabakman2.workers.dev';
 export const LOGO_PREFIX = 'https://api.spareeat.com/dyncontent/Restaurant/';
-export const HOME_COORDS = { lat: 32.8748, lng: 35.0939 };
+export const HOME_COORDS = { lat: 32.85, lng: 35.08 };
 
 const RADAR_URL_KEY = 'ra_v85_spareeat_url';
 const CATALOG_CACHE_KEY = 'ra_v85_se_catalog_v2';
@@ -33,7 +33,6 @@ try {
   API_IL_DATE_FMT = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit' });
   API_IL_TIME_FMT = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit', hour12: false });
 } catch {}
-
 
 export function getRadarConfig() {
   const cfg = getPulseConfig() || {};
@@ -103,11 +102,11 @@ async function radarFetch(path, { method = 'GET', body = null, rawBody = null, c
   if (!res.ok) {
     let msg = data?.error || `HTTP ${res.status}`;
     if (data?.error === 'max_active_watches_reached') {
-      msg = `הגעת למקסימום ${data.limit || 10} מעקבים פעילים במקביל`;
+      msg = `הגעת למקסימום ${data.limit || 5} מעקבים פעילים במקביל`;
     } else if (data?.error === 'unauthorized') {
       msg = 'מפתח הגישה (PULSE_EDGE_TOKEN) שגוי';
     } else if (data?.error === 'global_waf_backoff_active') {
-      msg = 'המערכת בהשהיית הגנה זמנית (6 שעות) — אפשר לשחרר דרך ⚙️';
+      msg = 'המערכת בהשהיית הגנה זמנית — אפשר לשחרר דרך ⚙️';
     } else if (data?.error === 'target_date_in_past') {
       msg = 'תאריך היעד שנבחר כבר עבר';
     } else if (data?.error === 'invalid_store_key') {
@@ -118,13 +117,17 @@ async function radarFetch(path, { method = 'GET', body = null, rawBody = null, c
       msg = 'התמונה גדולה מדי (מעל 150KB)';
     } else if (data?.error === 'invalid_overrides_payload') {
       msg = 'פורמט ה-JSON של התיקונים לא תקין';
+    } else if (data?.error === 'missing_product_id') {
+      msg = 'לחנות זו עדיין אין מזהה סל — לחץ "סנכרן קטלוג" ב-⚙️ כשהחנות פתוחה ב-SpareEat';
+    } else if (data?.error === 'calibration_disabled_in_lite') {
+      msg = 'כיול רקע כבוי בגרסת Lite — המעקב פועל רק כשדורכים חנות';
     }
     throw new Error(msg);
   }
   return data;
 }
 
-// --- Watches (with Smart-Start v1.3.0) ---
+// --- Watches (Anonymous On-Demand v1.4.2-lite) ---
 export async function fetchWatches() {
   const data = await radarFetch('/watches', { cache: 'no-store' });
   window.PulseSpareEat?.setActiveBadgeCount?.(data.activeCount || 0);
@@ -166,7 +169,11 @@ export async function triggerCatalogRefresh({ force = false } = {}) {
   return radarFetch('/catalog/refresh', { method: 'POST', body: { force: Boolean(force) } });
 }
 
-// --- Anonymous Tap-to-Check Live Box (/live-box/:pid — ZERO TOKEN) ---
+export async function syncQuota() {
+  return radarFetch('/quota/sync', { method: 'POST', timeoutMs: 10_000 });
+}
+
+// --- Anonymous Tap-to-Check Live Box (/live-box/:pid — Opt-in in Lite) ---
 export async function fetchLiveBoxStatus(pid, { fresh = false } = {}) {
   const numPid = Math.floor(Number(pid) || 0);
   if (numPid <= 0) {
@@ -174,9 +181,7 @@ export async function fetchLiveBoxStatus(pid, { fresh = false } = {}) {
   }
   const hit = liveBoxMemCache.get(numPid);
   if (!fresh && hit && (Date.now() - hit.storedAtMs) < LIVE_BOX_MEM_TTL_MS) {
-    const refMs = Number(hit.data?.checkedAtMs) || hit.storedAtMs;
-    const liveAgeSec = Math.max(0, Math.round((Date.now() - refMs) / 1000));
-    return { ...hit.data, ageSec: liveAgeSec, memCached: true };
+    return { ...hit.data, memCached: true };
   }
   const qs = fresh ? '?fresh=1' : '';
   const data = await radarFetch(`/live-box/${numPid}${qs}`, { cache: 'no-store', timeoutMs: 12_000 });
@@ -187,7 +192,7 @@ export async function fetchLiveBoxStatus(pid, { fresh = false } = {}) {
   return data;
 }
 
-// --- Calibration Sprint Control & Timing Oracle Stats (v1.3.0) ---
+// --- Calibration Control & Read-Only Historical Stats ---
 export async function manageCalibration(action, mode = '21d', extra = {}) {
   return radarFetch('/calibration', {
     method: 'POST',
@@ -311,7 +316,7 @@ export async function deleteJournalEntry(storeKey) {
   return res;
 }
 
-// --- Basket Photos (iOS-Safe Canvas Compression + Consistent LRU Cache <= 20 RAM URLs) ---
+// --- Basket Photos (iOS-Safe Canvas Compression + Consistent LRU Cache <= 60 RAM URLs) ---
 function evictStorePhotoRam(storeKey) {
   const prefix = `${storeKey}_`;
   for (const [k, u] of Array.from(photoUrlCache.entries())) {
@@ -418,18 +423,8 @@ export async function uploadStorePhoto(storeKey, file) {
   return { ...res, objectUrl: objUrl };
 }
 
-export function getCachedStorePhotoUrlSync(storeKey, updatedAtMs = 0) {
-  const memKey = `${storeKey}_${Number(updatedAtMs) || 0}`;
-  if (!photoUrlCache.has(memKey)) return '';
-  const existing = photoUrlCache.get(memKey);
-  photoUrlCache.delete(memKey);
-  photoUrlCache.set(memKey, existing);
-  return existing || '';
-}
-
 export async function getStorePhotoUrl(storeKey, updatedAtMs = 0) {
-  const tsNum = Number(updatedAtMs) || 0;
-  const memKey = `${storeKey}_${tsNum}`;
+  const memKey = `${storeKey}_${Number(updatedAtMs) || 0}`;
   if (photoUrlCache.has(memKey)) {
     const existing = photoUrlCache.get(memKey);
     photoUrlCache.delete(memKey);
@@ -437,7 +432,7 @@ export async function getStorePhotoUrl(storeKey, updatedAtMs = 0) {
     return existing;
   }
 
-  const cKey = photoCacheKey(storeKey, tsNum);
+  const cKey = photoCacheKey(storeKey, updatedAtMs);
   if (typeof caches !== 'undefined') {
     try {
       const cache = await caches.open(IMAGE_CACHE_NAME);
@@ -453,9 +448,8 @@ export async function getStorePhotoUrl(storeKey, updatedAtMs = 0) {
 
   const { radarUrl, edgeToken, activeUser } = getRadarConfig();
   if (!edgeToken) return '';
-  const res = await fetchWithTimeout(`${radarUrl}/photos/${encodeURIComponent(storeKey)}?v=${tsNum}`, {
-    headers: { Authorization: `Bearer ${edgeToken}`, 'X-Pulse-User': activeUser },
-    cache: 'no-store'
+  const res = await fetchWithTimeout(`${radarUrl}/photos/${encodeURIComponent(storeKey)}`, {
+    headers: { Authorization: `Bearer ${edgeToken}`, 'X-Pulse-User': activeUser }
   }, 15_000);
   if (!res.ok) return '';
   const blob = await res.blob();
